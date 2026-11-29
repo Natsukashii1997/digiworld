@@ -97,7 +97,7 @@
   .g5-carts { display: flex; gap: 8px; margin: 0 -16px; padding: 2px 16px 12px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: 16px; scrollbar-width: none; }
   .g5-carts::-webkit-scrollbar { display: none; }
   .g5-cart { flex: none; width: 150px; scroll-snap-align: start; }
-  .ps-slot { flex: none; scroll-snap-align: start; }  /* #134 卡带外多了一层：这层不许被压窄，宽度仍由卡带自己定 */
+  .ps-slot { flex: none; scroll-snap-align: start; }  /* issue 134：卡带外多了一层：这层不许被压窄，宽度仍由卡带自己定 */
   .g5-screen { margin: 10px -16px 0; padding: 20px 16px 22px; border-radius: 0; border-left: 0; border-right: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -321,7 +321,7 @@
 }
 @media (prefers-reduced-motion: reduce) { .ps-next .caret { display: none; } }
 
-/* ---------- 两层（#134，2026-11-29 定稿）：产品项目卡带 + 支撑体系横条；冻结同层排后；附属件挂在所属项目下 ---------- */
+/* ---------- 两层（issue 134，2026-11-29 定稿）：产品项目卡带 + 支撑体系横条；冻结同层排后；附属件挂在所属项目下 ---------- */
 .ps-tiers { display: grid; gap: 10px; }
 .ps-tier-h { display: flex; align-items: baseline; gap: 8px; margin: 0; font: 700 var(--fs-caption) var(--sans); color: var(--text-2); }
 .ps-tier-h span { font: 600 var(--fs-label) var(--mono, ui-monospace, monospace); color: var(--muted); }
