@@ -12,16 +12,17 @@ export function tierItems(items = []) {
   const attached = (i) => i.parent && i.parent !== i.id && ids.has(i.parent);
   const kids = new Map();
   for (const i of items) if (attached(i)) kids.set(i.parent, [...(kids.get(i.parent) || []), i]);
-  const slot = (item) => ({ item, children: kids.get(item.id) || [] });
-  const top = items.filter((i) => !attached(i));
-  const live = (list) => [...list.filter((i) => !isFrozen(i)), ...list.filter(isFrozen)];
-  const products = live(top.filter((i) => !SUPPORT_TYPES.includes(i.type))).map(slot);
-  const support = live(top.filter((i) => SUPPORT_TYPES.includes(i.type))).map(slot);
-  // 只挂一层。挂靠成环或挂在附属件下面的，顶层找不到：退回单列成产品卡，不让项目消失。
+  // 各层「在做的在前、冻结的在后」，层内保持名册原顺序。
+  const live = (slots) => [...slots.filter((s) => !isFrozen(s.item)), ...slots.filter((s) => isFrozen(s.item))];
+  const top = items.filter((i) => !attached(i)).map((item) => ({ item, children: kids.get(item.id) || [] }));
+  const support = live(top.filter((s) => SUPPORT_TYPES.includes(s.item.type)));
+  const products = top.filter((s) => !SUPPORT_TYPES.includes(s.item.type));
+  // 只挂一层。挂靠成环或挂在附属件下面的，顶层找不到：退回单列成产品卡，不让项目消失，也照样按冻结排序。
   const placed = new Set([...products, ...support].flatMap((s) => [s.item.id, ...s.children.map((c) => c.id)]));
-  for (const i of items) if (!placed.has(i.id)) products.push({ item: i, children: [] });
-  const order = [...products, ...support].flatMap((s) => [s.item, ...s.children]);
-  return { products, support, order };
+  for (const item of items) if (!placed.has(item.id)) products.push({ item, children: [] });
+  const sorted = live(products);
+  const order = [...sorted, ...support].flatMap((s) => [s.item, ...s.children]);
+  return { products: sorted, support, order };
 }
 
 // 项目名按「英文在前、中文在后」统一（2026-11-29 定）：卡带上英文占第一行、中文占第二行，不在 6 列里截断。

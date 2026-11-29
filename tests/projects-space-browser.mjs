@@ -45,7 +45,7 @@ try {
     const { page, context } = await open(1440);
     const carts = page.locator("[data-ps-cart]");
     assert.equal(await carts.count(), 6);
-    assert.equal(await page.getByRole("tab", { selected: true }).and(page.locator("[data-ps-cart]")).getAttribute("data-ps-cart"), "collab");
+    assert.equal(await page.locator("[data-ps-cart][aria-pressed=true]").getAttribute("data-ps-cart"), "collab");
     const screen = page.locator("#ps-screen");
     await screen.getByRole("heading", { name: /协同项目/ }).waitFor();
     assert.match(await screen.locator(".one").textContent(), /合成一句话/);

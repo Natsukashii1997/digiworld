@@ -252,7 +252,7 @@ try {
     await page.getByRole("button", { name: "在项目总览打开 →" }).click();
     await page.locator("#ps-screen h2", { hasText: "无协议项目" }).waitFor();
     assert.equal(await pages(page).getByRole("tab", { selected: true }).textContent(), "项目总览OVERVIEW");
-    assert.equal(await page.getByRole("tab", { selected: true }).and(page.locator("[data-ps-cart]")).getAttribute("data-ps-cart"), "bare");
+    assert.equal(await page.locator("[data-ps-cart][aria-pressed=true]").getAttribute("data-ps-cart"), "bare");
     ok("「在项目总览打开 →」切回项目总览并选中对应卡带（真实接口）");
     await context.close();
   }

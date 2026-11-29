@@ -58,3 +58,18 @@ test("英文在前、中文在后的名字拆成两行，其余原样", () => {
   assert.equal(splitName("agent-kit"), null);
   assert.equal(splitName("个人 AI 工作台（数码世界）"), null);
 });
+
+test("退回单列的项目同样守「在做的在前、冻结的在后」（审查 P2-02）", () => {
+  const t = tierItems([
+    p("A", "product", { category: "活跃" }), p("B", "product", { parent: "A" }), p("C", "product", { parent: "B", category: "活跃" }),
+    p("D", "product", { category: "冻结" }), p("E", "product", { parent: "B", category: "冻结" }),
+  ]);
+  assert.deepEqual(t.products.map((s) => s.item.id), ["A", "C", "D", "E"]);
+  assert.deepEqual(t.order.map((i) => i.id), ["A", "B", "C", "D", "E"]);
+});
+
+test("名字拆行：英文段带数字、点、连字符、括号，中文段以全角括号开头（审查 P3-03）", () => {
+  assert.deepEqual(splitName("GPT-6.2 (Preview) （中文）"), { en: "GPT-6.2 (Preview)", zh: "（中文）" });
+  assert.deepEqual(splitName("V1.2-Agent (Mac) 驿窗"), { en: "V1.2-Agent (Mac)", zh: "驿窗" });
+  assert.equal(splitName("Foo（中文）"), null);
+});
