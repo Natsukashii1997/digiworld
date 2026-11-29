@@ -52,7 +52,7 @@ function Cart({ item, on, pressed, skillsOn, onSelect, onKeyDown }) {
   const skills = wait ? "··" : skillsOn && item.skills ? pad2(item.skills.skills.length) : "—";
   const flag = wait ? { text: "读取中…" } : item.attention;
   return (
-    <button type="button" role="tab" id={`ps-tab-${item.id}`} aria-controls="ps-screen" aria-selected={on} tabIndex={on ? 0 : -1}
+    <button type="button" id={`ps-tab-${item.id}`} aria-controls="ps-screen" aria-pressed={on}
       className={`g5-cart cart-x pcb${pressed ? " press" : ""}${wait ? " wait" : ""}${frozen ? " frozen" : ""}`} data-ps-cart={item.id} style={{ "--hue": hue.hue }}
       aria-label={`${item.name}${frozen ? "（冻结）" : ""}：${flag.text}`} onClick={() => onSelect(item.id)} onKeyDown={onKeyDown}>
       <span className="board">
@@ -60,7 +60,7 @@ function Cart({ item, on, pressed, skillsOn, onSelect, onKeyDown }) {
         <span className="chip"><span className="g5-mono"><Mono code={hue.code} /></span></span>
         <span className="tx">
           <span className="nm"><b title={item.name}>{split ? split.en : item.name}</b>{item.pinned && <i className="pin" data-ps-pin title="已置顶" />}</span>
-          <span className="sub">{split ? split.zh : hue.sub || item.path}</span>
+          <span className="sub" title={split ? hue.sub || item.path : undefined}>{split ? split.zh : hue.sub || item.path}</span>
         </span>
         <span className="no">{pad2(item.no)}</span>
         {frozen && <span className="ps-frozen-tag" aria-hidden="true">冻结</span>}
@@ -80,11 +80,11 @@ function Rail({ item, on, onSelect, onKeyDown }) {
   const hue = projectHue(item), frozen = isFrozen(item);
   const flag = item.pending ? { text: "读取中…" } : item.attention;
   return (
-    <button type="button" role="tab" id={`ps-tab-${item.id}`} aria-controls="ps-screen" aria-selected={on} tabIndex={on ? 0 : -1}
+    <button type="button" id={`ps-tab-${item.id}`} aria-controls="ps-screen" aria-pressed={on}
       className={`ps-rail${frozen ? " frozen" : ""}`} data-ps-cart={item.id} style={{ "--hue": hue.hue }}
       aria-label={`${item.name}${frozen ? "（冻结）" : ""}：${flag.text}`} onClick={() => onSelect(item.id)} onKeyDown={onKeyDown}>
       <span className="g5-mono"><Mono code={hue.code} /></span>
-      <b className="nm" title={item.name}>{item.name}</b>
+      <b className="nm" title={item.name}>{item.name}{item.pinned && <i className="pin" data-ps-pin title="已置顶" />}</b>
       <span className="kind">{frozen ? "冻结" : TYPE_LABEL[item.type] || "支撑"}</span>
       <span className={`st${flag.warn ? " warn" : ""}`}>{flag.text}</span>
     </button>
@@ -96,12 +96,18 @@ function Kids({ list, current, onSelect, onKeyDown }) {
   if (!list.length) return null;
   return (
     <span className="ps-kids">
-      {list.map((k) => (
-        <button key={k.id} type="button" role="tab" id={`ps-tab-${k.id}`} aria-controls="ps-screen" aria-selected={k.id === current} tabIndex={k.id === current ? 0 : -1}
-          className="ps-kid" data-ps-cart={k.id} onClick={() => onSelect(k.id)} onKeyDown={onKeyDown}>
-          <span className="lead" aria-hidden="true">含</span><span className="nm" title={k.name}>{k.name}</span>
-        </button>
-      ))}
+      {list.map((k) => {
+        const frozen = isFrozen(k); // 附属件看自己的存续分类，不跟父项
+        return (
+          <button key={k.id} type="button" id={`ps-tab-${k.id}`} aria-controls="ps-screen" aria-pressed={k.id === current}
+            className={`ps-kid${frozen ? " frozen" : ""}`} data-ps-cart={k.id} aria-label={`附属件 ${k.name}${frozen ? "（冻结）" : ""}${k.pinned ? "（已置顶）" : ""}`}
+            onClick={() => onSelect(k.id)} onKeyDown={onKeyDown}>
+            <span className="lead" aria-hidden="true">含</span><span className="nm" title={k.name}>{k.name}</span>
+            {k.pinned && <i className="pin" data-ps-pin title="已置顶" />}
+            {frozen && <span className="kind" aria-hidden="true">冻结</span>}
+          </button>
+        );
+      })}
     </span>
   );
 }
@@ -568,8 +574,8 @@ export function ProjectsSpace({ state, navigate, adoptState, notify, ruleInstall
         <div className="g5-stage">
           <section className="g5-rack" aria-label="项目图鉴">
             <div className="ps-tiers">
-              <h2 className="ps-tier-h">产品项目<span>{tiers.products.length}</span></h2>
-              <div className="g5-carts ps-products" role="tablist" aria-label="选择项目：产品项目">
+              <h2 className="ps-tier-h" id="ps-tier-products">产品项目<span>{tiers.products.length}</span></h2>
+              <div className="g5-carts ps-products" role="group" aria-labelledby="ps-tier-products">
                 {tiers.products.map(({ item: p, children }) => (
                   <div key={p.id} className="ps-slot">
                     <Cart item={p} on={p.id === item?.id} pressed={pressed === p.id} skillsOn={skillsOn} onSelect={select} onKeyDown={onCartKey} />
@@ -578,8 +584,8 @@ export function ProjectsSpace({ state, navigate, adoptState, notify, ruleInstall
                 ))}
               </div>
               {tiers.support.length > 0 && <>
-                <h2 className="ps-tier-h">支撑体系<span>{tiers.support.length}</span><em>规则、技能、知识、规范与执行底座</em></h2>
-                <div className="ps-rails" role="tablist" aria-label="选择项目：支撑体系">
+                <h2 className="ps-tier-h" id="ps-tier-support">支撑体系<span>{tiers.support.length}</span><em>规则、技能、知识、规范与执行底座</em></h2>
+                <div className="ps-rails" role="group" aria-labelledby="ps-tier-support">
                   {tiers.support.map(({ item: p, children }) => (
                     <div key={p.id} className="ps-slot">
                       <Rail item={p} on={p.id === item?.id} onSelect={select} onKeyDown={onCartKey} />
@@ -592,7 +598,7 @@ export function ProjectsSpace({ state, navigate, adoptState, notify, ruleInstall
             {(data?.pending || (!data && loading)) && <p className="ps-loading" role="status">{data ? "读取各项目读数中…" : "读取名册中…"}</p>}
           </section>
           {item && !item.pending && (
-            <section className="g5-screen" id="ps-screen" ref={screen} role="tabpanel" aria-labelledby={`ps-tab-${item.id}`} aria-live="polite">
+            <section className="g5-screen" id="ps-screen" ref={screen} role="region" aria-label={`${item.name} 档案`} aria-live="polite">
               <span className="scan" aria-hidden="true" />
               <Head item={item} pinBusy={pinBusy} onPin={pin} onDetail={() => setDetail(true)} />
               <Reads item={item} skillsOn={skillsOn} run={`${item.id}-${run}`} />
