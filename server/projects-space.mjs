@@ -76,7 +76,7 @@ export function attentionOf(item) {
   if (item.next?.stale) return { kind: "stale", text: "下一步可能过期", warn: true };
   if (item.unpushed > UNPUSHED_WARN) return { kind: "unpushed", text: `未推送 ${item.unpushed} 个`, warn: true };
   if (iss?.agent) return { kind: "agent", text: `待 Agent ${iss.agent} 张`, warn: false };
-  if (gh.state === "ok" && gh.prs) return { kind: "pr", text: `PR 待合并 ${gh.prs} 个`, warn: false };
+  if (gh.state === "ok" && gh.prs) return { kind: "pr", text: `PR 待合并 ${gh.prs}${gh.prsMore ? "+" : ""} 个`, warn: false };
   if (gh.state === "none") return { kind: "nogh", text: "没有 GitHub 远端", warn: true };
   return item.lastCommitAt
     ? { kind: "last", text: `最近提交 ${shortDate(item.lastCommitAt)}`, warn: false }
@@ -149,8 +149,10 @@ export function createProjectsSpace(repository, {
     if (panel.state !== "ok") return { state: "error", repoKey, message: panel.message || "GitHub 读取失败" };
     const issues = issueBreakdown(panel.issues);
     const prs = panel.openPrs?.state === "ok" ? panel.openPrs.items.length : null;
+    // 列表只取前 LIMITS 条：读满了标 prsMore / issues.truncated，界面写「20+」，不当成恰好 20（#132）。
+    const prsMore = panel.openPrs?.state === "ok" && panel.openPrs.truncated === true;
     return {
-      state: issues && prs !== null ? "ok" : "error", repoKey, issues, prs, raw: panel.issues,
+      state: issues && prs !== null ? "ok" : "error", repoKey, issues, prs, prsMore, raw: panel.issues,
       ...(issues && prs !== null ? {} : { message: "GitHub 部分读取失败" }),
       fetchedAt: panel.fetchedAt,
     };
@@ -171,7 +173,8 @@ export function createProjectsSpace(repository, {
     };
     const [doc, gh] = await Promise.all([
       readCard(entry.card).catch(() => ({ state: "error", message: "项目卡读不到" })),
-      githubFacts(match?.repoKey || entry.github, refresh),
+      // 远端以名册为准：名册没填 github 的（如 Hermes 本体，origin 是官方上游）不按本机扫描到的远端去读（#132）。
+      githubFacts(entry.github ? match?.repoKey || entry.github : "", refresh),
     ]);
     let git = { state: "unknown" }, current = null, file = null;
     if (item.dir === "ok") {
@@ -253,7 +256,7 @@ export function createProjectsSpace(repository, {
           projects: items.length,
           pinned: items.filter((i) => i.pinned).length,
           issues: known.reduce((n, i) => n + i.github.issues.open, 0),
-          issuesPartial: known.length < items.filter((i) => i.github.state !== "none").length,
+          issuesPartial: known.length < items.filter((i) => i.github.state !== "none").length || known.some((i) => i.github.issues.truncated),
           skillCalls: usage.state === "ok" ? items.reduce((n, i) => n + (i.skills?.calls || 0), 0) : null,
         },
         skillUsage: { state: usage.state, ...(usage.at ? { at: usage.at } : {}), ...(usage.scanning ? { scanning: true } : {}) },

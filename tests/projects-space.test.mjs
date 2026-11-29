@@ -219,6 +219,41 @@ test("名册条目先按名册 id（rosterId）对上本机登记，路径兜底
 
 // ---------- 接口 ----------
 
+test("名册没填 github 的项目不按本机 origin 读 GitHub；issue / PR 读满上限标 20+（#132）", macOnly(VOLUME_UUID), async () => {
+  const many = (n, extra = {}) => JSON.stringify(Array.from({ length: n }, (_, k) => ({ number: k + 1, title: `第 ${k + 1} 条`, labels: [], ...extra })));
+  const seen = [];
+  const app = await spaceFixture({
+    roster: { projects: [] },
+    gh: async (args) => {
+      seen.push(args.join(" "));
+      if (args[0] === "api") return JSON.stringify({ default_branch: "main", private: true });
+      if (args[0] === "pr") return args.includes("open") ? many(20) : "[]";
+      if (args[0] === "issue") return many(20);
+      return "[]";
+    },
+  });
+  try {
+    // 泄露项目的 origin 是 tester/leaky（像 Hermes 本体指向官方上游），名册故意不填 github
+    await writeFile(app.rosterPath, JSON.stringify({ projects: [
+      { id: "collab", name: "协同项目", path: app.paths.collab, github: "tester/collab" },
+      { id: "upstream", name: "上游补丁", path: app.paths.leaky },
+    ] }));
+    const s = (await app.call("/projects-space")).body;
+    const by = Object.fromEntries(s.items.map((i) => [i.id, i]));
+    assert.equal(by.upstream.github.state, "none");
+    assert.equal(by.upstream.attention.kind, "nogh");
+    assert.ok(!seen.some((c) => c.includes("tester/leaky")), "不该去读 origin 指向的上游仓库");
+
+    assert.equal(by.collab.github.issues.open, 20);
+    assert.equal(by.collab.github.issues.truncated, true);
+    assert.equal(by.collab.github.prsMore, true);
+    assert.equal(attentionOf({ ...by.collab, next: { stale: false } }).text, "PR 待合并 20+ 个");
+    assert.equal(s.totals.issuesPartial, true, "有项目读满上限时合计标不全");
+  } finally {
+    await app.close();
+  }
+});
+
 test("GET /api/projects-space：按名册列项目，读数、现在 / 下一步、30 天提交与要注意的事各自如实", macOnly(VOLUME_UUID), async () => {
   const app = await spaceFixture();
   try {

@@ -47,7 +47,7 @@ function Trace() {
 
 function Cart({ item, on, pressed, skillsOn, onSelect, onKeyDown }) {
   const hue = projectHue(item), wait = item.pending;
-  const issues = wait ? "··" : item.github?.state === "ok" ? pad2(item.github.issues.open) : item.github?.state === "none" ? "—" : "?";
+  const issues = wait ? "··" : item.github?.state === "ok" ? pad2(item.github.issues.open) + (item.github.issues.truncated ? "+" : "") : item.github?.state === "none" ? "—" : "?";
   const skills = wait ? "··" : skillsOn && item.skills ? pad2(item.skills.skills.length) : "—";
   const flag = wait ? { text: "读取中…" } : item.attention;
   return (
@@ -91,8 +91,8 @@ function Reads({ item, skillsOn, run }) {
   const s = skillsOn ? item.skills : null;
   return (
     <div className="g7-reads">
-      <ReadCell label="开着的 issue" value={i ? i.open : null} note={i ? split : ghNote} run={run} />
-      <ReadCell label="待合并 PR" value={gh.state === "ok" ? gh.prs : null} note={gh.state === "ok" ? "" : ghNote} run={run} />
+      <ReadCell label="开着的 issue" value={i ? i.open : null} note={i ? (i.truncated ? `只读了前 ${i.open} 条，实际更多${split ? " · " + split : ""}` : split) : ghNote} run={run} />
+      <ReadCell label="待合并 PR" value={gh.state === "ok" ? gh.prs : null} note={gh.state === "ok" ? (gh.prsMore ? `只读了前 ${gh.prs} 个，实际更多` : "") : ghNote} run={run} />
       <ReadCell label="未推送提交" value={item.unpushed} tone={item.unpushed > 10 ? "warn" : ""}
         note={item.unpushed == null ? "没有上游分支" : item.unpushed > 10 ? "该推了" : ""} run={run} />
       <ReadCell label="近 30 天提交" value={c ? c.total : null} tone="cyan" note={c ? `${c.activeDays} 天有提交` : item.commits.state === "none" ? "不是 Git 仓库" : "读不到"} run={run} />
@@ -136,8 +136,8 @@ function Now({ item, run, reduced }) {
   // 下一步下面的小清单：三项读数，0 的置灰；读不到的写“—”。
   const todo = [
     ["未推送提交", item.unpushed, "warn"],
-    ["待合并 PR", gh.state === "ok" ? gh.prs : null, ""],
-    ["开着的 issue（含待分流）", iss ? iss.open : null, ""],
+    ["待合并 PR", gh.state === "ok" ? (gh.prsMore ? `${gh.prs}+` : gh.prs) : null, ""],
+    ["开着的 issue（含待分流）", iss ? (iss.truncated ? `${iss.open}+` : iss.open) : null, ""],
   ];
   const explicit = ["agent", "human", "top", "table"].includes(next.src);
   return (

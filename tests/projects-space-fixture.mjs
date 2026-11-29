@@ -18,7 +18,7 @@ export async function spaceFixture({ roster, gh, staticRoot, skillUsage, space }
   await writeFile(rosterPath, JSON.stringify(roster ?? { projects: [
     { id: "collab", name: "协同项目", path: paths.collab, card: "10 项目/协同.md", github: "tester/collab" },
     { id: "bare", name: "无协议项目", path: paths.bare },
-    { id: "leaky", name: "泄露项目", path: paths.leaky },
+    { id: "leaky", name: "泄露项目", path: paths.leaky, github: "tester/leaky" },
     { id: "docs", name: "文档项目", path: paths.docs },
     { id: "gone", name: "已删项目", path: join(dir, "不存在") },
     { id: "outside", name: "没扫描", path: outside },
