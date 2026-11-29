@@ -48,6 +48,9 @@ export function parseRoster(raw, { home = homedir() } = {}) {
       // 项目关系页（#78）用：只在名册写了才带上，不改其他调用方看到的字段。type 不认识记 unknown；relations 原样留给关系模块校验。
       ...(typeof p.type === "string" ? { type: ROSTER_TYPES.includes(p.type) ? p.type : "unknown" } : {}),
       ...(Array.isArray(p.relations) ? { relations: p.relations.slice(0, 50) } : {}),
+      // 项目空间分层（#134）用：存续分类原样带上（如「活跃」「冻结」）；parent 是展示用挂靠，只认合法 id，不能挂自己。
+      ...(text(p.category, 20) ? { category: text(p.category, 20) } : {}),
+      ...(typeof p.parent === "string" && ID.test(p.parent) && p.parent !== p.id ? { parent: p.parent } : {}),
     });
   }
   return { state: "ok", projects, skipped, ...(text(data?.version, 60) ? { version: text(data.version, 60) } : {}) };

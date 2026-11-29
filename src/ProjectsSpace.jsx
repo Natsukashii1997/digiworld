@@ -14,6 +14,7 @@ import { ProjectContext } from "./ProjectContext.jsx";
 import { ProjectRules } from "./RuleInstall.jsx";
 import { ProjectLaunch } from "./ProjectsV16.jsx";
 import { projectHue } from "./project-hues.js";
+import { tierItems, isFrozen, splitName, TYPE_LABEL } from "./project-tiers.js";
 import { ProjectRelations, RelationStats, useRelations } from "./ProjectRelations.jsx";
 import "./projects-space.css";
 
@@ -46,22 +47,23 @@ function Trace() {
 }
 
 function Cart({ item, on, pressed, skillsOn, onSelect, onKeyDown }) {
-  const hue = projectHue(item), wait = item.pending;
+  const hue = projectHue(item), wait = item.pending, frozen = isFrozen(item), split = splitName(item.name);
   const issues = wait ? "··" : item.github?.state === "ok" ? pad2(item.github.issues.open) + (item.github.issues.truncated ? "+" : "") : item.github?.state === "none" ? "—" : "?";
   const skills = wait ? "··" : skillsOn && item.skills ? pad2(item.skills.skills.length) : "—";
   const flag = wait ? { text: "读取中…" } : item.attention;
   return (
     <button type="button" role="tab" id={`ps-tab-${item.id}`} aria-controls="ps-screen" aria-selected={on} tabIndex={on ? 0 : -1}
-      className={`g5-cart cart-x pcb${pressed ? " press" : ""}${wait ? " wait" : ""}`} data-ps-cart={item.id} style={{ "--hue": hue.hue }}
-      aria-label={`${item.name}：${flag.text}`} onClick={() => onSelect(item.id)} onKeyDown={onKeyDown}>
+      className={`g5-cart cart-x pcb${pressed ? " press" : ""}${wait ? " wait" : ""}${frozen ? " frozen" : ""}`} data-ps-cart={item.id} style={{ "--hue": hue.hue }}
+      aria-label={`${item.name}${frozen ? "（冻结）" : ""}：${flag.text}`} onClick={() => onSelect(item.id)} onKeyDown={onKeyDown}>
       <span className="board">
         <Trace />
         <span className="chip"><span className="g5-mono"><Mono code={hue.code} /></span></span>
         <span className="tx">
-          <span className="nm"><b title={item.name}>{item.name}</b>{item.pinned && <i className="pin" data-ps-pin title="已置顶" />}</span>
-          <span className="sub">{hue.sub || item.path}</span>
+          <span className="nm"><b title={item.name}>{split ? split.en : item.name}</b>{item.pinned && <i className="pin" data-ps-pin title="已置顶" />}</span>
+          <span className="sub">{split ? split.zh : hue.sub || item.path}</span>
         </span>
         <span className="no">{pad2(item.no)}</span>
+        {frozen && <span className="ps-frozen-tag" aria-hidden="true">冻结</span>}
       </span>
       <span className="cshell">
         <i className={`led pwr${item.lit ? " on" : ""}`} title={item.lit ? "近 7 天有提交" : "近 7 天没有提交"} />
@@ -70,6 +72,37 @@ function Cart({ item, on, pressed, skillsOn, onSelect, onKeyDown }) {
       </span>
       <span className="pins" aria-hidden="true" />
     </button>
+  );
+}
+
+// 支撑体系（能力 / 底座）的小号横条（#134）：和卡带同一套选中与键盘切换，只留一行状态，不放液晶读数。
+function Rail({ item, on, onSelect, onKeyDown }) {
+  const hue = projectHue(item), frozen = isFrozen(item);
+  const flag = item.pending ? { text: "读取中…" } : item.attention;
+  return (
+    <button type="button" role="tab" id={`ps-tab-${item.id}`} aria-controls="ps-screen" aria-selected={on} tabIndex={on ? 0 : -1}
+      className={`ps-rail${frozen ? " frozen" : ""}`} data-ps-cart={item.id} style={{ "--hue": hue.hue }}
+      aria-label={`${item.name}${frozen ? "（冻结）" : ""}：${flag.text}`} onClick={() => onSelect(item.id)} onKeyDown={onKeyDown}>
+      <span className="g5-mono"><Mono code={hue.code} /></span>
+      <b className="nm" title={item.name}>{item.name}</b>
+      <span className="kind">{frozen ? "冻结" : TYPE_LABEL[item.type] || "支撑"}</span>
+      <span className={`st${flag.warn ? " warn" : ""}`}>{flag.text}</span>
+    </button>
+  );
+}
+
+// 附属件（名册 parent）挂在所属项目下：一行小按钮，点开照常看它自己的档案屏。
+function Kids({ list, current, onSelect, onKeyDown }) {
+  if (!list.length) return null;
+  return (
+    <span className="ps-kids">
+      {list.map((k) => (
+        <button key={k.id} type="button" role="tab" id={`ps-tab-${k.id}`} aria-controls="ps-screen" aria-selected={k.id === current} tabIndex={k.id === current ? 0 : -1}
+          className="ps-kid" data-ps-cart={k.id} onClick={() => onSelect(k.id)} onKeyDown={onKeyDown}>
+          <span className="lead" aria-hidden="true">含</span><span className="nm" title={k.name}>{k.name}</span>
+        </button>
+      ))}
+    </span>
   );
 }
 
@@ -365,7 +398,8 @@ export function ProjectsSpace({ state, navigate, adoptState, notify, ruleInstall
   }, []);
   useEffect(() => { void load(); }, [load]);
 
-  const items = data?.items || [];
+  const tiers = tierItems(data?.items || []);
+  const items = tiers.order;
   const item = items.find((i) => i.id === current) || items[0] || null;
   const skillsOn = data?.skillUsage?.state === "ok";
   // 实战在后台统计时，隔几秒看一眼统计有没有更新，更新了重读一次（最多看 5 分钟）。
@@ -533,9 +567,27 @@ export function ProjectsSpace({ state, navigate, adoptState, notify, ruleInstall
       ) : (
         <div className="g5-stage">
           <section className="g5-rack" aria-label="项目图鉴">
-            <div className="g5-carts" role="tablist" aria-label="选择项目">
-              {items.map((p) => <Cart key={p.id} item={p} on={p.id === item?.id} pressed={pressed === p.id}
-                skillsOn={skillsOn} onSelect={select} onKeyDown={onCartKey} />)}
+            <div className="ps-tiers">
+              <h2 className="ps-tier-h">产品项目<span>{tiers.products.length}</span></h2>
+              <div className="g5-carts ps-products" role="tablist" aria-label="选择项目：产品项目">
+                {tiers.products.map(({ item: p, children }) => (
+                  <div key={p.id} className="ps-slot">
+                    <Cart item={p} on={p.id === item?.id} pressed={pressed === p.id} skillsOn={skillsOn} onSelect={select} onKeyDown={onCartKey} />
+                    <Kids list={children} current={item?.id} onSelect={select} onKeyDown={onCartKey} />
+                  </div>
+                ))}
+              </div>
+              {tiers.support.length > 0 && <>
+                <h2 className="ps-tier-h">支撑体系<span>{tiers.support.length}</span><em>规则、技能、知识、规范与执行底座</em></h2>
+                <div className="ps-rails" role="tablist" aria-label="选择项目：支撑体系">
+                  {tiers.support.map(({ item: p, children }) => (
+                    <div key={p.id} className="ps-slot">
+                      <Rail item={p} on={p.id === item?.id} onSelect={select} onKeyDown={onCartKey} />
+                      <Kids list={children} current={item?.id} onSelect={select} onKeyDown={onCartKey} />
+                    </div>
+                  ))}
+                </div>
+              </>}
             </div>
             {(data?.pending || (!data && loading)) && <p className="ps-loading" role="status">{data ? "读取各项目读数中…" : "读取名册中…"}</p>}
           </section>
