@@ -98,6 +98,7 @@
   .g5-carts { display: flex; gap: 8px; margin: 0 -16px; padding: 2px 16px 12px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: 16px; scrollbar-width: none; }
   .g5-carts::-webkit-scrollbar { display: none; }
   .g5-cart { flex: none; width: 150px; scroll-snap-align: start; }
+  .ps-slot { flex: none; scroll-snap-align: start; }  /* #134 卡带外多了一层：这层不许被压窄，宽度仍由卡带自己定 */
   .g5-screen { margin: 10px -16px 0; padding: 20px 16px 22px; border-radius: 0; border-left: 0; border-right: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -320,3 +321,39 @@
   .ps-sec-h .sum { flex-basis: 100%; }
 }
 @media (prefers-reduced-motion: reduce) { .ps-next .caret { display: none; } }
+
+/* ---------- 两层（#134，2026-11-29 定稿）：产品项目卡带 + 支撑体系横条；冻结同层排后；附属件挂在所属项目下 ---------- */
+.ps-tiers { display: grid; gap: 10px; }
+.ps-tier-h { display: flex; align-items: baseline; gap: 8px; margin: 0; font: 700 var(--fs-caption) var(--sans); color: var(--text-2); }
+.ps-tier-h span { font: 600 var(--fs-label) var(--mono, ui-monospace, monospace); color: var(--muted); }
+.ps-tier-h em { margin-left: auto; font: 400 var(--fs-label) var(--sans); font-style: normal; color: var(--muted); }
+.ps-tier-h + .g5-carts, .ps-tier-h + .ps-rails { margin-bottom: 18px; }
+.g5-carts.ps-products { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+.ps-slot { display: grid; align-content: start; gap: 6px; min-width: 0; }
+/* 冻结：还是项目卡，虚线框、去色、「冻结」角标；选中时照常亮橙框 */
+.g5-cart.pcb.frozen { border-style: dashed; border-color: var(--line-2); background: var(--panel); box-shadow: none; }
+.g5-cart.pcb.frozen .board { filter: grayscale(0.85) brightness(0.8); }
+.g5-cart.pcb.frozen .cshell .flag, .g5-cart.pcb.frozen .reads { opacity: 0.7; }
+.g5-cart.pcb.frozen[aria-selected="true"] { border-style: solid; border-color: var(--orange); }
+.pcb .ps-frozen-tag { position: absolute; top: 34px; right: 10px; z-index: 2; padding: 1px 7px; border: 1px solid var(--line-3, var(--line-2)); border-radius: var(--r-xs, 4px); background: var(--hw-pit); color: var(--text-2); font: 700 var(--fs-label) var(--sans); letter-spacing: 0.08em; }
+/* 支撑体系横条 */
+.ps-rails { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 12px; }
+.ps-rail { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; grid-template-rows: auto auto; align-items: center; gap: 4px 10px; min-height: 44px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-s); background: var(--panel); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.ps-rail .g5-mono { grid-row: span 2; color: var(--hue); }
+.ps-rail .nm { min-width: 0; font: 700 var(--fs-caption) var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ps-rail .kind { padding: 0 7px; border: 1px solid var(--line-2); border-radius: var(--r-pill, 999px); color: var(--text-2); font: 500 var(--fs-label) var(--sans); white-space: nowrap; }
+.ps-rail .st { grid-column: 2 / -1; min-width: 0; font: 500 var(--fs-label) var(--sans); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ps-rail .st.warn { color: var(--yellow); }
+.ps-rail:hover { border-color: var(--line-3, var(--line-2)); background: var(--panel-2); }
+.ps-rail:focus-visible, .ps-kid:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.ps-rail[aria-selected="true"] { border-color: var(--orange); background: var(--panel-2); }
+.ps-rail.frozen { border-style: dashed; }
+.ps-rail.frozen .g5-mono, .ps-rail.frozen .nm { opacity: 0.6; }
+.ps-rail.frozen[aria-selected="true"] { border-style: solid; }
+/* 附属件：所属项目下的一行小按钮 */
+.ps-kids { display: grid; gap: 4px; }
+.ps-kid { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 32px; padding: 0 10px; border: 1px dashed var(--line-2); border-radius: var(--r-s); background: transparent; color: var(--text-2); font: 500 var(--fs-label) var(--sans); text-align: left; cursor: pointer; }
+.ps-kid .lead { flex: none; color: var(--muted); }
+.ps-kid .nm { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ps-kid:hover { border-color: var(--line-3, var(--line-2)); color: var(--text); }
+.ps-kid[aria-selected="true"] { border-style: solid; border-color: var(--orange); color: var(--text); }

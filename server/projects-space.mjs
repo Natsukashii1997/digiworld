@@ -70,6 +70,9 @@ export function pickNext({ issues, top, tableNext, lastCommitAt, unpushed = null
 }
 
 // 卡带上“要注意的一件事”：简报 §4.3 的优先级，只取一条。
+// 分层要用的三项（#134）：名册没写的不带，页面按产品项目处理。
+const tierFields = (p) => ({ ...(p.type ? { type: p.type } : {}), ...(p.category ? { category: p.category } : {}), ...(p.parent ? { parent: p.parent } : {}) });
+
 export function attentionOf(item) {
   const gh = item.github, iss = gh.state === "ok" ? gh.issues : null;
   if (item.dir === "missing") return { kind: "missing", text: "本机找不到目录", warn: true };
@@ -168,6 +171,7 @@ export function createProjectsSpace(repository, {
       no,
       name: entry.name,
       path: displayPath(entry.path),
+      ...tierFields(entry),
       card: entry.card,
       projectId: match?.id || null,
       pinned: match?.active === true,
@@ -243,7 +247,7 @@ export function createProjectsSpace(repository, {
       const order = (x) => (x.pinned ? 0 : 1);
       // 只要名册：页面先按名册画出卡带，读数随后到（置顶按主库里的登记路径先排，和完整读取一致）。
       if (input.roster) {
-        const items = roster.projects.map((p, i) => ({ id: p.id, no: i + 1, name: p.name, path: displayPath(p.path),
+        const items = roster.projects.map((p, i) => ({ id: p.id, no: i + 1, name: p.name, path: displayPath(p.path), ...tierFields(p),
           pinned: matchProject(p, state?.connections?.projects)?.active === true, pending: true }));
         items.sort((a, b) => order(a) - order(b));
         return { ...base, roster: { state: "ok", path: roster.path, skipped: roster.skipped }, pending: true, items };
