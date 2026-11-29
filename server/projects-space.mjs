@@ -67,10 +67,10 @@ export function pickNext({ issues, top, tableNext, lastCommitAt, unpushed = null
   return { ...rest, ...(date ? { date } : {}), stale };
 }
 
-// 卡带上“要注意的一件事”：简报 §4.3 的优先级，只取一条。
 // 分层要用的三项（#134）：名册没写的不带，页面按产品项目处理。
 const tierFields = (p) => ({ ...(p.type ? { type: p.type } : {}), ...(p.category ? { category: p.category } : {}), ...(p.parent ? { parent: p.parent } : {}) });
 
+// 卡带上“要注意的一件事”：简报 §4.3 的优先级，只取一条。
 export function attentionOf(item) {
   const gh = item.github, iss = gh.state === "ok" ? gh.issues : null;
   if (item.dir === "missing") return { kind: "missing", text: "本机找不到目录", warn: true };

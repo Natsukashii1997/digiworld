@@ -32,6 +32,8 @@ test("挂靠成环或挂在附属件下面的不会消失，退回单列", () =>
   const t = tierItems([p("a", "product", { parent: "b" }), p("b", "product", { parent: "a" }), p("c", "product"), p("d", "product", { parent: "e" }), p("e", "product", { parent: "c" })]);
   assert.deepEqual(new Set(t.order.map((i) => i.id)), new Set(["a", "b", "c", "d", "e"]));
   assert.equal(t.order.length, 5);
+  const visual = [...t.products, ...t.support].flatMap((s) => [s.item.id, ...s.children.map((c) => c.id)]);
+  assert.deepEqual(t.order.map((i) => i.id), visual, "键盘顺序和画面顺序一致");
 });
 
 test("名册解析带上 category 与合法 parent，不认挂自己和非法 id", () => {

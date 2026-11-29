@@ -17,12 +17,11 @@ export function tierItems(items = []) {
   const live = (list) => [...list.filter((i) => !isFrozen(i)), ...list.filter(isFrozen)];
   const products = live(top.filter((i) => !SUPPORT_TYPES.includes(i.type))).map(slot);
   const support = live(top.filter((i) => SUPPORT_TYPES.includes(i.type))).map(slot);
-  const order = [...products, ...support].flatMap((s) => [s.item, ...s.children]);
   // 只挂一层。挂靠成环或挂在附属件下面的，顶层找不到：退回单列成产品卡，不让项目消失。
-  const seen = new Set(order.map((i) => i.id));
-  const lost = items.filter((i) => !seen.has(i.id));
-  for (const i of lost) products.push({ item: i, children: [] });
-  return { products, support, order: [...order, ...lost] };
+  const placed = new Set([...products, ...support].flatMap((s) => [s.item.id, ...s.children.map((c) => c.id)]));
+  for (const i of items) if (!placed.has(i.id)) products.push({ item: i, children: [] });
+  const order = [...products, ...support].flatMap((s) => [s.item, ...s.children]);
+  return { products, support, order };
 }
 
 // 项目名按「英文在前、中文在后」统一（2026-11-29 定）：卡带上英文占第一行、中文占第二行，不在 6 列里截断。
