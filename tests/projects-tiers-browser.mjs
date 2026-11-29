@@ -98,6 +98,20 @@ try {
     assert.equal(await pressed(page), "hermes-agent");
     ok("方向键：跨层按可见顺序，附属件紧跟父项，焦点跟着走");
 
+    // 方向键以焦点为基准：选中 A，Tab 把焦点挪到别的卡（不选中），按 → 落在焦点那张的下一张（审查 P2-05）
+    await page.locator('[data-ps-cart="work-desk"]').click();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    assert.equal(await page.evaluate(() => document.activeElement?.dataset.psCart), "trainee-hub", "Tab 两下焦点到第三张");
+    assert.equal(await pressed(page), "work-desk", "Tab 只挪焦点，不改选中");
+    await page.keyboard.press("ArrowRight");
+    assert.equal(await page.evaluate(() => document.activeElement?.dataset.psCart), "digital-twin");
+    assert.equal(await pressed(page), "digital-twin");
+    ok("方向键以拿着焦点的按钮为基准，不是当前选中的项目");
+
+    // 拆两行名字时，原副标题进读屏名字（审查 P3-02）
+    assert.match(await page.locator('[data-ps-cart="work-desk"]').getAttribute("aria-label"), /^NiumaHome 牛马之家（.+）：/);
+
     // Tab 能直接进到支撑层（没有 tabindex=-1 把整层挡在外面）
     assert.equal(await page.locator("[data-ps-cart][tabindex='-1']").count(), 0);
     await page.locator('[data-ps-cart="little-steps"]').focus();

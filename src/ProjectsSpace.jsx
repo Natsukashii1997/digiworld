@@ -55,7 +55,7 @@ function Cart({ item, on, pressed, skillsOn, onSelect, onKeyDown }) {
   return (
     <button type="button" id={`ps-tab-${item.id}`} aria-controls="ps-screen" aria-pressed={on}
       className={`g5-cart cart-x pcb${pressed ? " press" : ""}${wait ? " wait" : ""}${frozen ? " frozen" : ""}`} data-ps-cart={item.id} style={{ "--hue": hue.hue }}
-      aria-label={`${item.name}${frozen ? "（冻结）" : ""}：${flag.text}`} onClick={() => onSelect(item.id)} onKeyDown={onKeyDown}>
+      aria-label={`${item.name}${split && (hue.sub || item.path) ? `（${hue.sub || item.path}）` : ""}${frozen ? "（冻结）" : ""}：${flag.text}`} onClick={() => onSelect(item.id)} onKeyDown={onKeyDown}>
       <span className="board">
         <Trace />
         <span className="chip"><span className="g5-mono"><Mono code={hue.code} /></span></span>
@@ -458,8 +458,11 @@ export function ProjectsSpace({ state, navigate, adoptState, notify, ruleInstall
   function onCartKey(e) {
     const k = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
     if (!k || !items.length) return;
+    // 以拿着焦点的那个按钮为基准（Tab 走到别处但没选中时也对），不是当前选中的项目（审查 P2-05）。
+    const index = items.findIndex((i) => i.id === e.currentTarget.dataset.psCart);
+    if (index < 0) return;
     e.preventDefault();
-    const next = items[(items.findIndex((i) => i.id === item.id) + k + items.length) % items.length];
+    const next = items[(index + k + items.length) % items.length];
     select(next.id);
     document.getElementById(`ps-tab-${next.id}`)?.focus();
   }
