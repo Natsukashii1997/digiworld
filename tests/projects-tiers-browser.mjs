@@ -7,10 +7,10 @@ import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { spaceFixture } from "./projects-space-fixture.mjs";
 
-const { chromium } = createRequire(import.meta.url)(
-  process.env.PLAYWRIGHT_MODULE ||
-    "/Users/nat/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright",
-);
+const PW = process.env.PLAYWRIGHT_MODULE || "/Users/nat/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright";
+const { chromium } = createRequire(import.meta.url)(PW);
+// 读截图像素用（和 playwright 同一套依赖；PR 139 审查 P3-04：插针条要查真画出来的像素，不只查计算样式）
+const { PNG } = createRequire(import.meta.url)(join(PW, "../pngjs"));
 const app = await spaceFixture({ staticRoot: process.env.WORKBENCH_TEST_STATIC_ROOT || join(import.meta.dirname, "../dist"), roster: { projects: [] } });
 const P = app.paths;
 const R = (id, name, type, path, category, extra = {}) => ({ id, name, type, path, category, ...extra });
@@ -69,6 +69,14 @@ async function supportBoard(page, label) {
   assert.equal(b.edge, 0, "不再用随视口定宽的插针条元素");
   assert.equal(b.wires.length, 5);
   assert.ok(b.wires.every((w) => w.x >= 24 && w.x <= b.sw - 24 && w.top >= 0 && w.top <= 6), `${label}：每根走线都落在插针条下（${JSON.stringify(b)}）`);
+  // 滚到最右后，主板右端上沿那一截真画着插针：取上沿 6px 带里一行像素，亮暗交替（4px 亮、3px 暗）至少 8 次
+  const box = await page.locator(".ps-rails").boundingBox();
+  const shot = PNG.sync.read(await page.screenshot({ clip: { x: box.x + box.width - 24 - 80, y: box.y + 1, width: 80, height: 6 } }));
+  const lum = (x, y) => { const i = (y * shot.width + x) * 4; return shot.data[i] + shot.data[i + 1] + shot.data[i + 2]; };
+  const row = Array.from({ length: shot.width }, (_, x) => lum(x, Math.floor(shot.height / 2)));
+  const mid = (Math.max(...row) + Math.min(...row)) / 2;
+  const flips = row.slice(1).filter((v, x) => (v > mid) !== (row[x] > mid)).length;
+  assert.ok(Math.max(...row) - Math.min(...row) > 30 && flips >= 8, `${label}：滚到最右，上沿插针真画在那里（亮暗交替 ${flips} 次）`);
 
   const get = page.locator('.ps-kidtag[data-ps-cart="get-index"]'), kb = page.locator('.ps-rail[data-ps-cart="obsidian-kb"]');
   await kb.scrollIntoViewIfNeeded();
