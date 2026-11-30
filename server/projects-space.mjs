@@ -13,6 +13,7 @@ import {
 import { commitTimes, localDateKey, localDay } from "./project-activity.mjs";
 import { issueBreakdown, TRIAGE_LABELS } from "./project-github.mjs";
 import { unpushedCount } from "./savepoint-git.mjs";
+import { issueTotals } from "../src/projects-space-totals.js";
 
 export const PIN_LIMIT = 3;
 const DAY = 86400000, HOUR = 3600000;
@@ -37,7 +38,7 @@ export function matchProject(entry, projects = [], realPath = null) {
 
 // 下一步按简报 §4.2 的顺序取第一条；来自 CURRENT 且比最近提交早超过 3 天时标“可能过期”。
 // 都没写时（常浩 10-29 样稿 7F）：再取顶节“遗留”，仍没有就由读数推出——推送、合并 PR、分流 issue。
-export function pickNext({ issues, top, tableNext, lastCommitAt, unpushed = null, prs = null }) {
+export function pickNext({ issues, top, tableNext, lastCommitAt, unpushed = null, prs = null, prsMore = false }) {
   const byLabel = (label) =>
     (issues?.state === "ok" ? issues.items : [])
       .filter((i) => i.labels?.includes(label))
@@ -58,7 +59,8 @@ export function pickNext({ issues, top, tableNext, lastCommitAt, unpushed = null
     const triage = (issues?.state === "ok" ? issues.items : []).filter((i) => i.labels?.includes(TRIAGE_LABELS.triage)).length;
     const why = "顶节没写「下一步：」· 由读数推出";
     if (unpushed > 0) return { src: "derived", text: `推送 ${unpushed} 个本地提交`, from: why, stale: false };
-    if (prs > 0) return { src: "derived", text: `合并 ${prs} 个待合并 PR`, from: why, stale: false };
+    // 待合并 PR 读满上限时和卡片、小清单一样写「20+」（#132 审查 DWP133-P2-04）
+    if (prs > 0) return { src: "derived", text: `合并 ${prs}${prsMore ? "+" : ""} 个待合并 PR`, from: why, stale: false };
     if (triage) return { src: "derived", text: `分流 ${triage} 张待分流 issue`, from: why, stale: false };
     return { src: "none", text: "顶节没写下一步", from: "", stale: false };
   }
@@ -76,7 +78,7 @@ export function attentionOf(item) {
   if (item.next?.stale) return { kind: "stale", text: "下一步可能过期", warn: true };
   if (item.unpushed > UNPUSHED_WARN) return { kind: "unpushed", text: `未推送 ${item.unpushed} 个`, warn: true };
   if (iss?.agent) return { kind: "agent", text: `待 Agent ${iss.agent} 张`, warn: false };
-  if (gh.state === "ok" && gh.prs) return { kind: "pr", text: `PR 待合并 ${gh.prs} 个`, warn: false };
+  if (gh.state === "ok" && gh.prs) return { kind: "pr", text: `PR 待合并 ${gh.prs}${gh.prsMore ? "+" : ""} 个`, warn: false };
   if (gh.state === "none") return { kind: "nogh", text: "没有 GitHub 远端", warn: true };
   return item.lastCommitAt
     ? { kind: "last", text: `最近提交 ${shortDate(item.lastCommitAt)}`, warn: false }
@@ -149,8 +151,10 @@ export function createProjectsSpace(repository, {
     if (panel.state !== "ok") return { state: "error", repoKey, message: panel.message || "GitHub 读取失败" };
     const issues = issueBreakdown(panel.issues);
     const prs = panel.openPrs?.state === "ok" ? panel.openPrs.items.length : null;
+    // 列表只取前 LIMITS 条：读满了标 prsMore / issues.truncated，界面写「20+」，不当成恰好 20（#132）。
+    const prsMore = panel.openPrs?.state === "ok" && panel.openPrs.truncated === true;
     return {
-      state: issues && prs !== null ? "ok" : "error", repoKey, issues, prs, raw: panel.issues,
+      state: issues && prs !== null ? "ok" : "error", repoKey, issues, prs, prsMore, raw: panel.issues,
       ...(issues && prs !== null ? {} : { message: "GitHub 部分读取失败" }),
       fetchedAt: panel.fetchedAt,
     };
@@ -171,7 +175,9 @@ export function createProjectsSpace(repository, {
     };
     const [doc, gh] = await Promise.all([
       readCard(entry.card).catch(() => ({ state: "error", message: "项目卡读不到" })),
-      githubFacts(match?.repoKey || entry.github, refresh),
+      // 远端以名册为准（常浩 2026-11-30 定，#132 审查 DWP133-P2-01）：只读名册 github 登记的仓库。名册没填的（如 Hermes 本体，
+      // origin 是官方上游）不读；本机 origin 和名册不一致时也不跟着本机走。本机 repoKey 照旧留给项目上下文核对远端身份用。
+      githubFacts(entry.github || "", refresh),
     ]);
     let git = { state: "unknown" }, current = null, file = null;
     if (item.dir === "ok") {
@@ -199,8 +205,10 @@ export function createProjectsSpace(repository, {
           ? { src: "commit", title: git.subject, date: lastCommitAt.slice(0, 10), by: "",
               why: file?.state === "read" ? "CURRENT 没有可读的顶节" : file?.state === "absent" ? "没有 CURRENT" : "CURRENT 读不到" }
           : null,
-      next: pickNext({ issues: raw, top: current?.top, tableNext: current?.tableNext, lastCommitAt,
-        unpushed: git.state === "ok" ? git.unpushed : null, prs: github.state === "ok" ? github.prs : null }),
+      // GitHub 读数按整体算：issue、PR 有一样没读到，整张面板就是「读取失败」，卡片、档案屏、小清单、顶栏合计都不用它，
+      // 下一步也不拿剩下那一半去推（#132 审查 DWP133-P2-03）。
+      next: pickNext({ issues: github.state === "ok" ? raw : null, top: current?.top, tableNext: current?.tableNext, lastCommitAt,
+        unpushed: git.state === "ok" ? git.unpushed : null, prs: github.state === "ok" ? github.prs : null, prsMore: github.state === "ok" && github.prsMore === true }),
       commits: git.state === "ok" ? commitSummary(git.counts, days) : { state: git.state === "none" ? "none" : "error", ...(git.message ? { message: git.message } : {}) },
       skills: usage.state === "ok" ? usage.projects?.[entry.id] || { skills: [], calls: 0, sessions: 0, codex: [] } : null,
     });
@@ -245,15 +253,13 @@ export function createProjectsSpace(repository, {
         roster.projects.map((p, i) => inspectEntry(p, i + 1, state?.connections, days, input.refresh === true, usage)),
       );
       items.sort((a, b) => order(a) - order(b));
-      const known = items.filter((i) => i.github.state === "ok");
       return {
         ...base,
         roster: { state: "ok", path: roster.path, skipped: roster.skipped },
         totals: {
           projects: items.length,
           pinned: items.filter((i) => i.pinned).length,
-          issues: known.reduce((n, i) => n + i.github.issues.open, 0),
-          issuesPartial: known.length < items.filter((i) => i.github.state !== "none").length,
+          ...issueTotals(items),
           skillCalls: usage.state === "ok" ? items.reduce((n, i) => n + (i.skills?.calls || 0), 0) : null,
         },
         skillUsage: { state: usage.state, ...(usage.at ? { at: usage.at } : {}), ...(usage.scanning ? { scanning: true } : {}) },
