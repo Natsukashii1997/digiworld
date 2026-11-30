@@ -1,5 +1,5 @@
 // 项目空间第二版（电路卡带 7E，issue #10）浏览器回归：选卡带、置顶上限、实战未开启、名册读不到、
-// 编号按名册、置顶冲突自动重读、按名册刷新后能置顶、读取中先画卡带、只有 Codex 点名、1440 / 390 无横向溢出、控件不小于 44px、axe 无违规、减少动态效果时不跑流光、档案头只留文字、卡带文字在走线淡出带里。合成仓库与合成名册（projects-space-fixture.mjs）。
+// 编号按名册、置顶冲突自动重读、按名册刷新后能置顶、读取中先画卡带、只有 Codex 点名、1440 / 390 无横向溢出、控件不小于 44px、axe 无违规、减少动态效果时不跑流光、档案头只留文字、卡带文字在走线淡出带里、顶栏 issue 合计读满上限与读不到分开标（#132）。合成仓库与合成名册（projects-space-fixture.mjs）。
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
 import { mkdir, rm } from "node:fs/promises";
@@ -69,7 +69,8 @@ try {
     assert.equal(await page.locator(".projects-space .lcd svg > g:first-child").evaluateAll((gs) => gs.filter((g) => getComputedStyle(g).display !== "none").length), 0, "液晶数不画不亮像素的暗格");
     assert.equal(await page.locator(".projects-space .lcd svg g.on").count(), 0, "液晶数不用逐格渐亮（Safari 里会停在半透明）");
     assert.deepEqual(await page.locator(".projects-space .lcd svg").evaluateAll((ss) => [...new Set(ss.map((s) => s.getBoundingClientRect().height))].sort()), [21, 28], "点阵按整数倍原尺寸画，不缩放");
-    assert.match(await page.locator(".cnt").nth(1).locator("small").textContent(), /有项目读不到/, "有项目 GitHub 读不到时合计注明");
+    assert.equal(await page.locator(".cnt").nth(1).locator("small").textContent(), "开着的 issue · 有项目读不到", "有项目 GitHub 读不到时合计注明");
+    assert.equal(await page.locator(".cnt").nth(1).locator(".more").count(), 0, "没有项目读满上限时数字后面不跟 +");
     ok("卡带按名册排、默认选第一盘；档案头摘要、要注意的事、下一步取数、实战默认开启；液晶数无暗格、不缩放");
 
     await page.locator('[data-ps-cart="gone"]').click();
@@ -243,6 +244,29 @@ try {
     }
     await board.close();
     ok("分节标题四节、热力条 30 格、前三领奖台 + 第 4–10 名对齐、其余在右下且能展开；1440 / 390 无溢出、44px、axe 无违规");
+  }
+
+  // ---- 合计读满上限（#132 审查 DWP133-P2-02）：没有项目读不到，只是有项目 issue 读满 20 条 → 数字后跟 +、标签写「至少」 ----
+  {
+    const many = (n) => JSON.stringify(Array.from({ length: n }, (_, k) => ({ number: k + 1, title: `第 ${k + 1} 条`, labels: [] })));
+    const full = await spaceFixture({
+      staticRoot: process.env.WORKBENCH_TEST_STATIC_ROOT || join(import.meta.dirname, "../dist"),
+      gh: async (args) => (args[0] === "api" ? JSON.stringify({ default_branch: "main", private: true }) : args[0] === "issue" ? many(20) : "[]"),
+    });
+    try {
+      const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      const page = await context.newPage();
+      page.on("pageerror", (e) => errors.push(e.message));
+      await page.goto(full.url + "/#projects");
+      const cnt = page.locator(".cnt").nth(1);
+      await cnt.locator("small").filter({ hasText: "至少" }).waitFor();
+      assert.equal(await cnt.locator("small").textContent(), "开着的 issue · 至少");
+      assert.equal(await cnt.locator(".more").count(), 1, "合计数字后面跟一个 +");
+      ok("合计读满上限：数字后跟 +、标签写「至少」，不说有项目读不到");
+      await context.close();
+    } finally {
+      await full.close();
+    }
   }
 
   // ---- 名册读不到：卡带架位置只给原因和去设置 ----

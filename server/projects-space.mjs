@@ -13,6 +13,7 @@ import {
 import { commitTimes, localDateKey, localDay } from "./project-activity.mjs";
 import { issueBreakdown, TRIAGE_LABELS } from "./project-github.mjs";
 import { unpushedCount } from "./savepoint-git.mjs";
+import { issueTotals } from "../src/projects-space-totals.js";
 
 export const PIN_LIMIT = 3;
 const DAY = 86400000, HOUR = 3600000;
@@ -173,8 +174,9 @@ export function createProjectsSpace(repository, {
     };
     const [doc, gh] = await Promise.all([
       readCard(entry.card).catch(() => ({ state: "error", message: "项目卡读不到" })),
-      // 远端以名册为准：名册没填 github 的（如 Hermes 本体，origin 是官方上游）不按本机扫描到的远端去读（#132）。
-      githubFacts(entry.github ? match?.repoKey || entry.github : "", refresh),
+      // 远端以名册为准（常浩 2026-11-30 定，#132 审查 DWP133-P2-01）：只读名册 github 登记的仓库。名册没填的（如 Hermes 本体，
+      // origin 是官方上游）不读；本机 origin 和名册不一致时也不跟着本机走。本机 repoKey 照旧留给项目上下文核对远端身份用。
+      githubFacts(entry.github || "", refresh),
     ]);
     let git = { state: "unknown" }, current = null, file = null;
     if (item.dir === "ok") {
@@ -248,15 +250,13 @@ export function createProjectsSpace(repository, {
         roster.projects.map((p, i) => inspectEntry(p, i + 1, state?.connections, days, input.refresh === true, usage)),
       );
       items.sort((a, b) => order(a) - order(b));
-      const known = items.filter((i) => i.github.state === "ok");
       return {
         ...base,
         roster: { state: "ok", path: roster.path, skipped: roster.skipped },
         totals: {
           projects: items.length,
           pinned: items.filter((i) => i.pinned).length,
-          issues: known.reduce((n, i) => n + i.github.issues.open, 0),
-          issuesPartial: known.length < items.filter((i) => i.github.state !== "none").length || known.some((i) => i.github.issues.truncated),
+          ...issueTotals(items),
           skillCalls: usage.state === "ok" ? items.reduce((n, i) => n + (i.skills?.calls || 0), 0) : null,
         },
         skillUsage: { state: usage.state, ...(usage.at ? { at: usage.at } : {}), ...(usage.scanning ? { scanning: true } : {}) },

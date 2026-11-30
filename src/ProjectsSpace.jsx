@@ -14,6 +14,7 @@ import { ProjectContext } from "./ProjectContext.jsx";
 import { ProjectRules } from "./RuleInstall.jsx";
 import { ProjectLaunch } from "./ProjectsV16.jsx";
 import { projectHue } from "./project-hues.js";
+import { issuesCaption } from "./projects-space-totals.js";
 import { ProjectRelations, RelationStats, useRelations } from "./ProjectRelations.jsx";
 import "./projects-space.css";
 
@@ -506,7 +507,7 @@ export function ProjectsSpace({ state, navigate, adoptState, notify, ruleInstall
         <h1>项目空间<span className="en">PROJECTS</span></h1>
         {overview ? <div className="counts">
           <span className="cnt"><span className="lcd"><Count value={(totals?.projects ?? 0)} run={data?.at} px={3} /></span><small>项目</small></span>
-          <span className="cnt"><span className="lcd cyan">{totals ? <Count value={(totals.issues)} run={data?.at} px={3} /> : <b className="dash">—</b>}</span><small>{totals?.issuesPartial ? "开着的 issue · 有项目读不到" : "开着的 issue"}</small></span>
+          <span className="cnt"><span className="lcd cyan">{totals ? <><Count value={(totals.issues)} run={data?.at} px={3} />{totals.issuesTruncated && <LcdText text="+" px={3} label={null} className="more" />}</> : <b className="dash">—</b>}</span><small>{issuesCaption(totals)}</small></span>
           <span className="cnt"><span className="lcd violet">{totals?.skillCalls != null ? <Count value={(totals.skillCalls)} run={data?.at} px={3} /> : <b className="dash">—</b>}</span><small>近 30 天技能调用</small></span>
         </div> : <RelationStats data={rel.data} />}
         <span className="grow" />

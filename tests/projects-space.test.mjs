@@ -219,7 +219,7 @@ test("名册条目先按名册 id（rosterId）对上本机登记，路径兜底
 
 // ---------- 接口 ----------
 
-test("名册没填 github 的项目不按本机 origin 读 GitHub；issue / PR 读满上限标 20+（#132）", macOnly(VOLUME_UUID), async () => {
+test("远端以名册为准：名册没填 github 不读、名册与本机 origin 不一致读名册；issue / PR 读满上限标 20+（#132）", macOnly(VOLUME_UUID), async () => {
   const many = (n, extra = {}) => JSON.stringify(Array.from({ length: n }, (_, k) => ({ number: k + 1, title: `第 ${k + 1} 条`, labels: [], ...extra })));
   const seen = [];
   const app = await spaceFixture({
@@ -235,7 +235,8 @@ test("名册没填 github 的项目不按本机 origin 读 GitHub；issue / PR �
   try {
     // 泄露项目的 origin 是 tester/leaky（像 Hermes 本体指向官方上游），名册故意不填 github
     await writeFile(app.rosterPath, JSON.stringify({ projects: [
-      { id: "collab", name: "协同项目", path: app.paths.collab, github: "tester/collab" },
+      // 协同项目本机 origin 是 tester/collab，名册故意登记成 tester/renamed：以名册为准（DWP133-P2-01，常浩 11-30 定）
+      { id: "collab", name: "协同项目", path: app.paths.collab, github: "tester/renamed" },
       { id: "upstream", name: "上游补丁", path: app.paths.leaky },
     ] }));
     const s = (await app.call("/projects-space")).body;
@@ -243,12 +244,16 @@ test("名册没填 github 的项目不按本机 origin 读 GitHub；issue / PR �
     assert.equal(by.upstream.github.state, "none");
     assert.equal(by.upstream.attention.kind, "nogh");
     assert.ok(!seen.some((c) => c.includes("tester/leaky")), "不该去读 origin 指向的上游仓库");
+    assert.ok(seen.some((c) => c.includes("tester/renamed")), "读名册登记的仓库");
+    assert.ok(!seen.some((c) => c.includes("tester/collab")), "名册和本机 origin 不一致时不跟着本机走");
+    assert.equal(by.collab.github.repoKey, "tester/renamed");
 
     assert.equal(by.collab.github.issues.open, 20);
     assert.equal(by.collab.github.issues.truncated, true);
     assert.equal(by.collab.github.prsMore, true);
     assert.equal(attentionOf({ ...by.collab, next: { stale: false } }).text, "PR 待合并 20+ 个");
-    assert.equal(s.totals.issuesPartial, true, "有项目读满上限时合计标不全");
+    assert.equal(s.totals.issuesPartial, false, "读满上限不算读不到");
+    assert.equal(s.totals.issuesTruncated, true, "有项目读满上限时合计只是下限");
   } finally {
     await app.close();
   }
@@ -311,6 +316,7 @@ test("GET /api/projects-space：按名册列项目，读数、现在 / 下一步
     assert.equal(s.totals.projects, 6);
     assert.equal(s.totals.issues, 3);
     assert.equal(s.totals.issuesPartial, true);
+    assert.equal(s.totals.issuesTruncated, false);
     assert.equal(s.totals.skillCalls, null);
     assert.deepEqual(s.skillUsage, { state: "empty", scanning: true });
     assert.ok(!app.calls.some((a) => a.includes("--label")), "不用 --label 过滤");
