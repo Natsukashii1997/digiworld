@@ -62,13 +62,16 @@ async function supportBoard(page, label) {
       const x = w.getBoundingClientRect();
       return { x: x.left - r.left - el.clientLeft + el.scrollLeft, top: x.top - r.top - el.clientTop };
     });
-    return { attach: cs.backgroundAttachment.split(",")[0].trim(), size: cs.backgroundSize.split(",")[0].trim(), sw: el.scrollWidth, scrolled: el.scrollLeft, edge: el.querySelectorAll(".edge").length, wires };
+    return { attach: cs.backgroundAttachment.split(",")[0].trim(), size: cs.backgroundSize.split(",")[0].trim(), sw: el.scrollWidth, cw: el.clientWidth, scrolled: el.scrollLeft, edge: el.querySelectorAll(".edge").length, wires };
   });
   assert.equal(b.attach, "local", `${label}：插针条随内容滚动`);
   assert.equal(b.size, "calc(100% - 48px) 6px");
   assert.equal(b.edge, 0, "不再用随视口定宽的插针条元素");
   assert.equal(b.wires.length, 5);
   assert.ok(b.wires.every((w) => w.x >= 24 && w.x <= b.sw - 24 && w.top >= 0 && w.top <= 6), `${label}：每根走线都落在插针条下（${JSON.stringify(b)}）`);
+  // 确实滚到了最右端，下面的截图才是主板最右那一截（PR 139 审查 P3-05：不然滚动失效时会截到视口右侧、假通过）
+  assert.ok(b.scrolled >= b.sw - b.cw - 1, `${label}：主板确实滚到最右端（${b.scrolled} / ${b.sw - b.cw}）`);
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   // 滚到最右后，主板右端上沿那一截真画着插针：取上沿 6px 带里一行像素，亮暗交替（4px 亮、3px 暗）至少 8 次
   const box = await page.locator(".ps-rails").boundingBox();
   const shot = PNG.sync.read(await page.screenshot({ clip: { x: box.x + box.width - 24 - 80, y: box.y + 1, width: 80, height: 6 } }));
