@@ -112,7 +112,7 @@ function Rail({ item, on, onSelect, onKeyDown }) {
 }
 
 // 支撑项目的附属件：不单占一格，做成所属项目右上角的小标签「含 ××」；点它照常打开它自己的档案屏。
-// 按钮本身 44px 高、透明，里面那枚小标签才是看得见的样子。
+// 按钮本身 44px 高、透明，里面那枚小标签才是看得见的样子；下半截压着所属项目右上角，那里的名字文字在点击上盖过它（见 CSS）。
 function KidTags({ list, current, onSelect, onKeyDown }) {
   if (!list.length) return null;
   return (
@@ -630,7 +630,6 @@ export function ProjectsSpace({ state, navigate, adoptState, notify, ruleInstall
               {tiers.support.length > 0 && <>
                 <h2 className="ps-tier-h" id="ps-tier-support">支撑体系<span>{tiers.support.length}</span><em>规则、技能、知识、规范与执行底座</em></h2>
                 <div className="ps-rails" role="group" aria-labelledby="ps-tier-support">
-                  <span className="edge" aria-hidden="true" />
                   {tiers.support.map(({ item: p, children }) => (
                     <div key={p.id} className="ps-slot" style={{ "--hue": projectHue(p).hue }}>
                       <Rail item={p} on={p.id === item?.id} onSelect={select} onKeyDown={onCartKey} />

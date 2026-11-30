@@ -1,5 +1,5 @@
 // 项目空间两层（#134）浏览器回归：按真实名册的规模和结构（17 项：产品 10 其中冻结 4、支撑 5 其中冻结 2、附属件 2 其中冻结 1）合成，
-// 查两层数量与顺序、冻结样式、附属件选中与档案屏、跨层方向键、Tab 能进每个按钮、分组与区域语义、1440 / 390 无横向溢出、axe、控制台。
+// 查两层数量与顺序、冻结样式、附属件选中与档案屏、跨层方向键、Tab 能进每个按钮、分组与区域语义、支撑主板插针条与 GET Index 角标点击区（#139）、1440 / 390 无横向溢出、axe、控制台。
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
@@ -52,6 +52,58 @@ async function open(width) {
 const pressed = (page) => page.locator("[data-ps-cart][aria-pressed=true]").getAttribute("data-ps-cart");
 const overflow = (page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
+// 支撑主板（#139 审查）：插针条随整条滚动内容铺满、每根走线都接到上沿；GET Index 的 44px 点击区整块在主板滚动区内、
+// 不压知识库名字；点角标打开 GET Index 自己的档案，再点知识库名字回到知识库。
+async function supportBoard(page, label) {
+  await page.locator(".ps-rails").evaluate((el) => { el.scrollLeft = el.scrollWidth; });
+  const b = await page.locator(".ps-rails").evaluate((el) => {
+    const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
+    const wires = [...el.querySelectorAll(".ps-rail .wire")].map((w) => {
+      const x = w.getBoundingClientRect();
+      return { x: x.left - r.left - el.clientLeft + el.scrollLeft, top: x.top - r.top - el.clientTop };
+    });
+    return { attach: cs.backgroundAttachment.split(",")[0].trim(), size: cs.backgroundSize.split(",")[0].trim(), sw: el.scrollWidth, scrolled: el.scrollLeft, edge: el.querySelectorAll(".edge").length, wires };
+  });
+  assert.equal(b.attach, "local", `${label}：插针条随内容滚动`);
+  assert.equal(b.size, "calc(100% - 48px) 6px");
+  assert.equal(b.edge, 0, "不再用随视口定宽的插针条元素");
+  assert.equal(b.wires.length, 5);
+  assert.ok(b.wires.every((w) => w.x >= 24 && w.x <= b.sw - 24 && w.top >= 0 && w.top <= 6), `${label}：每根走线都落在插针条下（${JSON.stringify(b)}）`);
+
+  const get = page.locator('.ps-kidtag[data-ps-cart="get-index"]'), kb = page.locator('.ps-rail[data-ps-cart="obsidian-kb"]');
+  await kb.scrollIntoViewIfNeeded();
+  const g = await page.evaluate(() => {
+    const rails = document.querySelector(".ps-rails"), btn = document.querySelector('.ps-kidtag[data-ps-cart="get-index"]');
+    const nm = document.querySelector('.ps-rail[data-ps-cart="obsidian-kb"] .nm');
+    const r = rails.getBoundingClientRect(), x = btn.getBoundingClientRect(), n = nm.getBoundingClientRect();
+    const vTop = r.top + rails.clientTop, vBottom = vTop + rails.clientHeight;
+    const hit = (px, py) => document.elementFromPoint(px, py)?.closest("[data-ps-cart]")?.dataset.psCart;
+    // 名字和点击区重叠那一块（有的话）取中点：要归知识库
+    const ox = [Math.max(x.left, n.left), Math.min(x.right, n.right)], oy = [Math.max(x.top, n.top), Math.min(x.bottom, n.bottom)];
+    const cross = ox[1] > ox[0] && oy[1] > oy[0];
+    return {
+      h: x.height, inTop: x.top - vTop, inBottom: vBottom - x.bottom, cross,
+      crossHit: cross ? hit((ox[0] + ox[1]) / 2, (oy[0] + oy[1]) / 2) : "obsidian-kb",
+      nameEnd: hit(n.right - 2, n.top + n.height / 2), nameStart: hit(n.left + 2, n.top + n.height / 2),
+      tagTop: hit(x.left + x.width / 2, x.top + 2), tagBottomRight: hit(x.right - 3, x.bottom - 2),
+    };
+  });
+  assert.ok(g.h >= 44, `${label}：GET Index 点击区不小于 44px`);
+  assert.ok(g.inTop >= -0.5 && g.inBottom >= -0.5, `${label}：点击区整块在主板滚动区内（${JSON.stringify(g)}）`);
+  assert.deepEqual([g.nameStart, g.nameEnd, g.crossHit, g.tagTop, g.tagBottomRight], ["obsidian-kb", "obsidian-kb", "obsidian-kb", "get-index", "get-index"],
+    `${label}：知识库名字（含和点击区重叠的那块）归知识库，点击区其余部分归 GET Index（${JSON.stringify(g)}）`);
+
+  await get.locator(".tag").click();
+  await page.locator("#ps-screen h2").filter({ hasText: "GET Index 索引维护" }).waitFor();
+  assert.equal(await pressed(page), "get-index");
+  assert.equal(await page.locator("[data-ps-cart][aria-pressed=true]").count(), 1);
+  assert.equal(await page.getByRole("region", { name: "GET Index 索引维护 档案" }).count(), 1);
+  await kb.locator(".nm").click();
+  await page.locator("#ps-screen h2").filter({ hasText: "Obsidian KB 知识库" }).waitFor();
+  assert.equal(await pressed(page), "obsidian-kb");
+  ok(`${label}：插针条铺满主板、走线接上沿；GET Index 点击区在板内、点名字不会误点到它，点角标 / 点名字各开各的档案`);
+}
+
 try {
   {
     const { page, context } = await open(1440);
@@ -95,6 +147,8 @@ try {
     ok("支撑主板：五项一行等宽、像素图标、三行文字；GET Index 是知识库上的角标");
     assert.doesNotMatch(await hermes.getAttribute("aria-label"), /冻结/, "活跃附属件不跟着标冻结");
     ok("冻结样式：卡带虚线框、去色、角标；活跃附属件不标冻结");
+
+    await supportBoard(page, "1440");
 
     // 附属件点开：档案屏换成它自己，区域名跟着变；只有它是按下状态
     await hermes.click();
@@ -149,6 +203,8 @@ try {
     const { page, context } = await open(390);
     assert.ok((await overflow(page)) <= 0, "390 无横向溢出");
     ok("390 无横向溢出");
+    assert.ok(await page.locator(".ps-rails").evaluate((el) => el.scrollWidth > el.clientWidth), "390 下主板在板内横向滚动");
+    await supportBoard(page, "390");
     await context.close();
   }
   assert.deepEqual(errors, []);
