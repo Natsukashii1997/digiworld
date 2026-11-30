@@ -115,6 +115,7 @@ test("下一步：ready-for-agent 编号最小 → ready-for-human → 顶节 �
   const why = "顶节没写「下一步：」· 由读数推出";
   assert.deepEqual(pickNext({ top: { next: "" }, unpushed: 12, prs: 1 }), { src: "derived", text: "推送 12 个本地提交", from: why, stale: false });
   assert.equal(pickNext({ unpushed: 0, prs: 2 }).text, "合并 2 个待合并 PR");
+  assert.equal(pickNext({ unpushed: 0, prs: 20, prsMore: true }).text, "合并 20+ 个待合并 PR", "PR 读满上限时推出的下一步也写 20+（DWP133-P2-04）");
   assert.equal(pickNext({ unpushed: null, prs: 0, issues: { state: "ok", items: [{ number: 9, labels: ["needs-triage"] }] } }).text, "分流 1 张待分流 issue");
 });
 
@@ -219,7 +220,36 @@ test("名册条目先按名册 id（rosterId）对上本机登记，路径兜底
 
 // ---------- 接口 ----------
 
-test("名册没填 github 的项目不按本机 origin 读 GitHub；issue / PR 读满上限标 20+（#132）", macOnly(VOLUME_UUID), async () => {
+test("GitHub 只读到一半（issue 和 PR 有一样失败）：整张面板算读取失败，下一步不拿剩下那一半去推（#132 审查 DWP133-P2-03）", macOnly(VOLUME_UUID), async () => {
+  const fail = () => { throw Object.assign(new Error("HTTP 502"), { code: 1, stderr: "HTTP 502" }); };
+  const app = await spaceFixture({
+    roster: { projects: [] },
+    gh: async (args) => {
+      const repo = args[args.indexOf("--repo") + 1] || args.at(-1);
+      if (args[0] === "api") return JSON.stringify({ default_branch: "main", private: true });
+      if (args[0] === "pr" && args.includes("open")) return repo.includes("noprs") ? fail() : JSON.stringify([{ number: 7, title: "PR", url: "u" }]);
+      if (args[0] === "issue") return repo.includes("noissues") ? fail() : JSON.stringify([{ number: 3, title: "修窄屏", url: "u3", labels: [{ name: "ready-for-agent" }] }]);
+      return "[]";
+    },
+  });
+  try {
+    await writeFile(app.rosterPath, JSON.stringify({ projects: [
+      { id: "noprs", name: "PR 读不到", path: app.paths.bare, github: "tester/noprs" },
+      { id: "noissues", name: "issue 读不到", path: app.paths.docs, github: "tester/noissues" },
+    ] }));
+    const s = (await app.call("/projects-space")).body;
+    const by = Object.fromEntries(s.items.map((i) => [i.id, i]));
+    for (const id of ["noprs", "noissues"]) assert.equal(by[id].github.state, "error", `${id} 整张面板算读取失败`);
+    assert.notEqual(by.noprs.next.src, "agent", "PR 读不到时，下一步不拿 issue 那一半去推");
+    assert.doesNotMatch(by.noprs.next.text, /修窄屏/);
+    assert.doesNotMatch(by.noissues.next.text, /合并/, "issue 读不到时，下一步不拿 PR 那一半去推");
+    assert.deepEqual([s.totals.issues, s.totals.issuesPartial, s.totals.issuesTruncated], [0, true, false], "顶栏合计两项都算读不到");
+  } finally {
+    await app.close();
+  }
+});
+
+test("远端以名册为准：名册没填 github 不读、名册与本机 origin 不一致读名册；issue / PR 读满上限标 20+（#132）", macOnly(VOLUME_UUID), async () => {
   const many = (n, extra = {}) => JSON.stringify(Array.from({ length: n }, (_, k) => ({ number: k + 1, title: `第 ${k + 1} 条`, labels: [], ...extra })));
   const seen = [];
   const app = await spaceFixture({
@@ -235,7 +265,8 @@ test("名册没填 github 的项目不按本机 origin 读 GitHub；issue / PR �
   try {
     // 泄露项目的 origin 是 tester/leaky（像 Hermes 本体指向官方上游），名册故意不填 github
     await writeFile(app.rosterPath, JSON.stringify({ projects: [
-      { id: "collab", name: "协同项目", path: app.paths.collab, github: "tester/collab" },
+      // 协同项目本机 origin 是 tester/collab，名册故意登记成 tester/renamed：以名册为准（DWP133-P2-01，常浩 11-30 定）
+      { id: "collab", name: "协同项目", path: app.paths.collab, github: "tester/renamed" },
       { id: "upstream", name: "上游补丁", path: app.paths.leaky },
     ] }));
     const s = (await app.call("/projects-space")).body;
@@ -243,12 +274,16 @@ test("名册没填 github 的项目不按本机 origin 读 GitHub；issue / PR �
     assert.equal(by.upstream.github.state, "none");
     assert.equal(by.upstream.attention.kind, "nogh");
     assert.ok(!seen.some((c) => c.includes("tester/leaky")), "不该去读 origin 指向的上游仓库");
+    assert.ok(seen.some((c) => c.includes("tester/renamed")), "读名册登记的仓库");
+    assert.ok(!seen.some((c) => c.includes("tester/collab")), "名册和本机 origin 不一致时不跟着本机走");
+    assert.equal(by.collab.github.repoKey, "tester/renamed");
 
     assert.equal(by.collab.github.issues.open, 20);
     assert.equal(by.collab.github.issues.truncated, true);
     assert.equal(by.collab.github.prsMore, true);
     assert.equal(attentionOf({ ...by.collab, next: { stale: false } }).text, "PR 待合并 20+ 个");
-    assert.equal(s.totals.issuesPartial, true, "有项目读满上限时合计标不全");
+    assert.equal(s.totals.issuesPartial, false, "读满上限不算读不到");
+    assert.equal(s.totals.issuesTruncated, true, "有项目读满上限时合计只是下限");
   } finally {
     await app.close();
   }
@@ -311,6 +346,7 @@ test("GET /api/projects-space：按名册列项目，读数、现在 / 下一步
     assert.equal(s.totals.projects, 6);
     assert.equal(s.totals.issues, 3);
     assert.equal(s.totals.issuesPartial, true);
+    assert.equal(s.totals.issuesTruncated, false);
     assert.equal(s.totals.skillCalls, null);
     assert.deepEqual(s.skillUsage, { state: "empty", scanning: true });
     assert.ok(!app.calls.some((a) => a.includes("--label")), "不用 --label 过滤");

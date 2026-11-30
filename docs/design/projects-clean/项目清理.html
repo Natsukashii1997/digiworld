@@ -1,0 +1,272 @@
+<title>数码世界项目清理</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* 版式：外壳是一页从上到下读的梳理报告（手机能读）；中间嵌一块 1440 宽的电脑版画板，整体等比缩放 */
+:root {
+  --bg: #0b0f1a; --panel: #121829; --panel-2: #182036; --line: rgba(170,190,255,.14); --line-2: rgba(170,190,255,.26);
+  --fg: #e8ecf7; --fg-2: #b3bdd6; --muted: #7d88a6;
+  --cyan: #4de3ff; --orange: #ff8a24; --yellow: #ffd166; --green: #a6e36e; --red: #ff6a6a; --violet: #a891ff;
+  --sans: "Noto Sans SC", "PingFang SC", system-ui, sans-serif; --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font: 15px/1.7 var(--sans); }
+.wrap { max-width: 1080px; margin: 0 auto; padding-block: 40px 80px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 56px; }
+h1 { font-size: clamp(26px, 4vw, 36px); line-height: 1.25; margin: 0 0 14px; text-wrap: balance; }
+h2 { font-size: 21px; margin: 0 0 6px; text-wrap: balance; }
+.eyebrow { font: 600 12px var(--mono); letter-spacing: .12em; color: var(--cyan); text-transform: uppercase; margin-bottom: 10px; }
+.lead { color: var(--fg-2); max-width: 68ch; margin: 0; }
+.lead b, p b { color: var(--fg); }
+.sec-note { color: var(--muted); font-size: 13px; margin: 0 0 18px; }
+.verdict { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-top: 24px; }
+.v { border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; background: var(--panel); }
+.v .n { font: 700 30px/1 var(--mono); }
+.v .l { font-weight: 600; margin-top: 6px; }
+.v .d { color: var(--muted); font-size: 13px; }
+.v.p .n { color: var(--cyan); } .v.s .n { color: var(--green); } .v.a .n { color: var(--violet); } .v.o .n { color: var(--yellow); }
+.group { display: grid; gap: 10px; margin-top: 18px; }
+.gh { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+.gh h3 { margin: 0; font-size: 16px; }
+.gh span { color: var(--muted); font-size: 13px; }
+.row { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 4px 18px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.row .nm { font-weight: 700; }
+.row .meta { font: 12px var(--mono); color: var(--muted); }
+.row .why { color: var(--fg-2); font-size: 14px; min-width: 0; }
+.tag { display: inline-block; font: 600 11px var(--sans); padding: 1px 7px; border-radius: 99px; border: 1px solid currentColor; margin-right: 6px; vertical-align: 1px; }
+.t-frozen { color: var(--muted); } .t-warn { color: var(--yellow); } .t-bug { color: var(--red); }
+@media (max-width: 640px) { .row { grid-template-columns: 1fr; } }
+.probs { display: grid; gap: 10px; counter-reset: p; padding: 0; margin: 0; list-style: none; }
+.probs li { padding: 12px 16px 12px 16px; border-left: 3px solid var(--line-2); background: var(--panel); border-radius: 0 8px 8px 0; color: var(--fg-2); }
+.probs li b { color: var(--fg); }
+.probs li.bug { border-left-color: var(--red); }
+/* 画板 */
+.stage { border: 1px solid var(--line-2); border-radius: 12px; overflow: hidden; background: #070a12; }
+.stage-cap { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 14px; border-bottom: 1px solid var(--line); font: 12px var(--mono); color: var(--muted); }
+.fit { position: relative; width: 100%; }
+.board { position: absolute; top: 0; left: 0; width: 1440px; transform-origin: 0 0; padding: 32px 40px 40px; background: radial-gradient(120% 60% at 50% 0%, #121a2e, #070a12 70%); }
+.ab-h { display: flex; align-items: baseline; gap: 14px; margin: 0 0 14px; }
+.ab-h b { font-size: 17px; }
+.ab-h i { font-style: normal; font: 12px var(--mono); color: var(--muted); }
+.ab-h em { font-style: normal; margin-left: auto; font-size: 12px; color: var(--muted); }
+.carts { display: grid; grid-template-columns: repeat(6, 1fr); gap: 16px; margin-bottom: 30px; }
+.cart { border: 1px solid rgba(180,200,255,.18); border-radius: 14px 14px 6px 6px; padding: 8px 8px 0; background: linear-gradient(180deg, rgba(46,60,96,.5), rgba(14,20,36,.85)); }
+.cart.sel { border-color: var(--orange); box-shadow: 0 8px 22px -14px rgba(255,138,36,.7); }
+.pcb { position: relative; height: 136px; border-radius: 8px 8px 4px 4px; padding: 12px 10px 10px; color: var(--hue); overflow: hidden;
+  background: radial-gradient(120% 90% at 30% 20%, color-mix(in srgb, var(--hue) 20%, #0a0f1d), color-mix(in srgb, var(--hue) 7%, #0b0f1a));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hue) 30%, transparent); }
+.pcb::after { content: ""; position: absolute; inset: 0; background: linear-gradient(115deg, rgba(255,255,255,.08) 0 24%, transparent 24%); }
+.chip { display: grid; place-items: center; width: 54px; height: 44px; border-radius: 3px; background: #05070d; font: 700 20px var(--mono); color: var(--hue); box-shadow: 0 0 0 1px color-mix(in srgb, var(--hue) 55%, transparent), 0 0 16px -4px var(--hue); }
+.no { position: absolute; top: 10px; right: 12px; font: 600 13px var(--mono); }
+.pcb .t { margin-top: 14px; color: var(--fg); font-weight: 700; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pcb .s { color: var(--fg-2); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shell { padding: 10px 10px 12px; display: grid; gap: 6px; font-size: 13px; }
+.shell .f { display: flex; justify-content: space-between; color: var(--muted); }
+.shell .f.w { color: var(--yellow); }
+.shell .r { display: flex; justify-content: space-between; font: 12px var(--mono); color: var(--muted); }
+.shell .r b { color: var(--cyan); }
+.shell .sub { font-size: 12px; color: var(--fg-2); border-top: 1px dashed var(--line-2); padding-top: 6px; }
+.cart.fz { border-style: dashed; border-color: rgba(180,200,255,.16); background: rgba(14,18,30,.75); }
+.cart.fz .pcb { filter: grayscale(.85) brightness(.75); }
+.cart.fz .shell { color: var(--muted); }
+.cart.fz .shell .r b { color: var(--muted); }
+.fzb { position: absolute; top: 52px; right: 10px; z-index: 1; font: 700 11px var(--sans); letter-spacing: .08em; color: #c9d1e6; padding: 2px 8px; border: 1px solid rgba(201,209,230,.5); border-radius: 4px; background: rgba(8,11,20,.7); }
+.names { display: grid; gap: 8px; }
+.nm-row { display: grid; grid-template-columns: minmax(0,1.3fr) minmax(0,1fr) minmax(0,1.4fr); gap: 4px 16px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); font-size: 14px; }
+.nm-row .new { font-weight: 700; }
+.nm-row .new em { font-style: normal; color: var(--cyan); }
+.nm-row .slug { font: 13px var(--mono); color: var(--fg-2); }
+.nm-row .old { color: var(--muted); font-size: 13px; min-width: 0; }
+.nm-row.q { border-color: rgba(255,209,102,.45); }
+.nm-head { color: var(--muted); font-size: 12px; background: none; border: 0; padding-block: 0; }
+@media (max-width: 640px) { .nm-row { grid-template-columns: 1fr; } }
+.led { width: 7px; height: 7px; border-radius: 50%; background: rgba(140,178,255,.2); align-self: center; }
+.led.on { background: var(--green); box-shadow: 0 0 5px rgba(166,227,110,.85); }
+.lower { display: grid; grid-template-columns: 1.55fr 1fr; gap: 28px; }
+.rails { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.rail { display: grid; grid-template-columns: 40px minmax(0,1fr) auto; gap: 4px 12px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: rgba(18,24,41,.85); }
+.rail .mc { grid-row: span 2; display: grid; place-items: center; width: 40px; height: 34px; border-radius: 3px; background: #05070d; color: var(--hue); font: 700 15px var(--mono); box-shadow: 0 0 0 1px color-mix(in srgb, var(--hue) 45%, transparent); }
+.rail .rt { font-weight: 700; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rail .rk { font-size: 11px; padding: 1px 7px; border-radius: 99px; color: var(--hue); border: 1px solid color-mix(in srgb, var(--hue) 50%, transparent); }
+.rail .rs { grid-column: 2 / -1; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rail.fz { opacity: .55; }
+.frozen { border: 1px dashed var(--line-2); border-radius: 10px; padding: 14px; background: rgba(12,16,28,.7); }
+.frozen .fl { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.fchip { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 6px; background: rgba(24,32,54,.6); color: var(--fg-2); font-size: 13px; filter: grayscale(.7); }
+.fchip i { font: 700 12px var(--mono); font-style: normal; color: var(--hue); width: 28px; }
+.fchip span { margin-left: auto; font-size: 11px; color: var(--muted); }
+/* 要定的事 */
+.asks { display: grid; gap: 14px; }
+.ask { border: 1px solid var(--line-2); border-radius: 12px; padding: 18px 20px; background: var(--panel); }
+.ask h3 { margin: 0 0 8px; font-size: 16px; }
+.ask dl { display: grid; grid-template-columns: 76px minmax(0,1fr); gap: 6px 14px; margin: 0; font-size: 14px; }
+.ask dt { color: var(--muted); }
+.ask dd { margin: 0; color: var(--fg-2); min-width: 0; }
+.ask dd b { color: var(--fg); }
+.rec { color: var(--green) !important; }
+.foot { color: var(--muted); font-size: 12px; border-top: 1px solid var(--line); padding-top: 16px; }
+</style>
+
+<div class="wrap">
+<header>
+  <div class="eyebrow">数码世界 · 项目空间 · 2026-11-29 核对</div>
+  <h1>17 张卡里，真正按项目经营的是 10 个</h1>
+  <p class="lead">这 17 条来自数字分身仓库里的项目名册。名册的用途是<b>告诉 Agent 哪些仓库可以派活、合并、巡检</b>，所以凡是要长期改代码的仓库都在里面，规则库、技能库、知识库的工程仓库、第三方程序的补丁也算。数码世界把它原样平铺成 17 张一样的卡，把「我在经营的产品」和「支撑这些产品的底座」混在一起，还没区分已经冻结的 7 个。</p>
+  <div class="verdict">
+    <div class="v p"><div class="n">10</div><div class="l">产品项目</div><div class="d">交付一个能用的东西或业务结果，6 个在做、4 个已冻结</div></div>
+    <div class="v s"><div class="n">5</div><div class="l">支撑体系，不是项目</div><div class="d">规则、技能、知识库、设计规范、执行引擎，长期维护但不按项目经营</div></div>
+    <div class="v a"><div class="n">2</div><div class="l">附属件，不该单列</div><div class="d">Hermes 本体补丁属于数字分身，GET 索引属于 Obsidian 知识库</div></div>
+    <div class="v o"><div class="n">1</div><div class="l">有重合要你定</div><div class="d">管培生工作台和牛马之家「带教」都在做培养路径</div></div>
+  </div>
+</header>
+
+<section>
+  <div class="eyebrow">逐条判定</div>
+  <h2>每一条是什么、凭什么这么分</h2>
+  <p class="sec-note">提交数据是今天从各仓库直接读的；「冻结」是你 11-27 在 agent-kit 深度梳理里定的。</p>
+
+  <div class="gh"><h3>产品项目 · 在做的 6 个</h3><span>保留独立项目空间</span></div>
+  <div class="group">
+    <div class="row"><div><div class="nm">驿窗 PostPane</div><div class="meta">近 30 天 456 次提交</div></div><div class="why">本机 AI 会话侧栏应用，最活跃的项目。</div></div>
+    <div class="row"><div><div class="nm">数字分身</div><div class="meta">近 30 天 391 次提交</div></div><div class="why">Hermes 中枢，飞书机器人、派单、定时任务都在这里；项目名册本身也放在这个仓库。<b>Hermes 本体（本地补丁）应挂在它下面。</b></div></div>
+    <div class="row"><div><div class="nm">牛马之家</div><div class="meta">近 30 天 89 次提交</div></div><div class="why">留学业务工作台（策略、营销、带教、Voice），常驻 5280 在用。</div></div>
+    <div class="row"><div><div class="nm">数码世界</div><div class="meta">近 30 天 85 次提交</div></div><div class="why">就是这个信息驾驶舱。卡上的「下一步可能过期」是真的：CURRENT 的下一步比最近提交早 3 天以上。</div></div>
+    <div class="row"><div><div class="nm">CarvoMOTO 汽配</div><div class="meta">近 30 天 64 次提交 · 无远端</div></div><div class="why">汽配出海获客，业务项目。没有 GitHub 远端是有意的（客户名单不上云）。</div></div>
+    <div class="row"><div><div class="nm"><span class="tag t-warn">重合</span>管培生工作台</div><div class="meta">共 7 次提交，最后 11-06</div></div><div class="why">团队版（约 12 人）管培生工作台，PRD 定稿后停在原型：<b>PR #20 等你过目合并已 23 天</b>。它的「培养路径排期、评审节点、进度」和牛马之家「带教 · 培养路径」做的是同一件事，后者是单人本地版且已在用。</div></div>
+  </div>
+
+  <div class="gh"><h3>产品项目 · 已冻结的 4 个</h3><span>是项目，但不该和在做的并排</span></div>
+  <div class="group">
+    <div class="row"><div><div class="nm"><span class="tag t-frozen">冻结</span>GitHub 快速中心</div><div class="meta">最后提交 11-22</div></div><div class="why">私人项目发现站。</div></div>
+    <div class="row"><div><div class="nm"><span class="tag t-frozen">冻结</span>ChatGPT 回答收藏器</div><div class="meta">最后提交 11-23</div></div><div class="why">把 ChatGPT / Claude 回答存进 Obsidian 的浏览器插件。和数码世界的收藏插件不重合：后者收的是小红书、抖音。</div></div>
+    <div class="row"><div><div class="nm"><span class="tag t-frozen">冻结</span>磁盘瘦身</div><div class="meta">最后提交 11-28</div></div><div class="why">菜单栏清理小工具，已挂进驿窗侧栏。</div></div>
+    <div class="row"><div><div class="nm"><span class="tag t-frozen">冻结</span>Little Steps 育儿记录</div><div class="meta">最后提交 11-21</div></div><div class="why">家庭育儿记录小程序。</div></div>
+  </div>
+
+  <div class="gh"><h3>支撑体系 · 5 个，不是项目</h3><span>名册要留着（Agent 要在里面干活），展示上降一级</span></div>
+  <div class="group">
+    <div class="row"><div><div class="nm">agent-kit</div><div class="meta">规则与流程</div></div><div class="why">全局坑、工程流程、钩子、协同路由。是一整套规则，你说的「非项目制的内容」最典型的一个。</div></div>
+    <div class="row"><div><div class="nm">自建技能库</div><div class="meta">技能</div></div><div class="why">自建技能的唯一存放处。数码世界「资产仓库」已经有专门的技能页，项目空间再放一张卡是重复。</div></div>
+    <div class="row"><div><div class="nm">Obsidian 知识库</div><div class="meta">知识 · 16 个文件</div></div><div class="why">知识库的进度和维护脚本，正文在 Vault 本机。<b>GET 索引维护是它的一个工具，应挂在它下面。</b></div></div>
+    <div class="row"><div><div class="nm"><span class="tag t-frozen">冻结</span>UI 设计体系</div><div class="meta">设计规范</div></div><div class="why">跨项目界面规范和验收标准，是一套规则文档。</div></div>
+    <div class="row"><div><div class="nm">agent-autoloop</div><div class="meta">执行引擎 · 近 30 天 225 次提交</div></div><div class="why">本机自动化中台（收事件、派给 Agent、问人）。代码量和活跃度都像产品，但它不直接给你交付结果，是数字分身派单用的底座。</div></div>
+  </div>
+
+  <div class="gh"><h3>附属件 · 2 个</h3><span>不单独成卡，挂到所属项目下</span></div>
+  <div class="group">
+    <div class="row"><div><div class="nm"><span class="tag t-bug">数据错</span>Hermes 本体（本地补丁）</div><div class="meta">近 30 天 2 次提交</div></div><div class="why">官方开源程序加几处本地补丁。卡上「PR 待合并 20、ISSUE 20」<b>读的是官方仓库</b>（那边开着 5 万多条），名册特意没填远端，数码世界却从仓库地址反推了上游。它还因此被标成最该注意的一张。</div></div>
+    <div class="row"><div><div class="nm"><span class="tag t-frozen">冻结</span>GET 索引维护</div><div class="meta">共 9 次提交</div></div><div class="why">Obsidian 知识库 KB-04 的索引工具，11-07 V1.3 定过「是否合并另行讨论」，这里只建议展示上挂靠，不动仓库。</div></div>
+  </div>
+</section>
+
+<section>
+  <div class="eyebrow">现在的呈现</div>
+  <h2>平铺 17 张卡的五个问题</h2>
+  <p class="sec-note">前两条是数据错误，属于修 bug，不等你定。</p>
+  <ul class="probs">
+    <li class="bug"><b>Hermes 本体的数字是官方仓库的。</b>PR 20、ISSUE 20 都不是你的，红色高亮也是误报。</li>
+    <li class="bug"><b>ISSUE 数在 20 封顶，看不出来。</b>驿窗实际 31 个、数字分身 55 个、管培生 27 个，卡上都显示 20。</li>
+    <li><b>冻结和在做的长得一样。</b>7 张冻结卡和 10 张活跃卡同等大小、同等颜色，第一眼分不出该看哪几张。</li>
+    <li><b>产品和底座混排。</b>agent-kit、技能库这类规则和资产，与牛马之家、驿窗这类产品抢同一个位置。</li>
+    <li><b>10 张卡的副标题是被截断的路径。</b>「~/Documents/ChatG…」没有信息量；6 个名字也被截断。</li>
+  </ul>
+</section>
+
+<section>
+  <div class="eyebrow">推荐呈现</div>
+  <h2>两层：产品项目、支撑体系</h2>
+  <p class="sec-note">11-29 按你的意见改：冻结的 4 个仍是项目卡，留在产品区，用虚线框、去色和「冻结」角标区分。卡带的样式、芯片、走线不变，名字按下方命名确认单的推荐写。下面是 1440 宽的电脑版画板，手机上整体缩小看。数字用的是今天核对的真实值。</p>
+  <div class="stage">
+    <div class="stage-cap"><span>项目空间 · 电脑版 1440</span><span>推荐方案</span></div>
+    <div class="fit" id="fit">
+      <div class="board" id="board">
+        <div class="ab-h"><b>产品项目</b><i>10</i><em>在做的在前，冻结的用冻结样式排在后面，点开照常看档案屏</em></div>
+        <div class="carts">
+          <div class="cart sel" style="--hue:#ffb86b"><div class="pcb"><div class="chip">PO</div><span class="no">01</span><div class="t">PostPane 驿窗</div><div class="s">本机会话侧栏</div></div>
+            <div class="shell"><div class="f"><span>PR 待合并 2 个</span><i class="led on"></i></div><div class="r"><span>ISSUE <b>20+</b></span><span>技能 <b>06</b></span></div></div></div>
+          <div class="cart" style="--hue:#a891ff"><div class="pcb"><div class="chip">DT</div><span class="no">02</span><div class="t">DigitalTwin 数字分身</div><div class="s">Hermes 中枢</div></div>
+            <div class="shell"><div class="f"><span>PR 待合并 17 个</span><i class="led on"></i></div><div class="r"><span>ISSUE <b>20+</b></span><span>技能 <b>03</b></span></div><div class="sub">含 Hermes Agent 本体补丁</div></div></div>
+          <div class="cart" style="--hue:#ffd166"><div class="pcb"><div class="chip">NM</div><span class="no">03</span><div class="t">NiumaHome 牛马之家</div><div class="s">留学业务工作台</div></div>
+            <div class="shell"><div class="f"><span>PR 待合并 2 个</span><i class="led on"></i></div><div class="r"><span>ISSUE <b>09</b></span><span>技能 <b>04</b></span></div></div></div>
+          <div class="cart" style="--hue:#4de3ff"><div class="pcb"><div class="chip">DW</div><span class="no">04</span><div class="t">DigiWorld 数码世界</div><div class="s">个人 AI 信息驾驶舱</div></div>
+            <div class="shell"><div class="f w"><span>下一步可能过期</span><i class="led"></i></div><div class="r"><span>ISSUE <b>15</b></span><span>技能 <b>01</b></span></div></div></div>
+          <div class="cart" style="--hue:#ff6a3d"><div class="pcb"><div class="chip">CM</div><span class="no">05</span><div class="t">CarvoMOTO 汽配出海</div><div class="s">汽配出海获客</div></div>
+            <div class="shell"><div class="f w"><span>没有 GitHub 远端</span><i class="led"></i></div><div class="r"><span>ISSUE <b>—</b></span><span>技能 <b>02</b></span></div></div></div>
+          <div class="cart" style="--hue:#c9b37a"><div class="pcb"><div class="chip">TR</div><span class="no">06</span><div class="t">TraineeHub 管培生工作台</div><div class="s">团队培养路径</div></div>
+            <div class="shell"><div class="f"><span>PR 待合并 1 个</span><i class="led"></i></div><div class="r"><span>ISSUE <b>20+</b></span><span>技能 <b>06</b></span></div></div></div>
+          <div class="cart fz" style="--hue:#ff8fb8"><div class="pcb"><div class="chip">GH</div><span class="no">07</span><span class="fzb">冻结</span><div class="t">GitHub Center 快速中心</div><div class="s">私人项目发现站</div></div>
+            <div class="shell"><div class="f"><span>冻结 · 最近提交 11-22</span><i class="led"></i></div><div class="r"><span>ISSUE <b>08</b></span><span>技能 <b>05</b></span></div></div></div>
+          <div class="cart fz" style="--hue:#7fd1ff"><div class="pcb"><div class="chip">CC</div><span class="no">08</span><span class="fzb">冻结</span><div class="t">ChatGPT Clipper 回答收藏器</div><div class="s">回答存进 Obsidian</div></div>
+            <div class="shell"><div class="f"><span>冻结 · 最近提交 11-23</span><i class="led"></i></div><div class="r"><span>ISSUE <b>00</b></span><span>技能 <b>01</b></span></div></div></div>
+          <div class="cart fz" style="--hue:#ff9a9a"><div class="pcb"><div class="chip">DS</div><span class="no">09</span><span class="fzb">冻结</span><div class="t">DiskSlim 磁盘瘦身</div><div class="s">菜单栏清理工具</div></div>
+            <div class="shell"><div class="f"><span>冻结 · 最近提交 11-28</span><i class="led"></i></div><div class="r"><span>ISSUE <b>01</b></span><span>技能 <b>01</b></span></div></div></div>
+          <div class="cart fz" style="--hue:#9aa6ff"><div class="pcb"><div class="chip">LS</div><span class="no">10</span><span class="fzb">冻结</span><div class="t">Little Steps 育儿记录</div><div class="s">家庭育儿小程序</div></div>
+            <div class="shell"><div class="f"><span>冻结 · 最近提交 11-21</span><i class="led"></i></div><div class="r"><span>ISSUE <b>01</b></span><span>技能 <b>00</b></span></div></div></div>
+        </div>
+        <div class="ab-h"><b>支撑体系</b><i>05</i><em>规则、技能、知识、规范、引擎</em></div>
+        <div class="rails" style="grid-template-columns:repeat(3,1fr)">
+          <div class="rail" style="--hue:#a6e36e"><span class="mc">AK</span><span class="rt">Agent Kit 协作底座</span><span class="rk">规则流程</span><span class="rs">PR 待合并 6 · 最近提交 11-28</span></div>
+          <div class="rail" style="--hue:#b4bfda"><span class="mc">SK</span><span class="rt">My Skills 自建技能库</span><span class="rk">技能</span><span class="rs">PR 待合并 4 · 详情在资产仓库</span></div>
+          <div class="rail" style="--hue:#6fd3c0"><span class="mc">OB</span><span class="rt">Obsidian KB 知识库</span><span class="rk">知识</span><span class="rs">含 GET Index 索引维护 · 最近提交 11-21</span></div>
+          <div class="rail" style="--hue:#8aa6ff"><span class="mc">AA</span><span class="rt">Agent Autoloop 执行中台</span><span class="rk">执行引擎</span><span class="rs">PR 待合并 2 · 最近提交 11-27</span></div>
+          <div class="rail fz" style="--hue:#e48ad0"><span class="mc">UI</span><span class="rt">UI System 设计体系</span><span class="rk">冻结</span><span class="rs">设计规范 · 最近提交 11-28</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="eyebrow">命名确认单 · 11-29</div>
+  <h2>英文在前、中文在后</h2>
+  <p class="sec-note">中间一列是文件夹名和 GitHub 仓库名。推荐的英文名都和现有文件夹、仓库对得上，所以<b>不用改任何文件夹和仓库名</b>：改的是各处显示的名字（数码世界、项目名册、GitHub 简介、仓库首页标题、侧栏分组、知识库项目卡）。黄框两条有别的选法，见下。</p>
+  <div class="names">
+    <div class="nm-row nm-head"><span>推荐名</span><span>文件夹 / 仓库</span><span>现在叫</span></div>
+    <div class="gh"><h3>产品 · 在做</h3></div>
+    <div class="nm-row"><span class="new"><em>PostPane</em> 驿窗</span><span class="slug">postpane</span><span class="old">现在：驿窗 PostPane</span></div>
+    <div class="nm-row"><span class="new"><em>DigitalTwin</em> 数字分身</span><span class="slug">digital-twin</span><span class="old">现在：数字分身</span></div>
+    <div class="nm-row q"><span class="new"><em>NiumaHome</em> 牛马之家</span><span class="slug">niuma-home</span><span class="old">现在：牛马之家；名册编号 work-desk</span></div>
+    <div class="nm-row"><span class="new"><em>DigiWorld</em> 数码世界</span><span class="slug">digiworld</span><span class="old">现在：个人 AI 工作台（数码世界）；仓库首页还写着旧名「归集」</span></div>
+    <div class="nm-row"><span class="new"><em>CarvoMOTO</em> 汽配出海</span><span class="slug">carvomoto</span><span class="old">现在：CarvoMOTO-汽配</span></div>
+    <div class="nm-row"><span class="new"><em>TraineeHub</em> 管培生工作台</span><span class="slug">trainee-hub</span><span class="old">现在：管培生工作台</span></div>
+    <div class="gh"><h3>产品 · 冻结</h3></div>
+    <div class="nm-row q"><span class="new"><em>GitHub Center</em> 快速中心</span><span class="slug">github-center</span><span class="old">现在：GitHub 快速中心；仓库首页写的是「Github·Tidings」</span></div>
+    <div class="nm-row"><span class="new"><em>ChatGPT Clipper</em> 回答收藏器</span><span class="slug">chatgpt-clipper</span><span class="old">现在：ChatGPT 回答收藏器</span></div>
+    <div class="nm-row"><span class="new"><em>DiskSlim</em> 磁盘瘦身</span><span class="slug">disk-slim</span><span class="old">现在：磁盘瘦身</span></div>
+    <div class="nm-row"><span class="new"><em>Little Steps</em> 育儿记录</span><span class="slug">little-steps</span><span class="old">现在：Little Steps 育儿记录；侧栏分组叫「婴儿工作台」</span></div>
+    <div class="gh"><h3>支撑体系</h3></div>
+    <div class="nm-row"><span class="new"><em>Agent Kit</em> 协作底座</span><span class="slug">agent-kit</span><span class="old">现在：agent-kit</span></div>
+    <div class="nm-row"><span class="new"><em>My Skills</em> 自建技能库</span><span class="slug">my-skills</span><span class="old">现在：自建技能库</span></div>
+    <div class="nm-row"><span class="new"><em>Obsidian KB</em> 知识库</span><span class="slug">obsidian-kb</span><span class="old">现在：Obsidian 知识库；知识库卡片叫「Obsidian 第二大脑改造」</span></div>
+    <div class="nm-row"><span class="new"><em>UI System</em> 设计体系</span><span class="slug">ui-system</span><span class="old">现在：UI 设计体系</span></div>
+    <div class="nm-row"><span class="new"><em>Agent Autoloop</em> 执行中台</span><span class="slug">agent-autoloop</span><span class="old">现在：agent-autoloop（执行底座引擎）</span></div>
+    <div class="gh"><h3>附属件</h3></div>
+    <div class="nm-row"><span class="new"><em>Hermes Agent</em> 本体补丁</span><span class="slug">~/.hermes/hermes-agent（不改）</span><span class="old">现在：Hermes 本体（本地补丁）；目录是 Hermes 运行位置、仓库是官方的，都不改</span></div>
+    <div class="nm-row"><span class="new"><em>GET Index</em> 索引维护</span><span class="slug">get-index</span><span class="old">现在：GET 索引维护</span></div>
+  </div>
+  <div class="asks" style="margin-top:18px">
+    <div class="ask"><h3>黄框一：牛马之家的英文名</h3><dl>
+      <dt>推荐</dt><dd class="rec">NiumaHome，和文件夹、仓库 niuma-home 一致，不用搬家。</dd>
+      <dt>另一种</dt><dd>WorkDesk（名册编号用过 work-desk），但文件夹和仓库要改名，常驻 5280 服务的路径要跟着改。</dd></dl></div>
+    <div class="ask"><h3>黄框二：GitHub 快速中心的英文名</h3><dl>
+      <dt>推荐</dt><dd class="rec">GitHub Center，和 github-center 一致。</dd>
+      <dt>另一种</dt><dd>GitHub Tidings（仓库首页现在的叫法），文件夹和仓库要改成 github-tidings，它有从主目录直接跑的常驻任务，要跟着改路径。</dd></dl></div>
+  </div>
+  <p class="sec-note" style="margin-top:14px">已定（11-29）：两层排法照做，冻结项目留在产品区用冻结样式；附属件挂到所属项目下；管培生工作台与牛马之家的重合你在梳理，这里不处理。</p>
+</section>
+
+<p class="foot">依据：digital-twin/projects.json（17 条，types 与 category 字段）、各仓库 git 记录、GitHub 实时计数（11-29）、《项目体系重构 V1.3》第 2、9 节、数码世界 server/projects-space.mjs 与 project-github.mjs。</p>
+</div>
+
+<script>
+(function () {
+  var fit = document.getElementById('fit'), board = document.getElementById('board');
+  function size() {
+    var s = fit.clientWidth / 1440;
+    board.style.transform = 'scale(' + s + ')';
+    fit.style.height = (board.offsetHeight * s) + 'px';
+  }
+  size();
+  window.addEventListener('resize', size);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(size);
+})();
+</script>

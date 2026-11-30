@@ -1,0 +1,74 @@
+/* A 修订：三块画板都是 A，只差附属件的放法和图标。共用：冻结角标（和产品卡冻结角标同一个样子） */
+.board .fz { padding: 1px 7px; border: 1px solid var(--line-3); border-radius: var(--r-xs); background: var(--hw-pit); color: var(--text-2); font: 700 var(--fs-label) var(--sans); white-space: nowrap; }
+.board .px { display: block; }
+.board .ps-tier-h + .sa-plane { margin-bottom: 18px; }
+/* ================= A 主板底座：一整块主板，五个元件焊在同一条总线上 ================= */
+.board .sa-plane { position: relative; padding: 18px 16px 16px; border: 1px solid var(--line-2); border-radius: var(--r); background: radial-gradient(120% 140% at 20% 0%, color-mix(in srgb, var(--hw-wire) 70%, transparent), transparent 60%), var(--hw-deep); }
+/* 上沿一排插针：和产品卡底边的引脚对上，表示卡带插在这块板上 */
+.board .sa-edge { position: absolute; top: -1px; left: 24px; right: 24px; height: 6px; border-radius: 0 0 2px 2px; background: repeating-linear-gradient(90deg, var(--line-3) 0 4px, transparent 4px 7px); }
+.board .sa-row { position: relative; display: flex; gap: 12px; }
+.board .sa-mod, .board .sa-kid { position: relative; display: grid; grid-template-columns: 36px minmax(0, 1fr); align-items: center; column-gap: 10px; min-height: 72px; padding: 10px; border: 1px solid transparent; border-radius: var(--r-s); background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: background-color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease); }
+.board .sa-mod { flex: 1 1 0; min-width: 0; }
+.board .sa-kid { flex: none; grid-template-columns: 36px auto; margin-left: -4px; }
+/* 附属件和知识库之间的短连线 */
+.board .sa-kid::before { content: ""; position: absolute; left: -10px; top: calc(50% - 4px); width: 8px; height: 8px; border-radius: 50%; background: var(--hw-deep); box-shadow: inset 0 0 0 1px var(--line-3); }
+.board .sa-chip { position: relative; display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-1); background: var(--hw-pit); box-shadow: inset 0 0 0 1px var(--line-2); color: var(--hue); }
+.board .sa-chip::before, .board .sa-chip::after { content: ""; position: absolute; top: 8px; bottom: 8px; width: 3px; background: repeating-linear-gradient(180deg, var(--line-3) 0 2px, transparent 2px 5px); }
+.board .sa-chip::before { left: -4px; }
+.board .sa-chip::after { right: -4px; }
+.board .sa-tx { display: grid; gap: 2px; min-width: 0; }
+.board .sa-tx b { overflow: hidden; font: 700 var(--fs-caption) var(--sans); white-space: nowrap; text-overflow: ellipsis; }
+.board .sa-tx .zh { overflow: hidden; font: 400 var(--fs-label) var(--sans); color: var(--text-2); white-space: nowrap; text-overflow: ellipsis; }
+.board .sa-tx .zh .fz { margin-left: 6px; padding: 0 5px; }
+.board .sa-tx b i { margin-right: 6px; font-style: normal; font-weight: 400; color: var(--muted); }
+.board .sa-tx em { overflow: hidden; font: 500 var(--fs-label) var(--sans); font-style: normal; color: var(--muted); white-space: nowrap; text-overflow: ellipsis; }
+.board .sa-mod:hover, .board .sa-kid:hover { border-color: var(--line-2); background: color-mix(in srgb, var(--panel-2) 70%, transparent); }
+/* 走线：每颗芯片一根，向上接到插针，表示它在给上面的产品供电 */
+.board .sa-wire { position: absolute; left: 28px; top: -13px; width: 2px; height: 31px; background: color-mix(in srgb, var(--hue) 55%, var(--line-2)); }
+.board .sa-wire::before { content: ""; position: absolute; left: -2px; top: -3px; width: 6px; height: 6px; border-radius: 50%; background: var(--hw-deep); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--hue) 55%, var(--line-2)); }
+.board .frozen .sa-wire { background: none; border-left: 2px dotted var(--line-3); }
+.board .frozen .sa-wire::before { box-shadow: inset 0 0 0 1.5px var(--line-3); }
+.board .sa-mod:focus-visible, .board .sa-kid:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.board .sa-mod[aria-pressed="true"], .board .sa-kid[aria-pressed="true"] { border: 1px solid var(--orange); background: var(--panel-2); box-shadow: 0 8px 22px -14px rgba(255, 138, 36, 0.7); }
+.board .sa-mod[aria-pressed="true"] .sa-chip { box-shadow: inset 0 0 0 1px var(--hue), 0 0 10px -2px var(--hue); }
+/* 冻结：虚线框、芯片去色 */
+.board .frozen { border-style: dashed; border-color: var(--line-3); }
+.board .frozen .sa-chip { color: var(--hw-dim); box-shadow: inset 0 0 0 1px var(--line); }
+.board .frozen .sa-tx b { color: var(--text-2); }
+.board .frozen[aria-pressed="true"] { border-style: solid; }
+
+
+/* ---------- 修订版（画板 1、2）：芯片按项目色微微透光，图标 28px 双色像素 ---------- */
+#va .sa-chip, #vb .sa-chip { background: linear-gradient(180deg, color-mix(in srgb, var(--hue) 14%, var(--hw-pit)), var(--hw-pit) 70%); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hue) 32%, var(--line-2)), inset 0 1px 0 rgba(255, 255, 255, 0.06); }
+#va .frozen .sa-chip, #vb .frozen .sa-chip { background: var(--hw-pit); box-shadow: inset 0 0 0 1px var(--line); }
+#va .sa-mod[aria-pressed="true"] .sa-chip, #vb .sa-mod[aria-pressed="true"] .sa-chip { box-shadow: inset 0 0 0 1px var(--hue), 0 0 12px -2px var(--hue); }
+.board .sa-cell { position: relative; display: flex; flex: 1 1 0; min-width: 0; }
+.board .sa-cell > .sa-mod { flex: 1 1 auto; }
+.board .sa-mini { display: grid; place-items: center; flex: none; color: var(--hue); }
+.board .frozen .sa-mini { color: var(--hw-dim); }
+
+/* 画板 1 · 角标：GET Index 做成知识库右上角的一枚小标签，点它照常打开 GET Index */
+#va .sa-badge { position: absolute; top: -10px; right: 10px; z-index: 2; display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px 0 4px; border: 1px solid var(--line-3); border-radius: var(--r-xs); background: var(--hw-deep); color: var(--text-2); font: 600 var(--fs-label) var(--sans); white-space: nowrap; cursor: pointer; transition: border-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease); }
+#va .sa-badge i { font-style: normal; font-weight: 400; color: var(--muted); }
+#va .sa-badge::after { content: ""; position: absolute; inset: -12px -4px; }  /* 点击区补到 44px 高 */
+#va .sa-badge.frozen { border-style: dashed; }
+#va .sa-badge:hover { border-color: var(--text-2); color: var(--text); }
+#va .sa-badge:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+#va .sa-badge[aria-pressed="true"] { border: 1px solid var(--orange); color: var(--text); }
+
+/* 画板 2 · 挂件：GET Index 是知识库下面挂着的一个小件，一根走线从知识库芯片接下来 */
+#vb .sa-row { align-items: flex-start; }
+#vb .sa-cell.hang { flex-direction: column; gap: 8px; }
+#vb .sa-hang { position: relative; display: flex; align-items: center; gap: 6px; height: 32px; margin-left: 40px; padding: 0 10px 0 6px; border: 1px solid var(--line-3); border-radius: var(--r-s); background: transparent; color: var(--text-2); font: inherit; text-align: left; cursor: pointer; transition: background-color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease); }
+#vb .sa-hang.frozen { border-style: dashed; }
+#vb .sa-hang b { font: 700 var(--fs-label) var(--sans); white-space: nowrap; }
+#vb .sa-hang .zh { font: 400 var(--fs-label) var(--sans); color: var(--muted); white-space: nowrap; }
+#vb .sa-hang::before { content: ""; position: absolute; left: -12px; top: -27px; width: 10px; height: 42px; border-left: 2px dotted var(--line-3); border-bottom: 2px dotted var(--line-3); border-bottom-left-radius: 4px; }
+#vb .sa-hang::after { content: ""; position: absolute; inset: -6px 0; }  /* 点击区补到 44px 高 */
+#vb .sa-hang:hover { border-color: var(--line-3); background: color-mix(in srgb, var(--panel-2) 70%, transparent); }
+#vb .sa-hang:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+#vb .sa-hang[aria-pressed="true"] { border: 1px solid var(--orange); background: var(--panel-2); color: var(--text); }
+
+/* 修订版五格等宽（附属件收进知识库那一格，不再占位） */
+#va .sa-row, #vb .sa-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+#va .sa-mod:not(.frozen) .px, #vb .sa-mod:not(.frozen) .px { filter: drop-shadow(0 0 3px color-mix(in srgb, var(--hue) 45%, transparent)); }
