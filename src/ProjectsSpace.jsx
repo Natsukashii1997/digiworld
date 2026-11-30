@@ -15,7 +15,8 @@ import { ProjectRules } from "./RuleInstall.jsx";
 import { ProjectLaunch } from "./ProjectsV16.jsx";
 import { projectHue } from "./project-hues.js";
 import { issuesCaption } from "./projects-space-totals.js";
-import { tierItems, isFrozen, splitName, TYPE_LABEL } from "./project-tiers.js";
+import { tierItems, isFrozen, splitName } from "./project-tiers.js";
+import { SUPPORT_GLYPH, KID_GLYPH, glyphPaths } from "./support-glyphs.js";
 import { ProjectRelations, RelationStats, useRelations } from "./ProjectRelations.jsx";
 import "./projects-space.css";
 
@@ -76,19 +77,59 @@ function Cart({ item, on, pressed, skillsOn, onSelect, onKeyDown }) {
   );
 }
 
-// 支撑体系（能力 / 底座）的小号横条（#134）：和卡带同一套选中与键盘切换，只留一行状态，不放液晶读数。
+// 像素图标：14 格双色，按 2px 一格画（整数倍才不糊）。
+function Glyph({ name, px = 2 }) {
+  const g = glyphPaths(name);
+  if (!g) return null;
+  const n = 14 * px;
+  return (
+    <svg className="px" viewBox="0 0 14 14" width={n} height={n} shapeRendering="crispEdges" aria-hidden="true">
+      <path fill="currentColor" fillOpacity=".34" d={g.fill} />
+      <path fill="currentColor" d={g.line} />
+      <path fill="#fff" fillOpacity=".5" d={g.light} />
+    </svg>
+  );
+}
+
+// 支撑体系（能力 / 底座）画在一整块主板上（#138，2026-11-30 定「A 主板底座 · 角标」）：每项一颗芯片配像素图标，
+// 一根走线接到主板上沿插针；文字三行：英文名、中文名（冻结项后接「冻结」）、状态。和卡带同一套选中与键盘切换。
 function Rail({ item, on, onSelect, onKeyDown }) {
-  const hue = projectHue(item), frozen = isFrozen(item);
+  const hue = projectHue(item), frozen = isFrozen(item), split = splitName(item.name);
   const flag = item.pending ? { text: "读取中…" } : item.attention;
+  const glyph = SUPPORT_GLYPH[item.id];
   return (
     <button type="button" id={`ps-tab-${item.id}`} aria-controls="ps-screen" aria-pressed={on}
       className={`ps-rail${frozen ? " frozen" : ""}`} data-ps-cart={item.id} style={{ "--hue": hue.hue }}
       aria-label={`${item.name}${frozen ? "（冻结）" : ""}：${flag.text}`} onClick={() => onSelect(item.id)} onKeyDown={onKeyDown}>
-      <span className="g5-mono"><Mono code={hue.code} /></span>
-      <b className="nm" title={item.name}>{item.name}{item.pinned && <i className="pin" data-ps-pin title="已置顶" />}</b>
-      <span className="kind">{frozen ? "冻结" : TYPE_LABEL[item.type] || "支撑"}</span>
-      <span className={`st${flag.warn ? " warn" : ""}`}>{flag.text}</span>
+      <span className="wire" aria-hidden="true" />
+      <span className="chip">{glyph ? <Glyph name={glyph} /> : <Mono code={hue.code} />}</span>
+      <span className="tx">
+        <b className="nm" title={item.name}>{split ? split.en : item.name}{item.pinned && <i className="pin" data-ps-pin title="已置顶" />}</b>
+        <span className="zh">{split?.zh}{frozen && <span className="kind" aria-hidden="true">冻结</span>}</span>
+        <span className={`st${flag.warn ? " warn" : ""}`}>{flag.text}</span>
+      </span>
     </button>
+  );
+}
+
+// 支撑项目的附属件：不单占一格，做成所属项目右上角的小标签「含 ××」；点它照常打开它自己的档案屏。
+// 按钮本身 44px 高、透明，里面那枚小标签才是看得见的样子；下半截压着所属项目右上角，那里的名字文字在点击上盖过它（见 CSS）。
+function KidTags({ list, current, onSelect, onKeyDown }) {
+  if (!list.length) return null;
+  return (
+    <span className="ps-kidtags">
+      {list.map((k) => {
+        const frozen = isFrozen(k), split = splitName(k.name);
+        return (
+          <button key={k.id} type="button" id={`ps-tab-${k.id}`} aria-controls="ps-screen" aria-pressed={k.id === current}
+            className={`ps-kidtag${frozen ? " frozen" : ""}`} data-ps-cart={k.id} aria-label={`附属件 ${k.name}${frozen ? "（冻结）" : ""}${k.pinned ? "（已置顶）" : ""}`}
+            title={k.name} onClick={() => onSelect(k.id)} onKeyDown={onKeyDown}>
+            <span className="tag"><Glyph name={KID_GLYPH} px={1} /><i aria-hidden="true">含</i>{split ? split.en : k.name}
+              {k.pinned && <i className="pin" data-ps-pin title="已置顶" />}</span>
+          </button>
+        );
+      })}
+    </span>
   );
 }
 
@@ -591,9 +632,9 @@ export function ProjectsSpace({ state, navigate, adoptState, notify, ruleInstall
                 <h2 className="ps-tier-h" id="ps-tier-support">支撑体系<span>{tiers.support.length}</span><em>规则、技能、知识、规范与执行底座</em></h2>
                 <div className="ps-rails" role="group" aria-labelledby="ps-tier-support">
                   {tiers.support.map(({ item: p, children }) => (
-                    <div key={p.id} className="ps-slot">
+                    <div key={p.id} className="ps-slot" style={{ "--hue": projectHue(p).hue }}>
                       <Rail item={p} on={p.id === item?.id} onSelect={select} onKeyDown={onCartKey} />
-                      <Kids list={children} current={item?.id} onSelect={select} onKeyDown={onCartKey} />
+                      <KidTags list={children} current={item?.id} onSelect={select} onKeyDown={onCartKey} />
                     </div>
                   ))}
                 </div>
