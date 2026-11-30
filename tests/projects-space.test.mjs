@@ -115,6 +115,7 @@ test("下一步：ready-for-agent 编号最小 → ready-for-human → 顶节 �
   const why = "顶节没写「下一步：」· 由读数推出";
   assert.deepEqual(pickNext({ top: { next: "" }, unpushed: 12, prs: 1 }), { src: "derived", text: "推送 12 个本地提交", from: why, stale: false });
   assert.equal(pickNext({ unpushed: 0, prs: 2 }).text, "合并 2 个待合并 PR");
+  assert.equal(pickNext({ unpushed: 0, prs: 20, prsMore: true }).text, "合并 20+ 个待合并 PR", "PR 读满上限时推出的下一步也写 20+（DWP133-P2-04）");
   assert.equal(pickNext({ unpushed: null, prs: 0, issues: { state: "ok", items: [{ number: 9, labels: ["needs-triage"] }] } }).text, "分流 1 张待分流 issue");
 });
 
@@ -218,6 +219,35 @@ test("名册条目先按名册 id（rosterId）对上本机登记，路径兜底
 });
 
 // ---------- 接口 ----------
+
+test("GitHub 只读到一半（issue 和 PR 有一样失败）：整张面板算读取失败，下一步不拿剩下那一半去推（#132 审查 DWP133-P2-03）", macOnly(VOLUME_UUID), async () => {
+  const fail = () => { throw Object.assign(new Error("HTTP 502"), { code: 1, stderr: "HTTP 502" }); };
+  const app = await spaceFixture({
+    roster: { projects: [] },
+    gh: async (args) => {
+      const repo = args[args.indexOf("--repo") + 1] || args.at(-1);
+      if (args[0] === "api") return JSON.stringify({ default_branch: "main", private: true });
+      if (args[0] === "pr" && args.includes("open")) return repo.includes("noprs") ? fail() : JSON.stringify([{ number: 7, title: "PR", url: "u" }]);
+      if (args[0] === "issue") return repo.includes("noissues") ? fail() : JSON.stringify([{ number: 3, title: "修窄屏", url: "u3", labels: [{ name: "ready-for-agent" }] }]);
+      return "[]";
+    },
+  });
+  try {
+    await writeFile(app.rosterPath, JSON.stringify({ projects: [
+      { id: "noprs", name: "PR 读不到", path: app.paths.bare, github: "tester/noprs" },
+      { id: "noissues", name: "issue 读不到", path: app.paths.docs, github: "tester/noissues" },
+    ] }));
+    const s = (await app.call("/projects-space")).body;
+    const by = Object.fromEntries(s.items.map((i) => [i.id, i]));
+    for (const id of ["noprs", "noissues"]) assert.equal(by[id].github.state, "error", `${id} 整张面板算读取失败`);
+    assert.notEqual(by.noprs.next.src, "agent", "PR 读不到时，下一步不拿 issue 那一半去推");
+    assert.doesNotMatch(by.noprs.next.text, /修窄屏/);
+    assert.doesNotMatch(by.noissues.next.text, /合并/, "issue 读不到时，下一步不拿 PR 那一半去推");
+    assert.deepEqual([s.totals.issues, s.totals.issuesPartial, s.totals.issuesTruncated], [0, true, false], "顶栏合计两项都算读不到");
+  } finally {
+    await app.close();
+  }
+});
 
 test("远端以名册为准：名册没填 github 不读、名册与本机 origin 不一致读名册；issue / PR 读满上限标 20+（#132）", macOnly(VOLUME_UUID), async () => {
   const many = (n, extra = {}) => JSON.stringify(Array.from({ length: n }, (_, k) => ({ number: k + 1, title: `第 ${k + 1} 条`, labels: [], ...extra })));

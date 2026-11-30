@@ -38,7 +38,7 @@ export function matchProject(entry, projects = [], realPath = null) {
 
 // 下一步按简报 §4.2 的顺序取第一条；来自 CURRENT 且比最近提交早超过 3 天时标“可能过期”。
 // 都没写时（常浩 10-29 样稿 7F）：再取顶节“遗留”，仍没有就由读数推出——推送、合并 PR、分流 issue。
-export function pickNext({ issues, top, tableNext, lastCommitAt, unpushed = null, prs = null }) {
+export function pickNext({ issues, top, tableNext, lastCommitAt, unpushed = null, prs = null, prsMore = false }) {
   const byLabel = (label) =>
     (issues?.state === "ok" ? issues.items : [])
       .filter((i) => i.labels?.includes(label))
@@ -59,7 +59,8 @@ export function pickNext({ issues, top, tableNext, lastCommitAt, unpushed = null
     const triage = (issues?.state === "ok" ? issues.items : []).filter((i) => i.labels?.includes(TRIAGE_LABELS.triage)).length;
     const why = "顶节没写「下一步：」· 由读数推出";
     if (unpushed > 0) return { src: "derived", text: `推送 ${unpushed} 个本地提交`, from: why, stale: false };
-    if (prs > 0) return { src: "derived", text: `合并 ${prs} 个待合并 PR`, from: why, stale: false };
+    // 待合并 PR 读满上限时和卡片、小清单一样写「20+」（#132 审查 DWP133-P2-04）
+    if (prs > 0) return { src: "derived", text: `合并 ${prs}${prsMore ? "+" : ""} 个待合并 PR`, from: why, stale: false };
     if (triage) return { src: "derived", text: `分流 ${triage} 张待分流 issue`, from: why, stale: false };
     return { src: "none", text: "顶节没写下一步", from: "", stale: false };
   }
@@ -204,8 +205,10 @@ export function createProjectsSpace(repository, {
           ? { src: "commit", title: git.subject, date: lastCommitAt.slice(0, 10), by: "",
               why: file?.state === "read" ? "CURRENT 没有可读的顶节" : file?.state === "absent" ? "没有 CURRENT" : "CURRENT 读不到" }
           : null,
-      next: pickNext({ issues: raw, top: current?.top, tableNext: current?.tableNext, lastCommitAt,
-        unpushed: git.state === "ok" ? git.unpushed : null, prs: github.state === "ok" ? github.prs : null }),
+      // GitHub 读数按整体算：issue、PR 有一样没读到，整张面板就是「读取失败」，卡片、档案屏、小清单、顶栏合计都不用它，
+      // 下一步也不拿剩下那一半去推（#132 审查 DWP133-P2-03）。
+      next: pickNext({ issues: github.state === "ok" ? raw : null, top: current?.top, tableNext: current?.tableNext, lastCommitAt,
+        unpushed: git.state === "ok" ? git.unpushed : null, prs: github.state === "ok" ? github.prs : null, prsMore: github.state === "ok" && github.prsMore === true }),
       commits: git.state === "ok" ? commitSummary(git.counts, days) : { state: git.state === "none" ? "none" : "error", ...(git.message ? { message: git.message } : {}) },
       skills: usage.state === "ok" ? usage.projects?.[entry.id] || { skills: [], calls: 0, sessions: 0, codex: [] } : null,
     });
