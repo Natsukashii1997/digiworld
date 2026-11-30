@@ -321,7 +321,7 @@
 }
 @media (prefers-reduced-motion: reduce) { .ps-next .caret { display: none; } }
 
-/* ---------- 两层（issue 134，2026-11-29 定稿）：产品项目卡带 + 支撑体系横条；冻结同层排后；附属件挂在所属项目下 ---------- */
+/* ---------- 两层（issue 134，2026-11-29 定稿）：产品项目卡带 + 支撑体系主板（issue 138）；冻结同层排后；附属件挂在所属项目下 ---------- */
 .ps-tiers { display: grid; gap: 10px; }
 .ps-tier-h { display: flex; align-items: baseline; gap: 8px; margin: 0; font: 700 var(--fs-caption) var(--sans); color: var(--text-2); }
 .ps-tier-h span { font: 600 var(--fs-label) var(--mono, ui-monospace, monospace); color: var(--muted); }
@@ -334,20 +334,51 @@
 .g5-cart.pcb.frozen .board { filter: grayscale(0.85) brightness(0.8); }
 .g5-cart.pcb.frozen[aria-pressed="true"] { border-style: solid; border-color: var(--orange); }
 .pcb .ps-frozen-tag { position: absolute; top: 34px; right: 10px; z-index: 2; padding: 1px 7px; border: 1px solid var(--line-3, var(--line-2)); border-radius: var(--r-xs, 4px); background: var(--hw-pit); color: var(--text-2); font: 700 var(--fs-label) var(--sans); letter-spacing: 0.08em; }
-/* 支撑体系横条 */
-.ps-rails { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 12px; }
-.ps-rail { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; grid-template-rows: auto auto; align-items: center; gap: 4px 10px; min-height: 44px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-s); background: var(--panel); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
-.ps-rail .g5-mono { grid-row: span 2; color: var(--hue); }
-.ps-rail .nm { min-width: 0; font: 700 var(--fs-caption) var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ps-rail .kind { padding: 0 7px; border: 1px solid var(--line-2); border-radius: var(--r-pill, 999px); color: var(--text-2); font: 500 var(--fs-label) var(--sans); white-space: nowrap; }
-.ps-rail .st { grid-column: 2 / -1; min-width: 0; font: 500 var(--fs-label) var(--sans); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 支撑体系：一整块主板（issue 138，2026-11-30 定「A 主板底座 · 角标」）。上沿一排插针对着产品卡底边的引脚，
+   五项一行等宽；每项一颗芯片配像素图标，一根项目色走线接到上沿插针。默认不画框，悬停浅底，选中橙框；冻结虚线框、去色、走线点线。
+   一行放不下时在板子里横向滚动，不撑宽页面。 */
+.ps-rails { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(150px, 1fr); gap: 12px; padding: 18px 16px 16px; overflow-x: auto; border: 1px solid var(--line-2); border-radius: var(--r); background: radial-gradient(120% 140% at 20% 0%, color-mix(in srgb, var(--hw-wire) 70%, transparent), transparent 60%), var(--hw-deep); scrollbar-width: thin; }
+.ps-rails > .edge { position: absolute; top: 0; left: 24px; right: 24px; height: 6px; border-radius: 0 0 2px 2px; background: repeating-linear-gradient(90deg, var(--line-3) 0 4px, transparent 4px 7px); }
+.ps-rails > .ps-slot { position: relative; }
+.ps-rail { position: relative; display: grid; grid-template-columns: 36px minmax(0, 1fr); align-items: center; column-gap: 10px; min-height: 72px; padding: 10px; border: 1px solid transparent; border-radius: var(--r-s); background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: background-color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease); }
+.ps-rail .wire { position: absolute; left: 28px; top: -13px; width: 2px; height: 31px; background: color-mix(in srgb, var(--hue) 55%, var(--line-2)); }
+.ps-rail .wire::before { content: ""; position: absolute; left: -2px; top: -3px; width: 6px; height: 6px; border-radius: 50%; background: var(--hw-deep); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--hue) 55%, var(--line-2)); }
+.ps-rail .chip { position: relative; display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-1); background: linear-gradient(180deg, color-mix(in srgb, var(--hue) 14%, var(--hw-pit)), var(--hw-pit) 70%); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hue) 32%, var(--line-2)), inset 0 1px 0 rgba(255, 255, 255, 0.06); color: var(--hue); }
+.ps-rail .chip::before, .ps-rail .chip::after { content: ""; position: absolute; top: 8px; bottom: 8px; width: 3px; background: repeating-linear-gradient(180deg, var(--line-3) 0 2px, transparent 2px 5px); }
+.ps-rail .chip::before { left: -4px; }
+.ps-rail .chip::after { right: -4px; }
+.ps-rail .chip .px { display: block; filter: drop-shadow(0 0 3px color-mix(in srgb, var(--hue) 45%, transparent)); }
+.ps-rail .chip .lcd-num { display: block; }
+.ps-rail .tx { display: grid; gap: 2px; min-width: 0; }
+.ps-rail .nm { min-width: 0; overflow: hidden; font: 700 var(--fs-caption) var(--sans); white-space: nowrap; text-overflow: ellipsis; }
+.ps-rail .zh { display: flex; align-items: center; gap: 6px; height: 16px; min-width: 0; overflow: hidden; font: 400 var(--fs-label) var(--sans); color: var(--text-2); white-space: nowrap; }
+.ps-rail .zh .kind { flex: none; padding: 0 5px; border: 1px solid var(--line-3); border-radius: var(--r-xs); background: var(--hw-pit); color: var(--text-2); font: 700 var(--fs-label) var(--sans); line-height: 14px; }
+.ps-rail .st { min-width: 0; overflow: hidden; font: 500 var(--fs-label) var(--sans); color: var(--muted); white-space: nowrap; text-overflow: ellipsis; }
 .ps-rail .st.warn { color: var(--yellow); }
-.ps-rail:hover { border-color: var(--line-3, var(--line-2)); background: var(--panel-2); }
+.ps-rail:hover { border-color: var(--line-2); background: color-mix(in srgb, var(--panel-2) 70%, transparent); }
 .ps-rail:focus-visible, .ps-kid:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
-.ps-rail[aria-pressed="true"] { border-color: var(--orange); background: var(--panel-2); }
-.ps-rail.frozen { border-style: dashed; }
-.ps-rail.frozen .g5-mono, .ps-rail.frozen .nm { opacity: 0.6; }
-.ps-rail.frozen[aria-pressed="true"] { border-style: solid; }
+.ps-rail[aria-pressed="true"] { border: 1px solid var(--orange); background: var(--panel-2); box-shadow: 0 8px 22px -14px rgba(255, 138, 36, 0.7); }
+.ps-rail[aria-pressed="true"] .chip { box-shadow: inset 0 0 0 1px var(--hue), 0 0 12px -2px var(--hue); }
+.ps-rail.frozen { border-style: dashed; border-color: var(--line-3); }
+.ps-rail.frozen .chip { background: var(--hw-pit); box-shadow: inset 0 0 0 1px var(--line); color: var(--hw-dim); }
+.ps-rail.frozen .chip .px { filter: none; }
+.ps-rail.frozen .nm { color: var(--text-2); }
+.ps-rail.frozen .wire { background: none; border-left: 2px dotted var(--line-3); }
+.ps-rail.frozen .wire::before { box-shadow: inset 0 0 0 1.5px var(--line-3); }
+.ps-rail.frozen[aria-pressed="true"] { border-style: solid; border-color: var(--orange); }
+/* 支撑项目的附属件：所属项目右上角的小标签。按钮 44px 高、透明，骑在项目上边框上；里面那枚标签才看得见 */
+.ps-kidtags { position: absolute; top: -22px; right: 10px; z-index: 2; display: flex; gap: 4px; max-width: calc(100% - 52px); }
+.ps-kidtag { display: grid; place-items: center; min-width: 0; height: 44px; padding: 0; border: 0; background: transparent; color: var(--text-2); font: inherit; cursor: pointer; }
+.ps-kidtag .tag { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; height: 20px; padding: 0 7px 0 4px; overflow: hidden; border: 1px solid var(--line-3); border-radius: var(--r-xs); background: var(--hw-deep); font: 600 var(--fs-label) var(--sans); white-space: nowrap; text-overflow: ellipsis; transition: border-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease); }
+.ps-kidtag .tag .px { flex: none; color: var(--hue, var(--cyan)); }
+.ps-kidtag .tag i { font-style: normal; font-weight: 400; color: var(--muted); }
+.ps-kidtag.frozen .tag { border-style: dashed; }
+.ps-kidtag.frozen .tag .px { color: var(--hw-dim); }
+.ps-kidtag:hover .tag { border-color: var(--text-2); color: var(--text); }
+.ps-kidtag:focus-visible { outline: none; }
+.ps-kidtag:focus-visible .tag { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.ps-kidtag[aria-pressed="true"] .tag { border: 1px solid var(--orange); color: var(--text); }
+.ps-kidtag .pin { display: inline-block; flex: none; width: 6px; height: 6px; margin-left: 4px; border-radius: 1px; background: var(--orange-2); }
 /* 附属件：所属项目下的一行小按钮 */
 .ps-kids { display: grid; gap: 4px; }
 .ps-kid { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 44px; padding: 0 10px; border: 1px dashed var(--line-2); border-radius: var(--r-s); background: transparent; color: var(--text-2); font: 500 var(--fs-label) var(--sans); text-align: left; cursor: pointer; }

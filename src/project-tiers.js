@@ -1,8 +1,7 @@
-// 项目空间分两层（#134，2026-11-29 常浩定）：产品项目用卡带，支撑体系（能力 / 底座）用横条；
+// 项目空间分两层（#134，2026-11-29 常浩定）：产品项目用卡带，支撑体系（能力 / 底座）画成主板（#138，11-30 定）；
 // 冻结的仍在各自一层里，排在在做的后面；名册写了 parent 的附属件不单列，挂在所属项目下。
 export const FROZEN = "冻结";
 export const SUPPORT_TYPES = ["capability", "infrastructure"];
-export const TYPE_LABEL = { capability: "能力", infrastructure: "底座" };
 
 export const isFrozen = (item) => item?.category === FROZEN;
 

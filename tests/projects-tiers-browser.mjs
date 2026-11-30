@@ -76,9 +76,25 @@ try {
     assert.equal(await get.count(), 1, "GET Index 挂在知识库下");
     assert.equal(await page.locator('.g5-cart[data-ps-cart="hermes-agent"], .ps-rail[data-ps-cart="get-index"]').count(), 0, "附属件不单列");
     assert.match(await get.getAttribute("aria-label"), /（冻结）/);
-    assert.equal(await get.locator(".kind").textContent(), "冻结");
+    assert.equal(await get.evaluate((el) => getComputedStyle(el.querySelector(".tag")).borderStyle), "dashed", "冻结附属件角标用虚线框");
+    ok("冻结附属件：读屏名字和虚线角标都标出冻结");
+
+    // 支撑体系主板（#138）：五项一行等宽、芯片里是像素图标、文字三行；GET Index 是知识库右上角的角标，不另占一格
+    const rails = await support.locator(".ps-rail").evaluateAll((els) => els.map((e) => {
+      const r = e.getBoundingClientRect();
+      return { id: e.dataset.psCart, top: Math.round(r.top), w: Math.round(r.width), glyph: !!e.querySelector(".chip svg.px"), en: e.querySelector(".nm").textContent, zh: e.querySelector(".zh").textContent };
+    }));
+    assert.equal(new Set(rails.map((r) => r.top)).size, 1, "五项在同一行");
+    assert.ok(Math.max(...rails.map((r) => r.w)) - Math.min(...rails.map((r) => r.w)) <= 1, "五项等宽");
+    assert.deepEqual(rails.map((r) => r.glyph), [true, true, true, true, true], "五项芯片里都是像素图标");
+    assert.deepEqual(rails.map((r) => r.en), ["Agent Kit", "My Skills", "Agent Autoloop", "Obsidian KB", "UI System"]);
+    assert.deepEqual(rails.map((r) => r.zh), ["协作底座", "自建技能库", "执行中台", "知识库冻结", "设计体系冻结"]);
+    const kb = await page.locator('[data-ps-cart="obsidian-kb"]').boundingBox(), tag = await get.locator(".tag").boundingBox();
+    assert.ok(tag.height <= 22 && tag.y < kb.y + 4 && tag.y + tag.height > kb.y - 4, "角标骑在知识库上边框上");
+    assert.ok(tag.x + tag.width <= kb.x + kb.width && tag.x >= kb.x, "角标在知识库这一格里，不另占一格");
+    ok("支撑主板：五项一行等宽、像素图标、三行文字；GET Index 是知识库上的角标");
     assert.doesNotMatch(await hermes.getAttribute("aria-label"), /冻结/, "活跃附属件不跟着标冻结");
-    ok("冻结样式：卡带虚线框、去色、角标；冻结附属件自己标冻结，活跃的不标");
+    ok("冻结样式：卡带虚线框、去色、角标；活跃附属件不标冻结");
 
     // 附属件点开：档案屏换成它自己，区域名跟着变；只有它是按下状态
     await hermes.click();
@@ -88,7 +104,7 @@ try {
     assert.equal(await page.getByRole("region", { name: "Hermes Agent 本体补丁 档案" }).count(), 1);
     ok("附属件选中：档案屏和区域名换成它自己，只有一个按下");
 
-    // 方向键按可见顺序跨层走：最后一张产品卡 → 第一条支撑横条；附属件紧跟父项
+    // 方向键按可见顺序跨层走：最后一张产品卡 → 支撑主板第一项；附属件紧跟父项
     await page.locator('[data-ps-cart="little-steps"]').click();
     await page.keyboard.press("ArrowRight");
     assert.equal(await pressed(page), "agent-kit");
