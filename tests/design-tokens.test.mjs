@@ -208,11 +208,65 @@ const blankCommentsAndStrings = (css) => {
   }
   return out;
 };
+// 结构符号按 CSS 简单块的规则配对：( [ { 各自等自己的收尾符号，块内不匹配的收尾符号只是普通字符；
+// 转义字符（如 \; \{）不当结构符号。
+const BLOCK_CLOSER = { "(": ")", "[": "]", "{": "}" };
+const skipEscape = (text, i) => Math.max(i, consumeEscape(text, i).end - 1);
+const matchingClose = (text, open) => {
+  const stack = [BLOCK_CLOSER[text[open]]];
+  for (let i = open + 1; i < text.length; i++) {
+    const c = text[i];
+    if (c === "\\") i = skipEscape(text, i);
+    else if (BLOCK_CLOSER[c]) stack.push(BLOCK_CLOSER[c]);
+    else if (c === stack[stack.length - 1] && (stack.pop(), stack.length === 0)) return i;
+  }
+  return text.length;
+};
+// 顶层规则：前导（选择器或 @规则）+ 花括号块；@规则不往里读，只认选择器恰好是 :root 的规则。
+const topLevelRules = (text) => {
+  const rules = [];
+  let start = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === "\\") i = skipEscape(text, i);
+    else if (c === "(" || c === "[") i = matchingClose(text, i);
+    else if (c === ";") start = i + 1;
+    else if (c === "{") {
+      const close = matchingClose(text, i);
+      rules.push({ prelude: text.slice(start, i).trim(), block: text.slice(i + 1, close) });
+      i = close;
+      start = close + 1;
+    }
+  }
+  return rules;
+};
+// 块里的顶层声明：只有不在任何括号里的分号才分隔声明；块内嵌套规则（CSS 嵌套）整段跳过。
+const blockDeclarations = (block) => {
+  const declarations = [];
+  let start = 0;
+  const finish = (end) => {
+    const match = /^\s*(--[\w-]+)\s*:\s*([\s\S]*?)\s*$/.exec(block.slice(start, end));
+    if (match) declarations.push({ name: match[1], value: match[2] });
+  };
+  for (let i = 0; i < block.length; i++) {
+    const c = block[i];
+    if (c === "\\") i = skipEscape(block, i);
+    else if (c === "(" || c === "[") i = matchingClose(block, i);
+    else if (c === "{") {
+      i = matchingClose(block, i);
+      start = i + 1;
+    } else if (c === ";") {
+      finish(i);
+      start = i + 1;
+    }
+  }
+  finish(block.length);
+  return declarations;
+};
 const rootDeclarations = (css) =>
-  [...blankCommentsAndStrings(css).matchAll(/:root\s*\{([^}]*)\}/g)].flatMap(([, block]) =>
-    block.split(";").map((part) => /^\s*(--[\w-]+)\s*:\s*([\s\S]*?)\s*$/.exec(part)).filter(Boolean)
-      .map(([, name, value]) => ({ name, value })),
-  );
+  topLevelRules(blankCommentsAndStrings(css))
+    .filter(({ prelude }) => prelude.toLowerCase() === ":root")
+    .flatMap(({ block }) => blockDeclarations(block));
 const tokenColors = (tokens) => {
   const hexRgb = new Set(), exactColors = new Set();
   for (const { value } of rootDeclarations(tokens)) {
@@ -307,6 +361,28 @@ test("令牌颜色只读 :root 里生效的声明，注释和字符串里的假�
   ), {
     tokenHits: ["rgb(255 138 36)", "rgba(140,178,255,.11)"],
     remainder: ["rgb(18 52 86)", "rgba(18,52,86,.5)", "rgb(101 67 33)", "rgb(171 205 239)", "rgb(10 20 30)"],
+    unparsed: [],
+  });
+});
+
+test("令牌声明按括号嵌套切分，括号里的分号、嵌套规则、非 :root 选择器都造不出假令牌", () => {
+  const tokens =
+    `:root { --wrapper: foo(; --fake1: #123456;); --real: #ff8a24;\n` +
+    `  --bracket: [; --fake2: #654321;]; --mismatch: foo(}; --fake3: #112233;);\n` +
+    `  --escaped: a\\; --fake4: #445566; --brace: {; --fake5: #abcdef;};\n` +
+    `  & .nested { --fake6: #778899; } --real2: #a6e36e; }\n` +
+    `.scope :root { --fake7: #aabbcc; }\n` +
+    `@media (min-width: 1px) { :root { --fake8: #ddeeff; } }`;
+  assert.deepEqual(classifyColors(
+    "rgb(255 138 36); rgb(166 227 110); rgb(18 52 86); rgb(101 67 33); rgb(17 34 51); " +
+      "rgb(68 85 102); rgb(171 205 239); rgb(119 136 153); rgb(170 187 204); rgb(221 238 255)",
+    tokens,
+  ), {
+    tokenHits: ["rgb(255 138 36)", "rgb(166 227 110)"],
+    remainder: [
+      "rgb(18 52 86)", "rgb(101 67 33)", "rgb(17 34 51)", "rgb(68 85 102)",
+      "rgb(171 205 239)", "rgb(119 136 153)", "rgb(170 187 204)", "rgb(221 238 255)",
+    ],
     unparsed: [],
   });
 });
