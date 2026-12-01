@@ -44,43 +44,91 @@ test("令牌只在 tokens.css 定义，每个名字只定义一次", () => {
   assert.deepEqual(elsewhere, []);
 });
 
-const colorLiterals = (s) => [...s.matchAll(/\brgba?\([^)]*\)/gi)].map((m) => m[0]);
-const colorParts = (literal) => {
-  const inside = literal.slice(literal.indexOf("(") + 1, -1).trim();
-  const component = (value, scale = 1) => {
-    const text = value.trim();
-    return text.endsWith("%") ? Number(text.slice(0, -1)) * scale / 100 : Number(text);
-  };
+const neutralRgb = new Set(["0,0,0", "255,255,255"]);
+const numberOrPercent = (value, scale = 1) => {
+  const text = value.trim();
+  if (/^[+-]?(?:\d+\.?\d*|\.\d+)%$/.test(text)) return Number(text.slice(0, -1)) * scale / 100;
+  if (/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(text)) return Number(text);
+  return null;
+};
+const normalizeColor = (literal) => {
+  const match = /^rgba?\((.*)\)$/is.exec(literal.trim());
+  if (!match) return null;
+  const inside = match[1].trim();
   let channels, alpha = 1;
   if (inside.includes(",")) {
     const parts = inside.split(",").map((part) => part.trim());
-    if (parts.length === 4) alpha = component(parts.pop());
+    if (parts.length === 4) alpha = numberOrPercent(parts.pop());
     if (parts.length !== 3) return null;
-    channels = parts.map((part) => component(part, 255));
+    channels = parts.map((part) => numberOrPercent(part, 255));
   } else {
-    const [channelText, alphaText, ...extra] = inside.split("/");
-    channels = channelText.trim().split(/\s+/).map((part) => component(part, 255));
-    if (alphaText !== undefined) alpha = component(alphaText);
-    if (extra.length) return null;
+    const slash = inside.split("/");
+    if (slash.length > 2) return null;
+    const channelParts = slash[0].trim().split(/\s+/);
+    if (channelParts.length !== 3) return null;
+    channels = channelParts.map((part) => numberOrPercent(part, 255));
+    if (slash.length === 2) alpha = numberOrPercent(slash[1]);
   }
-  if (channels.length !== 3 || !channels.every(Number.isInteger) || !Number.isFinite(alpha) || alpha < 0 || alpha > 1) return null;
+  if (channels.some((channel) => channel === null) || alpha === null) return null;
+  channels = channels.map((channel) => Math.round(Math.max(0, Math.min(255, channel))));
+  alpha = Math.max(0, Math.min(1, alpha));
   return { rgb: channels.join(","), alpha };
 };
-const tokenRgb = new Set(
-  [...body("tokens.css").matchAll(/(--[\w-]+)\s*:\s*#([\da-f]{6})\b/gi)].map(([, , hex]) =>
-    hex.match(/../g).map((part) => parseInt(part, 16)).join(","),
-  ),
-);
-const neutralRgb = new Set(["0,0,0", "255,255,255"]);
-const lineAlpha = new Map([[0.11, "--line"], [0.19, "--line-2"], [0.32, "--line-3"]]);
-const isLineTokenColor = ({ rgb, alpha }) => rgb === "140,178,255" && lineAlpha.has(alpha);
+const dynamicColor = (literal) => /\b(?:var|calc|env|attr)\s*\(|\bfrom\s+/i.test(literal);
+const colorLiterals = (css) => [...css.matchAll(/\brgba?\([^)]*\)/gi)].map((match) => match[0]);
+const colorKey = ({ rgb, alpha }) => `${rgb}/${alpha}`;
+const tokenColors = (tokens) => {
+  const hexRgb = new Set(
+    [...tokens.matchAll(/(--[\w-]+)\s*:\s*#([\da-f]{6})\b/gi)].map(([, , hex]) =>
+      hex.match(/../g).map((part) => parseInt(part, 16)).join(","),
+    ),
+  );
+  const exactColors = new Set();
+  for (const [, , value] of tokens.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) {
+    const singleFunction = /^rgba?\([^;]*\)$/i.test(value.trim());
+    if (!singleFunction || dynamicColor(value)) continue;
+    const color = normalizeColor(value.trim());
+    if (color) exactColors.add(colorKey(color));
+  }
+  return { hexRgb, exactColors };
+};
+const classifyColors = (css, tokens) => {
+  const known = tokenColors(tokens);
+  const tokenHits = [], remainder = [], unparsed = [];
+  for (const literal of colorLiterals(css)) {
+    if (dynamicColor(literal)) continue;
+    const color = normalizeColor(literal);
+    if (!color) {
+      unparsed.push(literal);
+      continue;
+    }
+    if (neutralRgb.has(color.rgb)) continue;
+    if (known.hexRgb.has(color.rgb) || known.exactColors.has(colorKey(color))) tokenHits.push(literal);
+    else remainder.push(literal);
+  }
+  return { tokenHits, remainder, unparsed };
+};
+const tokensCss = body("tokens.css");
 
-// 来自 #142：样式层不得用 rgb()/rgba() 写 tokens.css 已有颜色或 --line 一族指定透明度。
+test("颜色分类识别合法数值、动态写法与静态错误写法", () => {
+  const classified = classifyColors(
+    "rgb(255.5 138 36); rgb(50% 20% 10%); rgba(255, 138, 36, 1.5); " +
+      "rgba(140,178,255,.11); RGB(255 138 36 / 70%); rgba(var(--h),.4); " +
+      "rgb(1 2); rgba(0,0,0,.5); rgb(255 255 255)",
+    tokensCss,
+  );
+  assert.deepEqual(classified, {
+    tokenHits: ["rgb(255.5 138 36)", "rgba(255, 138, 36, 1.5)", "rgba(140,178,255,.11)", "RGB(255 138 36 / 70%)"],
+    remainder: ["rgb(50% 20% 10%)"],
+    unparsed: ["rgb(1 2)"],
+  });
+});
+
+const colorsByFile = Object.fromEntries(files.map((file) => [file, classifyColors(body(file), tokensCss)]));
+
+// 来自 #142：令牌颜色实时读取；样式层不能用 rgb()/rgba() 重写已有颜色。
 test("样式层不用 rgb()/rgba() 写令牌已有的颜色", () => {
-  const bad = files.flatMap((f) => colorLiterals(body(f)).filter((literal) => {
-    const color = colorParts(literal);
-    return color && !neutralRgb.has(color.rgb) && (tokenRgb.has(color.rgb) || isLineTokenColor(color));
-  }).map((literal) => f + ": " + literal));
+  const bad = files.flatMap((file) => colorsByFile[file].tokenHits.map((literal) => `${file}: ${literal}`));
   assert.deepEqual(bad, []);
 });
 
@@ -174,9 +222,7 @@ test("其余彩色 rgb()/rgba() 字面值只减不增", () => {
   const actual = {};
   for (const f of files) {
     const counts = {};
-    for (const literal of colorLiterals(body(f))) {
-      const color = colorParts(literal);
-      if (!color || neutralRgb.has(color.rgb) || tokenRgb.has(color.rgb) || isLineTokenColor(color)) continue;
+    for (const literal of colorsByFile[f].remainder) {
       counts[literal] = (counts[literal] ?? 0) + 1;
     }
     if (Object.keys(counts).length) actual[f] = Object.fromEntries(Object.entries(counts).sort(([a], [b]) => a.localeCompare(b)));
@@ -192,4 +238,9 @@ test("其余彩色 rgb()/rgba() 字面值只减不增", () => {
     if ((actual[file]?.[literal] ?? 0) < count) stale.push(file + ": " + literal + " × " + (count - (actual[file]?.[literal] ?? 0)) + "（清单过期，请删除该条）");
   }
   assert.deepEqual({ added, stale }, { added: [], stale: [] });
+});
+
+test("样式层 rgb()/rgba() 写法都能解析", () => {
+  const bad = files.flatMap((file) => colorsByFile[file].unparsed.map((literal) => `${file}: ${literal}`));
+  assert.deepEqual(bad, []);
 });
