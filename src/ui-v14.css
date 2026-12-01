@@ -55,7 +55,7 @@
   inset: 0;
   pointer-events: none;
   z-index: -1;
-  background: repeating-linear-gradient(0deg, rgba(77, 227, 255, 0.028) 0 1px, transparent 1px 4px);
+  background: repeating-linear-gradient(0deg, color-mix(in srgb, var(--cyan) 2.8%, transparent) 0 1px, transparent 1px 4px);
 }
 /* 扫描光带：慢慢扫过主屏 */
 .v14 .sweep::after {
@@ -67,7 +67,7 @@
   top: -140px;
   pointer-events: none;
   z-index: 0;
-  background: linear-gradient(180deg, transparent, rgba(77, 227, 255, 0.06), transparent);
+  background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--cyan) 6%, transparent), transparent);
   animation: v14-sweep 7s linear infinite;
 }
 @keyframes v14-sweep {
@@ -82,7 +82,7 @@
   height: 14px;
   pointer-events: none;
   z-index: 2;
-  --b: rgba(77, 227, 255, 0.55);
+  --b: color-mix(in srgb, var(--cyan) 55%, transparent);
 }
 .v14 .corner.tl {
   top: 10px;
@@ -129,7 +129,7 @@
   inset: 0;
   border-radius: inherit;
   pointer-events: none;
-  background-image: radial-gradient(rgba(28, 38, 22, 0.16) 0.8px, transparent 1px);
+  background-image: radial-gradient(color-mix(in srgb, var(--lcd-ink) 16%, transparent) 0.8px, transparent 1px);
   background-size: 4px 4px;
 }
 .v14 .m-lcd > *,
@@ -367,8 +367,8 @@
 .v14 .page-code {
   font: 700 var(--fs-label) var(--mono);
   color: var(--orange);
-  border-color: rgba(255, 138, 36, 0.5);
-  background: rgba(255, 138, 36, 0.06);
+  border-color: color-mix(in srgb, var(--orange) 50%, transparent);
+  background: color-mix(in srgb, var(--orange) 6%, transparent);
   box-shadow: none;
 }
 .v14 .page-heading h1 {

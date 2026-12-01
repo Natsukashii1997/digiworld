@@ -328,14 +328,14 @@
   color: var(--text-2);
 }
 .quest-steps .done i {
-  background: rgba(166, 227, 110, 0.6);
+  background: color-mix(in srgb, var(--lcd) 60%, transparent);
 }
 .quest-steps .now {
   color: var(--orange);
 }
 .quest-steps .now i {
   background: var(--orange);
-  box-shadow: 0 0 10px rgba(255, 138, 36, 0.7);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--orange) 70%, transparent);
   animation: v14-pulse 1.4s steps(2) infinite;
 }
 @media (prefers-reduced-motion: reduce) {

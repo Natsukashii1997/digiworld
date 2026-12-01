@@ -96,7 +96,7 @@
 .pr-info li em { font: 600 var(--fs-micro)/1.9 var(--mono); font-style: normal; color: var(--c); white-space: nowrap; }
 .pr-info li b { font-weight: 600; color: var(--text); }
 .pr-info li span { grid-column: 2; font-size: var(--fs-label); line-height: 1.45; color: var(--muted); }
-.pr-info .tag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: var(--r-xs); background: rgba(77, 227, 255, .1); color: var(--cyan); font: 600 var(--fs-micro)/1.7 var(--mono); }
+.pr-info .tag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: var(--r-xs); background: color-mix(in srgb, var(--cyan) 10%, transparent); color: var(--cyan); font: 600 var(--fs-micro)/1.7 var(--mono); }
 .pr-info h4.chain { margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--void-line); }
 .pr-info .big { display: flex; align-items: baseline; gap: 8px; }
 .pr-info .big b { font: 700 var(--fs-display-s)/1 var(--mono); color: var(--text); font-variant-numeric: tabular-nums; }
@@ -112,9 +112,9 @@
 .pr-info .keys { display: flex; flex-wrap: wrap; gap: 4px 12px; font: 500 var(--fs-micro) var(--mono); color: var(--text-2); }
 .pr-info .keys span { display: inline-flex; align-items: center; gap: 5px; }
 .pr-info .keys span::before { content: ""; width: 8px; height: 8px; border-radius: 2px; background: var(--c); }
-.pr-info .go { flex: none; margin-top: auto; min-height: 44px; border: 1px solid rgba(255, 179, 92, .4); border-radius: var(--r-s); background: rgba(255, 138, 36, .08);
+.pr-info .go { flex: none; margin-top: auto; min-height: 44px; border: 1px solid color-mix(in srgb, var(--orange-2) 40%, transparent); border-radius: var(--r-s); background: color-mix(in srgb, var(--orange) 8%, transparent);
   color: var(--orange-2); font: 600 var(--fs-small) var(--sans); cursor: pointer; }
-.pr-info .go:hover { background: rgba(255, 138, 36, .16); }
+.pr-info .go:hover { background: color-mix(in srgb, var(--orange) 16%, transparent); }
 .pr-hint { position: absolute; left: 16px; bottom: 12px; max-width: 300px; font: 500 var(--fs-micro)/1.6 var(--mono); color: var(--muted); pointer-events: none; }
 
 /* ---------- 支撑流桑基 ---------- */

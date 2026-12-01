@@ -1,4 +1,4 @@
-.night-v16 .nv-morning{background:radial-gradient(65% 100% at 50% 110%,rgba(168,145,255,.14),transparent 70%),linear-gradient(180deg,var(--hw-deep),var(--hw-pit))}
+.night-v16 .nv-morning{background:radial-gradient(65% 100% at 50% 110%,color-mix(in srgb, var(--violet) 14%, transparent),transparent 70%),linear-gradient(180deg,var(--hw-deep),var(--hw-pit))}
 .night-v16 .nv-morning .nv-bay-top{align-items:flex-start}
 .night-v16 .nv-morning .nv-bay-top h2{color:var(--text)}
 .night-v16 .nv-morning-tally{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:var(--s-3);font-size:var(--fs-small);color:var(--text-2)}

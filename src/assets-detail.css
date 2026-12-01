@@ -29,7 +29,7 @@
   padding: 14px;
   border: 1px solid var(--line);
   border-radius: var(--r-s);
-  background: rgba(77, 227, 255, 0.035);
+  background: color-mix(in srgb, var(--cyan) 3.5%, transparent);
 }
 .workflow-template-toggle p,
 .workflow-template-detail > p {

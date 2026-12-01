@@ -17,14 +17,14 @@
     0 3px 0 var(--orange-deep),
     inset 0 1px 0 rgba(255, 255, 255, 0.45),
     inset 0 -1px 0 rgba(0, 0, 0, 0.15),
-    0 10px 30px -8px rgba(255, 138, 36, 0.95);
+    0 10px 30px -8px color-mix(in srgb, var(--orange) 95%, transparent);
 }
 .button:active:not(:disabled) {
   transform: translateY(3px);
   box-shadow:
     0 0 0 var(--orange-deep),
     inset 0 1px 0 rgba(255, 255, 255, 0.3),
-    0 4px 12px -6px rgba(255, 138, 36, 0.8);
+    0 4px 12px -6px color-mix(in srgb, var(--orange) 80%, transparent);
 }
 .button.secondary {
   box-shadow:
@@ -35,7 +35,7 @@
   box-shadow:
     0 3px 0 rgba(3, 7, 16, 0.9),
     inset 0 1px 0 rgba(255, 255, 255, 0.05),
-    0 0 0 3px rgba(77, 227, 255, 0.08);
+    0 0 0 3px color-mix(in srgb, var(--cyan) 8%, transparent);
 }
 .button.secondary:active:not(:disabled) {
   transform: translateY(3px);
@@ -67,7 +67,7 @@
   box-shadow:
     0 3px 0 var(--lcd-mid),
     0 0 0 2px var(--hw-bezel),
-    0 0 18px rgba(166, 227, 110, 0.55);
+    0 0 18px color-mix(in srgb, var(--lcd) 55%, transparent);
 }
 .transfer-lcd {
   position: absolute;
@@ -126,7 +126,7 @@
   top: -30%;
   height: 30%;
   z-index: 3;
-  background: linear-gradient(180deg, transparent, rgba(77, 227, 255, 0.35), transparent);
+  background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--cyan) 35%, transparent), transparent);
   animation: version-scan 0.7s var(--ease) forwards;
   pointer-events: none;
 }
@@ -208,7 +208,7 @@
 /* 5. 液晶提示条（成功类）：一小块液晶屏 + 点阵对勾；错误等其他提示保持原样 */
 .toast.tone-success {
   color: var(--lcd-ink);
-  border-color: rgba(166, 227, 110, 0.6);
+  border-color: color-mix(in srgb, var(--lcd) 60%, transparent);
   background: radial-gradient(circle at 50% 30%, var(--lcd-hi), var(--lcd-screen));
   box-shadow:
     0 0 0 3px var(--hw-bezel),
@@ -285,7 +285,7 @@
   background: radial-gradient(circle at 50% 40%, var(--mint), var(--mint-2));
   box-shadow:
     inset 0 2px 6px rgba(0, 0, 0, 0.2),
-    0 0 26px rgba(77, 227, 255, 0.55);
+    0 0 26px color-mix(in srgb, var(--cyan) 55%, transparent);
 }
 .dv-label {
   position: absolute;

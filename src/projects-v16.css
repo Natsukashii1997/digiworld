@@ -26,7 +26,7 @@
 .projects-v16 .pj-bar .page-help:hover { color: var(--cyan); }
 .projects-v16 .pj-counts { display: flex; gap: 18px; flex: none; }
 .projects-v16 .cnt { display: flex; align-items: center; gap: 6px; color: var(--lcd); }
-.projects-v16 .cnt .lcd-num svg { filter: drop-shadow(0 0 3px rgba(166, 227, 110, .45)); }
+.projects-v16 .cnt .lcd-num svg { filter: drop-shadow(0 0 3px color-mix(in srgb, var(--lcd) 45%, transparent)); }
 .projects-v16 .cnt small { font: 500 var(--fs-label) var(--mono); color: var(--muted); }
 .projects-v16 .pj-readat { font: 500 var(--fs-label) var(--mono); color: var(--muted); white-space: nowrap; }
 
@@ -50,7 +50,7 @@
 .projects-v16 .pj-cart.stalled .nm b { color: var(--muted); }
 .projects-v16 .pj-lamp { display: inline-flex; align-items: center; gap: 5px; min-width: 0; font: 500 var(--fs-micro) var(--sans); color: var(--muted); white-space: nowrap; }
 .projects-v16 .pj-lamp i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--hw-bezel-hi); }
-.projects-v16 .pj-lamp.ok i { background: var(--lcd); box-shadow: 0 0 5px rgba(166, 227, 110, .85); }
+.projects-v16 .pj-lamp.ok i { background: var(--lcd); box-shadow: 0 0 5px color-mix(in srgb, var(--lcd) 85%, transparent); }
 .projects-v16 .pj-lamp.bad { color: var(--red-2); }
 .projects-v16 .pj-lamp.bad i { background: var(--pj-ember); box-shadow: 0 0 5px rgba(255, 106, 61, .85); }
 .projects-v16 .pj-vacant { display: flex; align-items: center; gap: 12px; border: 1px dashed var(--line-2); background: transparent; box-shadow: none; }
@@ -58,12 +58,12 @@
 .projects-v16 .pj-vacant .nm { display: grid; gap: 3px; }
 .projects-v16 .pj-vacant .nm .en { font: 600 var(--fs-micro) var(--mono); letter-spacing: .14em; color: var(--muted); }
 .projects-v16 .pj-vacant small { font: 400 var(--fs-small) var(--sans); color: var(--muted); }
-.projects-v16 .pj-vacant:hover { border-color: rgba(255, 138, 36, .6); }
+.projects-v16 .pj-vacant:hover { border-color: color-mix(in srgb, var(--orange) 60%, transparent); }
 .projects-v16 .pj-saves-sec .source-read-error { margin-top: 14px; }
 
 /* 读档屏：单层边框，宽留白；左立绘，右对话框，下面交接条与名牌同高 */
 .projects-v16 .pj-screen { position: relative; margin-top: 14px; padding: 20px 26px 22px; border: 1px solid var(--line-2); border-radius: var(--r-floating); background: var(--bg); overflow: clip; }
-.projects-v16 .pj-scanline { position: absolute; left: 0; right: 0; top: 0; z-index: 2; height: 3px; background: rgba(166, 227, 110, .7); box-shadow: 0 0 10px rgba(166, 227, 110, .6); opacity: 0; pointer-events: none; }
+.projects-v16 .pj-scanline { position: absolute; left: 0; right: 0; top: 0; z-index: 2; height: 3px; background: color-mix(in srgb, var(--lcd) 70%, transparent); box-shadow: 0 0 10px color-mix(in srgb, var(--lcd) 60%, transparent); opacity: 0; pointer-events: none; }
 .projects-v16 .sc-head { display: flex; align-items: center; gap: 14px; min-width: 0; }
 .projects-v16 .sc-head .en { font: 600 var(--fs-micro) var(--mono); letter-spacing: .16em; color: var(--lcd); white-space: nowrap; }
 .projects-v16 .sc-head h3 { margin: 0; font: 700 var(--fs-section) var(--sans); color: var(--text); overflow-wrap: anywhere; min-width: 0; flex: 0 1 auto; max-width: 50%; }
@@ -145,11 +145,11 @@
 .projects-v16 .c30 i { display: grid; place-items: center; height: 26px; border-radius: 3px; background: var(--panel-2); }
 .projects-v16 .c30 i.we { background: var(--panel); }
 .projects-v16 .c30 i b { font: 700 var(--fs-micro) var(--mono); }
-.projects-v16 .git i.l1 { background: rgba(77, 227, 255, .3); }
-.projects-v16 .git i.l2 { background: rgba(77, 227, 255, .62); }
+.projects-v16 .git i.l1 { background: color-mix(in srgb, var(--cyan) 30%, transparent); }
+.projects-v16 .git i.l2 { background: color-mix(in srgb, var(--cyan) 62%, transparent); }
 .projects-v16 .git i.l3 { background: var(--cyan); }
-.projects-v16 .cur i.l1 { background: rgba(166, 227, 110, .4); }
-.projects-v16 .cur i.l2 { background: rgba(166, 227, 110, .7); }
+.projects-v16 .cur i.l1 { background: color-mix(in srgb, var(--lcd) 40%, transparent); }
+.projects-v16 .cur i.l2 { background: color-mix(in srgb, var(--lcd) 70%, transparent); }
 .projects-v16 .cur i.l3 { background: var(--lcd); }
 .projects-v16 .git i.l1 b { color: var(--cyan); }
 .projects-v16 .cur i.l1 b { color: var(--lcd); }
@@ -170,7 +170,7 @@
 .projects-v16 .pj-stats button.st:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
 .projects-v16 .seg5 { display: flex; gap: 3px; align-items: center; }
 .projects-v16 .seg5 i { width: 16px; height: 7px; background: var(--hw-bezel-hi); }
-.projects-v16 .seg5 i.on { background: var(--lcd); box-shadow: 0 0 4px rgba(166, 227, 110, .6); }
+.projects-v16 .seg5 i.on { background: var(--lcd); box-shadow: 0 0 4px color-mix(in srgb, var(--lcd) 60%, transparent); }
 .projects-v16 .seg5.unk i { background: repeating-linear-gradient(135deg, var(--panel-2) 0 3px, var(--panel-3) 3px 5px); }
 .projects-v16 .dots { display: flex; gap: 5px; align-items: center; }
 .projects-v16 .dots i { width: 11px; height: 11px; border-radius: 3px; background: var(--hw-bezel-hi); }
@@ -192,7 +192,7 @@
 .projects-v16 .pj-lib-head .lcd-num { color: var(--lcd); }
 .projects-v16 .pj-scan { display: inline-flex; align-items: center; gap: 8px; padding: 3px 4px 3px 10px; border-radius: var(--r-s); font: 500 var(--fs-small) var(--sans); color: var(--text-2); box-shadow: inset 0 0 0 1px var(--line); }
 .projects-v16 .pj-scan .led { width: 7px; height: 7px; border-radius: 50%; background: var(--lcd); }
-.projects-v16 .pj-scan.warn { background: rgba(255, 209, 102, .05); box-shadow: inset 0 0 0 1px rgba(255, 209, 102, .22); }
+.projects-v16 .pj-scan.warn { background: color-mix(in srgb, var(--yellow) 5%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--yellow) 22%, transparent); }
 .projects-v16 .pj-scan.warn .led { background: var(--yellow); }
 .projects-v16 .pj-library .scan-notice { margin: 0 0 var(--s-3); }
 .projects-v16 .pj-lib-tools { display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin-bottom: 12px; }
@@ -213,8 +213,8 @@
 .projects-v16 .pj-rack ul { margin: 0; padding: 0; list-style: none; }
 .projects-v16 .pj-cs { display: grid; grid-template-columns: minmax(0, 1fr) 104px; align-items: center; gap: 10px; min-height: 52px; padding-right: 12px; border-top: 1px solid var(--line); box-shadow: inset 3px 0 0 var(--hw-bezel); }
 .projects-v16 .pj-cs:first-child { border-top: 0; }
-.projects-v16 .pj-cs.git { box-shadow: inset 3px 0 0 rgba(77, 227, 255, .55); }
-.projects-v16 .pj-cs.in-save { background: rgba(166, 227, 110, .035); }
+.projects-v16 .pj-cs.git { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--cyan) 55%, transparent); }
+.projects-v16 .pj-cs.in-save { background: color-mix(in srgb, var(--lcd) 3.5%, transparent); }
 .projects-v16 .pj-cs-tab { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-width: 0; min-height: 52px; padding: 6px 0 6px 14px; border: 0; background: none; color: var(--text); text-align: left; font: inherit; cursor: pointer; }
 .projects-v16 .pj-cs-tab:hover b { color: var(--cyan); }
 .projects-v16 .pj-cs-tab:focus-visible, .projects-v16 .pj-cs-new:focus-visible, .projects-v16 .pj-vacant:focus-visible { outline: 2px solid var(--cyan); outline-offset: -2px; }
@@ -223,20 +223,20 @@
 .projects-v16 .pj-cs-name { display: grid; gap: 1px; min-width: 0; }
 .projects-v16 .pj-cs-name b { font: 600 var(--fs-caption) var(--sans); overflow-wrap: anywhere; }
 .projects-v16 .pj-cs-name .pj-path { display: block; max-width: 100%; overflow: visible; text-overflow: clip; font: 500 var(--fs-micro) var(--mono); color: var(--muted); }
-.projects-v16 .pj-flag { display: inline-block; margin-left: 8px; padding: 0 6px; border-radius: var(--r-pill); border: 1px solid rgba(255, 209, 102, .45); color: var(--yellow); font: 500 var(--fs-micro) var(--sans); vertical-align: 1px; }
+.projects-v16 .pj-flag { display: inline-block; margin-left: 8px; padding: 0 6px; border-radius: var(--r-pill); border: 1px solid color-mix(in srgb, var(--yellow) 45%, transparent); color: var(--yellow); font: 500 var(--fs-micro) var(--sans); vertical-align: 1px; }
 .projects-v16 .pj-row-at { font: 500 var(--fs-label) var(--mono); letter-spacing: 0; color: var(--muted); text-align: right; white-space: nowrap; }
 .projects-v16 .pj-cs-tail { display: flex; justify-content: center; }
-.projects-v16 .pj-cs-new { display: inline-flex; align-items: center; justify-content: center; gap: 4px; width: 100%; min-height: 44px; padding: 0 9px; border: 0; border-radius: var(--r-s); background: none; box-shadow: inset 0 0 0 1px rgba(255, 138, 36, .45); color: var(--orange-2); font: 700 var(--fs-small) var(--sans); white-space: nowrap; cursor: pointer; }
+.projects-v16 .pj-cs-new { display: inline-flex; align-items: center; justify-content: center; gap: 4px; width: 100%; min-height: 44px; padding: 0 9px; border: 0; border-radius: var(--r-s); background: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--orange) 45%, transparent); color: var(--orange-2); font: 700 var(--fs-small) var(--sans); white-space: nowrap; cursor: pointer; }
 .projects-v16 .pj-cs-new svg { width: 10px; height: 10px; }
 .projects-v16 .pj-cs-new:hover { background: var(--orange); color: var(--orange-ink); box-shadow: none; }
 .projects-v16 .pj-cs-save { display: inline-flex; align-items: center; gap: 6px; font: 600 var(--fs-label) var(--mono); color: var(--lcd); white-space: nowrap; }
-.projects-v16 .pj-cs-save .led { width: 7px; height: 7px; border-radius: 50%; background: var(--lcd); box-shadow: 0 0 5px rgba(166, 227, 110, .85); }
+.projects-v16 .pj-cs-save .led { width: 7px; height: 7px; border-radius: 50%; background: var(--lcd); box-shadow: 0 0 5px color-mix(in srgb, var(--lcd) 85%, transparent); }
 .projects-v16 .pj-cs-only { font: 500 var(--fs-label) var(--sans); color: var(--muted); }
 .projects-v16 .pj-library:focus { outline: 2px solid var(--cyan); outline-offset: 4px; }
 .projects-v16 .pj-folds { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
 .projects-v16 .pj-fold { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 52px; padding: 9px 12px; border: 0; border-radius: var(--r-s); background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); color: var(--text-2); text-align: left; cursor: pointer; }
 .projects-v16 .pj-fold .lcd-num { color: var(--lcd); }
-.projects-v16 .pj-fold .lcd-num svg { filter: drop-shadow(0 0 3px rgba(166, 227, 110, .45)); }
+.projects-v16 .pj-fold .lcd-num svg { filter: drop-shadow(0 0 3px color-mix(in srgb, var(--lcd) 45%, transparent)); }
 .projects-v16 .pj-fold > span:not(.lcd-num) { flex: 1; min-width: 0; }
 .projects-v16 .pj-fold b { display: block; font: 600 var(--fs-meta) var(--sans); color: var(--text); overflow-wrap: anywhere; }
 .projects-v16 .pj-fold small { display: none; }
