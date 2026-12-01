@@ -2,7 +2,7 @@
 .aihot-v16 .ah-head-act .button { gap: 6px; text-decoration: none; }
 .aihot-v16 .ah-date { display: flex; align-items: baseline; gap: var(--s-5); flex-wrap: wrap; margin: var(--s-6) 0 var(--s-5); padding-bottom: var(--s-4); border-bottom: 1px solid var(--line-2); }
 .aihot-v16 .ah-date h2 { display: flex; align-items: baseline; gap: 4px; margin: 0; font-size: var(--fs-section); font-weight: 700; color: var(--text-2); }
-.aihot-v16 .ah-date h2 b { font-size: var(--fs-display); font-weight: 800; color: var(--text); text-shadow: 0 0 18px rgba(77, 227, 255, 0.35); }
+.aihot-v16 .ah-date h2 b { font-size: var(--fs-display); font-weight: 800; color: var(--text); text-shadow: 0 0 18px color-mix(in srgb, var(--cyan) 35%, transparent); }
 .aihot-v16 .ah-date h2 span { margin-left: var(--s-3); color: var(--cyan); font-size: var(--fs-title); }
 .aihot-v16 .ah-upd { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-small); color: var(--muted); }
 .aihot-v16 .ah-upd .mono, .aihot-v16 .mono { font-family: var(--mono); }
@@ -15,17 +15,17 @@
 .aihot-v16 .ah-card {
   position: relative; display: grid; grid-template-rows: auto auto 1fr auto; gap: var(--s-2); padding: var(--s-4);
   border: 1px solid var(--line-2); border-radius: var(--r); overflow: hidden;
-  background: linear-gradient(180deg, rgba(77, 227, 255, 0.05), transparent 45%), repeating-linear-gradient(0deg, rgba(140, 178, 255, 0.025) 0 1px, transparent 1px 4px), var(--panel);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--cyan) 5%, transparent), transparent 45%), repeating-linear-gradient(0deg, rgba(140, 178, 255, 0.025) 0 1px, transparent 1px 4px), var(--panel);
   transition: border-color var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease);
 }
 .aihot-v16 .ah-card.no-summary { grid-template-rows: auto 1fr auto; }
-.aihot-v16 .ah-card:has(> .ah-open):hover { border-color: rgba(77, 227, 255, 0.45); box-shadow: 0 0 0 1px rgba(77, 227, 255, 0.15), 0 18px 36px -24px rgba(77, 227, 255, 0.5); }
-.aihot-v16 .ah-card.xl { grid-column: span 2; grid-row: span 2; padding: var(--s-6); border-color: rgba(77, 227, 255, 0.4);
-  background: radial-gradient(ellipse at 20% 0%, color-mix(in srgb, var(--cyan) 16%, transparent), transparent 60%), repeating-linear-gradient(0deg, rgba(77, 227, 255, 0.035) 0 1px, transparent 1px 3px), var(--hw-deep); }
+.aihot-v16 .ah-card:has(> .ah-open):hover { border-color: color-mix(in srgb, var(--cyan) 45%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--cyan) 15%, transparent), 0 18px 36px -24px color-mix(in srgb, var(--cyan) 50%, transparent); }
+.aihot-v16 .ah-card.xl { grid-column: span 2; grid-row: span 2; padding: var(--s-6); border-color: color-mix(in srgb, var(--cyan) 40%, transparent);
+  background: radial-gradient(ellipse at 20% 0%, color-mix(in srgb, var(--cyan) 16%, transparent), transparent 60%), repeating-linear-gradient(0deg, color-mix(in srgb, var(--cyan) 3.5%, transparent) 0 1px, transparent 1px 3px), var(--hw-deep); }
 .aihot-v16 .ah-card.md { grid-column: span 2; }
 .aihot-v16 .ah-card header { display: flex; align-items: center; justify-content: space-between; }
 .aihot-v16 .ah-no { font-size: var(--fs-small); font-weight: 700; color: var(--cyan); letter-spacing: 0.08em; }
-.aihot-v16 .ah-card.xl .ah-no { font-size: var(--fs-section); text-shadow: 0 0 12px rgba(77, 227, 255, 0.6); }
+.aihot-v16 .ah-card.xl .ah-no { font-size: var(--fs-section); text-shadow: 0 0 12px color-mix(in srgb, var(--cyan) 60%, transparent); }
 .aihot-v16 .ah-card h3 { margin: 0; font-size: var(--fs-body); font-weight: 700; line-height: 1.45; color: var(--text); }
 .aihot-v16 .ah-card.md h3 { font-size: var(--fs-title); }
 .aihot-v16 .ah-card.xl h3 { font-size: var(--fs-display-s); font-weight: 900; line-height: 1.3; }
@@ -34,9 +34,9 @@
 .aihot-v16 .ah-card footer { font-size: var(--fs-small); color: var(--muted); letter-spacing: 0.04em; }
 .aihot-v16 .ah-star { display: grid; place-items: center; width: 44px; height: 44px; margin: -12px -12px -12px 0; border: 0; background: none; color: var(--muted); }
 .aihot-v16 .ah-star:hover { color: var(--yellow); }
-.aihot-v16 .ah-star.on { color: var(--yellow); filter: drop-shadow(0 0 6px rgba(255, 209, 102, 0.7)); }
+.aihot-v16 .ah-star.on { color: var(--yellow); filter: drop-shadow(0 0 6px color-mix(in srgb, var(--yellow) 70%, transparent)); }
 .aihot-v16 .ah-star.on svg { fill: currentColor; }
-.aihot-v16 .ah-hot { display: flex; flex-direction: column; padding: var(--s-4) var(--s-4) var(--s-2); border: 1px solid rgba(255, 138, 36, 0.3); border-radius: var(--r); background: linear-gradient(180deg, rgba(255, 138, 36, 0.07), transparent 40%), var(--panel); }
+.aihot-v16 .ah-hot { display: flex; flex-direction: column; padding: var(--s-4) var(--s-4) var(--s-2); border: 1px solid color-mix(in srgb, var(--orange) 30%, transparent); border-radius: var(--r); background: linear-gradient(180deg, color-mix(in srgb, var(--orange) 7%, transparent), transparent 40%), var(--panel); }
 .aihot-v16 .ah-hot h3 { margin: 0 0 var(--s-2); }
 .aihot-v16 .ah-hot h3 .en { color: var(--orange-2); }
 .aihot-v16 .ah-hot ol { display: grid; margin: 0; padding: 0; list-style: none; }
@@ -46,11 +46,11 @@
 .aihot-v16 .ah-wall { align-content: start; }
 .aihot-v16 .ah-hot li:first-child { border-top: 0; }
 .aihot-v16 .ah-rank { font-size: var(--fs-title); font-weight: 800; color: var(--muted); }
-.aihot-v16 .ah-hot li.top .ah-rank { color: var(--orange); text-shadow: 0 0 10px rgba(255, 138, 36, 0.6); }
+.aihot-v16 .ah-hot li.top .ah-rank { color: var(--orange); text-shadow: 0 0 10px color-mix(in srgb, var(--orange) 60%, transparent); }
 .aihot-v16 .ah-hot li b { display: block; font-size: var(--fs-body); font-weight: 700; line-height: 1.5; color: var(--text); }
 .aihot-v16 .ah-hot li small { font-size: var(--fs-caption); line-height: 1.6; color: var(--muted); }
 .aihot-v16 .ah-screen-empty { display: grid; justify-items: center; gap: var(--s-3); margin-top: var(--s-6); padding: var(--s-8) var(--s-5); border: 1px solid var(--line-2); border-radius: var(--r-xl); text-align: center; color: var(--cyan);
-  background: repeating-linear-gradient(0deg, rgba(77, 227, 255, 0.03) 0 1px, transparent 1px 4px), var(--hw-pit); }
+  background: repeating-linear-gradient(0deg, color-mix(in srgb, var(--cyan) 3%, transparent) 0 1px, transparent 1px 4px), var(--hw-pit); }
 .aihot-v16 .ah-screen-empty p { margin: 0; font-size: var(--fs-section); font-weight: 800; color: var(--text); }
 .aihot-v16 .ah-screen-empty small { max-width: 420px; font-size: var(--fs-caption); line-height: 1.7; color: var(--muted); }
 /* 层次：卡片主题色标签；头条背景大号描边编号；04–10 收进一块面板，两列条目 + 分隔线 */

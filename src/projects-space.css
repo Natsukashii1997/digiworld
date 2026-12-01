@@ -13,9 +13,9 @@
 .g5 .lcd svg > g:first-child { display: none; } /* 不画「不亮像素」那层暗格（常浩 10-29：背后的痕迹很奇怪） */
 .g5 .lcd .dash, .g5 .cnt .dash { font: 700 var(--fs-section)/0.9 var(--mono); color: var(--faint); }
 .g5 .led { display: block; width: 6px; height: 6px; border-radius: 50%; background: rgba(140, 178, 255, 0.18); }
-.g5 .led.on { background: var(--lcd); box-shadow: 0 0 5px rgba(166, 227, 110, .85); }
+.g5 .led.on { background: var(--lcd); box-shadow: 0 0 5px color-mix(in srgb, var(--lcd) 85%, transparent); }
 .g5 .btn { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; height: 44px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: var(--r); background: transparent; color: var(--text-2); font: 500 var(--fs-meta) var(--sans); cursor: pointer; }
-.g5 .btn[aria-pressed="true"] { color: var(--orange-2); border-color: rgba(255, 179, 92, 0.45); }
+.g5 .btn[aria-pressed="true"] { color: var(--orange-2); border-color: color-mix(in srgb, var(--orange-2) 45%, transparent); }
 .g5 .btn:hover:not(:disabled) { color: var(--text); border-color: var(--line-3); }
 .g5 .btn:disabled, .g5 .btn.off { opacity: .45; cursor: default; }
 .g5 .ibtn:disabled { opacity: .45; cursor: default; }
@@ -60,7 +60,7 @@
 .g5-mono .off { opacity: 0.1; }
 .g5-cart .nm { display: flex; align-items: center; gap: 5px; min-width: 0; font: 700 var(--fs-caption)/1.2 var(--sans); letter-spacing: -0.01em; }
 .g5-cart .nm b { min-width: 0; font-weight: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.g5-cart .nm .pin { flex: none; width: 6px; height: 6px; border-radius: 1px; background: var(--orange-2); box-shadow: 0 0 5px rgba(255, 179, 92, 0.7); }
+.g5-cart .nm .pin { flex: none; width: 6px; height: 6px; border-radius: 1px; background: var(--orange-2); box-shadow: 0 0 5px color-mix(in srgb, var(--orange-2) 70%, transparent); }
 .g5-cart .flag { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; min-width: 0; font: 500 var(--fs-label) var(--sans); color: var(--faint); white-space: nowrap; }
 .g5-cart .flag .led { flex: none; }
 .g5-cart .flag span { overflow: hidden; text-overflow: ellipsis; }
@@ -221,7 +221,7 @@
 .ps-sec-h .sum { font: 500 var(--fs-small) var(--sans); color: var(--muted); }
 .ps-sec-h .sum b { font: 700 var(--fs-caption) var(--mono); letter-spacing: 0; color: var(--text); }
 .ps-sec-h .sum b.v { color: var(--violet); }
-.ps-sec-h .tag { padding: 0 6px; border-radius: var(--r-xs); background: rgba(255, 209, 102, 0.14); color: var(--yellow); font: 600 var(--fs-label)/1.64 var(--sans); }
+.ps-sec-h .tag { padding: 0 6px; border-radius: var(--r-xs); background: color-mix(in srgb, var(--yellow) 14%, transparent); color: var(--yellow); font: 600 var(--fs-label)/1.64 var(--sans); }
 .k-now { --k: var(--text-2); } .k-next { --k: var(--orange-2); } .k-git { --k: var(--cyan); } .k-skill { --k: var(--violet); }
 
 .ps-nn { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 0 36px; margin-top: 26px; }
@@ -250,11 +250,11 @@
 .ps-heat, .ps-heat-axis { display: grid; grid-template-columns: repeat(30, minmax(0, 1fr)); gap: 6px; }
 .ps-heat i { position: relative; display: block; aspect-ratio: 3 / 4; border-radius: var(--r-xs); background: rgba(140, 178, 255, 0.07); }
 .ps-heat i.we { background: rgba(140, 178, 255, 0.04); }
-.ps-heat i.l1, .ps-heat-foot .legend .l1 { background: rgba(77, 227, 255, 0.22); }
-.ps-heat i.l2, .ps-heat-foot .legend .l2 { background: rgba(77, 227, 255, 0.42); }
-.ps-heat i.l3, .ps-heat-foot .legend .l3 { background: rgba(77, 227, 255, 0.68); }
+.ps-heat i.l1, .ps-heat-foot .legend .l1 { background: color-mix(in srgb, var(--cyan) 22%, transparent); }
+.ps-heat i.l2, .ps-heat-foot .legend .l2 { background: color-mix(in srgb, var(--cyan) 42%, transparent); }
+.ps-heat i.l3, .ps-heat-foot .legend .l3 { background: color-mix(in srgb, var(--cyan) 68%, transparent); }
 .ps-heat i.l4, .ps-heat-foot .legend .l4 { background: var(--cyan); }
-.ps-heat i.l4 { box-shadow: 0 0 10px rgba(77, 227, 255, 0.45); }
+.ps-heat i.l4 { box-shadow: 0 0 10px color-mix(in srgb, var(--cyan) 45%, transparent); }
 .ps-heat i.today { box-shadow: inset 0 0 0 2px var(--orange-2); }
 .ps-heat i.peak::after { content: attr(data-n); position: absolute; inset: 0; display: grid; place-items: center; font: 700 var(--fs-label) var(--mono); color: var(--bg); }
 .ps-heat-axis { margin-top: 8px; font: 500 var(--fs-label) var(--mono); color: var(--faint); }
@@ -298,7 +298,7 @@
 .ps-rank .nm { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font: 600 var(--fs-caption) var(--mono); color: var(--text); }
 .ps-rank .nm small { margin-left: 8px; font: 500 var(--fs-small) var(--sans); color: var(--faint); }
 .ps-rank .pips { display: flex; gap: 2px; }
-.ps-rank .pips i { flex: 1; height: 10px; border-radius: 1px; background: rgba(168, 145, 255, 0.12); }
+.ps-rank .pips i { flex: 1; height: 10px; border-radius: 1px; background: color-mix(in srgb, var(--violet) 12%, transparent); }
 .ps-rank .pips i.on { background: var(--violet); }
 .ps-rank .n { text-align: right; font: 700 var(--fs-caption) var(--mono); color: var(--text); white-space: nowrap; }
 .ps-rank .n small { font: 500 var(--fs-label) var(--sans); color: var(--muted); }

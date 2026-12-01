@@ -570,7 +570,7 @@
 }
 .page-agents.v16 .cost i.on {
   background: var(--orange);
-  box-shadow: 0 0 8px rgba(255, 138, 36, 0.55);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--orange) 55%, transparent);
 }
 .page-agents.v16 .cost b {
   margin-left: var(--s-2);

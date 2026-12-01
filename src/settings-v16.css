@@ -103,7 +103,7 @@
   gap: var(--s-3);
   padding: var(--s-3) var(--s-4);
   box-shadow: inset 3px 0 0 var(--red);
-  background: rgba(255, 107, 107, 0.07);
+  background: color-mix(in srgb, var(--red) 7%, transparent);
   overflow-wrap: anywhere;
 }
 .settings-v16 .st-reconfirm > p { margin: 0; color: var(--red-2); }
@@ -230,7 +230,7 @@
 .settings-v16 .st-ctl .button { min-height: 44px; }
 /* 动效统一（issue 127）：下载恢复包按钮在「下载恢复包 / 打包中 ▮▯▯▯」之间切换时不变宽，不挤动结果句 */
 .settings-v16 .st-ctl .st-pack { min-inline-size: 9.5em; justify-content: center; }
-.settings-v16 .st-line.bad { background: rgba(255, 107, 107, 0.07); box-shadow: inset 3px 0 0 var(--red); }
+.settings-v16 .st-line.bad { background: color-mix(in srgb, var(--red) 7%, transparent); box-shadow: inset 3px 0 0 var(--red); }
 .settings-v16 .st-line.bad .st-mk, .settings-v16 .st-line.bad .st-res { color: var(--red-2); }
 .settings-v16 .st-line.warn, .settings-v16 .st-line.unknown { box-shadow: inset 3px 0 0 var(--yellow); }
 .settings-v16 .st-line.warn .st-mk, .settings-v16 .st-line.warn .st-res,
@@ -248,14 +248,14 @@
 .settings-v16 .st-switch:disabled { opacity: 0.6; cursor: default; }
 .settings-v16 .st-track { position: relative; display: block; width: 52px; height: 26px; border-radius: var(--r-xs); background: var(--hw-pit); box-shadow: inset 0 0 0 1px var(--line-2), inset 0 2px 6px rgba(0, 0, 0, 0.7); }
 .settings-v16 .st-knob { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 3px; background: var(--hw-bezel); box-shadow: inset 0 -2px 0 var(--hw-deep), inset 0 0 0 1px var(--hw-key); }
-.settings-v16 .st-switch.on .st-knob { left: 29px; background: var(--lcd); box-shadow: inset 0 -2px 0 var(--lcd-mid), 0 0 8px rgba(166, 227, 110, 0.55); }
+.settings-v16 .st-switch.on .st-knob { left: 29px; background: var(--lcd); box-shadow: inset 0 -2px 0 var(--lcd-mid), 0 0 8px color-mix(in srgb, var(--lcd) 55%, transparent); }
 .settings-v16 .st-switch:not(:disabled):hover .st-track { box-shadow: inset 0 0 0 1px var(--line-3), inset 0 2px 6px rgba(0, 0, 0, 0.7); }
 
 /* 数据行 */
 .settings-v16 .st-extra { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); padding: 10px 20px; border-top: 1px solid var(--line); }
 .settings-v16 .st-lbl { font: 600 var(--fs-small) var(--sans); color: var(--muted); }
 .settings-v16 .st-extra .button { min-height: 44px; }
-.settings-v16 .st-extra .st-danger { color: var(--red-2); box-shadow: inset 0 0 0 1px rgba(255, 107, 107, 0.55); }
+.settings-v16 .st-extra .st-danger { color: var(--red-2); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--red) 55%, transparent); }
 .settings-v16 .st-extra .st-danger:hover { color: var(--text-hi); box-shadow: inset 0 0 0 1px var(--red); }
 
 /* 计数与结论 */
