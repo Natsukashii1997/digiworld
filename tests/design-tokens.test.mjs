@@ -81,32 +81,112 @@ const normalizeColor = (literal) => {
   return { rgb: channels.join(","), alpha };
 };
 const dynamicColor = (literal) => /\b(?:var|calc|env|attr)\s*\(|\bfrom\s+/i.test(literal);
-const stripCssComments = (css) => css.replace(/\/\*[\s\S]*?\*\//g, " ");
+const isWhitespace = (char) => char === " " || char === "\t" || char === "\n" || char === "\r" || char === "\f";
+const isNameChar = (char) => {
+  if (!char) return false;
+  const code = char.charCodeAt(0);
+  return (code >= 65 && code <= 90) || (code >= 97 && code <= 122) ||
+    (code >= 48 && code <= 57) || char === "-" || char === "_" || code >= 0x80;
+};
+const isHexDigit = (char) => !!char && ((char >= "0" && char <= "9") || (char.toLowerCase() >= "a" && char.toLowerCase() <= "f"));
+const consumeEscape = (css, index) => {
+  let i = index + 1;
+  if (i >= css.length || css[i] === "\n" || css[i] === "\r" || css[i] === "\f") return { value: "", end: i, valid: false };
+  if (isHexDigit(css[i])) {
+    const start = i;
+    while (i < css.length && i - start < 6 && isHexDigit(css[i])) i++;
+    let codePoint = parseInt(css.slice(start, i), 16);
+    if (codePoint === 0 || codePoint > 0x10ffff || (codePoint >= 0xd800 && codePoint <= 0xdfff)) codePoint = 0xfffd;
+    if (isWhitespace(css[i])) {
+      if (css[i] === "\r" && css[i + 1] === "\n") i += 2;
+      else i++;
+    }
+    return { value: String.fromCodePoint(codePoint), end: i, valid: true };
+  }
+  return { value: css[i], end: i + 1, valid: true };
+};
+const consumeName = (css, start) => {
+  let i = start, value = "";
+  while (i < css.length) {
+    if (isNameChar(css[i])) {
+      value += css[i++];
+    } else if (css[i] === "\\") {
+      const escaped = consumeEscape(css, i);
+      if (!escaped.valid) break;
+      value += escaped.value;
+      i = escaped.end;
+    } else break;
+  }
+  return { value, end: i };
+};
+const consumeString = (css, start) => {
+  const quote = css[start];
+  let i = start + 1;
+  while (i < css.length) {
+    if (css[i] === quote) return { end: i + 1, closed: true };
+    if (css[i] === "\\") {
+      if (css[i + 1] === "\r" && css[i + 2] === "\n") i += 3;
+      else if (css[i + 1] === "\n" || css[i + 1] === "\r" || css[i + 1] === "\f") i += 2;
+      else i += 2;
+    } else if (css[i] === "\n" || css[i] === "\r" || css[i] === "\f") return { end: i, closed: false };
+    else i++;
+  }
+  return { end: i, closed: false };
+};
+const consumeComment = (css, start) => {
+  const close = css.indexOf("*/", start + 2);
+  return close < 0 ? css.length : close + 2;
+};
+const readColorFunction = (css, name, open) => {
+  let i = open + 1, depth = 1, inner = "";
+  while (i < css.length) {
+    if (css[i] === "/" && css[i + 1] === "*") {
+      inner += " ";
+      i = consumeComment(css, i);
+    } else if (css[i] === "'" || css[i] === '"') {
+      const string = consumeString(css, i);
+      inner += css.slice(i, string.end);
+      i = string.end;
+    } else if (css[i] === "\\") {
+      const escaped = consumeEscape(css, i);
+      const end = Math.max(i + 1, escaped.end);
+      inner += css.slice(i, end);
+      i = end;
+    } else if (css[i] === "(") {
+      depth++;
+      inner += css[i++];
+    } else if (css[i] === ")") {
+      depth--;
+      if (depth === 0) return { literal: `${name}(${inner})`, end: i + 1 };
+      inner += css[i++];
+    } else inner += css[i++];
+  }
+  return { literal: `${name}(${inner}`, end: i };
+};
 const colorLiterals = (css) => {
-  const source = stripCssComments(css);
-  const starts = /(^|[^a-z\d-])(rgba?)\(/gi;
   const literals = [];
-  let match;
-  while ((match = starts.exec(source))) {
-    const start = match.index + match[1].length;
-    const open = starts.lastIndex - 1;
-    let depth = 0, closed = false;
-    for (let i = open; i < source.length; i++) {
-      if (source[i] === "(") depth++;
-      else if (source[i] === ")" && --depth === 0) {
-        literals.push(source.slice(start, i + 1));
-        starts.lastIndex = i + 1;
-        closed = true;
-        break;
-      }
-    }
-    // 括号不配对时不静默丢弃：整段交给 normalizeColor，解析不了就进 unparsed。
-    if (!closed) {
-      literals.push(source.slice(start));
-      break;
-    }
+  let i = 0;
+  while (i < css.length) {
+    if (css[i] === "/" && css[i + 1] === "*") i = consumeComment(css, i);
+    else if (css[i] === "'" || css[i] === '"') i = consumeString(css, i).end;
+    else if (isNameChar(css[i]) || css[i] === "\\") {
+      const name = consumeName(css, i);
+      if (css[name.end] === "(" && ["rgb", "rgba"].includes(name.value.toLowerCase())) {
+        const fn = readColorFunction(css, name.value.toLowerCase(), name.end);
+        literals.push(fn.literal);
+        i = fn.end;
+      } else i = Math.max(i + 1, name.end);
+    } else i++;
   }
   return literals;
+};
+const containsStringToken = (literal) => {
+  const open = literal.indexOf("(");
+  for (let i = open + 1; i < literal.length; i++) {
+    if (literal[i] === "\\") i = Math.max(i, consumeEscape(literal, i).end - 1);
+    else if (literal[i] === "'" || literal[i] === '"') return true;
+  }
+  return false;
 };
 const colorKey = ({ rgb, alpha }) => `${rgb}/${alpha}`;
 const tokenColors = (tokens) => {
@@ -128,7 +208,10 @@ const classifyColors = (css, tokens) => {
   const known = tokenColors(tokens);
   const tokenHits = [], remainder = [], unparsed = [];
   for (const literal of colorLiterals(css)) {
-    // 注释已先替换为空格，dynamicColor 只会检查实际语法文本。
+    if (containsStringToken(literal)) {
+      unparsed.push(literal);
+      continue;
+    }
     if (dynamicColor(literal)) continue;
     const color = normalizeColor(literal);
     if (!color) {
@@ -157,11 +240,34 @@ test("颜色分类识别合法数值、动态写法与静态错误写法", () =>
   );
   assert.deepEqual(classified, {
     tokenHits: [
-      "rgb(255.5 138 36)", "rgba(255, 138, 36, 1.5)", "rgba(140,178,255,.11)", "RGB(255 138 36 / 70%)",
+      "rgb(255.5 138 36)", "rgba(255, 138, 36, 1.5)", "rgba(140,178,255,.11)", "rgb(255 138 36 / 70%)",
       "rgb(  255 138 36)", "rgb(  255 138 36)", "rgba(255, 138, 36)", "rgb(255, 138, 36, .5)",
     ],
     remainder: ["rgb(50% 20% 10%)", "rgb(65.1% 89% 43%)", "rgb(1e2% 0 0)", "rgb(none 138 36)"],
     unparsed: ["rgb(1 2)", "rgb(0%, 0, 0)", "rgb(none, 138, 36)", "rgb(255 138 36"],
+  });
+});
+
+test("颜色扫描遵循 CSS 注释、字符串和转义标识符词法", () => {
+  const classified = classifyColors(
+    `.a::before{content:"/*";color:rgb(255, 138, 36);} .b::after{content:"*/";}` +
+      `.a::before{content:"rgb(var(--x)";color:rgb(255, 138, 36);}` +
+      `.a{color:r\\67 b(255, 138, 36);}` +
+      `.d::before{content:"say \\"rgb(1 2)\\" /* x";color:rgb(255 138 36);}` +
+      `.e::before{content:'/*';color:rgba(255,138,36,.5);}` +
+      `.f{color:x-rgb(255,138,36);}` +
+      `.g{color:RGB\\61 (255 138 36);}` +
+      `.h{color:rgb("255" 138 36);}` +
+      `.i{color:rgb(255 138 36);} /* 未闭合 rgb(1 2)`,
+    tokensCss,
+  );
+  assert.deepEqual(classified, {
+    tokenHits: [
+      "rgb(255, 138, 36)", "rgb(255, 138, 36)", "rgb(255, 138, 36)", "rgb(255 138 36)",
+      "rgba(255,138,36,.5)", "rgba(255 138 36)", "rgb(255 138 36)",
+    ],
+    remainder: [],
+    unparsed: ['rgb("255" 138 36)'],
   });
 });
 
