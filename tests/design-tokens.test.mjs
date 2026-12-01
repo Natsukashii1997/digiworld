@@ -189,17 +189,42 @@ const containsStringToken = (literal) => {
   return false;
 };
 const colorKey = ({ rgb, alpha }) => `${rgb}/${alpha}`;
-const tokenColors = (tokens) => {
-  const hexRgb = new Set(
-    [...tokens.matchAll(/(--[\w-]+)\s*:\s*#([\da-f]{6})\b/gi)].map(([, , hex]) =>
-      hex.match(/../g).map((part) => parseInt(part, 16)).join(","),
-    ),
+// 来自 #142 审查 DWP144-P2-03：令牌只从 :root 里真正生效的声明读。注释换成空格、字符串换成 ""，
+// 注释或字符串里写的「--x: #123456」不能把新颜色变成令牌色。
+const blankCommentsAndStrings = (css) => {
+  let out = "", i = 0;
+  while (i < css.length) {
+    if (css[i] === "/" && css[i + 1] === "*") {
+      out += " ";
+      i = consumeComment(css, i);
+    } else if (css[i] === "'" || css[i] === '"') {
+      out += '""';
+      i = consumeString(css, i).end;
+    } else if (css[i] === "\\") {
+      const end = Math.max(i + 1, consumeEscape(css, i).end);
+      out += css.slice(i, end);
+      i = end;
+    } else out += css[i++];
+  }
+  return out;
+};
+const rootDeclarations = (css) =>
+  [...blankCommentsAndStrings(css).matchAll(/:root\s*\{([^}]*)\}/g)].flatMap(([, block]) =>
+    block.split(";").map((part) => /^\s*(--[\w-]+)\s*:\s*([\s\S]*?)\s*$/.exec(part)).filter(Boolean)
+      .map(([, name, value]) => ({ name, value })),
   );
-  const exactColors = new Set();
-  for (const [, , value] of tokens.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) {
-    const singleFunction = /^rgba?\([^;]*\)$/i.test(value.trim());
-    if (!singleFunction || dynamicColor(value)) continue;
-    const color = normalizeColor(value.trim());
+const tokenColors = (tokens) => {
+  const hexRgb = new Set(), exactColors = new Set();
+  for (const { value } of rootDeclarations(tokens)) {
+    const hex = /^#([\da-f]{6})$/i.exec(value);
+    if (hex) {
+      hexRgb.add(hex[1].match(/../g).map((part) => parseInt(part, 16)).join(","));
+      continue;
+    }
+    const literals = colorLiterals(value);
+    if (literals.length !== 1 || !/^rgba?\(/i.test(value) || literals[0].length !== value.length) continue;
+    if (containsStringToken(literals[0]) || dynamicColor(literals[0])) continue;
+    const color = normalizeColor(literals[0]);
     if (color) exactColors.add(colorKey(color));
   }
   return { hexRgb, exactColors };
@@ -268,6 +293,21 @@ test("颜色扫描遵循 CSS 注释、字符串和转义标识符词法", () => 
     ],
     remainder: [],
     unparsed: ['rgb("255" 138 36)'],
+  });
+});
+
+test("令牌颜色只读 :root 里生效的声明，注释和字符串里的假令牌不算", () => {
+  const tokens =
+    `:root { --real: #ff8a24; /* --fake: #123456; */ --label: "--fake2: #654321;";\n` +
+    `  --line: rgba(140, 178, 255, 0.11); /* --fake3: rgba(18, 52, 86, .5); */ --quoted: rgb("10" 20 30); }\n` +
+    `.other { --outside: #abcdef; }`;
+  assert.deepEqual(classifyColors(
+    "rgb(255 138 36); rgba(140,178,255,.11); rgb(18 52 86); rgba(18,52,86,.5); rgb(101 67 33); rgb(171 205 239); rgb(10 20 30)",
+    tokens,
+  ), {
+    tokenHits: ["rgb(255 138 36)", "rgba(140,178,255,.11)"],
+    remainder: ["rgb(18 52 86)", "rgba(18,52,86,.5)", "rgb(101 67 33)", "rgb(171 205 239)", "rgb(10 20 30)"],
+    unparsed: [],
   });
 });
 
