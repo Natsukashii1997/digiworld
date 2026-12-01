@@ -47,7 +47,7 @@ test("令牌只在 tokens.css 定义，每个名字只定义一次", () => {
 const neutralRgb = new Set(["0,0,0", "255,255,255"]);
 const numberOrPercent = (value, scale = 1) => {
   const text = value.trim();
-  if (/^[+-]?(?:\d+\.?\d*|\.\d+)%$/.test(text)) return Number(text.slice(0, -1)) * scale / 100;
+  if (/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?%$/i.test(text)) return Number(text.slice(0, -1)) * scale / 100;
   if (/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(text)) return Number(text);
   return null;
 };
@@ -57,25 +57,51 @@ const normalizeColor = (literal) => {
   const inside = match[1].trim();
   let channels, alpha = 1;
   if (inside.includes(",")) {
+    if (inside.includes("/")) return null;
     const parts = inside.split(",").map((part) => part.trim());
-    if (parts.length === 4) alpha = numberOrPercent(parts.pop());
-    if (parts.length !== 3) return null;
-    channels = parts.map((part) => numberOrPercent(part, 255));
+    // CSS Color 4：rgb() 与 rgba() 语法相同，逗号写法都可带或不带透明度。
+    if (parts.length !== 3 && parts.length !== 4) return null;
+    const channelParts = parts.slice(0, 3);
+    const isPercent = channelParts.map((part) => part.endsWith("%"));
+    if (isPercent.some((value) => value !== isPercent[0])) return null;
+    if (channelParts.some((part) => part.toLowerCase() === "none")) return null;
+    channels = channelParts.map((part) => numberOrPercent(part, 255));
+    if (parts.length === 4) alpha = numberOrPercent(parts[3]);
   } else {
     const slash = inside.split("/");
     if (slash.length > 2) return null;
     const channelParts = slash[0].trim().split(/\s+/);
     if (channelParts.length !== 3) return null;
-    channels = channelParts.map((part) => numberOrPercent(part, 255));
-    if (slash.length === 2) alpha = numberOrPercent(slash[1]);
+    channels = channelParts.map((part) => part.toLowerCase() === "none" ? 0 : numberOrPercent(part, 255));
+    if (slash.length === 2) alpha = slash[1].trim().toLowerCase() === "none" ? 0 : numberOrPercent(slash[1]);
   }
   if (channels.some((channel) => channel === null) || alpha === null) return null;
-  channels = channels.map((channel) => Math.round(Math.max(0, Math.min(255, channel))));
+  channels = channels.map((channel) => Math.max(0, Math.min(255, channel)));
   alpha = Math.max(0, Math.min(1, alpha));
   return { rgb: channels.join(","), alpha };
 };
 const dynamicColor = (literal) => /\b(?:var|calc|env|attr)\s*\(|\bfrom\s+/i.test(literal);
-const colorLiterals = (css) => [...css.matchAll(/\brgba?\([^)]*\)/gi)].map((match) => match[0]);
+const stripCssComments = (css) => css.replace(/\/\*[\s\S]*?\*\//g, " ");
+const colorLiterals = (css) => {
+  const source = stripCssComments(css);
+  const starts = /(^|[^a-z\d-])(rgba?)\(/gi;
+  const literals = [];
+  let match;
+  while ((match = starts.exec(source))) {
+    const start = match.index + match[1].length;
+    const open = starts.lastIndex - 1;
+    let depth = 0;
+    for (let i = open; i < source.length; i++) {
+      if (source[i] === "(") depth++;
+      else if (source[i] === ")" && --depth === 0) {
+        literals.push(source.slice(start, i + 1));
+        starts.lastIndex = i + 1;
+        break;
+      }
+    }
+  }
+  return literals;
+};
 const colorKey = ({ rgb, alpha }) => `${rgb}/${alpha}`;
 const tokenColors = (tokens) => {
   const hexRgb = new Set(
@@ -96,6 +122,7 @@ const classifyColors = (css, tokens) => {
   const known = tokenColors(tokens);
   const tokenHits = [], remainder = [], unparsed = [];
   for (const literal of colorLiterals(css)) {
+    // 注释已先替换为空格，dynamicColor 只会检查实际语法文本。
     if (dynamicColor(literal)) continue;
     const color = normalizeColor(literal);
     if (!color) {
@@ -111,16 +138,24 @@ const classifyColors = (css, tokens) => {
 const tokensCss = body("tokens.css");
 
 test("颜色分类识别合法数值、动态写法与静态错误写法", () => {
+  // 只认 rgb()/rgba() 的数字、百分比、none 写法，按 CSS Color 4 规则；相对颜色 from 与含 var()/calc()/env()/attr() 的写法视为动态并忽略。
   const classified = classifyColors(
     "rgb(255.5 138 36); rgb(50% 20% 10%); rgba(255, 138, 36, 1.5); " +
       "rgba(140,178,255,.11); RGB(255 138 36 / 70%); rgba(var(--h),.4); " +
-      "rgb(1 2); rgba(0,0,0,.5); rgb(255 255 255)",
+      "rgb(1 2); rgba(0,0,0,.5); rgb(255 255 255); " +
+      "rgb(/* from note */ 255 138 36); rgb(/* var(--x) */ 255 138 36); " +
+      "rgb(65.1% 89% 43%); rgb(0%, 0, 0); rgb(1e2% 0 0); " +
+      "rgb(none 138 36); rgb(none, 138, 36); rgba(calc(255) 138 36); " +
+      "rgba(255, 138, 36); rgb(255, 138, 36, .5)",
     tokensCss,
   );
   assert.deepEqual(classified, {
-    tokenHits: ["rgb(255.5 138 36)", "rgba(255, 138, 36, 1.5)", "rgba(140,178,255,.11)", "RGB(255 138 36 / 70%)"],
-    remainder: ["rgb(50% 20% 10%)"],
-    unparsed: ["rgb(1 2)"],
+    tokenHits: [
+      "rgb(255.5 138 36)", "rgba(255, 138, 36, 1.5)", "rgba(140,178,255,.11)", "RGB(255 138 36 / 70%)",
+      "rgb(  255 138 36)", "rgb(  255 138 36)", "rgba(255, 138, 36)", "rgb(255, 138, 36, .5)",
+    ],
+    remainder: ["rgb(50% 20% 10%)", "rgb(65.1% 89% 43%)", "rgb(1e2% 0 0)", "rgb(none 138 36)"],
+    unparsed: ["rgb(1 2)", "rgb(0%, 0, 0)", "rgb(none, 138, 36)"],
   });
 });
 
