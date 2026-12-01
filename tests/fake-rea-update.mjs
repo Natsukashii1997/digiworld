@@ -1,5 +1,6 @@
 import {writeFile} from 'node:fs/promises';
 import { CLI_CALLS,MCP_CALLS } from '../server/rea-compat.mjs';
+import {untilAborted} from './abort-utils.mjs';
 const schema=value=>Array.isArray(value)?{type:'array',items:schema(value[0])}:value&&typeof value==='object'?{type:'object',properties:Object.fromEntries(Object.entries(value).map(([k,v])=>[k,schema(v)])),required:Object.keys(value)}:{type:typeof value};
 export const fakeInventory=()=>({version:'incur.v1',commands:Object.entries(CLI_CALLS).map(([name,call])=>({name,schema:{args:schema(call.args),options:{...schema(call.options),required:[]}}}))});
 export const fakeTools=()=>Object.entries(MCP_CALLS).map(([name,call])=>({name,inputSchema:schema(call)}));
@@ -12,7 +13,7 @@ export function fakeUpdate(){
   if(args[0]==='doctor')result=doctor(version);
   else if(args[0]==='--llms-full')result=fakeInventory();
   else if(args.includes('--dry-run')){if(control.mode==='preview-fail')throw Error('合成预演失败');result=plan(version);}
-  else if(args.includes('--yes')){control.yes++;control.onYes?.();if(control.mode==='hang')await new Promise((resolve,reject)=>{options.signal.addEventListener('abort',()=>reject(options.signal.reason),{once:true});});if(control.mode==='write-fail')throw Error('合成部分写入失败');if(control.mode!=='mismatch')control.installed=version;result={status:'ready'};}
+  else if(args.includes('--yes')){control.yes++;control.onYes?.();if(control.mode==='hang')await untilAborted(options.signal);if(control.mode==='write-fail')throw Error('合成部分写入失败');if(control.mode!=='mismatch')control.installed=version;result={status:'ready'};}
   else throw Error('unexpected fake command');
   await writeFile(output,JSON.stringify(result));return null;
  };

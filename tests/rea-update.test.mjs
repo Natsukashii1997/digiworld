@@ -19,6 +19,7 @@ test('明确点击才联网；固定GitHub/npm同版，投影预演不泄原deta
  assert.equal((await service.check()).state,'current');assert.equal(service.versionForDoctor(),'6.5.0');
  assert.ok(fake.calls.every(c=>c.registry==='https://registry.npmjs.org'));assert.ok(!await readFile(join(directory,'rea-updates/state.json'),'utf8').then(s=>s.includes('PRIVATE_SETUP_DETAIL')));
 }));
+test('hang替身收到已取消的信号时立即拒绝',async()=>{const fake=fakeUpdate(),directory=await mkdtemp(join(tmpdir(),'rea-aborted-')),output=join(directory,'output.json'),controller=new AbortController();fake.control.mode='hang';controller.abort(new Error('synthetic abort'));let timer;try{const guard=new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('2秒内未结束')),2000);timer.unref();});await assert.rejects(Promise.race([fake.execute('6.5.0',['--yes'],output,{signal:controller.signal}),guard]),/synthetic abort/);}finally{clearTimeout(timer);await rm(directory,{recursive:true,force:true});}});
 test('网络/发布同步中/适配失败各自阻断写入',async()=>{
  for(const [mode,state]of [['network','network_failed'],['syncing','syncing'],['adaptation','adaptation_failed']])await fixture(async({service,fake})=>{fake.control.mode=mode;const checked=await service.check();const result=mode==='adaptation'?await service.preview():checked;assert.equal(result.state,state);await assert.rejects(service.confirm({planId:result.planId}));assert.equal(fake.control.yes,0);});
 });
