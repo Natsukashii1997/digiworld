@@ -90,14 +90,20 @@ const colorLiterals = (css) => {
   while ((match = starts.exec(source))) {
     const start = match.index + match[1].length;
     const open = starts.lastIndex - 1;
-    let depth = 0;
+    let depth = 0, closed = false;
     for (let i = open; i < source.length; i++) {
       if (source[i] === "(") depth++;
       else if (source[i] === ")" && --depth === 0) {
         literals.push(source.slice(start, i + 1));
         starts.lastIndex = i + 1;
+        closed = true;
         break;
       }
+    }
+    // 括号不配对时不静默丢弃：整段交给 normalizeColor，解析不了就进 unparsed。
+    if (!closed) {
+      literals.push(source.slice(start));
+      break;
     }
   }
   return literals;
@@ -146,7 +152,7 @@ test("颜色分类识别合法数值、动态写法与静态错误写法", () =>
       "rgb(/* from note */ 255 138 36); rgb(/* var(--x) */ 255 138 36); " +
       "rgb(65.1% 89% 43%); rgb(0%, 0, 0); rgb(1e2% 0 0); " +
       "rgb(none 138 36); rgb(none, 138, 36); rgba(calc(255) 138 36); " +
-      "rgba(255, 138, 36); rgb(255, 138, 36, .5)",
+      "rgba(255, 138, 36); rgb(255, 138, 36, .5); rgb(255 138 36",
     tokensCss,
   );
   assert.deepEqual(classified, {
@@ -155,7 +161,7 @@ test("颜色分类识别合法数值、动态写法与静态错误写法", () =>
       "rgb(  255 138 36)", "rgb(  255 138 36)", "rgba(255, 138, 36)", "rgb(255, 138, 36, .5)",
     ],
     remainder: ["rgb(50% 20% 10%)", "rgb(65.1% 89% 43%)", "rgb(1e2% 0 0)", "rgb(none 138 36)"],
-    unparsed: ["rgb(1 2)", "rgb(0%, 0, 0)", "rgb(none, 138, 36)"],
+    unparsed: ["rgb(1 2)", "rgb(0%, 0, 0)", "rgb(none, 138, 36)", "rgb(255 138 36"],
   });
 });
 
