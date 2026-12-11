@@ -193,7 +193,6 @@ export const ASSET_TABS = [
 ];
 const TAB_IDS = ASSET_TABS.map(([id]) => id);
 
-
 const TYPE_COLOR = { Design: "var(--pink)", Skill: "var(--orange)", Workflow: "var(--violet)", Rule: "var(--lcd)", MCP: "var(--violet)" };
 function cardBody(asset, version) {
   if (asset.type === "Prompt") return version.content || version.description;

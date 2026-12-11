@@ -18,80 +18,23 @@ const EXIT = { duration: FM.fast, ease: FM.in };
 import { useDialogFocus } from '../../useDialogFocus';
 import { FilterTabs, PageHeading } from '../../../components.jsx';
 import { useReducedMotion } from '../../../v14.jsx';
-import {
-  X,
-  Heart,
-  Loader2,
-  Plus,
-  Pencil,
-  Check,
-  BookMarked,
-  Trash2,
-  Egg,
-  Search,
-  Puzzle,
-  ExternalLink,
-  Play,
-} from 'lucide-react';
+import { X, Heart, Plus, Pencil, Check, BookMarked, Trash2, Egg, Search, Puzzle, ExternalLink, Play } from 'lucide-react';
 import { Note } from '../types/xiaohongshu';
 import { useNotes, useApp } from '../lib/store';
-import {
-  formatNumber,
-  deleteStoredNote,
-  formatDate,
-  getDeskWorkspace,
-  getLocalServiceHealth,
-  getLocalSetupInfo,
-  importSharedNote,
-  resumeSharedImport,
-  pendingSharedImport,
-  acknowledgeSharedImport,
-  openBrowserExtensionSetup,
-  saveDeskWorkspace,
-  updateNoteCategories,
-  undoNoteAutoGroup,
-  pairExtension,
-  revokeExtension,
-  adoptRecycleRevision,
-  getRecycle,
-  organizeRecycle,
-  openRecycleFolder,
-} from '../lib/xhs-client';
+import { formatNumber, deleteStoredNote, formatDate, getDeskWorkspace, getLocalServiceHealth, getLocalSetupInfo, importSharedNote, resumeSharedImport, pendingSharedImport, acknowledgeSharedImport, openBrowserExtensionSetup, saveDeskWorkspace, undoNoteAutoGroup, pairExtension, revokeExtension, adoptRecycleRevision, getRecycle, organizeRecycle, openRecycleFolder } from '../lib/xhs-client';
 import type { LocalServiceHealth, LocalSetupInfo } from '../lib/xhs-client';
 import {
   acceptsExternalNoteDrag,
   parseDraggedCardInput,
   selectDraggedNoteInput,
 } from '../lib/drag-import.mjs';
-import {
-  CARD_H,
-  CARD_IMAGE_H,
-  CARD_TITLE_LINES,
-  CARD_W,
-  EXPANDED_GRID_GAP_X,
-  EXPANDED_GRID_GAP_Y,
-  getDragAutoScrollVelocity,
-  getDeskGroupColumnCount,
-  getExpandedGridCenterX,
-} from '../lib/desk-card-metrics.mjs';
+import { CARD_H, CARD_W, EXPANDED_GRID_GAP_X, EXPANDED_GRID_GAP_Y, getDragAutoScrollVelocity, getDeskGroupColumnCount, getExpandedGridCenterX } from '../lib/desk-card-metrics.mjs';
 import { shouldUseLightweightCanvas } from '../lib/desk-performance.mjs';
 import {
   formatMediaTime,
 } from '../lib/video-transcript.mjs';
 import { filterNotesByQuery } from '../../scripts/lib/note-search.mjs';
-import {
-  applyNoteCategoryUpdates,
-  categoryForGroup,
-  createDeskGroup,
-  deskWorkspaceHasContent,
-  ensureDeskState,
-  getNotesInGroup,
-  LOOSE_GROUP_ID,
-  moveNoteToGroup,
-  moveNotesToGroup,
-  renameDeskGroup,
-  reorderDeskGroups,
-} from '../lib/desk-workspace.mjs';
+import { applyNoteCategoryUpdates, categoryForGroup, createDeskGroup, ensureDeskState, getNotesInGroup, LOOSE_GROUP_ID, moveNotesToGroup, renameDeskGroup, reorderDeskGroups } from '../lib/desk-workspace.mjs';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 const DRAG_PAYLOAD_PREFIX = 'KANKAN_NOTE:';
@@ -1568,7 +1511,6 @@ export function DeskView({noteJump,loadedJumpKey}: {noteJump?:{id:string;key:str
                             handleStartRename(groupId, name);
                           }}
                           className="collection-key collection-icon collection-rename"
-
 
                         >
                           <Pencil size={14} strokeWidth={1.8} />

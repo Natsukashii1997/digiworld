@@ -36,4 +36,3 @@ export function forgetControlledPending(storage, key, id) {
   return !agentPendingQueue(storage, key).includes(id);
 }
 
-export const controlledLegacyPrefix = LEGACY_PREFIX;

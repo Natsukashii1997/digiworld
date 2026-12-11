@@ -63,7 +63,6 @@ test("收藏子应用的 framer-motion 不再写死时长，统一取 motion-tok
 const ONE_SHOT_ALLOWED = {
   "collection-arrive": "收藏新卡落桌，收藏子应用原样迁入的节奏（360ms 错峰）",
   "collection-land": "收藏新卡纸片着陆，同上",
-  "nt-flip": "夜巡翻牌（夜巡已下线，页面不可达）",
   shine: "按钮悬停扫光，装饰一次",
   "cell-pop": "开机成长格逐个点亮，开机仪式编排",
   veil: "开机遮罩揭开，开机仪式编排",

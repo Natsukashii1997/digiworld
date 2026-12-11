@@ -2,13 +2,10 @@ import { Reading, ReadReveal } from './ScanMotion.jsx';
 // 路线 v3 切片 2.1/2.2：在推进项目的状态卡、停滞雷达与安全体检。
 // 全部只读：状态来自项目自己的 CURRENT.md 与 Git，工作台不另存第二份 Current，不修改项目文件。
 import React, { useState } from "react";
-import { createPortal } from "react-dom";
 import { Flag, Play } from "lucide-react";
 import { Button, Badge } from "./components.jsx";
 import { request } from "./api.js";
-import { startPrompt, linkText, COLLAB_AGENTS } from "./collab.js";
-import { usePromptCopy, PromptDialog, AgentPicker, staleNote } from "./Collab.jsx";
-import { AgentSprite } from "./v14.jsx";
+import { linkText } from "./collab.js";
 import "./project-status.css";
 
 const SOFT_LIMIT = 7;
@@ -206,73 +203,6 @@ export function SafetyBlock({ safety }) {
           })}
         </ul>
       )}
-    </div>
-  );
-}
-
-// 路线 v3 切片 2.4 一键开工：选 Agent，生成开工口令（项目路径、先读 AGENTS.md 与 CURRENT.md、唯一下一步），
-// 确认后复制；复制成功计入协同留痕。项目路径只用服务端校验过的登记目录，不自动打开或执行 Agent。
-export function StartWork({ item, adoptState, notify, label = "生成开工口令", variant = "default" }) {
-  const [agent, setAgent] = useState("codex");
-  const [prompt, setPrompt] = useState(null);
-  const copier = usePromptCopy({ adoptState, notify });
-  const blocked = !item.root || item.current.state === "error";
-  function open() {
-    try {
-      copier.reset();
-      // 口令与留痕字段在生成时一起定下（C5-F2）。
-      setPrompt({
-        text: startPrompt(item, agent),
-        agent,
-        projectId: item.projectId,
-        stateId: item.current.fields?.stateId,
-      });
-    } catch (e) {
-      notify(e.message, "error");
-    }
-  }
-  const dialog = prompt && (
-        <PromptDialog
-          title={`开工口令：${item.name}`}
-          stale={staleNote(prompt, item.current.fields?.stateId)}
-          lead="确认后复制到剪贴板，并计入这个项目的协同留痕；把口令粘贴给所选 Agent 即可开工，工作台不会替你打开或执行。"
-          text={prompt.text}
-          copier={copier}
-          onClose={() => setPrompt(null)}
-          onConfirm={async () => {
-            const done = await copier.copy({
-              text: prompt.text,
-              kind: "start",
-              projectId: prompt.projectId,
-              agent: prompt.agent,
-              stateId: prompt.stateId,
-            });
-            if (done) setPrompt(null);
-          }}
-        />
-      );
-  return (
-    <div className={`status-start ${variant === "save" ? "project-save-start" : ""}`} aria-label="一键开工" role="group">
-      {variant === "save" ? (
-        <div className="project-save-picker">
-          <span>开工 Agent · {COLLAB_AGENTS.find((a) => a.id === agent)?.label}</span>
-          <div role="group" aria-label="开工 Agent">
-            {COLLAB_AGENTS.map((choice) => (
-              <button key={choice.id} type="button" aria-label={choice.label} title={choice.label}
-                aria-pressed={agent === choice.id} onClick={() => setAgent(choice.id)}>
-                <span aria-hidden="true"><AgentSprite agent={choice.id} /></span>
-              </button>
-            ))}
-          </div>
-        </div>
-      ) : (
-        <AgentPicker id={`start-${item.projectId}`} label="开工 Agent" value={agent} onChange={setAgent} />
-      )}
-      <Button secondary disabled={blocked} onClick={open}>
-        <Play size={16} />
-        {label}
-      </Button>
-      {variant === "save" && dialog ? createPortal(dialog, document.body) : dialog}
     </div>
   );
 }

@@ -153,10 +153,6 @@ export function renameDeskGroup(state, groupId, name) {
   };
 }
 
-export function moveNoteToGroup(state, noteId, groupId) {
-  return moveNotesToGroup(state, [noteId], groupId);
-}
-
 export function moveNotesToGroup(state, noteIds, groupId) {
   const validGroupIds = new Set((state.groups || []).map((group) => group.id));
   const nextGroupId = validGroupIds.has(groupId) ? groupId : LOOSE_GROUP_ID;
@@ -194,10 +190,6 @@ export function getNotesInGroup(notes, noteGroupMap, groupId) {
       : (assignedGroupId || LOOSE_GROUP_ID);
     return normalizedGroupId === groupId;
   });
-}
-
-export function deskWorkspaceHasContent(rawState) {
-  return workspaceHasAssignments(rawState);
 }
 
 export function categoryForGroup(state, groupId) {

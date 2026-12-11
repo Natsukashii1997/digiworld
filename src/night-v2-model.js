@@ -296,8 +296,6 @@ export function duplicateCustomChip(state, chipId, { id, at = new Date().toISOSt
   return createCustomChip(state, { ...source, id: undefined, name: `${source.name} 副本`, code: undefined }, { id, at, expectedRevision });
 }
 
-export const duplicateChip = duplicateCustomChip;
-
 export function deleteCustomChip(state, chipId, { expectedRevision } = {}) {
   const plan = nightV2Of(state), chip = plan.chips.find(item => item.id === chipId);
   if (!chip || chip.origin !== 'custom') bad('只能删除自定义芯片');

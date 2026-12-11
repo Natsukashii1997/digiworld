@@ -5,10 +5,6 @@ import { todoIsDue, dueText } from "./calendar.js";
 import { current } from "./store.js";
 import { usageOf } from "./asset-usage.js";
 
-// 规则模板装入记录是否读完：没读完时不能对“有没有待处理”下结论（D-R3）。
-export function rulePendingReady(ruleInstalls) {
-  return !!ruleInstalls?.loaded && !ruleInstalls?.error;
-}
 // ruleInstalls 来自规则模板的本机操作记录（不在主库里），由 App 读取后传入：
 // { items, error }。读取失败单列一条，不当作“没有可升级”。
 // projectStatus 来自项目空间的只读状态与体检（路线 v3 切片 2.1/2.2），由 App 读取后传入：
@@ -226,7 +222,6 @@ export function pendingItems(
   return triageItems(items, state, projectStatus, agentHealth);
 }
 
-
 export const TRIAGE_LABELS = ["需要决定", "等你确认", "顺手看看"];
 export const TRIAGE_RULES = [
   ['collab-main-', '需要决定', '协同协议异常'],
@@ -277,15 +272,6 @@ export function triageItems(items, state, projectStatus = {}, agentHealth = {}) 
 }
 export function triageSummary(items) {
   return TRIAGE_LABELS.map(label=>({label,count:items.filter(i=>i.triage===label).length}));
-}
-
-// 回执与当次读取按实际检查时间合并，页面共享同一口径。
-export function mergeAgentHealth(audit, live = {}) {
-  const result = Object.fromEntries((audit?.items || []).map(x=>[x.agentId,x]));
-  for (const [id,item] of Object.entries(live || {})) {
-    if (!result[id] || (Date.parse(item.at) || 0) >= (Date.parse(result[id].at) || 0)) result[id]=item;
-  }
-  return result;
 }
 
 // 同一只读存档口径用于项目卡与待处理；未知、目录变化、身份冲突不推断未存档。

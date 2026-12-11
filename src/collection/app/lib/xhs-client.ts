@@ -25,9 +25,6 @@ export function saveDeskWorkspace(workspace:unknown, expectedRevision?:number) {
     return result;
   });
 }
-export function updateNoteCategories(updates:Record<string,string>) {
-  const source=motionOrigin();return serialize(async()=>{const result=await call('/notes/categories',{updates},'PATCH');const notes=result.notes.map(normalize);flyData(source);return notes;});
-}
 export function undoNoteAutoGroup(note:Note) {
   const assignmentId=note.autoGroup?.assignmentId;
   if(!assignmentId)throw new Error('没有可撤销的自动进组记录');
@@ -62,7 +59,6 @@ export type RecycleList = { rootPath:string; items:RecycleItem[]; revision:numbe
 export const getRecycle = async ():Promise<RecycleList> => {const result=await call('/recycle');return {...result,notes:result.notes.map(normalize)};};
 export const adoptRecycleRevision = (revision:number) => { deskRevision=revision; };
 export function organizeRecycle() { return serialize(async()=>{const result=await call('/recycle/organize',{});deskRevision=result.workspace.revision;return {...result,notes:result.notes.map(normalize)};}); }
-export function restoreRecycledNote(id:string) { return serialize(async()=>{const result=await call(`/recycle/${encodeURIComponent(id)}/restore`,{});deskRevision=result.workspace.revision;return {...result,notes:result.notes.map(normalize)};}); }
 export const openRecycleFolder = (id?:string) => call(id?`/recycle/${encodeURIComponent(id)}/open`:'/recycle/open',{});
 export async function openBrowserExtensionSetup() { const info=await getLocalSetupInfo(); return {ok:true,path:info.extension.path,message:'插件文件夹已准备好，请在 Chrome 扩展页加载并完成配对'}; }
 export async function pairExtension() { return call('/extension/pair',{}); }

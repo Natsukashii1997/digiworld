@@ -14,12 +14,6 @@ export function approvalOptions(request){
  for(const amendment of p.proposedNetworkPolicyAmendments||[])choices.push({applyNetworkPolicyAmendment:{network_policy_amendment:amendment}});
  return choices;
 }
-export function approvalLabel(value){
- if(typeof value==='string')return {accept:'允许一次',acceptForSession:'本会话允许',decline:'拒绝',cancel:'取消本轮',approved:'允许一次',approved_for_session:'本会话允许',abort:'取消本轮'}[value]||value;
- if(value.acceptWithExecpolicyAmendment)return '保存命令允许规则：'+value.acceptWithExecpolicyAmendment.execpolicy_amendment.join(' ');
- const rule=value.applyNetworkPolicyAmendment?.network_policy_amendment;
- return rule?`保存网络规则：${rule.action==='allow'?'允许':'拒绝'} ${rule.host}`:'其他原生决定';
-}
 function subset(value,requested){
  if(same(value,requested))return true;
  if(Array.isArray(value))return Array.isArray(requested)&&value.every(v=>requested.some(r=>same(v,r)));

@@ -10,10 +10,6 @@ export const successfulRun = r => [...(r?.reaRuns||[])].reverse().find(x=>x.stat
 export const currentSkill = r => {const v=currentPackVersion(r);return v?(r.packSkills||[]).find(p=>p.packVersionId===v.id)||(r.savedSkill?.packHash===v.packHash?r.savedSkill:null):r.savedSkill||r.forge||null;};
 const clean = value => filterRelayText(value).text;
 const cleanData = value => typeof value === 'string' ? clean(value) : Array.isArray(value) ? value.map(cleanData) : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([k,v])=>[k,cleanData(v)])) : value;
-export function reverseState(record) {
-  if (currentSkill(record)) return '已存 Skill';
-  return !isSoftware(record) || !!buildReplicaPack(record) ? '任务包就绪' : '待取证';
-}
 export function buildReplicaPack(record, { mediaLocations = [] } = {}) {
   const selected=currentPackVersion(record);if(selected)return selected.result.pack;
   const software = isSoftware(record), run = successfulRun(record);

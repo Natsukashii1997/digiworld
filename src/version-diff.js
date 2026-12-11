@@ -111,7 +111,6 @@ export function diffText(before, after) {
   return {mode:"lines",rows,formatOnly};
 }
 
-
 // 计数与渲染容量分开：全文模式仍无损保留两版，不生成超量 DOM。
 // 公共前后缀只从计数的计算窗口剥离，行终止符始终参与比较。
 export function diffLineCounts(before, after) {

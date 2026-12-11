@@ -1,11 +1,3 @@
-// 设置摘要只由各事实源派生；未加载和未接入均不冒充关闭或从未使用。
-export const SETTINGS_CATEGORIES = [
-  ["security", "授权与安全"],
-  ["data", "数据与备份"],
-  ["project", "项目设置"],
-  ["targets", "资产交付目标"],
-  ["legacy", "历史授权"],
-];
 export function savepointThresholds(connections) {
   return {
     warn: connections?.projectSavepointWarnDays ?? 1,

@@ -1081,19 +1081,3 @@ export function CrestIcon({ name, size = 40, className = "", crestId }) {
     </svg>
   );
 }
-export function CrestRing() {
-  return (
-    <div className="crest-ring" aria-hidden="true">
-      {CRESTS.map((c, i) => (
-        <span
-          key={c.name}
-          className="crest"
-          style={{ "--a": `${i * 45}deg`, "--c": c.color, "--i": i }}
-          title={c.name}
-        >
-          <CrestIcon name={c.name} />
-        </span>
-      ))}
-    </div>
-  );
-}
