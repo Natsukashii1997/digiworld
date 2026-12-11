@@ -13,11 +13,14 @@
 //
 // 用法（在仓库根目录）：
 //   node scripts/prune-unbundled.mjs           只打印会删什么
-//   node scripts/prune-unbundled.mjs --write [--accept-removed=指纹,指纹] [--not-class=字样,字样]
+//   node scripts/prune-unbundled.mjs --write [--accept-removed=指纹,指纹] [--accept-moved=指纹,指纹] [--not-class=字样,字样]
 //     真的改文件；改完重新打包并核对（见文件末尾 verify），原则是「可以少删，不许把拿不准的报成通过」：
 //     脚本：顶层语句只许少、不许多。少掉的语句如果从写法上看不出没有副作用（函数调用、new、表达式语句等），核对直接失败，
 //           并打印每条的指纹；人读过、确认只是没人用的纯计算残留后，用 --accept-removed 把指纹逐个传进来才放行。
-//           有副作用嫌疑的语句，留下来的先后顺序也不许变。
+//           表达式语句和初始化时碰窗口 / 文档 / 存储 / 定时器的声明，留下来的先后顺序不许变。
+//           其余看不出没有副作用的语句里，真正换了相对先后的逐条看：只调用内置造值函数的放行，
+//           调了项目自己的函数或会改接收者的方法的，核对失败，人确认后用 --accept-moved 传指纹才放行。
+//           指纹绑着语句所在的模块，同一条出现几次就要传几次。核对逻辑的测试在 tests/prune-unbundled.test.mjs。
 //     样式：现存规则的内容和先后顺序都不变；被删的每条选择器，括号外必需的类名或 id 至少有一个在现存源码里搜不到。
 //   删掉一批之后可能又空出新的（比如只剩一个没人用的辅助函数的文件），重复跑到「共约 0 行」为止。
 import { build } from "vite";
@@ -25,6 +28,7 @@ import { parse } from "@babel/parser";
 import babelTraverse from "@babel/traverse";
 import postcss from "postcss";
 import { createHash } from "node:crypto";
+import { pathToFileURL } from "node:url";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -33,8 +37,11 @@ const root = process.cwd();
 const write = process.argv.includes("--write");
 // --not-class=a,b：人工确认过这些字样在现存源码里不是类名（比如只是存储键的一段），样式核对时不算。
 const flagList = (name) => new Set((process.argv.find((a) => a.startsWith(`--${name}=`)) || "").split("=")[1]?.split(",").filter(Boolean) || []);
-// --accept-removed=指纹,指纹：人工确认过这些少掉的语句只是纯计算残留（指纹由核对打印）。
-const ACCEPT_REMOVED = flagList("accept-removed");
+const flagCounts = (name) => { const m = new Map(); for (const id of (process.argv.find((a) => a.startsWith(`--${name}=`)) || "").split("=")[1]?.split(",").filter(Boolean) || []) m.set(id, (m.get(id) || 0) + 1); return m; };
+// --accept-removed=指纹,指纹：人工确认过这些少掉的语句只是纯计算残留。指纹由核对打印，绑着语句所在的模块；同一条出现几次就要传几次。
+const ACCEPT_REMOVED = flagCounts("accept-removed");
+// --accept-moved=指纹,指纹：人工确认过这些换了先后的初始化语句不依赖别的模块先执行、也不影响别的模块。
+const ACCEPT_MOVED = flagCounts("accept-moved");
 const traverse = babelTraverse.default || babelTraverse;
 const NOT_CLASS = new Set((process.argv.find((a) => a.startsWith("--not-class=")) || "").split("=")[1]?.split(",").filter(Boolean) || []);
 const SRC = path.join(root, "src");
@@ -107,14 +114,13 @@ function serverEntry() {
       // 动态 import() 和 require()：写死路径的，整个模块都算在用；路径是拼出来的又提到 src 的，认不出，停下让人看。
       for (const call of dynamicLoads(program)) {
         const arg = call.arg;
-        // 路径写死的才认；模板字符串里只有「?查询串」是拼的（测试用它绕开模块缓存）也认，取问号前面的路径。
-        const head = arg?.type === "TemplateLiteral" ? arg.quasis[0].value.cooked : null;
-        const literal = arg?.type === "StringLiteral" ? arg.value.split("?")[0]
-          : head !== null && !arg.expressions.length ? head.split("?")[0]
-          : head !== null && head.includes("?") ? head.split("?")[0] : null;
+        const literal = staticPath(arg);
         if (literal === null) {
-          if (/(^|[^\w])src[\/"'`]/.test(text.slice(arg?.start ?? call.start, arg?.end ?? call.end)))
-            throw new Error(`${rel(file)} 第 ${call.line} 行的动态加载路径是拼出来的、又提到 src，脚本认不出它用了什么，先人工看`);
+          // 服务端、脚本、桌面壳、扩展里：路径不是写死的动态加载一律停下（变量、别的文件里的常量都算），不猜它指向哪。
+          // 测试里放宽：这种写法很常见（加载临时打包出来的文件），只在参数里直接提到 src 时停下；
+          // 漏认的后果是测试自己导入失败、全量测试变红，不会悄悄通过。
+          if (!fromTests || /(^|[^\w])src[\/"'`]/.test(text.slice(arg?.start ?? call.start, arg?.end ?? call.end)))
+            throw new Error(`${rel(file)} 第 ${call.line} 行的动态加载路径不是写死的，脚本认不出它用了什么，先人工看`);
           continue;
         }
         const target = resolveImport(file, literal);
@@ -142,6 +148,16 @@ function serverEntry() {
       }
     }
   return `${lines.join("\n")}\nexport const used = [${uses.join(", ")}];\n`;
+}
+
+// 动态加载的参数是不是写死的路径：字符串字面量、没有插值的模板，或者「写死的路径 + ?查询串」（测试用查询串绕开模块缓存）。
+// 是就返回路径（去掉查询串），不是返回 null。
+function staticPath(arg) {
+  if (arg?.type === "StringLiteral") return arg.value.split("?")[0];
+  if (arg?.type !== "TemplateLiteral") return null;
+  const head = arg.quasis[0].value.cooked;
+  if (!arg.expressions.length || head.includes("?")) return head.split("?")[0];
+  return null;
 }
 
 // 语法树里所有的动态 import(...) 和 require(...)。
@@ -312,8 +328,15 @@ function exportedNames(file, text) {
 }
 
 const onlyImports = (file, text) => ast(file, text).body.every((n) => n.type === "ImportDeclaration");
-// 只剩导入语句的文件能不能整个删：它还带着「纯为副作用导入别的脚本」（import "./x.js"）就不能，那可能是有意的注册入口。
-const hasBareScriptImport = (file, text) => ast(file, text).body.some((n) => n.type === "ImportDeclaration" && !n.specifiers.length && !n.source.value.endsWith(".css"));
+// 修剪后只剩导入语句的文件能不能整个删。导入一个模块就会执行它，不管带不带名字，所以只在剩下的导入都属于下面两种时才删：
+//   样式（import "./x.css"）：那正是要清掉的死组件样式，后果由样式核对把关；
+//   第三方包（import React from "react"）：包由别的在用模块照样加载。
+// 还导入着项目里别的脚本（相对路径，带不带名字都算）的不删，留给人看。原来就只有导入语句的文件（汇总入口）也不删。
+function removableWhenEmpty(before, after, file = "x.jsx") {
+  const imports = (text) => ast(file, text).body;
+  if (imports(before).every((n) => n.type === "ImportDeclaration")) return false;
+  return imports(after).every((n) => n.type === "ImportDeclaration" && (n.source.value.endsWith(".css") || !/^[./]/.test(n.source.value)));
+}
 
 async function main() {
   checkHtmlEntries();
@@ -341,7 +364,7 @@ async function main() {
       if (after !== before) { texts.set(f, after); changed = true; }
       if (f !== ENTRY && f !== ORDER && onlyImports(f, texts.get(f))) {
         // 原来就只有导入语句的文件（汇总入口）不是修剪空的，不碰。
-        if (onlyImports(f, original.get(f)) || hasBareScriptImport(f, texts.get(f))) { kept.add(f); continue; }
+        if (!removableWhenEmpty(original.get(f), texts.get(f), f)) { kept.add(f); continue; }
         deleted.add(f); changed = true;
       }
     }
@@ -393,7 +416,7 @@ async function main() {
     else if (texts.get(f) !== original.get(f)) { const d = lines(original.get(f)) - lines(texts.get(f)); removed += d; report.push(`修剪    ${String(d).padStart(5)} 行  ${rel(f)}`); }
   }
   for (const f of orphanCss) { const n = lines(fs.readFileSync(f, "utf8")); removed += n; report.push(`删样式  ${String(n).padStart(5)} 行  ${rel(f)}`); }
-  for (const f of kept) if (!deleted.has(f)) report.push(`没删    （只剩导入语句，但原来就是汇总入口或带着纯副作用的脚本导入，留给人看）  ${rel(f)}`);
+  for (const f of kept) if (!deleted.has(f)) report.push(`没删    （只剩导入语句，但原来就是汇总入口，或还导入着项目里别的脚本，留给人看）  ${rel(f)}`);
   console.log(report.sort().join("\n"));
   console.log(`\n合计：删 ${deleted.size} 个代码文件、${orphanCss.length} 个样式文件，共约 ${removed} 行。`);
   if (!write) { console.log("（只打印，没改文件；加 --write 才改）"); return; }
@@ -405,29 +428,35 @@ async function main() {
   for (const f of orphanCss) fs.rmSync(f);
 
   const again = await rendered({ build: { write: false, minify: false } });
-  if (!verify(front.result, again.result)) process.exitCode = 1;
+  if (!verify(front.result, again.result, front.modules, again.modules)) process.exitCode = 1;
 }
 
 const outputs = (result) => [].concat(result).flatMap((x) => x.output);
 const scriptOf = (result) => outputs(result).filter((o) => o.type === "chunk").map((o) => o.code).join("\n");
 const styleOf = (result) => outputs(result).filter((o) => o.type === "asset" && o.fileName.endsWith(".css")).map((o) => String(o.source)).join("\n");
 
-// 写法上看得出没有副作用的表达式：字面量、函数、名字、由它们拼成的数组 / 对象 / 模板 / 运算，以及打包器标了 PURE 的调用。
-// 函数调用、new、赋值、await、展开等一律算「看不出」。读属性按没有副作用算（不考虑 getter）。
+// 写法上就能确定求值没有副作用的表达式。宁可判严：只认字面量、函数、单个名字，以及由它们拼成的数组 / 对象，
+// 加上打包器自己标了 PURE 的调用。下面这些都算「看不出」：
+//   函数调用、new、赋值、await、展开；读属性（可能触发 getter 或 Proxy）；计算属性名里不是字面量的；
+//   会做类型转换的运算（+ - ~、算术和比较、模板里插值）作用在不是字面量的东西上。
+const LITERAL = new Set(["NumericLiteral", "StringLiteral", "BooleanLiteral", "NullLiteral", "BigIntLiteral", "RegExpLiteral"]);
+const literalOnly = (n) => !!n && (LITERAL.has(n.type) || (n.type === "TemplateLiteral" && n.expressions.every(literalOnly))
+  || (n.type === "UnaryExpression" && ["-", "+", "!", "~"].includes(n.operator) && literalOnly(n.argument))
+  || (n.type === "BinaryExpression" && literalOnly(n.left) && literalOnly(n.right)));
+const pureKey = (p) => !p.computed || literalOnly(p.key);
 function pureExpression(n) {
   if (!n) return true;
+  if (literalOnly(n)) return true;
   switch (n.type) {
-    case "NumericLiteral": case "StringLiteral": case "BooleanLiteral": case "NullLiteral": case "BigIntLiteral": case "RegExpLiteral":
     case "Identifier": case "ThisExpression": case "ArrowFunctionExpression": case "FunctionExpression":
       return true;
-    case "TemplateLiteral": return n.expressions.every(pureExpression);
     case "ArrayExpression": return n.elements.every((e) => e === null || (e.type !== "SpreadElement" && pureExpression(e)));
     case "ObjectExpression":
-      return n.properties.every((p) => p.type === "ObjectMethod" || (p.type === "ObjectProperty" && (!p.computed || pureExpression(p.key)) && pureExpression(p.value)));
-    case "UnaryExpression": return n.operator !== "delete" && pureExpression(n.argument);
-    case "BinaryExpression": case "LogicalExpression": return pureExpression(n.left) && pureExpression(n.right);
+      return n.properties.every((p) => (p.type === "ObjectMethod" && pureKey(p)) || (p.type === "ObjectProperty" && pureKey(p) && pureExpression(p.value)));
+    case "UnaryExpression": return ["typeof", "void", "!"].includes(n.operator) && pureExpression(n.argument);
+    case "BinaryExpression": return ["===", "!=="].includes(n.operator) && pureExpression(n.left) && pureExpression(n.right);
+    case "LogicalExpression": return pureExpression(n.left) && pureExpression(n.right);
     case "ConditionalExpression": return pureExpression(n.test) && pureExpression(n.consequent) && pureExpression(n.alternate);
-    case "MemberExpression": return pureExpression(n.object) && (!n.computed || pureExpression(n.property));
     case "ParenthesizedExpression": return pureExpression(n.expression);
     case "ClassExpression": return pureClass(n);
     case "CallExpression": case "NewExpression":
@@ -435,12 +464,66 @@ function pureExpression(n) {
     default: return false;
   }
 }
-const pureClass = (n) => pureExpression(n.superClass) && n.body.body.every((m) => m.type !== "StaticBlock" && !(m.static && m.value && !pureExpression(m.value)) && !(m.computed && !pureExpression(m.key)));
+// 类：父类只能是单个名字；不能有静态块、装饰器；静态字段的初始值和所有计算成员名都要过上面的判断。
+const pureClass = (n) => (!n.superClass || n.superClass.type === "Identifier") && !(n.decorators || []).length
+  && n.body.body.every((m) => m.type !== "StaticBlock" && !(m.decorators || []).length && pureKey(m) && !(m.static && m.value && !pureExpression(m.value)));
+// 顶层语句：函数声明、类声明、「单个名字 = 纯表达式」的变量声明。解构声明（模式里可能有计算属性名和默认值）一律算看不出。
 function pureStatement(n) {
   if (n.type === "FunctionDeclaration" || n.type === "EmptyStatement") return true;
   if (n.type === "ClassDeclaration") return pureClass(n);
-  if (n.type === "VariableDeclaration") return n.declarations.every((d) => pureExpression(d.init));
+  if (n.type === "VariableDeclaration") return n.declarations.every((d) => d.id.type === "Identifier" && pureExpression(d.init));
   return false;
+}
+
+// 一条顶层语句在加载时会执行到的调用（不进普通函数体；但直接当参数传给别的调用的函数算，像 LIST.map((x) => f(x)) 里的 f）。
+// 返回每个调用的被调写法，如 "Object.freeze"、"new Map"、".map"（方法调用只记方法名）、"register"。
+const BUILTIN_NAMESPACE = new Set(["Object", "Array", "JSON", "Math", "Number", "String", "Symbol", "Reflect", "Intl", "Date", "Promise"]);
+function loadTimeCalls(node) {
+  const out = [];
+  const isFn = (n) => /^(ArrowFunctionExpression|FunctionExpression)$/.test(n?.type);
+  const name = (c) => c.type === "Identifier" ? c.name
+    : c.type === "MemberExpression" && !c.computed && c.property.type === "Identifier"
+      ? (c.object.type === "Identifier" && BUILTIN_NAMESPACE.has(c.object.name) ? `${c.object.name}.${c.property.name}` : `.${c.property.name}`)
+    : "（复杂写法）";
+  const visit = (n, inCallArg = false) => {
+    if (!n || typeof n.type !== "string") return;
+    if (/^(FunctionDeclaration|ObjectMethod|ClassMethod|ClassPrivateMethod)$/.test(n.type)) return;
+    if (isFn(n) && !inCallArg) return;
+    if (n.type === "CallExpression" || n.type === "NewExpression") {
+      out.push((n.type === "NewExpression" ? "new " : "") + name(n.callee));
+      visit(n.callee);
+      for (const arg of n.arguments) visit(isFn(arg) ? arg.body : arg, false), isFn(arg) && arg.params.forEach((x) => visit(x));
+      return;
+    }
+    if (n.type === "TaggedTemplateExpression") out.push("（标签模板）");
+    for (const key of Object.keys(n)) {
+      if (key === "loc" || key.endsWith("Comments")) continue;
+      const value = n[key];
+      if (Array.isArray(value)) value.forEach((x) => visit(x)); else if (value && typeof value.type === "string") visit(value);
+    }
+  };
+  visit(node);
+  return out;
+}
+// 加载时调用它们不读写别的模块的状态：造新值的内置函数，以及不改接收者的数组 / 字符串 / Map 方法。
+// 不在这张表里的（项目自己的函数、会改接收者的 push / sort / set / Object.assign 等）都要人看过。
+const SAFE_CALL = /^(Object\.(freeze|fromEntries|keys|values|entries)|Array\.(from|of|isArray)|JSON\.(stringify|parse)|Math\.\w+|Number|String|Boolean|Symbol|new (Map|Set|WeakMap|WeakSet|RegExp)|\.(map|filter|flatMap|reduce|join|slice|concat|split|includes|indexOf|find|findIndex|some|every|keys|values|entries|at|toFixed|padStart|padEnd|toLowerCase|toUpperCase|trim|replace|replaceAll|test|match|get|has|startsWith|endsWith|toString))$/;
+
+// 两个序列里共同的元素，哪些换了相对先后：去掉最少的元素让剩下的在两边顺序一致（最长公共子序列），被去掉的就是「挪了位置」的。
+function movedOutOfOrder(before, after) {
+  const pos = new Map(before.map((x, i) => [x, i]));
+  const seq = after.filter((x) => pos.has(x)).map((x) => pos.get(x));
+  // 最长上升子序列（序列里没有重复元素）
+  const tails = [], prev = new Array(seq.length).fill(-1), at = [];
+  seq.forEach((v, i) => {
+    let lo = 0, hi = tails.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (seq[tails[mid]] < v) lo = mid + 1; else hi = mid; }
+    if (lo > 0) prev[i] = tails[lo - 1];
+    tails[lo] = i; at[i] = lo;
+  });
+  const keep = new Set();
+  for (let i = tails.length ? tails[tails.length - 1] : -1; i >= 0; i = prev[i]) keep.add(seq[i]);
+  return before.filter((x, i) => pos.get(x) === i && seq.includes(i) && !keep.has(i));
 }
 
 // 一条顶层语句在加载时（不进函数体）直接碰到的宿主全局：窗口、文档、存储、定时器、网络等。
@@ -485,10 +568,13 @@ function canonicalStatements(text) {
         const seen = locals[at];
         if (!seen.has(binding)) seen.set(binding, seen.size);
         next = `_l${seen.get(binding)}`;
-      } else next = name.replace(/\$\d+$/, "");
-      // 简写属性 { a } 里的 a 既是属性名又是值：改名时写成 a: 新名，和打包器的写法一致。
-      const shorthand = p.parent.type === "ObjectProperty" && p.parent.shorthand && p.parent.value === p.node && p.parentPath.parent.type === "ObjectExpression";
-      if (next !== name || shorthand) edits[at].push([start, end, shorthand ? `${p.parent.key.name}: ${next}` : next]);
+      } else if (binding) next = name.replace(/\$\d+$/, ""); // 只有确认是顶层声明的名字才去 $数字；没有声明的自由名字（全局）原样不动
+      else next = name;
+      // 简写属性里的名字既是属性名又是值或绑定：{ a }（对象）、const { a } = x、({ a = 1 }) => …（解构）。
+      // 一律写成「属性名: 新名」，属性名原样保留，只换绑定的名字；不然读不同属性的两段解构会被归成一样。
+      const prop = p.parent.type === "ObjectProperty" ? p.parent : p.parent.type === "AssignmentPattern" && p.parent.left === p.node && p.parentPath.parent.type === "ObjectProperty" ? p.parentPath.parent : null;
+      const shorthand = !!prop && prop.shorthand && !prop.computed && prop.key.type === "Identifier" && prop.key.name === name;
+      if (next !== name || shorthand) edits[at].push([start, end, shorthand ? `${prop.key.name}: ${next}` : next]);
     },
   });
   return body.map((node, i) => {
@@ -496,8 +582,7 @@ function canonicalStatements(text) {
     for (const [s, e, t] of edits[i].sort((x, y) => y[0] - x[0])) out = out.slice(0, s - node.start) + t + out.slice(e - node.start);
     const pure = pureStatement(node);
     // 对先后顺序敏感的语句：表达式语句（纯为副作用而写），以及初始化时直接碰宿主全局的声明。
-    // 其余带调用的常量初始化（const ids = LIST.map(...) 这类）只用到自己导入的东西，会随所在模块的先后一起挪动：
-    // 删掉导入边以后，互不依赖的模块谁先谁后本来就会变，这不算行为变化；它们要是整条少了，照样归「看不出有没有副作用」。
+    // 这些语句留下来的相对先后必须不变。其余看不出没有副作用的语句换没换先后，在 verify 里另外逐条过。
     const ordered = node.type === "ExpressionStatement" || (!pure && touchesHostAtLoad(node));
     return { node, raw: text.slice(node.start, node.end), canon: out, pure, ordered };
   });
@@ -516,28 +601,62 @@ function requiredNames(selector) {
 }
 
 // 改完后的核对。返回 true 才算通过。
-function verify(before, after) {
+// 给每条顶层语句标上它来自哪个模块：在各模块摇树后的代码里找这条语句的原文。找不到的（打包器收尾时又改写过）
+// 如果前后相邻的语句来自同一个模块，就归到那个模块；第三方包统一写成 node_modules/ 开头，免得指纹跟着安装位置变。
+function tagModules(list, modules) {
+  const label = (f) => (f.includes("/node_modules/") ? `node_modules/${f.split("/node_modules/").pop()}` : rel(f));
+  // 模块里的代码和最终产物排版不同（引号、空白），比之前先抹平。
+  const flat = (t) => t.replace(/\s+/g, "").replace(/'/g, '"');
+  const entries = [...modules].map(([f, code], order) => ({ name: label(f), code, flat: flat(code), order }));
+  const strings = (node) => { const out = []; const visit = (n) => { if (!n || typeof n.type !== "string" || out.length >= 5) return; if (n.type === "StringLiteral" && n.value.length >= 4) out.push(n.value); for (const k of Object.keys(n)) { if (k === "loc" || k.endsWith("Comments")) continue; const v = n[k]; if (Array.isArray(v)) v.forEach(visit); else if (v && typeof v.type === "string") visit(v); } }; visit(node); return out; };
+  const pending = [];
+  for (const s of list) {
+    const raw = flat(s.raw);
+    // 整条原文找；找不到再按「去掉句末分号的表达式」找（名字没人用的声明，打包器收尾时只留下了表达式）。
+    let hits = entries.filter((e) => e.flat.includes(raw));
+    if (!hits.length && s.node.type === "ExpressionStatement") hits = entries.filter((e) => e.flat.includes(raw.replace(/;$/, "")));
+    s.module = hits.length === 1 ? hits[0].name : null;
+    s.order = hits.length === 1 ? hits[0].order : null;
+    if (!s.module) pending.push(s);
+  }
+  // 还认不出的（局部名字被打包器改过）：用语句里的字符串字面量找候选模块，再用前后相邻语句的模块位置夹一下。
+  for (const s of pending) {
+    const i = list.indexOf(s);
+    let p = i - 1, n = i + 1;
+    while (p >= 0 && list[p].order === null) p--;
+    while (n < list.length && list[n].order === null) n++;
+    const lo = p >= 0 ? list[p].order : 0, hi = n < list.length ? list[n].order : entries.length - 1;
+    const words = strings(s.node);
+    const hits = entries.filter((e) => e.order >= lo && e.order <= hi && e.code && (words.length ? words.every((w) => e.code.includes(w)) : lo === hi));
+    s.module = hits.length === 1 ? hits[0].name : "（认不出模块）";
+  }
+  return list;
+}
+
+function verify(before, after, modulesBefore = new Map(), modulesAfter = modulesBefore) {
   let ok = true;
-  const a = canonicalStatements(scriptOf(before)), b = canonicalStatements(scriptOf(after));
+  const a = tagModules(canonicalStatements(scriptOf(before)), modulesBefore), b = tagModules(canonicalStatements(scriptOf(after)), modulesAfter);
   const tally = (list) => { const m = new Map(); for (const s of list) m.set(s.canon, (m.get(s.canon) || 0) + 1); return m; };
   const ta = tally(a), tb = tally(b);
   const added = b.filter((s) => (tb.get(s.canon) || 0) > (ta.get(s.canon) || 0));
   const gone = a.filter((s) => (ta.get(s.canon) || 0) > (tb.get(s.canon) || 0));
   const show = (s) => s.raw.replace(/\s+/g, " ").slice(0, 150);
-  const print = (s) => createHash("sha1").update(s.canon).digest("hex").slice(0, 10);
+  // 指纹绑着语句所在的模块：别的模块里长得一样的语句不能共用一次确认。
+  const where = (s) => s.module;
+  const print = (s) => createHash("sha1").update(`${where(s)}\n${s.canon}`).digest("hex").slice(0, 10);
   console.log(`\n脚本：顶层语句 ${a.length} → ${b.length}，少了 ${gone.length} 条，多了 ${added.length} 条。`);
   if (added.length) { ok = false; for (const s of added) console.error(`  多：${show(s)}`); }
   const unsure = gone.filter((s) => !s.pure);
   for (const s of gone.filter((x) => x.pure)) console.log(`  少（纯声明，写法上看得出没有副作用）：${show(s)}`);
-  const used = new Set();
+  const budget = new Map(ACCEPT_REMOVED); // 一个指纹确认一次出现
   let blocked = 0;
   for (const s of unsure) {
     const id = print(s);
-    if (ACCEPT_REMOVED.has(id)) { used.add(id); console.log(`  少（人工确认过是纯计算残留，指纹 ${id}）：${show(s)}`); }
-    else { blocked++; console.error(`  少（看不出有没有副作用，没放行，指纹 ${id}）：${show(s)}`); }
+    if ((budget.get(id) || 0) > 0) { budget.set(id, budget.get(id) - 1); console.log(`  少（人工确认过是纯计算残留，指纹 ${id}，${where(s)}）：${show(s)}`); }
+    else { blocked++; console.error(`  少（看不出有没有副作用，没放行，指纹 ${id}，${where(s)}）：${show(s)}`); }
   }
   if (blocked) { ok = false; console.error(`  有 ${blocked} 条少掉的语句看不出有没有副作用。逐条读过、确认没人依赖它的执行后，把指纹用 --accept-removed 传进来重跑；否则还原改动。`); }
-  for (const id of ACCEPT_REMOVED) if (!used.has(id)) console.log(`  提醒：--accept-removed 里的指纹 ${id} 这次没有对上任何语句。`);
+  for (const [id, n] of budget) if (n > 0) console.log(`  提醒：--accept-removed 里的指纹 ${id} 有 ${n} 次没有对上任何语句。`);
   // 对先后顺序敏感的语句（见 canonicalStatements），留下来的先后顺序不能变；少掉的已经在上面逐条过了。
   const effects = (list) => list.filter((s) => s.ordered).map((s) => s.canon);
   const ea = effects(a), eb = effects(b);
@@ -545,8 +664,34 @@ function verify(before, after) {
   const kept = ea.filter((s) => { const n = left.get(s) || 0; if (n) left.set(s, n - 1); return n > 0; });
   if (JSON.stringify(kept) !== JSON.stringify(eb)) { ok = false; console.error("  对先后顺序敏感的顶层语句（表达式语句、初始化时碰窗口 / 文档 / 存储 / 定时器等的声明）先后顺序变了。"); }
   else console.log(`  对先后顺序敏感的顶层语句：改前 ${ea.length} 条，改后 ${eb.length} 条，留下来的先后顺序没变。`);
-  const moved = b.filter((s) => !s.pure && !s.ordered).length;
-  console.log(`  另有 ${moved} 条带调用的常量初始化不在上面这项里：它们只用自己导入的东西，随所在模块的先后一起挪动。`);
+  // 其余看不出没有副作用的语句（多是带调用的常量初始化）：删掉导入边以后，互不依赖的模块谁先谁后会变。
+  // 找出真正换了相对先后的那些，逐条看加载时会执行到的调用：只调用造新值的内置函数的放行；
+  // 调了项目自己的函数、或会改接收者的方法的，看不出它依不依赖别的模块先执行，要人确认后用 --accept-moved 传指纹。
+  const impure = (list) => list.filter((s) => !s.pure);
+  const keyed = (list) => { const n = new Map(); return list.map((s) => { const k = n.get(s.canon) || 0; n.set(s.canon, k + 1); return `${k}\u0000${s.canon}`; }); };
+  const ia = impure(a), ib = impure(b), ka = keyed(ia), kb = keyed(ib);
+  const movedKeys = new Set(movedOutOfOrder(ka, kb));
+  const moved = ib.filter((s, i) => movedKeys.has(kb[i]));
+  const moveBudget = new Map(ACCEPT_MOVED);
+  const posA = new Map(ka.map((k, i) => [k, i])), posB = new Map(kb.map((k, i) => [k, i]));
+  // 一条换了先后的语句越过了哪些语句：两边都在、和它的相对先后反过来的那些，按所属模块汇总。
+  const crossed = (key) => {
+    const count = new Map();
+    kb.forEach((k, i) => { if (k !== key && posA.has(k) && (posA.get(k) < posA.get(key)) !== (i < posB.get(key))) count.set(ib[i].module, (count.get(ib[i].module) || 0) + 1); });
+    return [...count].map(([m, n]) => `${m}×${n}`).join("、") || "无";
+  };
+  let auto = 0, confirmed = 0, stuck = 0;
+  for (const s of moved) {
+    const unsafe = [...new Set(loadTimeCalls(s.node).filter((c) => !SAFE_CALL.test(c)))];
+    if (!s.ordered && !unsafe.length) { auto++; continue; }
+    const id = print(s);
+    console.log(`  换了先后的这条越过了：${crossed(kb[ib.indexOf(s)])}`);
+    if ((moveBudget.get(id) || 0) > 0) { moveBudget.set(id, moveBudget.get(id) - 1); confirmed++; console.log(`  换了先后（人工确认过，指纹 ${id}，${where(s)}，调用 ${unsafe.join(" ") || "无"}）：${show(s)}`); }
+    else { stuck++; console.error(`  换了先后（没放行，指纹 ${id}，${where(s)}，调用 ${unsafe.join(" ") || "无"}）：${show(s)}`); }
+  }
+  console.log(`  看不出没有副作用的顶层语句共 ${ib.length} 条，其中换了相对先后的 ${moved.length} 条：只调用内置造值函数的 ${auto} 条（放行），人工确认的 ${confirmed} 条，没放行的 ${stuck} 条。`);
+  if (stuck) { ok = false; console.error("  没放行的逐条看：它调用的函数读不读、改不改别的模块的状态。确认无关后把指纹用 --accept-moved 传进来重跑。"); }
+  for (const [id, n] of moveBudget) if (n > 0) console.log(`  提醒：--accept-moved 里的指纹 ${id} 有 ${n} 次没有对上任何语句。`);
 
   // 样式：现存规则必须是原来规则的子序列（内容、先后都不变）。
   const rules = (text) => postcss.parse(text).nodes.map((n) => n.toString());
@@ -592,4 +737,6 @@ function verify(before, after) {
   return ok;
 }
 
-await main();
+export { pureStatement, pureExpression, canonicalStatements, requiredNames, dynamicLoads, staticPath, removableWhenEmpty, loadTimeCalls, movedOutOfOrder };
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
