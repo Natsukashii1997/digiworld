@@ -16,6 +16,7 @@
 //   node scripts/prune-unbundled.mjs --write [--not-class=字样,字样]   真的改文件；改完重新打包并核对（见文件末尾 verify）：
 //     脚本：顶层语句只许少、不许多，少掉的逐条列出来给人看（应当只是没人用的常量残留）；
 //     样式：现存规则的内容和先后顺序都不变；被删的每条选择器，所需类名在现存源码里凑不齐。
+//   删掉一批之后可能又空出新的（比如只剩一个没人用的辅助函数的文件），重复跑到「共约 0 行」为止。
 import { build } from "vite";
 import { parse } from "@babel/parser";
 import postcss from "postcss";
@@ -146,7 +147,7 @@ function declaredNames(node) {
 }
 
 // 一个文件修剪后的文本；alive 是两次打包里这个模块留下的代码（没进任何打包就是空串）。
-function prune(file, text, alive, exportsOf) {
+function prune(file, text, alive, exportsOf, touched = false) {
   const program = ast(file, text);
   const cuts = [];
   const dead = new Set();
@@ -192,8 +193,11 @@ function prune(file, text, alive, exportsOf) {
   };
   apply();
   if (next === text && !exportsOf) return text;
+  // 导入名的清理：没动过的文件不碰（历史遗留的无用导入不在本脚本范围）；动过的文件里没人用的导入名一并去掉。
+  // React 默认导入一律不动：JSX 经典转换要它在作用域里，有测试这样编译组件。
   const usedBefore = program.body.filter((n) => n.type !== "ImportDeclaration").map((n) => text.slice(n.start, n.end)).join("\n");
-  const droppable = (name) => name !== "React" && word(name).test(usedBefore);
+  const cleanAll = touched || next !== text;
+  const droppable = (name) => name !== "React" && (cleanAll || word(name).test(usedBefore));
   // 第三遍：导出清单、转导出、不再被引用的类型声明和导入。反复做到不再变化。
   for (let round = 0; round < 6; round++) {
     const before = next;
@@ -279,7 +283,7 @@ async function main() {
     for (const f of code) {
       if (deleted.has(f) || f === ORDER) continue;
       const before = texts.get(f);
-      const after = prune(f, before, aliveOf(f), exportsOf);
+      const after = prune(f, before, aliveOf(f), exportsOf, before !== original.get(f));
       if (after !== before) { texts.set(f, after); changed = true; }
       if (f !== ENTRY && f !== ORDER && onlyImports(f, texts.get(f))) { deleted.add(f); changed = true; }
     }
