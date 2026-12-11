@@ -11,27 +11,26 @@ const NAME = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/;
 const FIELDS = ["schema", "id", "kind", "targetId", "targetSignature", "homeSignature", "programSignature", "name",
   "from", "to", "beforeHash", "afterHash", "directoryIdentity", "mode", "at", "restores", "assetId", "versionId",
   "sourceTargetId", "sourceSignature", "sourceHash", "generation", "captureId"];
-const KINDS = ["publish", "disable", "enable", "rollback", "ownership"];
-const orNull = (check) => (value) => value === null || check(value);
-const text = (pattern) => (value) => typeof value === "string" && pattern.test(value);
-const uuid = text(UUID), hash = text(HASH), id = text(ID);
-const path = (value) => typeof value === "string" && isAbsolute(value) && resolve(value) === value &&
-  !/[\x00-\x1f\x7f]/.test(value) && value.length <= 4000;
-const generation = (value) => value === "initial" || uuid(value) || (Number.isSafeInteger(value) && value >= 0);
+const exact = (v, keys) => v && typeof v === "object" && !Array.isArray(v) && Object.keys(v).length === keys.length &&
+  keys.every((k) => Object.hasOwn(v, k));
+const validGeneration = (v) => typeof v === "string" && (v === "initial" || UUID.test(v)) || Number.isSafeInteger(v) && v >= 0;
+const safeAbsolute = (p) => typeof p === "string" && isAbsolute(p) && resolve(p) === p && !/[\x00-\x1f\x7f]/.test(p) &&
+  p.length <= 4000;
 
+// 逐条照搬原 agent-write.mjs 的 validateOperation（含正则对非字符串的隐式转换），不放宽也不收紧。
 function validateRecord(row) {
-  const valid = row && typeof row === "object" && !Array.isArray(row) &&
-    Object.keys(row).length === FIELDS.length && FIELDS.every((key) => Object.hasOwn(row, key)) &&
-    row.schema === 1 && uuid(row.id) && KINDS.includes(row.kind) && id(row.targetId) && text(NAME)(row.name) &&
-    [row.targetSignature, row.homeSignature, row.programSignature, row.afterHash].every(hash) &&
-    [row.beforeHash, row.sourceSignature, row.sourceHash].every(orNull(hash)) &&
-    orNull(path)(row.from) && path(row.to) &&
-    Number.isInteger(row.mode) && row.mode >= 0 && row.mode <= 0o777 &&
-    typeof row.at === "string" && Number.isFinite(Date.parse(row.at)) && generation(row.generation) &&
-    [row.captureId, row.restores].every(orNull(uuid)) &&
-    orNull((value) => typeof value === "string")(row.directoryIdentity) &&
-    [row.assetId, row.versionId, row.sourceTargetId].every(orNull(id));
-  if (!valid) throw failure("Agent Skill 操作记录无效，未继续写入", 503);
+  if (!exact(row, FIELDS) || row.schema !== 1 || !UUID.test(row.id) ||
+    !["publish", "disable", "enable", "rollback", "ownership"].includes(row.kind) ||
+    typeof row.targetId !== "string" || !ID.test(row.targetId) || !NAME.test(row.name) ||
+    ![row.targetSignature, row.homeSignature, row.programSignature, row.afterHash].every((v) => HASH.test(v)) ||
+    row.beforeHash !== null && !HASH.test(row.beforeHash) || row.from !== null && !safeAbsolute(row.from) ||
+    !safeAbsolute(row.to) || !Number.isInteger(row.mode) || row.mode < 0 || row.mode > 0o777 ||
+    typeof row.at !== "string" || !Number.isFinite(Date.parse(row.at)) || !validGeneration(row.generation) ||
+    row.captureId !== null && !UUID.test(row.captureId) || row.restores !== null && !UUID.test(row.restores) ||
+    row.directoryIdentity !== null && typeof row.directoryIdentity !== "string" ||
+    ![row.assetId, row.versionId, row.sourceTargetId].every((v) => v === null || typeof v === "string" && ID.test(v)) ||
+    ![row.sourceSignature, row.sourceHash].every((v) => v === null || typeof v === "string" && HASH.test(v)))
+    throw failure("Agent Skill 操作记录无效，未继续写入", 503);
   return row;
 }
 
