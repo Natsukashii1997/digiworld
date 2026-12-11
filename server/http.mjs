@@ -152,7 +152,6 @@ export async function startServer({
   clock,
   mcpPort,
   mcpClientHealth,
-  enableCapabilityScheduler = false,
   // 启动时按名册同步一次本机登记（#73）：只在正式入口打开，测试里起的服务默认关，不读真实名册。
   syncRosterOnStart = false,
   nightV2 = {},
@@ -238,8 +237,7 @@ export async function startServer({
     ...discovery,
   };
   const capabilityUsage = createCapabilityUsage(directory, { clock: clock || Date.now });
-  const capabilities = createCapabilitiesHttp(repository,{adapters,clock,enableScheduler:enableCapabilityScheduler,
-    onScheduledUse: result => capabilityUsage.record("night", capabilityUseOutcome(result))});
+  const capabilities = createCapabilitiesHttp(repository,{adapters,clock});
   const skillSourceUpdates = createSkillSourceUpdates(repository,{clock,localReader:adapters.skillSourceReader});
   const projectStatus = createProjectStatus(repository, {
     clock,
@@ -273,8 +271,8 @@ export async function startServer({
   };
   const capabilityAction = (path, method) => {
     if (method !== "POST") return null;
-    const match = path.match(/^\/api\/capabilities\/(vault|agent|model|daemon|night)\/([a-z-]+)$/);
-    const actions = { vault:["apply","rollback"], agent:["apply","model-apply","model-rollback","pool-publish-apply","pool-publish-rollback"], model:["apply-credentials","confirm-test","confirm-book","rollback"], daemon:["apply","rollback"], night:["register-confirm","unregister","save-tasks","confirm","run","rollback","draft-rollback","deliver-morning"] };
+    const match = path.match(/^\/api\/capabilities\/(vault|agent|model|daemon)\/([a-z-]+)$/);
+    const actions = { vault:["apply","rollback"], agent:["apply","model-apply","model-rollback","pool-publish-apply","pool-publish-rollback"], model:["apply-credentials","confirm-test","confirm-book","rollback"], daemon:["apply","rollback"] };
     return match && actions[match[1]].includes(match[2]) ? match[1] : null;
   };
   const agentTargets = createAgentTargets(repository, adapters, clock);
@@ -493,7 +491,6 @@ export async function startServer({
           catch (error) { if (action && error.unknownResult) await capabilityUsage.record(action, "unknown").catch(() => {}); throw error; }
           if(!result)throw failure('能力接口未开放',404);
           if (action && !["not_started", "skipped"].includes(result.value?.status)
-            && !(url.pathname === "/api/capabilities/night/run" && result.value?.newlyStarted !== true)
             && !(["/api/capabilities/agent/apply", "/api/capabilities/agent/model-apply", "/api/capabilities/agent/model-rollback", "/api/capabilities/agent/pool-publish-apply", "/api/capabilities/agent/pool-publish-rollback"].includes(url.pathname) && result.value?.newlyStarted !== true)) await used(action, result.value);
           return send(response,200,result.value);
         }
@@ -1160,7 +1157,6 @@ export async function startServer({
     );
   await collection.start();
   aihot.start();
-  capabilities.start();
   return {
     url: `http://127.0.0.1:${server.address().port}`,
     repository,
@@ -1173,7 +1169,6 @@ export async function startServer({
       relaySessions.dispose?.();
       aihot.close();
       fullBackup.close();
-      await capabilities.close();
       const serverClosed = new Promise((resolve) => server.close(resolve));
       await mcp?.close();
       deliveries.close();

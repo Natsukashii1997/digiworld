@@ -1,13 +1,11 @@
 // 全合成：spawn、进程组kill、网络listen/connect、HTTP、keychain、文件写均为桩。
 import test from "node:test";
 import assert from "node:assert/strict";
-import { EventEmitter } from "node:events";
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import fs from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { supportsClaudeNight, createClaudeNightPlan, spawnBoundedClaude as boundedRunner, createAnthropicConnectProxy } from "../server/claude-night-adapter.mjs";
 import { previewModelRequest, createModelHttpAdapter } from "../server/model-http.mjs";
 import { createKeychainAdapter } from "../server/keychain-adapter.mjs";
 import { createScopedTextOperations } from "../server/scoped-text-operations.mjs";
@@ -18,117 +16,8 @@ import { createLaunchAgentPlan, execLaunchctl, createLaunchAgentAdapter } from "
 const require = createRequire(new URL("../package.json", import.meta.url));
 const { parseTOML } = require("toml-eslint-parser"); // 已有纯解析依赖，只解析下方合成文本。
 const hash = value => createHash("sha256").update(value).digest("hex");
-// 每次合成runner也替换kill(0)的组存活探针，不能发任何真实信号。
-const spawnBoundedClaude = (plan, key, options) => boundedRunner(plan, key, { groupExists: () => false, ...options });
 const fakeKey = "fixture_api_key_only_123456";
 const counts = { spawn: 0, kill: 0, listen: 0, connect: 0, http: 0, keychain: 0, write: 0 };
-const input = () => ({
-  verifiedBinding: { agent: "claude-code", platform: "darwin", version: "2.1.286",
-    identity: "a".repeat(64), executable: "/fixture/program/claude", runtimeReadRoots: ["/fixture/program"],
-    projectRoot: "/fixture/project", readFiles: ["/fixture/project/src/a.js", "/fixture/project/README.md"] },
-  task: { instruction: "总结选中文件", budgetMicrosUsd: 150_000, timeoutMs: 1000, maxTurns: 3 },
-  proxyPort: 43129, scratchDirectory: "/fixture/runtime/run-1", sessionId: "12345678-1234-4234-8234-123456789abc",
-});
-function commandStub(payload, action) {
-  const child = new EventEmitter(); child.pid = 90001; child.stdout = new EventEmitter(); child.stderr = new EventEmitter(); child.stdin = new EventEmitter();
-  child.stdin.end = () => queueMicrotask(() => {
-    action?.(child);
-    if (payload !== undefined) child.stdout.emit("data", Buffer.from(typeof payload === "string" ? payload : JSON.stringify(payload)));
-    child.emit("close", 0, null);
-  });
-  return child;
-}
-const successfulResult = { result: "合成夜巡报告", total_cost_usd: 0.05, usage: { input_tokens: 9, output_tokens: 8, bogus: fakeKey } };
-
-test("夜巡只支持官方已证版本和macOS", () => {
-  assert.equal(supportsClaudeNight("2.1.285", "darwin").supported, false);
-  assert.equal(supportsClaudeNight("2.1.286", "darwin").supported, true);
-  assert.equal(supportsClaudeNight("2.1.286-beta", "darwin").supported, false);
-  assert.equal(supportsClaudeNight("2.1.286", "linux").supported, false);
-});
-test("夜巡固定参数、只读文件、禁止5178、不传提示/Key argv", () => {
-  const plan = createClaudeNightPlan(input());
-  assert.equal(plan.args.includes("--max-budget-usd"), true);
-  assert.equal(plan.args[plan.args.indexOf("--max-budget-usd") + 1], "0.150000");
-  assert.equal(plan.args[plan.args.indexOf("--tools") + 1], "Read,Glob,Grep");
-  for (const v of ["--bare", "--restricted", "--no-session-persistence", "--strict-mcp-config", "--permission-prompts"]) assert.ok(plan.args.includes(v));
-  assert.match(plan.profile, /\(deny file-write\* \(subpath "\/fixture\/project"\)\)/);
-  assert.match(plan.profile, /localhost:43129/);
-  assert.ok(!plan.profile.includes("(allow network*)"));
-  assert.doesNotMatch(plan.profile, /\(allow file-read[^\n]*\(subpath "\/fixture\/project"\)/);
-  assert.ok(!plan.args.includes("总结选中文件"));
-  assert.ok(!JSON.stringify(plan).includes(fakeKey));
-});
-test("夜巡越界、凭据路径、未知版本、未指定USD、重叠scratch均拒绝", () => {
-  for (const mutate of [
-    i => { i.verifiedBinding.readFiles = ["/fixture/private/session.json"]; },
-    i => { i.verifiedBinding.readFiles = ["/fixture/project/.env"]; },
-    i => { i.verifiedBinding.readFiles = ["/fixture/project/.claude/settings.json"]; },
-    i => { i.verifiedBinding.version = "unknown"; },
-    i => { i.proxyPort = 5178; },
-    i => { i.task.budgetMicrosUsd = null; },
-    i => { i.scratchDirectory = "/fixture/project/runtime"; },
-    i => { i.verifiedBinding.runtimeReadRoots = ["/"]; },
-    i => { i.verifiedBinding.runtimeReadRoots = ["/fixture"]; },
-  ]) { const i = input(); mutate(i); assert.throws(() => createClaudeNightPlan(i)); }
-});
-test("夜巡成功回执只保留合法用量，费用为估算", async () => {
-  const plan = createClaudeNightPlan(input()); let invocation;
-  const result = await spawnBoundedClaude(plan, fakeKey, { spawn(file, args, options) {
-    counts.spawn++; invocation = { file, args, options }; return commandStub(successfulResult);
-  } });
-  assert.equal(result.status, "verified"); assert.equal(result.costMicrosUsd, 50_000);
-  assert.equal(result.costSource, "cli-client-estimate"); assert.equal(result.billedCost, null);
-  assert.deepEqual(result.usage, { input_tokens: 9, output_tokens: 8 });
-  assert.equal(invocation.options.shell, false); assert.equal(invocation.options.detached, true);
-  assert.equal(invocation.options.env.ANTHROPIC_API_KEY, fakeKey);
-  assert.ok(!JSON.stringify(invocation.args).includes(fakeKey)); assert.ok(!JSON.stringify(result).includes(fakeKey));
-});
-test("夜巡费用缺失/超预留/JSON损坏不可继续", async () => {
-  for (const payload of [{ result: "报告" }, { result: "报告", total_cost_usd: 1 }, "{broken"]) {
-    const r = await spawnBoundedClaude(createClaudeNightPlan(input()), fakeKey, { spawn() { counts.spawn++; return commandStub(payload); } });
-    assert.equal(r.status, "unknown");
-  }
-});
-test("夜巡Key泄露输出拦截", async () => {
-  const r = await spawnBoundedClaude(createClaudeNightPlan(input()), fakeKey, { spawn() { counts.spawn++; return commandStub({ result: fakeKey, total_cost_usd: 0.01 }); } });
-  assert.equal(r.status, "unknown"); assert.equal(r.output, ""); assert.ok(!JSON.stringify(r).includes(fakeKey));
-});
-test("夜巡已停止不启动进程；运行中停止发送组SIGTERM", async () => {
-  const before = new AbortController(); before.abort(); let starts = 0;
-  const stopped = await spawnBoundedClaude(createClaudeNightPlan(input()), fakeKey, { signal: before.signal, spawn() { starts++; } });
-  assert.equal(stopped.status, "not_started"); assert.equal(starts, 0);
-  const active = new AbortController(), kills = [];
-  const r = await spawnBoundedClaude(createClaudeNightPlan(input()), fakeKey, { signal: active.signal,
-    spawn() { counts.spawn++; return commandStub(successfulResult, () => active.abort()); },
-    killGroup(pid, sig) { counts.kill++; kills.push([pid, sig]); } });
-  assert.deepEqual(kills, [[90001, "SIGTERM"]]); assert.equal(r.status, "failed"); assert.equal(r.reason, "stopped");
-});
-test("父CLI关闭但进程组仍在，不把树停止说成成功", async () => {
-  const kills = [];
-  const r = await spawnBoundedClaude(createClaudeNightPlan(input()), fakeKey, {
-    spawn() { counts.spawn++; return commandStub(successfulResult); }, groupExists: () => true,
-    killGroup(pid, sig) { counts.kill++; kills.push([pid, sig]); },
-  });
-  assert.equal(r.status, "unknown"); assert.equal(r.stopped, false);
-  assert.deepEqual(kills, [[90001, "SIGTERM"], [90001, "SIGKILL"]]);
-});
-test("代理只准固定Anthropic443；拒绝直接HTTP、其它域、5178和CONNECT早期数据", async () => {
-  let handler, server; const connections = [];
-  class Socket extends EventEmitter { ended = ""; write() {} pipe() {} destroy() {} end(text) { this.ended = text; } }
-  const proxy = await createAnthropicConnectProxy({ serverFactory(fn) { handler = fn; server = new EventEmitter();
-    server.listen = (port, host, cb) => { counts.listen++; assert.equal(port, 0); assert.equal(host, "127.0.0.1"); cb(); };
-    server.address = () => ({ port: 43129 }); server.close = cb => cb(); return server; },
-    connectUpstream(spec) { counts.connect++; connections.push(spec); return new Socket(); } });
-  for (const url of ["api.openai.com:443", "api.anthropic.com:5178", "127.0.0.1:5178", "api.anthropic.com:443.evil"]) {
-    const s = new Socket(); server.emit("connect", { url }, s, Buffer.alloc(0)); assert.match(s.ended, /403/);
-  }
-  const early = new Socket(); server.emit("connect", { url: "api.anthropic.com:443" }, early, Buffer.from("x")); assert.match(early.ended, /403/);
-  server.emit("connect", { url: "api.anthropic.com:443" }, new Socket(), Buffer.alloc(0));
-  assert.deepEqual(connections, [{ host: "api.anthropic.com", port: 443 }]);
-  const r = { writeHead(code) { assert.equal(code, 403); }, end() {} }; handler({}, r); await proxy.close();
-});
-
 function memoryOperationJournal() {
   const state = new Map([["fixture-operation", { exists: true, phase: "prepared", executionStarted: false }]]);
   return { state, async checkExisting(id) { return state.get(id) || { exists: false }; },
@@ -343,6 +232,6 @@ test("具体文件适配+持久journal仅合成目录：新建/重开/check/恢�
   } finally { await fs.rm(base, { recursive: true, force: true }); } // 只删本测试新建合成根，绝不扫真实目录。
 });
 test("外部能力入口全部注入桩；具体文件读写只用聊天目录合成fixture", () => {
-  assert.ok(counts.spawn >= 5); assert.ok(counts.http >= 3); assert.equal(counts.listen, 1); assert.equal(counts.connect, 1);
+  assert.ok(counts.http >= 3);
   // 此文件没有调用默认spawn/fetch/createServer/connect；所有外部入口均注入上述桩。
 });

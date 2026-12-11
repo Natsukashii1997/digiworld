@@ -27,13 +27,6 @@ function oldError(error){
  assert.equal(Object.hasOwn(error,'operationNotStarted'),false,'受保护能力不能新增失败语义');
  return true;
 }
-for(const action of ['confirm','rollback'])for(const code of ['PREVIEW_EXPIRED','KEYCHAIN_UNAVAILABLE']){
- test(`Night ${action} ${code}保持原409与精确文案，不加operationNotStarted，宿主0`,async()=>{
-  const f=fixture();f.api.night[action]=throws(code);
-  await assert.rejects(f.api.dispatch('/api/capabilities/night/'+action,'POST',{token:'synthetic-token',operationId:'synthetic-operation',confirmed:true}),oldError);
-  assert.equal(f.hostCalls(),0);
- });
-}
 for(const capability of ['agent','vault'])for(const code of ['PREVIEW_EXPIRED','KEYCHAIN_UNAVAILABLE']){
  test(`${capability} ${code}仍由旧409白名单处理，宿主0`,async()=>{
   const f=fixture();
@@ -62,9 +55,4 @@ for(const capability of ['settings','daemon']){
   await assert.rejects(f.api.dispatch('/api/capabilities/'+capability+'/status','GET'),oldError);assert.equal(f.hostCalls(),0);
  });
 }
-test('Night已有status的错误保持原状态及文案，宿主0',async()=>{
- const f=fixture();f.api.night.confirm=async()=>{throw Object.assign(injected('PREVIEW_EXPIRED'),{status:422});};
- await assert.rejects(f.api.dispatch('/api/capabilities/night/confirm','POST',{confirmed:true}),e=>{
-  assert.equal(e.status,422);assert.equal(e.message,'合成原服务错误');assert.equal(Object.hasOwn(e,'operationNotStarted'),false);return true;
- });assert.equal(f.hostCalls(),0);
-});
+
