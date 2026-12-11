@@ -1,5 +1,5 @@
 {
- "note": "由合成夜巡（tests/night-v2-actions-fixture.mjs，改动前代码）真实跑出的本机记录，见 #159。",
+ "note": "改动前的代码用合成夜巡（原 tests/night-v2-actions-fixture.mjs，随 #159 删除）真实跑出的本机记录：一夜两个插槽跑完、晨报生成、续跑入队、两条建议已转写、一条建议只预览。",
  "runId": "0787d811-207f-4fb1-af63-a8dec0f9a0f4",
  "harness": {
   "schema": "night-v2-ledger",

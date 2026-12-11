@@ -3,14 +3,13 @@ import assert from "node:assert/strict";
 import { fixture } from "./fixture.mjs";
 import { seed } from "../src/store.js";
 
-export async function nightV2Fixture({ prepareState, nightV2 = {} } = {}) {
+export async function nightV2Fixture({ prepareState } = {}) {
   const forbidden = [];
   const deny = async (name) => {
     forbidden.push(name);
     throw new Error(`N1 synthetic fixture denied ${name}`);
   };
   const app = await fixture({
-    nightV2,
     discovery: {
       defaultRoots: () => [],
       detectAgents: async () => ({ items: [], at: new Date().toISOString() }),

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startServer } from "../server/http.mjs";
 
-export async function fixture({ discovery = {}, nightV2 = {}, controlledExecution = {}, reverse = {}, reverseNative = {}, reaUpdate = {} } = {}) {
+export async function fixture({ discovery = {}, controlledExecution = {}, reverse = {}, reverseNative = {}, reaUpdate = {} } = {}) {
   const directory = await realpath(await mkdtemp(join(tmpdir(), "guiji-ui-")));
   // 全盘项目扫描已删除（#73），calls.projects 恒为 0，留给旧断言核对「没有扫描」。
   const calls = { projects: 0, agents: 0 };
@@ -14,7 +14,6 @@ export async function fixture({ discovery = {}, nightV2 = {}, controlledExecutio
     directory,
     port: 0,
     staticRoot: process.env.WORKBENCH_TEST_STATIC_ROOT || join(import.meta.dirname, "../dist"),
-    nightV2,
     reaUpdate: {execute:createReaProcess({command:process.execPath,prefix:[fileURLToPath(new URL('./fake-rea.mjs',import.meta.url))]}),fetchImpl:async()=>{throw Error('合成测试禁止外网');},probe:async()=>[],...reaUpdate},
     controlledExecution,
     reverseNative: {connect:async()=>{throw new Error('合成测试禁止真实原生 Codex');},...reverseNative},
