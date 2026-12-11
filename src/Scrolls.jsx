@@ -3,38 +3,10 @@
 // 点开后在详情抽屉里编辑；回收区在“焚决”类型标签下方。
 // 条目填写名称与提示词全文，一键复制正文（复制成功才计一次）；旧标签数据保留，界面不再显示。
 import React, { useState, useEffect, useRef } from "react";
-import {
-  ArrowDown,
-  ArrowUp,
-  Copy,
-  PenLine,
-  RotateCcw,
-  Trash2,
-  Archive,
-} from "lucide-react";
+import { ArrowDown, ArrowUp, Copy, PenLine, Trash2 } from "lucide-react";
 import { Badge, Button, Cover, Dialog, Empty, TypeIcon } from "./components.jsx";
 import { copy } from "./Assets.jsx";
-import {
-  scrollsOf,
-  orderScrolls,
-  liveEntries,
-  entryName,
-  shortText,
-  renameScroll,
-  deleteScroll,
-  scrollDeleteBlockers,
-  restoreScroll,
-  addEntry,
-  editEntry,
-  deleteEntry,
-  restoreEntry,
-  countUse,
-  moveEntry,
-  scrollSerials,
-  scrollStats,
-  NAME_MAX,
-  TEXT_MAX,
-} from "./scrolls.js";
+import { scrollsOf, liveEntries, entryName, shortText, renameScroll, deleteScroll, scrollDeleteBlockers, addEntry, editEntry, deleteEntry, countUse, moveEntry, scrollSerials, scrollStats, NAME_MAX, TEXT_MAX } from "./scrolls.js";
 
 // 焚决详情抽屉：与资产详情同样式；卷被删除或不存在时由调用方关闭。
 export function ScrollDetail({ scroll: selected, state, save, notify, onClose, entryJump }) {
@@ -309,63 +281,3 @@ export function ScrollDetail({ scroll: selected, state, save, notify, onClose, e
   );
 }
 
-// 焚决回收区：已删的卷与（未删卷中）已删的条目，放在资产仓库“焚决”类型标签下方。
-export function ScrollRecycle({ state, save }) {
-  const all = scrollsOf(state);
-  const [open, setOpen] = useState(false);
-  const deletedScrolls = all.filter((s) => s.deletedAt);
-  const deletedEntries = orderScrolls(all).flatMap((s) =>
-    s.entries.filter((e) => e.deletedAt).map((e) => [s, e]),
-  );
-  const count = deletedScrolls.length + deletedEntries.length;
-  const persist = (scrolls) => save({ ...state, scrolls });
-  return (
-    <section className="scroll-recycle" aria-label="焚决回收区">
-      <button
-        className="text-button recycle-toggle"
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-      >
-        <Archive size={15} />
-        回收区 {count}
-      </button>
-      {open && (
-        <div className="recycle-list">
-          {!count && <p className="body-copy">回收区是空的。</p>}
-          {deletedScrolls.map((s) => (
-            <div className="recycle-row" key={s.id}>
-              <span>
-                <small>卷</small>
-                {s.name}
-              </span>
-              <button
-                className="icon-button"
-                aria-label={`恢复卷 ${s.name}`}
-                title="恢复"
-                onClick={() => persist(restoreScroll(all, s.id))}
-              >
-                <RotateCcw size={16} />
-              </button>
-            </div>
-          ))}
-          {deletedEntries.map(([s, e]) => (
-            <div className="recycle-row" key={e.id}>
-              <span>
-                <small>{s.name}</small>
-                {shortText(entryName(e))}
-              </span>
-              <button
-                className="icon-button"
-                aria-label={`恢复条目：${shortText(entryName(e))}`}
-                title="恢复"
-                onClick={() => persist(restoreEntry(all, s.id, e.id))}
-              >
-                <RotateCcw size={16} />
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-    </section>
-  );
-}

@@ -7,6 +7,3 @@ export function desktopAgent(agentId) {
   const id = agentId === "claude" || agentId === "claude-app" ? "claude-code" : agentId;
   return Object.hasOwn(TARGETS, id) ? TARGETS[id] : undefined;
 }
-export function desktopAgentLabel(agentId, fallback = "") {
-  return desktopAgent(agentId)?.label || fallback;
-}

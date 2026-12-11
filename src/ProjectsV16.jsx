@@ -37,21 +37,6 @@ import {
   projectRelayPrompt,
 } from "./projects-v16.js";
 import "./projects-v16.css";
-export function Floppy() {
-  return (
-    <svg
-      className="pj-floppy"
-      viewBox="0 0 10 10"
-      shapeRendering="crispEdges"
-      aria-hidden="true"
-    >
-      <path d="M1 1h7l1 1v7H1z" fill="currentColor" opacity=".9" />
-      <path d="M3 1h4v3H3z" fill="var(--bg)" />
-      <path d="M5 1.5h1v2H5z" fill="currentColor" />
-      <path d="M2.5 6h5v2.5h-5z" fill="var(--bg)" opacity=".75" />
-    </svg>
-  );
-}
 // 可见路径按实测宽度裁为字符串，完整路径保留title与读屏；不靠overflow隐藏超长DOM。
 function PathLabel({ value }) {
   const ref = useRef(null),

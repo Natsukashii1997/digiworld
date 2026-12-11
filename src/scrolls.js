@@ -58,8 +58,6 @@ export function createScroll(scrolls, name) {
 }
 export const renameScroll = (scrolls, id, name) =>
   mapScroll(scrolls, id, (s) => ({ ...s, name: cleanName(name), updatedAt: now() }));
-export const pinScroll = (scrolls, id, pinned) =>
-  mapScroll(scrolls, id, (s) => ({ ...s, pinned, updatedAt: now() }));
 export const deleteScroll = (scrolls, id) =>
   mapScroll(scrolls, id, (s) => ({ ...s, deletedAt: now() }));
 export function scrollDeleteBlockers(state, id) {
@@ -106,8 +104,6 @@ export const editEntry = (scrolls, scrollId, entryId, text, tags, name) =>
   }));
 export const deleteEntry = (scrolls, scrollId, entryId) =>
   mapEntry(scrolls, scrollId, entryId, (e) => ({ ...e, deletedAt: now() }));
-export const restoreEntry = (scrolls, scrollId, entryId) =>
-  mapEntry(scrolls, scrollId, entryId, ({ deletedAt, ...e }) => e);
 export const countUse = (scrolls, scrollId, entryId) =>
   mapEntry(scrolls, scrollId, entryId, (e) => ({
     ...e,

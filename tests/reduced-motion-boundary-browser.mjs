@@ -4,7 +4,9 @@ import { build } from 'esbuild';
 import { chromium } from 'playwright';
 import { fixture } from './fixture.mjs';
 const app=await fixture(),browser=await chromium.launch();
-const source=`import React from 'react';import {createRoot} from 'react-dom/client';import {useReducedMotion,LcdCount} from './src/v14.jsx';
+const source=`import React from 'react';import {createRoot} from 'react-dom/client';import {useReducedMotion,LcdText,useCountUp} from './src/v14.jsx';
+// 探针用的计数液晶：和页面上的用法一样，useCountUp 的结果交给 LcdText（原来借用的 LcdCount 页面已不渲染，随 #147 删除）。
+function LcdCount({value}){const shown=useCountUp(value);return <LcdText text={shown} label={String(value ?? '')} boot/>;}
 function Probe(){const reduced=useReducedMotion();return <section aria-label="减少动态效果边界" data-reduced={String(reduced)}><LcdCount value={900}/></section>;}
 const original=window.matchMedia.bind(window);
 window.matchMedia=query=>query==='(prefers-reduced-motion: reduce)'?{media:query,matches:false,addEventListener(){this.matches=true;},removeEventListener(){}}:original(query);

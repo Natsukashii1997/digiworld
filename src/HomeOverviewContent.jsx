@@ -190,31 +190,3 @@ export function ProjectsScreen({ state, projectStatus, onOpen, onRetry }) {
   </>;
 }
 
-export function HotScreen() {
-  const read = useSummary("/aihot");
-  const cache = read.data?.cache, settings = read.data?.settings;
-  const section = cache?.sections.hot?.items?.length ? cache.sections.hot : cache?.sections.selected;
-  const items = (section?.items || []).slice(0, 3);
-  const updatedAt = section?.fetchedAt || cache?.lastSuccessAt;
-  const safeUrl = value => { try { const url = new URL(value); return ["http:", "https:"].includes(url.protocol) ? url.href : null; } catch { return null; } };
-  return <>
-    <ReadReveal pending={read.busy && !read.data} ready={!!read.data && !read.error && !cache?.error} />
-    {read.busy && read.data && <p className="hx-cache-state" role="status">正在核对上次读取的缓存…</p>}
-    <SourceReadError title="AIHOT 缓存" error={read.error || cache?.error} retained={items.length > 0} onRetry={read.reload} />
-    {!read.data && !read.error && <p className="hx-state" role="status"><Reading mini label="正在读取 AIHOT 缓存" /></p>}
-    {read.data && <>
-      {items.length > 0 && <>
-        <p className="hx-cache-state">{(cache.status === "failed" || cache.error) ? "更新失败 · " : read.error ? "上次读取 · " : ""}缓存于 {stamp(updatedAt)}</p>
-        <ul className={`hx-summary-list${read.error ? " read-failed" : ""}`}>{items.map((item, index) => {
-          const url = safeUrl(item.url);
-          return <li key={(item.url || item.title) + index}>{url
-            ? <a href={url} target="_blank" rel="noreferrer"><span>{item.title}</span></a>
-            : <b>{item.title}</b>}<small>{item.source || "AIHOT"}</small></li>;
-        })}</ul>
-      </>}
-      {!settings.acknowledged ? <p className="hx-state">尚未启用资讯读取，到 AI HOT 确认后开启</p>
-        : !settings.enabled ? <p className="hx-state">资讯更新已暂停{items.length ? "，保留本机缓存" : ""}</p>
-        : !items.length && !read.error && !cache.error ? <p className="hx-empty">{cache.status === "failed" ? "更新失败，本机暂无可用缓存" : "本机暂无资讯，到 AI HOT 更新后查看"}</p> : null}
-    </>}
-  </>;
-}

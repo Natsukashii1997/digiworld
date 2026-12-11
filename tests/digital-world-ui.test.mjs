@@ -29,7 +29,6 @@ async function bundle(entry, name) {
 }
 const { Assets, AssetDetail } = await bundle("src/Assets.jsx", "Assets.mjs");
 const { Home } = await bundle("src/Home.jsx", "Home.mjs");
-const { HomeHot } = await bundle("src/LifePages.jsx", "LifePages.mjs");
 const {Collection}=await bundle('src/Collection.jsx','Collection.mjs');
 const pixel = await bundle("src/pixel.jsx", "pixel.mjs");
 const { PageHeading } = await bundle("src/components.jsx", "components.mjs");
@@ -335,9 +334,4 @@ test("个人收藏保留learning路由，侧栏不分区且不恢复旧书架", 
   assert.deepEqual(NAV.flatMap(s=>s.items),PAGES.map(p=>p.id));
   assert.deepEqual(PAGES.map(p=>p.code),PAGES.map((_,i)=>String(i).padStart(2,'0')));
   const html=render(Collection);assert.match(html,/<h1[^>]*>个人收藏<\/h1>/);assert.match(html,/aria-label="收藏分组"/);assert.match(html,/aria-label="搜索收藏"/);assert.doesNotMatch(html,/<h2[^>]*>收藏画布<\/h2>/);assert.doesNotMatch(html,/书架|学习状态|链接收藏|回收区/);
-  // 世界总览热点卡：首屏渲染时还没有读到缓存，如实写“正在读取”，不放假数据。
-  const hot = renderToStaticMarkup(React.createElement(HomeHot, { navigate() {} }));
-  assert.match(hot, /今日热点/);
-  assert.match(hot, /正在读取本机缓存/);
-  assert.doesNotMatch(hot, /<a /);
 });

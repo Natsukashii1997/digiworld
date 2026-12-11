@@ -7,7 +7,6 @@ export const ZONES = [
   { id: "mine", label: "我的知识", hint: "决定、方法、项目经验、知识编译；优先引用" },
   { id: "profile", label: "个人说明", hint: "“个人上下文”文件夹；每次会话的背景" },
 ];
-export const zoneLabel = (id) => ZONES.find((z) => z.id === id)?.label || id;
 // 未命中任何规则的文件归入“我的知识”。
 export const FALLBACK_ZONE = "mine";
 export const DEFAULT_ZONE_RULES = Object.freeze([

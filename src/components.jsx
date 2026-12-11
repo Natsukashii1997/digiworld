@@ -176,28 +176,6 @@ export function Maturity({ level }) {
   if (!level) return null;
   return <StatusBadge tone={MATURITY_TONE[level]} className={`maturity ${level}`}>{MATURITY[level]}</StatusBadge>;
 }
-// 流程步骤：只按真实状态标记“已完成 / 下一步”，其余为待进行。
-export function Steps({ items, current, label = "流程" }) {
-  return (
-    <ol className="steps" aria-label={label}>
-      {items.map((item, i) => (
-        <li
-          key={item}
-          className={i < current ? "done" : i === current ? "now" : ""}
-          aria-current={i === current ? "step" : undefined}
-        >
-          <span className="steps-dot" aria-hidden="true">
-            {i < current ? "✓" : i + 1}
-          </span>
-          <span className="steps-text">
-            {item}
-            {i === current && <small>下一步</small>}
-          </span>
-        </li>
-      ))}
-    </ol>
-  );
-}
 // 区块读取统一点阵；说明仍通过aria-label传达具体读取对象。
 export function Scanning({ label }) { return <Reading label={label}/>; }
 // 空状态：一颗在等待的数码蛋，或该区域的图标。
