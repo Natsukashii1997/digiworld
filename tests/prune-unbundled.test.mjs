@@ -1,45 +1,54 @@
 // 修剪脚本（scripts/prune-unbundled.mjs）的核对逻辑：这些判断一旦放松，「核对通过」就不再可信。
-// 用例来自 #147 的工程审查（DW147-P1-01、P2-01、P2-02、P2-03、P2-05）：每条都是一种「删了有用的东西却没被拦下」的路径。
+// 用例来自 #147 的三轮工程审查（DW147-P1-01、P2-01、P2-02、P2-03、P2-05、P2-06）：每条都是一种「删了或挪了有用的东西却没被拦下」的路径。
+// 后半部分直接喂给核对器两份模拟产物，看它放不放行。
 import test from "node:test";
 import assert from "node:assert/strict";
+import path from "node:path";
 import { parse } from "@babel/parser";
 import {
-  pureStatement, canonicalStatements, requiredNames, dynamicLoads, staticPath, removableWhenEmpty, loadTimeCalls, movedOutOfOrder,
+  canonicalStatements, requiredNames, dynamicLoads, staticPath, usesOf, removableWhenEmpty, loadTimeCalls, movedOutOfOrder, verify,
 } from "../scripts/prune-unbundled.mjs";
 
 const statement = (code) => parse(code, { sourceType: "module" }).program.body[0];
-const pure = (code) => pureStatement(statement(code));
+// 最后一条语句算不算「写法上确定没有副作用」（前面的语句只是给它提供声明过的名字）
+const pure = (code) => canonicalStatements(code).at(-1).pure;
 const canon = (code) => canonicalStatements(code).map((s) => s.canon).join("\n");
 
 test("少掉的语句：只有写法上确定没有副作用的才算纯", () => {
   for (const code of [
     "function f() { sideEffect(); }",
+    "function f() { return missingGlobal; }", // 函数体不执行，里面读什么都不算
     "const a = 1;",
     'const a = [1, "x", { k: () => sideEffect(), m() {} }];',
-    "const a = /* @__PURE__ */ make(1);",
+    "function make() {}\nconst a = /* @__PURE__ */ make(1);",
     "class A { m() {} static x = 1; }",
-    "const a = b;",
-    "const a = typeof b === 'undefined' ? 1 : 2;",
+    "const b = 1;\nconst a = b;", // b 是产物里声明过的名字
+    "const b = 1;\nconst a = typeof b === 'undefined' ? 1 : 2;",
+    "const a = undefined;",
   ]) assert.equal(pure(code), true, code);
 });
 
-test("少掉的语句：调用、读属性、计算属性名、解构、类型转换都算看不出，必须人工确认", () => {
+test("少掉的语句：调用、读属性、计算属性名、解构、类型转换、自由全局名字、带父类的类都算看不出", () => {
   for (const code of [
     'const registration = window.addEventListener("focus", handleFocus);', // 返回值没人用，注册本身是副作用
     "registerA();",
-    "const snapshot = registry.snapshot;", // 读属性可能触发 getter
-    "class Boot { static snapshot = registry.snapshot; }", // 类的静态字段在声明时求值
+    "const registry = {};\nconst snapshot = registry.snapshot;", // 读属性可能触发 getter
+    "const registry = {};\nclass Boot { static snapshot = registry.snapshot; }", // 类的静态字段在声明时求值
     "class Boot { static { register(); } }",
-    "class A extends mixin(B) {}",
+    "function Base() {}\nclass Boot extends Base {}", // 求值父类；父类不是构造函数会抛错
+    "class Boot extends mixin(B) {}",
     "const hooks = { [registerHook()]() {} };", // 方法的计算属性名在建对象时求值
     "const hooks = { [registerHook()]: 1 };",
     "const { [registerHook()]: ignored } = {};", // 解构模式里的计算属性名
-    "const { a } = source;", // 解构会读属性
-    "const n = +value;", // 类型转换会调 valueOf
-    "const t = `${value}`;",
-    "const x = a + b;",
-    "const list = [...items];",
-    "const made = new Thing();",
+    "const source = {};\nconst { a } = source;", // 解构会读属性
+    "const value = 1;\nconst n = +value;", // 类型转换会调 valueOf
+    "const value = 1;\nconst t = `${value}`;",
+    "const a = 1, b = 2;\nconst x = a + b;",
+    "const items = [];\nconst list = [...items];",
+    "function Thing() {}\nconst made = new Thing();",
+    "const unused = b;", // b 没有声明：全局可以是 getter（Object.defineProperty(globalThis, "b", { get() {…} })），也可能没定义而抛错
+    "const kind = typeof missingGlobal;",
+    "class A { static x = missingGlobal; }",
   ]) assert.equal(pure(code), false, code);
 });
 
@@ -71,13 +80,30 @@ test("被删选择器的必需类名：只认括号外的", () => {
   assert.deepEqual(requiredNames(":where(.a, .b) button"), []);
 });
 
-test("动态加载：路径写死的认得出，拼出来的和变量别名都认不出（由调用方决定报错）", () => {
+test("动态加载：路径写死的认得出，拼出来的和变量别名都认不出", () => {
   const program = parse(
     'await import("../src/a.js"); await import(`../src/b.js?x=${Date.now()}`); const target = "../src/legacy.js"; await import(target);'
     + ' require("../src/r.js"); import(`../src/${name}.js`); import(FRONTEND_ENTRY);',
     { sourceType: "module" },
   ).program;
   assert.deepEqual(dynamicLoads(program).map((call) => staticPath(call.arg)), ["../src/a.js", "../src/b.js", null, "../src/r.js", null, null]);
+});
+
+test("使用方扫描：服务端文件里路径不是写死的动态加载直接报错，哪怕文件里没有 src 字样", () => {
+  const server = path.join(process.cwd(), "server", "loader-example.mjs");
+  // 路径藏在别的文件导出的常量里，这个文件自己一个 src 字都没有
+  const hidden = 'import { FRONTEND_ENTRY } from "./paths.mjs";\nawait import(FRONTEND_ENTRY);\n';
+  assert.throws(() => usesOf(server, hidden, false), /动态加载路径不是写死的/);
+  assert.throws(() => usesOf(server, 'const target = "../src/api.js";\nawait import(target);\n', false), /动态加载路径不是写死的/);
+  assert.throws(() => usesOf(server, "const mod = require(name);\n", false), /动态加载路径不是写死的/);
+  // 写死的路径：整个模块算在用；静态导入按名字算
+  assert.deepEqual(usesOf(server, 'await import("../src/api.js");\nimport { parse } from "../src/serialization.js";\n', false).map((u) => [path.basename(u.target), u.name]),
+    [["api.js", "*"], ["serialization.js", "parse"]]);
+  // 测试目录放宽：加载临时打包文件的写法不报错，但参数里直接提到 src 的仍然报错；界面组件不算在用
+  const spec = path.join(process.cwd(), "tests", "example.test.mjs");
+  assert.deepEqual(usesOf(spec, "const mod = await import(pathToFileURL(outfile));\n", true), []);
+  assert.throws(() => usesOf(spec, "await import(`../src/${name}.js`);\n", true), /动态加载路径不是写死的/);
+  assert.deepEqual(usesOf(spec, 'import { App } from "../src/App.jsx";\n', true), []);
 });
 
 test("修剪后只剩导入语句的文件：只有剩下的全是样式或第三方包时才删", () => {
@@ -98,5 +124,75 @@ test("换了先后：只报真正换了相对位置的；加载时会执行到�
   assert.deepEqual(loadTimeCalls(statement("const ids = LIST.map((s) => register(s.id));")), [".map", "register"]);
   assert.deepEqual(loadTimeCalls(statement("const later = () => register();")), []);
   assert.deepEqual(loadTimeCalls(statement("const byId = new Map(LIST.map((x) => [x.id, x]));")), ["new Map", ".map"]);
-  assert.deepEqual(loadTimeCalls(statement("const token = register();")), ["register"]);
+});
+
+// ---- 核对器整体：喂两份模拟产物，看它放不放行 ----
+const FAKE = path.join(process.cwd(), "src", "fake-module.js");
+const bundle = (code) => ({ output: [{ type: "chunk", code }, { type: "asset", fileName: "index.css", source: "" }] });
+// known：语句所在模块认不认得出（认得出时都算在 src/fake-module.js 里）
+function check(before, after, { acceptRemoved = [], acceptMoved = [], known = true } = {}) {
+  const count = (list) => { const m = new Map(); for (const id of list) m.set(id, (m.get(id) || 0) + 1); return m; };
+  const modules = (code) => (known ? new Map([[FAKE, code]]) : new Map());
+  return verify(bundle(before), bundle(after), modules(before), modules(after), { quiet: true, acceptRemoved: count(acceptRemoved), acceptMoved: count(acceptMoved), notClass: new Set() });
+}
+const HEAD = "function registerAll() {}\nfunction handle() {}\nconst registry = {};\n";
+
+test("核对器：只是打包器改名、或少了纯声明，放行；多出语句，不放行", () => {
+  assert.equal(check("const STATUS$2 = [1];\nfunction f() { const crest2 = STATUS$2; return crest2; }", "const STATUS = [1];\nfunction f() { const crest = STATUS; return crest; }").ok, true);
+  assert.equal(check(`${HEAD}const label = "x";\n`, HEAD).ok, true);
+  assert.equal(check(HEAD, `${HEAD}registerAll();\n`).ok, false);
+});
+
+test("核对器：少了看不出有没有副作用的语句，不放行；人工确认的指纹只管一次、只管所在模块认得出的", () => {
+  const cases = [
+    'window.addEventListener("focus", handle);', // 审查第 1 轮：变量名没人用、注册被删
+    "const snapshot = registry.snapshot;", // 第 2 轮：读属性触发 getter
+    "class Boot { static snapshot = registry.snapshot; }",
+    "const unused = someGlobal;", // 第 3 轮：全局 getter
+    "class Child extends registerAll {}",
+  ];
+  for (const line of cases) {
+    const result = check(`${HEAD}${line}\n`, HEAD);
+    assert.equal(result.ok, false, line);
+    assert.equal(result.removed.length, 1, line);
+    // 人确认后放行
+    assert.equal(check(`${HEAD}${line}\n`, HEAD, { acceptRemoved: [result.removed[0].id] }).ok, true, line);
+  }
+  // 同一条少了两次，只确认一次不够
+  const twice = check(`${HEAD}registerAll();\nregisterAll();\n`, HEAD);
+  assert.equal(check(`${HEAD}registerAll();\nregisterAll();\n`, HEAD, { acceptRemoved: [twice.removed[0].id] }).ok, false);
+  assert.equal(check(`${HEAD}registerAll();\nregisterAll();\n`, HEAD, { acceptRemoved: [twice.removed[0].id, twice.removed[1].id] }).ok, true);
+  // 认不出所在模块的语句，光有指纹不放行
+  const unknown = check(`${HEAD}registerAll();\n`, HEAD, { known: false });
+  assert.equal(check(`${HEAD}registerAll();\n`, HEAD, { known: false, acceptRemoved: [unknown.removed[0].id] }).ok, false);
+});
+
+test("核对器：两条不能确定纯的语句换了先后，一律不放行；确认的指纹绑着它越过的语句", () => {
+  // 审查第 3 轮：registerAll() 改共享状态，registry.snapshot 是依赖那份状态的 getter；换了先后行为就变了
+  const before = `${HEAD}const ready = registerAll();\nconst snapshot = registry.snapshot;\n`;
+  const after = `${HEAD}const snapshot = registry.snapshot;\nconst ready = registerAll();\n`;
+  const swapped = check(before, after);
+  assert.equal(swapped.ok, false);
+  assert.equal(swapped.moved.length, 1);
+  assert.equal(swapped.moved[0].crossed.length, 1);
+  // 方法名像内置的（自定义对象的 .get()）、Math.random()，同样不自动放行
+  assert.equal(check(`${HEAD}const value = registry.get();\nconst roll = Math.random();\n`, `${HEAD}const roll = Math.random();\nconst value = registry.get();\n`).ok, false);
+  assert.equal(check(`${HEAD}const ids = [1].map(handle);\nconst keys = Object.keys(registry);\n`, `${HEAD}const keys = Object.keys(registry);\nconst ids = [1].map(handle);\n`).ok, false);
+  // 人把两条都看过、确认无关后放行
+  assert.equal(check(before, after, { acceptMoved: [swapped.moved[0].id] }).ok, true);
+  // 同一条语句越过的东西变了（中间多了一条），旧指纹不再有效
+  const before2 = `${HEAD}const ready = registerAll();\nconst extra = registry.get();\nconst snapshot = registry.snapshot;\n`;
+  const after2 = `${HEAD}const snapshot = registry.snapshot;\nconst ready = registerAll();\nconst extra = registry.get();\n`;
+  assert.equal(check(before2, after2, { acceptMoved: [swapped.moved[0].id] }).ok, false);
+  // 先后没变就没有这回事
+  assert.equal(check(before, before).ok, true);
+});
+
+test("核对器：表达式语句和初始化时碰宿主全局的声明换了先后，没有人工放行这一说", () => {
+  const before = `${HEAD}registerAll();\nhandle();\n`;
+  const after = `${HEAD}handle();\nregisterAll();\n`;
+  const result = check(before, after);
+  assert.equal(result.ok, false);
+  assert.equal(check(before, after, { acceptMoved: result.moved.map((m) => m.id) }).ok, false);
+  assert.equal(check(`${HEAD}const w = window.innerWidth;\nconst t = document.title;\n`, `${HEAD}const t = document.title;\nconst w = window.innerWidth;\n`).ok, false);
 });
