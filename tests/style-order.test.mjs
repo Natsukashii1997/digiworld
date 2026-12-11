@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createHash } from "node:crypto";
 
 const SRC = fileURLToPath(new URL("../src/", import.meta.url));
 const ORDER = join(SRC, "style-order.js");
@@ -39,4 +40,12 @@ test("样式顺序清单列全了页面会导入到的样式，没有重复，�
 test("main.jsx 第一条导入就是样式顺序清单", () => {
   const first = readFileSync(join(SRC, "main.jsx"), "utf8").split("\n").find((line) => line.startsWith("import"));
   assert.equal(first, 'import "./style-order.js";');
+});
+
+// 顺序本身：清单里样式的先后决定同权重规则谁盖谁。这里记一份指纹，谁改了顺序（包括格式化工具给导入排序、合并冲突解错）都会变红。
+// 有意增删或调整顺序时：先确认页面层叠效果，再把下面的指纹换成报错里给的新值。
+const ORDER_FINGERPRINT = "89079f8fbbc4e3f9";
+test("样式先后顺序没有被悄悄改动", () => {
+  const actual = createHash("sha256").update(specsOf(ORDER).join("\n")).digest("hex").slice(0, 16);
+  assert.equal(actual, ORDER_FINGERPRINT, `样式顺序清单变了（增删或换了位置）。确认是有意的、页面层叠没问题后，把 ORDER_FINGERPRINT 换成 ${actual}`);
 });
