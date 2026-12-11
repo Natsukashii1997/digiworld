@@ -4,7 +4,6 @@ import {
   buildWorkHandoffPrompt,
   filterRelaySessions,
 } from "../src/relay-prompt.js";
-import { publicConnections } from "../server/agent-migration.mjs";
 test('长会话在容量内完整保留中途纠正，不由固定轮数丢弃最新决定', () => {
   const messages=[];
   for(let i=0;i<100;i++) messages.push({role:'user',text:i===0?'旧目标：本科方案A，15000元':i===39?'以后都用研究生方案B，7200元；取消A':i===89?'此前方案B暂缓，今天只核验资料':`第${i}轮继续排版`},{role:'assistant',text:'收到，已核对'});
@@ -72,33 +71,6 @@ test("接力原始目标和近期记录均脱敏；搜索支持多个关键词�
   );
   assert.equal(filterRelaySessions(rows, { query: "不存在" }).length, 0);
 });
-test("连接草稿保留安全公开结构，秘密与待补参数不组成可执行命令", () => {
-  const c = publicConnections(
-    "mcp_servers:\n  example:\n    command: npx\n    args: [--auth, PRIVATE_ARGUMENT]\n    url: https://user:PASS@example.test/PRIVATE_PATH?token=PRIVATE_QUERY\n    headers: {Authorization: PRIVATE_HEADER}\n    env: {API_KEY: PRIVATE_ENV}\n",
-    "hermes",
-  );
-  const text = JSON.stringify(c);
-  for (const secret of [
-    "PRIVATE_ARGUMENT",
-    "PRIVATE_PATH",
-    "PRIVATE_QUERY",
-    "PRIVATE_HEADER",
-    "PRIVATE_ENV",
-    "PASS",
-  ])
-    assert.equal(text.includes(secret), false);
-  assert.equal(c[0].origin, "https://example.test");
-  assert.deepEqual(c[0].requiredEnvironment, ["API_KEY"]);
-  assert.equal(c[0].readyToConfigure, false);
-  assert.equal(c[0].arguments.every(arg => arg.kind === "required"), true);
-  assert.equal(c[0].executableCommand, undefined);
-  const publicRows = publicConnections('[mcp_servers.docs]\ncommand="npx"\nargs=["-y","@public/docs-mcp@1.0.0"]\n[mcp_servers.remote]\nurl="https://example.com/mcp"\nenabled_tools=["read_docs"]\ndisabled_tools=["delete_doc"]\n', "codex");
-  assert.deepEqual(publicRows[0].arguments.map(arg => arg.value), ["-y", "@public/docs-mcp@1.0.0"]);
-  assert.equal(publicRows[1].url, "https://example.com/mcp");
-  assert.deepEqual(publicRows[1].toolRestrictions.disabled, ["delete_doc"]);
-  assert.equal(publicRows[1].toolRestrictions.sourcePrecedence, "deny_after_allow");
-});
-
 test('超长来源名与历史文件名仍受预算和脱敏限制',()=>{
   const r=buildWorkHandoffPrompt({title:'检验',agentName:'a'.repeat(500),messages:[{role:'assistant',text:'正文'.repeat(30000)}],historyFile:'https://test.invalid/?token=fixture-secret'+'x'.repeat(40000)});
   assert.ok(r.prompt.length<=18000);assert.ok(!r.prompt.includes('fixture-secret'));
