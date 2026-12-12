@@ -22,6 +22,8 @@
 //           人把这条语句和它越过的语句逐条看过后，用 --accept-moved 传指纹才放行。
 //           指纹绑着语句所在的模块（换先后的还绑着它越过的语句），同一条出现几次就要传几次；认不出模块的要写成 指纹@模块路径；
 //           换了先后的语句越过的语句里有认不出模块的，要写成 指纹@本条模块+越过的认不出的那条所在模块+……（核对会打印该怎么写）。
+//           写进来的模块路径要核得上：那个模块的代码里要有结构相同的顶层语句（名字不算），不然不放行；路径里的 + 写成 %2B、% 写成 %25。
+//           打包器标了 @__PURE__ 的调用不算纯；加载时读还没声明到的 let / const（暂时性死区）也不算纯。
 //           两个模块里抹掉改名后长得一样的语句按「模块 + 写法」分身份；认不出模块的重复语句分不清谁是谁，按换了处理。
 //           核对逻辑的测试在 tests/prune-unbundled.test.mjs。
 //     样式：现存规则的内容和先后顺序都不变；被删的每条选择器，括号外必需的类名或 id 至少有一个在现存源码里搜不到。
@@ -437,9 +439,8 @@ const outputs = (result) => [].concat(result).flatMap((x) => x.output);
 const scriptOf = (result) => outputs(result).filter((o) => o.type === "chunk").map((o) => o.code).join("\n");
 const styleOf = (result) => outputs(result).filter((o) => o.type === "asset" && o.fileName.endsWith(".css")).map((o) => String(o.source)).join("\n");
 
-// 写法上就能确定求值没有副作用的表达式。宁可判严：只认字面量、函数、单个名字，以及由它们拼成的数组 / 对象，
-// 加上打包器自己标了 PURE 的调用。下面这些都算「看不出」：
-//   函数调用、new、赋值、await、展开；读属性（可能触发 getter 或 Proxy）；计算属性名里不是字面量的；
+// 写法上就能确定求值没有副作用的表达式。宁可判严：只认字面量、函数、单个名字，以及由它们拼成的数组 / 对象。下面这些都算「看不出」：
+//   函数调用、new（打包器标了 PURE 的也算：调用总要执行被调的函数，读被调的属性还可能触发 getter 或 Proxy，标记只是打包器的说法，#149 DW149-P1-01）、赋值、await、展开；读属性（可能触发 getter 或 Proxy）；计算属性名里不是字面量的；
 //   会做类型转换的运算（+ - ~、算术和比较、模板里插值）作用在不是字面量的东西上。
 const LITERAL = new Set(["NumericLiteral", "StringLiteral", "BooleanLiteral", "NullLiteral", "BigIntLiteral", "RegExpLiteral"]);
 // 字面量之间的运算（含模板插值、计算属性名转字符串）：只认数字、字符串、布尔、null 参与的，且只认下面这些运算符。
@@ -469,8 +470,6 @@ function pureExpression(n) {
     case "ConditionalExpression": return pureExpression(n.test) && pureExpression(n.consequent) && pureExpression(n.alternate);
     case "ParenthesizedExpression": return pureExpression(n.expression);
     case "ClassExpression": return pureClass(n);
-    case "CallExpression": case "NewExpression":
-      return (n.leadingComments || []).some((c) => /[@#]__PURE__/.test(c.value)) && n.arguments.every((x) => x.type !== "SpreadElement" && pureExpression(x));
     default: return false;
   }
 }
@@ -572,6 +571,8 @@ function canonicalStatements(text) {
       // 没有在产物里声明的自由名字（全局）在加载时被读到：全局可以是 getter，也可能没定义而抛错，这条语句就不能算纯。
       // 函数体里的不算，函数没被调用就不会读。undefined、NaN、Infinity 是语言规定改不了的。
       if (!binding && p.isReferencedIdentifier() && !["undefined", "NaN", "Infinity"].includes(name) && !p.getFunctionParent()) freeAtLoad[at] = true;
+      // 加载时读还没初始化的 let / const / class（暂时性死区）会抛 ReferenceError，同样不算纯：const a = typeof b; const b = 1;
+      if (binding && p.isReferencedIdentifier() && !p.getFunctionParent() && ["let", "const"].includes(binding.kind) && start < binding.path.node.end) freeAtLoad[at] = true;
       let next;
       if (binding && binding.scope.block.type !== "Program") {
         const seen = locals[at];
@@ -613,8 +614,45 @@ function requiredNames(selector) {
 // 给每条顶层语句标上它来自哪个模块：在各模块摇树后的代码里找这条语句的原文。找不到的（打包器收尾时又改写过）
 // 如果前后相邻的语句来自同一个模块，就归到那个模块；第三方包统一写成 node_modules/ 开头，免得指纹跟着安装位置变。
 const UNKNOWN_MODULE = "（认不出模块）";
+const moduleLabel = (f) => (f.includes("/node_modules/") ? `node_modules/${f.split("/node_modules/").pop()}` : rel(f));
+// 语句的结构：节点种类、运算符、字面量的值，名字一律抹成 I（打包器会给局部名字和顶层名字改名）。
+// 人工确认时写的模块路径，要在那个模块的代码里找到同样结构的顶层语句才算对得上（#149，DW149-P2-01）。
+function shapeOf(node) {
+  const parts = [];
+  const skip = new Set(["loc", "start", "end", "extra", "range", "leadingComments", "trailingComments", "innerComments", "type"]);
+  const visit = (n) => {
+    if (!n || typeof n.type !== "string") return;
+    if (n.type === "Identifier") { parts.push("I"); return; }
+    parts.push(n.type);
+    for (const key of Object.keys(n)) {
+      if (skip.has(key)) continue;
+      const v = n[key];
+      if (Array.isArray(v)) { parts.push("["); v.forEach(visit); parts.push("]"); }
+      else if (v && typeof v.type === "string") visit(v);
+      else if (v !== null && typeof v === "object") parts.push(`${key}=${JSON.stringify(v)}`);
+      else if (v !== undefined && v !== null) parts.push(`${key}=${JSON.stringify(v)}`);
+    }
+  };
+  visit(node);
+  return parts.join(" ");
+}
+// 一个模块（摇树后的代码）里所有顶层语句的结构；export 包着的声明按声明本身算，import 不算。解析不了的模块当作没有语句。
+function moduleShapes(code) {
+  let body;
+  try { body = parse(code, { sourceType: "module" }).program.body; } catch { return new Set(); }
+  const out = new Set();
+  for (const n of body) {
+    if (n.type === "ImportDeclaration") continue;
+    const inner = (n.type === "ExportNamedDeclaration" || n.type === "ExportDefaultDeclaration") && n.declaration && /Declaration$/.test(n.declaration.type) ? n.declaration : n;
+    out.add(shapeOf(inner));
+  }
+  return out;
+}
+// 确认写法里的模块路径：+ 是分隔符，路径本身带 + 的写成 %2B，带 % 的写成 %25。
+const encodePath = (p) => p.replace(/%/g, "%25").replace(/\+/g, "%2B");
+const decodePath = (p) => { if (/%(?![0-9A-Fa-f]{2})/.test(p)) return null; try { return decodeURIComponent(p); } catch { return null; } };
 function tagModules(list, modules) {
-  const label = (f) => (f.includes("/node_modules/") ? `node_modules/${f.split("/node_modules/").pop()}` : rel(f));
+  const label = moduleLabel;
   // 模块里的代码和最终产物排版不同（引号、空白），比之前先抹平。
   const flat = (t) => t.replace(/\s+/g, "").replace(/'/g, '"');
   const entries = [...modules].map(([f, code], order) => ({ name: label(f), code, flat: flat(code), order }));
@@ -659,18 +697,30 @@ function verify(before, after, modulesBefore = new Map(), modulesAfter = modules
   // 确认用的指纹绑着语句所在的模块；一个指纹确认一次出现。指纹认不清的东西不能只凭指纹确认，要由人把归属补上：
   //   这条语句认不出模块：写成「指纹@模块路径」；
   //   换了先后的语句越过的语句里有认不出模块的：写成「指纹@本条模块+越过的第 1 条认不出的所在模块+……」，个数要对上（按打印的次序）。
-  // 写进来的路径都要是产物里真有的模块；第一个 @ 之后才是路径（第三方包的作用域名里也有 @）。
-  const known = new Set([...a, ...b].map((s) => s.module));
-  const real = (m) => !!m && m !== UNKNOWN_MODULE && known.has(m);
-  const take = (budget, s, id, crossed = []) => {
-    const blind = crossed.filter((x) => x.module === UNKNOWN_MODULE).length;
-    if (s.module !== UNKNOWN_MODULE && !blind) { const n = budget.get(id) || 0; if (n > 0) budget.set(id, n - 1); return n > 0; }
+  // 第一个 @ 之后才是路径（第三方包的作用域名里也有 @）；路径里的 + 写成 %2B、% 写成 %25。
+  // 写进来的每个路径都要核：本条模块认得出时只认它自己；认不出的，那个模块（改前产物的少掉语句按改前，换先后的按改后）
+  // 的代码里要有同样结构的顶层语句（#149，DW149-P2-01）。只核得了「那个模块里有这样一条」，同一模块里结构相同的语句分不清。
+  const shapeCache = new Map();
+  const codeByLabel = (modules) => new Map([...modules].map(([f, code]) => [moduleLabel(f), code]));
+  const sides = { before: codeByLabel(modulesBefore), after: codeByLabel(modulesAfter) };
+  const holds = (side, label, stmt) => {
+    const code = sides[side].get(label);
+    if (typeof code !== "string") return false;
+    const key = `${side}\u0000${label}`;
+    if (!shapeCache.has(key)) shapeCache.set(key, moduleShapes(code));
+    return shapeCache.get(key).has(shapeOf(stmt.node));
+  };
+  const take = (budget, s, id, crossed = [], side = "before") => {
+    const blind = crossed.filter((x) => x.module === UNKNOWN_MODULE);
+    if (s.module !== UNKNOWN_MODULE && !blind.length) { const n = budget.get(id) || 0; if (n > 0) budget.set(id, n - 1); return n > 0; }
     for (const [token, n] of budget) {
       const at = token.indexOf("@");
       if (n <= 0 || at < 0 || token.slice(0, at) !== id) continue;
-      const [own, ...others] = token.slice(at + 1).split("+");
-      if (!real(own) || (s.module !== UNKNOWN_MODULE && own !== s.module)) continue;
-      if (others.length !== blind || !others.every(real)) continue;
+      const paths = token.slice(at + 1).split("+").map(decodePath);
+      if (paths.some((x) => !x)) continue;
+      const [own, ...others] = paths;
+      if (s.module !== UNKNOWN_MODULE ? own !== s.module : !holds(side, own, s)) continue;
+      if (others.length !== blind.length || !others.every((m, k) => holds(side, m, blind[k]))) continue;
       budget.set(token, n - 1);
       return true;
     }
@@ -679,7 +729,7 @@ function verify(before, after, modulesBefore = new Map(), modulesAfter = modules
   const howToAccept = (s, id, crossed = []) => {
     const blind = crossed.filter((x) => x.module === UNKNOWN_MODULE).length;
     if (s.module !== UNKNOWN_MODULE && !blind) return id;
-    return `${id}@${s.module === UNKNOWN_MODULE ? "<本条所在模块>" : s.module}${"+<越过的认不出模块的那条所在模块>".repeat(blind)}`;
+    return `${id}@${s.module === UNKNOWN_MODULE ? "<本条所在模块>" : encodePath(s.module)}${"+<越过的认不出模块的那条所在模块>".repeat(blind)}`;
   };
   out.log(`\n脚本：顶层语句 ${a.length} → ${b.length}，少了 ${gone.length} 条，多了 ${added.length} 条。`);
   if (added.length) { ok = false; for (const s of added) out.error(`  多：${show(s)}`); }
@@ -693,7 +743,7 @@ function verify(before, after, modulesBefore = new Map(), modulesAfter = modules
     if (accepted) out.log(`  少（人工确认过是纯计算残留，指纹 ${id}，${s.module}）：${show(s)}`);
     else { blocked++; out.error(`  少（看不出有没有副作用，没放行，确认时写 ${howToAccept(s, id)}，${s.module}）：${show(s)}`); }
   }
-  if (blocked) { ok = false; out.error(`  有 ${blocked} 条少掉的语句看不出有没有副作用。逐条读过、确认没人依赖它的执行后，把指纹用 --accept-removed 传进来重跑（认不出模块的写成 指纹@模块路径）；否则还原改动。`); }
+  if (blocked) { ok = false; out.error(`  有 ${blocked} 条少掉的语句看不出有没有副作用。逐条读过、确认没人依赖它的执行后，把指纹用 --accept-removed 传进来重跑（认不出模块的写成 指纹@模块路径，路径要在那个模块里核得到这条语句）；否则还原改动。`); }
   for (const [id, n] of removedBudget) if (n > 0) out.log(`  提醒：--accept-removed 里的 ${id} 有 ${n} 次没有对上任何语句。`);
 
   // 表达式语句、初始化时直接碰宿主全局的声明（见 canonicalStatements）：留下来的先后顺序不许变，没有人工放行这一说。
@@ -729,7 +779,7 @@ function verify(before, after, modulesBefore = new Map(), modulesAfter = modules
     if (!blurred && !movedKeys.has(kb[i])) return;
     const crossed = blurred ? crossedBy(i, oa, ob, posOA) : crossedBy(i, ka, kb, posA);
     const id = sha(`${s.module}\n${s.canon}\n--\n${crossed.map((x) => `${x.module}\n${x.canon}`).sort().join("\n")}`);
-    const accepted = take(moveBudget, s, id, crossed);
+    const accepted = take(moveBudget, s, id, crossed, "after");
     moved.push({ id, module: s.module, text: s.raw, crossed: crossed.map((x) => ({ module: x.module, text: x.raw })), accepted });
     const summary = new Map(); for (const x of crossed) summary.set(x.module, (summary.get(x.module) || 0) + 1);
     out.log(`  换了先后${blurred ? "（身份认不清，按换了处理）" : ""}（${accepted ? "人工确认过" : "没放行"}，指纹 ${id}，${s.module}，加载时调用 ${[...new Set(loadTimeCalls(s.node))].join(" ") || "无"}）：${show(s)}`);
