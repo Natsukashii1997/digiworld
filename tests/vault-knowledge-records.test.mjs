@@ -384,3 +384,23 @@ test("整理任务核对：核验途中来源被断开，整次结果作废，�
     await fs.rm(data, { recursive: true, force: true });
   }
 });
+
+// 知识趋势读写回日志：已确认且未进入撤回的写入才算 written，整理版本按收到时间算 organized。
+// 期望值是改前代码（main 6b37df9）对同一批记录算出来的结果（#164 审查 DW163-P2-03）。
+const TRENDS_EXPECTED = process.env.TRENDS_PRINT ? null : "{\"state\":\"ok\",\"availableSince\":\"2026-11-10\",\"zones\":{\"input\":[{\"date\":\"2026-11-06\",\"status\":\"unrecorded\",\"written\":null,\"organized\":null,\"total\":null},{\"date\":\"2026-11-07\",\"status\":\"unrecorded\",\"written\":null,\"organized\":null,\"total\":null},{\"date\":\"2026-11-08\",\"status\":\"unrecorded\",\"written\":null,\"organized\":null,\"total\":null},{\"date\":\"2026-11-09\",\"status\":\"unrecorded\",\"written\":null,\"organized\":null,\"total\":null},{\"date\":\"2026-11-10\",\"status\":\"recorded\",\"written\":0,\"organized\":0,\"total\":0},{\"date\":\"2026-11-11\",\"status\":\"recorded\",\"written\":0,\"organized\":0,\"total\":0},{\"date\":\"2026-11-12\",\"status\":\"recorded\",\"written\":0,\"organized\":0,\"total\":0}],\"mine\":[{\"date\":\"2026-11-06\",\"status\":\"unrecorded\",\"written\":null,\"organized\":null,\"total\":null},{\"date\":\"2026-11-07\",\"status\":\"unrecorded\",\"written\":null,\"organized\":null,\"total\":null},{\"date\":\"2026-11-08\",\"status\":\"unrecorded\",\"written\":null,\"organized\":null,\"total\":null},{\"date\":\"2026-11-09\",\"status\":\"unrecorded\",\"written\":null,\"organized\":null,\"total\":null},{\"date\":\"2026-11-10\",\"status\":\"recorded\",\"written\":3,\"organized\":4,\"total\":7},{\"date\":\"2026-11-11\",\"status\":\"recorded\",\"written\":0,\"organized\":0,\"total\":0},{\"date\":\"2026-11-12\",\"status\":\"recorded\",\"written\":0,\"organized\":0,\"total\":0}],\"profile\":[{\"date\":\"2026-11-06\",\"status\":\"unrecorded\",\"written\":null,\"organized\":null,\"total\":null},{\"date\":\"2026-11-07\",\"status\":\"unrecorded\",\"written\":null,\"organized\":null,\"total\":null},{\"date\":\"2026-11-08\",\"status\":\"unrecorded\",\"written\":null,\"organized\":null,\"total\":null},{\"date\":\"2026-11-09\",\"status\":\"unrecorded\",\"written\":null,\"organized\":null,\"total\":null},{\"date\":\"2026-11-10\",\"status\":\"recorded\",\"written\":0,\"organized\":0,\"total\":0},{\"date\":\"2026-11-11\",\"status\":\"recorded\",\"written\":0,\"organized\":0,\"total\":0},{\"date\":\"2026-11-12\",\"status\":\"recorded\",\"written\":0,\"organized\":0,\"total\":0}]}}";
+test("知识趋势：对同一批旧写回记录和整理任务的统计与改前一致", async () => {
+  const data = await fs.realpath(await fs.mkdtemp(join(tmpdir(), "guiji-163-trend-")));
+  const setup = await install(data);
+  const repository = await openRepository(data);
+  try {
+    await seedMain(repository, setup.state);
+    const { createKnowledgeTrends } = await import("../server/knowledge-trends.mjs");
+    const trend = await createKnowledgeTrends(repository, { clock: () => Date.parse("2026-11-12T12:00:00.000Z") }).inspect({ sourceId: ids.sourceId });
+    const view = { state: trend.state, availableSince: trend.availableSince, zones: trend.zones };
+    if (!TRENDS_EXPECTED) { console.log("TRENDS=" + JSON.stringify(view)); return; }
+    assert.deepEqual(view, JSON.parse(TRENDS_EXPECTED));
+  } finally {
+    await fs.rm(data, { recursive: true, force: true });
+    await setup.cleanup();
+  }
+});
