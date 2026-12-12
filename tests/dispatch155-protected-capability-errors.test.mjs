@@ -12,7 +12,7 @@ function fixture(){
  const filesystem=new Proxy({}, {get:()=>deny});
  const adapters={capabilityFilesystem:filesystem,daemonEnvironment:()=>({}),daemonLaunchctl:deny,daemonPortOccupied:deny,
   inspectNightTask:deny,nightProxyFactory:deny,
-  nightRunProcess:deny,nightInspectStoppedProcess:deny,vaultWrite:{filesystem}};
+  nightRunProcess:deny,nightInspectStoppedProcess:deny};
  const api=createCapabilitiesHttp(repository,{adapters,clock:()=>Date.parse('2026-10-04T12:00:00Z')});
  assert.equal(hostCalls,0,'纯构造必须零宿主动作');
  return{api,repository,hostCalls:()=>hostCalls};

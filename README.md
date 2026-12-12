@@ -125,12 +125,8 @@ node tests/agent-config-browser.mjs
 node tests/project-identity-browser.mjs
 node tests/knowledge-browser.mjs
 node tests/knowledge-query-browser.mjs
-node tests/knowledge-compilation-browser.mjs
-node tests/knowledge-compilation-resilience-browser.mjs
-node tests/knowledge-compilation-recovery-browser.mjs
-node tests/knowledge-writeback-browser.mjs
 ```
 
-浏览器测试需 Playwright，可用 `PLAYWRIGHT_MODULE` 指向已安装模块。本机已具备运行时。测试使用隔离端口、临时主库；来源与目录边界使用合成文件树，页面入口发现使用模拟数据。Wiki候选门禁测试需现有 `../wiki-local/wiki.py`、Python3与PyYAML，隔离快照可用 `GUIJI_WIKI_HELPER` 指定既有入口。最新证据见 [QA-v0.16.md](QA-v0.16.md)，前序见 [QA-v0.15.md](QA-v0.15.md)。完整范围与当前缺口见 [GOAL-COVERAGE.md](GOAL-COVERAGE.md)。
+浏览器测试需 Playwright，可用 `PLAYWRIGHT_MODULE` 指向已安装模块。本机已具备运行时。测试使用隔离端口、临时主库；来源与目录边界使用合成文件树，页面入口发现使用模拟数据。最新证据见 [QA-v0.16.md](QA-v0.16.md)，前序见 [QA-v0.15.md](QA-v0.15.md)。完整范围与当前缺口见 [GOAL-COVERAGE.md](GOAL-COVERAGE.md)。
 
 未完成：Skill 公网分发、实际安装验证及长期交付账本、Agent 修复和聊天上下文读取、项目交接包的真实 Agent 接收验收、多 Agent 执行协同、真实知识库验收/语义查询/自动编译/正式采纳与编译页更新、飞书接入、后台调度、Git 写操作及模型自动路由。

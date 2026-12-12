@@ -843,7 +843,7 @@ test("保留个人说明64k中文的旧MCP响应能力，不套新知识输出�
   }
 });
 
-test("无关来源接入保留单源扫描/捕获及在途读取，统一游标仍校验全部来源", async (t) => {
+test("无关来源接入保留单源扫描及在途读取，统一游标仍校验全部来源", async (t) => {
   const f = await fixture(t, { virtual: true });
   await f.policy(f.one, true);
   const scan = await f.connections.scan({ sourceId: f.one.id });
@@ -862,15 +862,6 @@ test("无关来源接入保留单源扫描/捕获及在途读取，统一游标�
   held.release();
   assert.equal((await reading).content, "接力 合成正文");
   f.hookRead(null);
-  assert.equal(
-    (
-      await f.connections.capture({
-        ...input,
-        expectedSha256: hash("接力 合成正文"),
-      })
-    ).sha256,
-    hash("接力 合成正文"),
-  );
   const before = f.reads.length;
   await reject(
     f.access.searchAll({ query: "接力", limit: 1, cursor: global.nextCursor }),
@@ -879,10 +870,6 @@ test("无关来源接入保留单源扫描/捕获及在途读取，统一游标�
   assert.equal(f.reads.length, before);
   await f.policy(f.one, false, ["排除"]);
   await reject(f.connections.read(input), 409);
-  await reject(
-    f.connections.capture({ ...input, expectedSha256: hash("接力 合成正文") }),
-    409,
-  );
 });
 test("重叠物理排除使既有扫描在正文IO前失效", async (t) => {
   const f = await fixture(t);
