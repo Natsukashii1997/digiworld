@@ -114,7 +114,7 @@ test('资产删除：规则模板的装入记录（含待确认的）照旧挡�
   assert.equal(free.state.assets.find(a => a.id === ids.ruleR3).archived, true);
 });
 
-test('旧记录：备份导出带着管理目标、副本关联和采用记录；导回同一个库不重复、不丢', async t => {
+test('旧记录：备份导出带着管理目标、副本关联和采用记录；导进新库恢复采用记录，导回同一个库不重复、不丢', async t => {
   const server = await seededServer();
   t.after(() => server.close());
   const stored = await server.app.repository.read();
@@ -122,6 +122,20 @@ test('旧记录：备份导出带着管理目标、副本关联和采用记录�
   assert.deepEqual(backup.state.connections.agentTargets, stored.connections.agentTargets);
   assert.deepEqual(backup.state.connections.skillCopies, stored.connections.skillCopies);
   assert.equal(stored.skillSourceAdoptions.length, 2);
+  assert.deepEqual(backup.state.skillSourceAdoptions, stored.skillSourceAdoptions, '导出本身就带着采用记录');
+  // 导进一个新库：采用记录原样恢复（#169 审查 DW167-P2-02）。
+  const blank = await fixture();
+  try {
+    const { token } = await (await fetch(`${blank.url}/api/session`, { headers: { 'X-Workbench-Client': '1' } })).json();
+    const post = async (path, body) => { const r = await fetch(`${blank.url}/api${path}`, { method: 'POST',
+      headers: { 'X-Workbench-Token': token, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); return { status: r.status, body: await r.json() }; };
+    const preview = await post('/import/preview', backup.state);
+    assert.equal(preview.status, 200, JSON.stringify(preview.body));
+    const restored = await post('/import/confirm', { backup: backup.state, token: preview.body.token });
+    assert.equal(restored.status, 200, JSON.stringify(restored.body));
+    // 管理目标和副本关联是本机连接，备份导入照旧不改动它们（见下方「备份导入不改动它们」一条）；采用记录原样恢复。
+    assert.deepEqual(restored.body.skillSourceAdoptions, stored.skillSourceAdoptions);
+  } finally { await blank.close(); }
   // 导回同一个库：采用记录已有，不重复。
   const again = await server.request('/import/preview', backup.state);
   assert.equal(again.status, 200, JSON.stringify(again.body));
