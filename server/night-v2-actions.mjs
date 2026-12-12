@@ -167,37 +167,6 @@ export function createNightV2Actions({ directory, harness, repository, clock = D
     return count;
   }
 
-  async function countUnresolvedBranches({ projectId } = {}) {
-    if (typeof projectId !== 'string' || !/^[A-Za-z0-9_-]{1,100}$/.test(projectId))
-      error('PROJECT_INVALID', '项目编号无效', 400);
-    const [all, state] = await Promise.all([sources(), read()]);
-    const latestByBranch = new Map();
-    for (const source of all) {
-      for (const slot of source?.slots ?? []) {
-        if (slot.projectId !== projectId || !slot.branch) continue;
-        // 续跑沿原 branch 跨夜出现多次；积压按物理分支计，不按运行次数计。
-        const key = `${projectId}:${slot.branch}`;
-        const prior = latestByBranch.get(key);
-        const observedAt = Date.parse(slot.endedAt ?? slot.startedAt ?? '');
-        if (!prior || source.nightDate > prior.nightDate ||
-          (source.nightDate === prior.nightDate && observedAt > prior.observedAt))
-          latestByBranch.set(key, { nightDate: source.nightDate, observedAt,
-            runId: source.runId, slotId: slot.slotId, branch: slot.branch });
-      }
-    }
-    let count = 0;
-    for (const latest of latestByBranch.values()) {
-      const settled = state.operations.some(op => op.type === 'action' &&
-        op.lock.projectId === projectId && op.lock.branch === latest.branch &&
-        ['merged', 'discarded'].includes(op.result?.status) &&
-        ((op.lock.runId === latest.runId && op.lock.slotId === latest.slotId) ||
-          (Number.isFinite(latest.observedAt) &&
-            Date.parse(op.result.at ?? '') >= latest.observedAt)));
-      if (!settled) count++;
-    }
-    return count;
-  }
-
   async function finish(opId, result) {
     const state = await write(value => {
       const op = opById(value, opId);

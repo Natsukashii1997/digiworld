@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { startServer } from '../server/http.mjs';
 import { createLocalCapabilityState } from '../server/local-capability-state.mjs';
+import { createNightV2Harness } from '../server/night-v2-harness.mjs';
 import { seed } from '../src/store.js';
 import records from './fixtures/night-v2-records.json' with { type: 'json' };
 
@@ -38,7 +39,7 @@ async function server(t) {
       : { method: 'POST', headers: { 'X-Workbench-Token': token, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     return { status: response.status, body: await response.json() };
   };
-  return { put, get, call };
+  return { put, get, call, directory };
 }
 
 test('夜巡 v2 旧运行：status 与 stop 在不接适配器时的结果', async t => {
@@ -173,4 +174,61 @@ test('夜巡 v2 旧早上动作：query 与 suggestion-query 在不接分支适�
 
   for (const path of ['recheck', 'actions/preview', 'actions/confirm', 'actions/suggestion-preview', 'actions/suggestion-confirm', 'morning/reconcile'])
     assert.equal((await call(path, { runId: records.runId })).status, 410, path);
+});
+
+test('夜巡 v2 晨报来源：已归档的夜巡照旧能回读；锁定来源变化时只回「未知」、不给旧产物', async t => {
+  const { put, call, directory } = await server(t);
+  const runId = records.runId, slotId = records.morning.reports[0].report.slots[0].slotId;
+  await put('night-v2-morning', records.morning);
+  const issue = async () => { const r = (await call(`output?runId=${runId}&slotId=${slotId}`)).body; assert.equal(r.output, null); return r.validation.issues[0]; };
+
+  await put('night-v2-ledger', records.harness);
+  assert.equal(await issue(), '应用产物回读器不可用', '来源对得上时才走到产物回读这一步');
+  const source = await createNightV2Harness({ directory, readWorkspace: async () => ({}) }).morningSource({ runId });
+  await put('night-v2-ledger', { ...BLANK['night-v2-ledger'], history: [{ runId, source }] });
+  assert.equal(await issue(), '应用产物回读器不可用', '归档进 history 的来源照旧能回读');
+  await put('night-v2-ledger', BLANK['night-v2-ledger']);
+  assert.equal(await issue(), '锁定夜巡来源不可回读');
+
+  for (const change of [
+    h => { h.run.planHash = 'f'.repeat(64); h.approval.planHash = 'f'.repeat(64); },
+    h => { h.run.quotaEstimatePercent = (h.run.quotaEstimatePercent ?? 0) + 1; },
+    h => { h.history = [{ runId, source: { ...source, nightDate: '2026-10-07' } }]; h.run = null; },
+  ]) {
+    const changed = structuredClone(records.harness); change(changed);
+    await put('night-v2-ledger', changed);
+    assert.equal(await issue(), '锁定夜巡来源已变化');
+  }
+});
+
+test('夜巡 v2 分支积压：同一物理分支跨夜只算一次，旧决策不抵新一夜，三条起 blocked', async t => {
+  const { put, call } = await server(t);
+  const at = (day, hour) => `2026-10-${day}T${hour}:00:00.000Z`;
+  const night = (n, day, slots) => ({ runId: `00000000-0000-4000-8000-00000000000${n}`, source: { schema: 'night-v2-morning-source',
+    runId: `00000000-0000-4000-8000-00000000000${n}`, nightDate: `2026-10-${day}`,
+    slots: slots.map(([slotId, branch, hour]) => ({ slotId, projectId: 'p-backlog', branch, endedAt: at(day, hour) })) } });
+  const history = [night(1, '05', [['a1', 'night/a', '20'], ['b1', 'night/b', '21']]), night(2, '06', [['a2', 'night/a', '20'], ['c2', 'night/c', '21']])];
+  await put('night-v2-ledger', { ...BLANK['night-v2-ledger'], history });
+  const backlog = async () => (await call('actions/decisions')).body.backlog.find(b => b.projectId === 'p-backlog');
+  assert.deepEqual(await backlog(), { projectId: 'p-backlog', count: 3, blocked: true }, 'night/a 跨两夜只算一次');
+
+  const merged = (slot, runN, resultAt) => { const op = structuredClone(records.actions.operations[0]);
+    op.id = randomUUID(); op.status = 'merged'; op.result = { status: 'merged', at: resultAt };
+    Object.assign(op.lock, { action: 'merge', projectId: 'p-backlog', branch: 'night/a', runId: `00000000-0000-4000-8000-00000000000${runN}`, slotId: slot });
+    return op; };
+  await put('night-v2-actions', { ...records.actions, operations: [merged('a1', 1, at('05', '22'))] });
+  assert.deepEqual(await backlog(), { projectId: 'p-backlog', count: 3, blocked: true }, '第一夜的合并不能抵第二夜同一分支');
+  await put('night-v2-actions', { ...records.actions, operations: [merged('a2', 2, at('06', '22'))] });
+  assert.deepEqual(await backlog(), { projectId: 'p-backlog', count: 2, blocked: false });
+  await put('night-v2-actions', { ...records.actions, operations: [merged('a1', 1, at('06', '23'))] });
+  assert.deepEqual(await backlog(), { projectId: 'p-backlog', count: 2, blocked: false }, '晚于最近一次出现的决策也算处理过');
+});
+
+test('夜巡 v2 建议转写：待处理便签格式与正文都对得上时回读为已保存', async t => {
+  const { put, call } = await server(t);
+  await put('night-v2-ledger', records.harness);
+  const pending = structuredClone(records.actions.operations[2]); pending.status = 'executing'; delete pending.result;
+  await put('night-v2-actions', { ...records.actions, operations: [pending] });
+  const r = (await call(`actions/suggestion-query?operationId=${pending.id}`)).body;
+  assert.deepEqual([r.status, r.targetId], ['saved', records.actions.operations[2].result.targetId]);
 });
