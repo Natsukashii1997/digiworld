@@ -160,8 +160,7 @@ export async function startServer({
   reaUpdate = {},
 } = {}) {
   const repository = await openRepository(directory);
-  const controlled = createControlledExecution({ directory,
-    ...controlledExecution, clock: controlledExecution.clock ?? clock ?? Date.now });
+  const controlled = createControlledExecution({ directory, clock: controlledExecution.clock ?? clock ?? Date.now });
   // 夜巡 v2 已下线（#111）：只剩查看和收尾旧记录（#159）。
   const nightV2Harness = createNightV2Harness({ directory, readWorkspace: () => repository.read() });
   const nightV2Morning = createNightV2Morning({ directory, readRunSource: ({ runId }) => nightV2Harness.morningSource({ runId }) });
@@ -739,13 +738,9 @@ export async function startServer({
             200,
             await projectBrief[briefAction](await body(request)),
           );
-        const controlledAction = url.pathname.match(
-          /^\/api\/controlled-execution\/(list|preview|confirm|resolve|status|start|check|stop|gate-preview|gate|collect)$/,
-        )?.[1];
-        if (controlledAction && request.method === "POST") {
-          const action = controlledAction === 'gate-preview' ? 'gatePreview' : controlledAction;
-          return send(response, 200, await controlled[action](await body(request)));
-        }
+        const controlledAction = url.pathname.match(/^\/api\/controlled-execution\/(list|status|check|stop)$/)?.[1];
+        if (controlledAction && request.method === "POST")
+          return send(response, 200, await controlled[controlledAction](await body(request)));
         if (url.pathname === "/api/project-desk" && request.method === "GET")
           return send(response, 200, await projectDesk.read());
         const deskAction = url.pathname.match(/^\/api\/project-desk\/(deliver|withdraw|equip|unequip|next)$/)?.[1];
