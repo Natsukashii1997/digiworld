@@ -17,14 +17,13 @@ import {readDataRootIdentity} from './data-root-identity.mjs';
 import {createNightV2Harness} from './night-v2-harness.mjs';
 import {createNightV2Morning} from './night-v2-morning.mjs';
 import {createNightV2Actions} from './night-v2-actions.mjs';
-import {createNightV2WorkspaceActions} from './night-v2-workspace-actions.mjs';
 import { createControlledExecution } from './controlled-execution.mjs';
 import { createHealthAudit } from "./health-audit.mjs";
 import { sanitizeKnowledgeAgentStatus } from "./knowledge-agent-status.mjs";
 import http from "node:http";
 import { readFile,realpath } from "node:fs/promises";
 import { join, extname } from "node:path";
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { randomBytes, timingSafeEqual } from "node:crypto";
 import { openRepository, failure } from "./repository.mjs";
 import { parse, stringify } from "../src/serialization.js";
 import { createAssetActivity } from "./asset-activity.mjs";
@@ -154,7 +153,6 @@ export async function startServer({
   mcpClientHealth,
   // 启动时按名册同步一次本机登记（#73）：只在正式入口打开，测试里起的服务默认关，不读真实名册。
   syncRosterOnStart = false,
-  nightV2 = {},
   controlledExecution = {},
   reverse = {},
   reverseNative = {},
@@ -162,36 +160,10 @@ export async function startServer({
 } = {}) {
   const repository = await openRepository(directory);
   const controlled = createControlledExecution({ directory, clock: controlledExecution.clock ?? clock ?? Date.now });
-  // v2 has its own receipt/approval boundary. Production starts disabled and has no timer.
-  let nightV2Actions;
-  const nightV2Harness = createNightV2Harness({ ...nightV2, directory,
-    readWorkspace: () => repository.read(),
-    countUnresolvedBranches: async input => nightV2Actions.countUnresolvedBranches(input),
-    verifyContinuation: async ({ slot, source }) => {
-      if (!nightV2Actions || slot.id !== `resume-${createHash('sha256')
-        .update(JSON.stringify([source.runId, source.slotId])).digest('hex').slice(0, 24)}`)
-        return false;
-      const [action, oldRun] = await Promise.all([
-        nightV2Actions.query({ operationId: source.operationId }),
-        nightV2Harness.morningSource({ runId: source.runId }),
-      ]);
-      const old = oldRun.slots.find(item => item.slotId === source.slotId);
-      return action.action === 'continue' && action.status === 'queued' &&
-        action.runId === source.runId && action.slotId === source.slotId && !!old &&
-        old.chipId === slot.chipId && old.projectId === source.projectId &&
-        old.projectId === slot.projectId && old.branch === source.branch &&
-        old.lastGreenSha === source.lastGreenSha;
-    } });
-  const nightV2Morning = createNightV2Morning({ directory,
-    readRunSource: ({ runId }) => nightV2Harness.morningSource({ runId }),
-    readArtifact: nightV2.readArtifact, clock: nightV2.clock ?? clock ?? Date.now });
-  const nightV2WorkspaceActions = createNightV2WorkspaceActions({ repository, harness: nightV2Harness,
-    clock: nightV2.clock ?? clock ?? Date.now });
-  nightV2Actions = createNightV2Actions({ directory, morning: nightV2Morning,
-    harness: nightV2Harness, repository, branchAdapter: nightV2.branchAdapter,
-    clock: nightV2.clock ?? clock ?? Date.now, executionMode: nightV2.executionMode ?? 'disabled',
-    writeContinuation: nightV2.writeContinuation ?? nightV2WorkspaceActions.writeContinuation,
-    writeSuggestion: nightV2.writeSuggestion ?? nightV2WorkspaceActions.writeSuggestion });
+  // 夜巡 v2 已下线（#111）：只剩查看和收尾旧记录（#159）。
+  const nightV2Harness = createNightV2Harness({ directory, readWorkspace: () => repository.read() });
+  const nightV2Morning = createNightV2Morning({ directory, readRunSource: ({ runId }) => nightV2Harness.morningSource({ runId }) });
+  const nightV2Actions = createNightV2Actions({ directory, harness: nightV2Harness, repository, clock: clock ?? Date.now });
   async function nightV2MorningList() {
     const [reports, decisions, workspace] = await Promise.all([
       nightV2Morning.list(), nightV2Actions.decisions(), repository.read(),
@@ -496,24 +468,12 @@ export async function startServer({
           return send(response, 200, await nightV2Harness.status());
         if (url.pathname === "/api/night-v2/stop" && request.method === "POST")
           return send(response, 200, await nightV2Harness.stop(await body(request)));
-        if (url.pathname === "/api/night-v2/recheck" && request.method === "POST")
-          return send(response, 200, await nightV2Harness.recheck(await body(request)));
-        if (url.pathname === "/api/night-v2/actions/preview" && request.method === "POST")
-          return send(response, 200, await nightV2Actions.preview(await body(request)));
-        if (url.pathname === "/api/night-v2/actions/confirm" && request.method === "POST")
-          return send(response, 200, await nightV2Actions.confirm(await body(request)));
         if (url.pathname === "/api/night-v2/actions/query" && request.method === "GET")
           return send(response, 200, await nightV2Actions.query({ operationId: url.searchParams.get('operationId') }));
         if (url.pathname === "/api/night-v2/actions/decisions" && request.method === "GET")
           return send(response, 200, await nightV2Actions.decisions({ runId: url.searchParams.get('runId') ?? undefined }));
-        if (url.pathname === "/api/night-v2/actions/suggestion-preview" && request.method === "POST")
-          return send(response, 200, await nightV2Actions.suggestionPreview(await body(request)));
-        if (url.pathname === "/api/night-v2/actions/suggestion-confirm" && request.method === "POST")
-          return send(response, 200, await nightV2Actions.suggestionConfirm(await body(request)));
         if (url.pathname === "/api/night-v2/actions/suggestion-query" && request.method === "GET")
           return send(response, 200, await nightV2Actions.suggestionQuery({ operationId: url.searchParams.get('operationId') }));
-        if (url.pathname === "/api/night-v2/morning/reconcile" && request.method === "POST")
-          return send(response, 200, await nightV2Morning.reconcile(await body(request)));
         if (url.pathname === "/api/night-v2/morning-reports" && request.method === "GET")
           return send(response, 200, await nightV2MorningList());
         if (url.pathname === "/api/night-v2/morning-report" && request.method === "GET")
@@ -1154,9 +1114,6 @@ export async function startServer({
   return {
     url: `http://127.0.0.1:${server.address().port}`,
     repository,
-    nightV2Harness,
-    nightV2Morning,
-    nightV2Actions,
     mcpUrl: mcp?.url || null,
     async close() {
       await collection.close();
