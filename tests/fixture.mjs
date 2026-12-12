@@ -18,7 +18,7 @@ export async function fixture({ discovery = {}, nightV2 = {}, controlledExecutio
     reaUpdate: {execute:createReaProcess({command:process.execPath,prefix:[fileURLToPath(new URL('./fake-rea.mjs',import.meta.url))]}),fetchImpl:async()=>{throw Error('合成测试禁止外网');},probe:async()=>[],...reaUpdate},
     controlledExecution,
     reverseNative: {connect:async()=>{throw new Error('合成测试禁止真实原生 Codex');},...reverseNative},
-    reverse: { executeAi:async()=>{throw new Error('合成测试禁止真实AI调用');},execute: createReaProcess({command:process.execPath,prefix:[fileURLToPath(new URL("./fake-rea.mjs",import.meta.url))]}), ...reverse },
+    reverse: { execute: createReaProcess({command:process.execPath,prefix:[fileURLToPath(new URL("./fake-rea.mjs",import.meta.url))]}), ...reverse },
     discovery: {
       calendarHelper: { platform: "linux", run: async () => { throw new Error("合成测试禁止宿主日历"); } },
       inspectAgentInventory: async (agentId) => ({

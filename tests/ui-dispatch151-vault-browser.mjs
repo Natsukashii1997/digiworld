@@ -25,7 +25,7 @@ function data(long){
  return {state,note,proposal,before,after,connections,filename:long?'长中文EnglishWithoutSpaces'.repeat(4)+'.md':'用户改名后的合成随手记.md'};
 }
 async function start(input){
- app=await fixture({discovery:{calendarHelper:{platform:'linux',run:deny},knowledgeFiles:{inspectRoot:deny,scan:deny,read:deny,current:deny},knowledgeTrends:{journal:{list:async()=>[]}},projectActivity:{resolveRoot:deny,runGit:()=>deny},storageStatus:{platform:'linux',runOpen:deny},learningMetadataReader:deny,aihotFetch:deny}});
+ app=await fixture({discovery:{calendarHelper:{platform:'linux',run:deny},knowledgeFiles:{inspectRoot:deny,scan:deny,read:deny,current:deny},knowledgeTrends:{journal:{list:async()=>[]}},projectActivity:{resolveRoot:deny,runGit:()=>deny},storageStatus:{platform:'linux',runOpen:deny},aihotFetch:deny}});
  await app.repository.write({...input.state,profileProposals:[],connections:undefined},{initialize:true});await app.repository.updateConnections(()=>input.connections);const {decidedAt,confirmation,...proposal}=input.proposal;await app.repository.updateProfile(()=>({profileProposals:[{...proposal,status:'pending'}]}));await app.repository.updateProfile(()=>({profileProposals:[input.proposal]}));
 }
 async function open(width,route,input){

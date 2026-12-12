@@ -1,5 +1,6 @@
 // 路线 v3 切片 5.4：学习成长。主库新增 learning 集合（书架文件夹、书的学习状态、链接收藏）：严格 schema、旧库缺失按空、
-// 备份合并只做加法；书架文件夹只能经专用操作修改；书架索引只读（不复制、不打开、不写入原件）且校验路径。
+// 备份合并只做加法；书架文件夹只能经专用操作修改；书架索引只读（不复制、不打开、不写入原件）。
+// 在数码世界添加、移除书架文件夹的接口已下线，路径校验随实现删除（#165）；索引用例改由主库专用操作 updateLearning 登记文件夹。
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, rm, mkdir, writeFile, symlink, readdir, readFile, lstat, realpath } from "node:fs/promises";
@@ -216,37 +217,6 @@ test("书架文件夹只能经专用操作修改：通用保存改动文件夹�
     assert.equal(next.learning.links.length, 1);
   }));
 
-test("路径校验：只接受存在的绝对目录；拒绝相对路径、根目录、文件、符号链接、控制字符与重复", () =>
-  withRepository(async (r, dir) => {
-    await r.write(seed(), { initialize: true });
-    const learning = createLearning(r, { clock: () => Date.parse(AT) });
-    const books = join(dir, "books");
-    await mkdir(books);
-    await writeFile(join(dir, "file.pdf"), "x");
-    await symlink(books, join(dir, "link-to-books"));
-    const rev = async () => (await r.read()).revision;
-    for (const [path, pattern] of [
-      ["books", /绝对路径/],
-      ["", /绝对路径/],
-      [42, /绝对路径/],
-      ["/", /根目录/],
-      [join(dir, "missing"), /不存在/],
-      [join(dir, "file.pdf"), /不是文件夹/],
-      [join(dir, "link-to-books"), /符号链接/],
-      [`${books}\u0000x`, /控制字符/],
-    ])
-      await assert.rejects(async () => learning.addFolder({ path, expectedRevision: await rev() }), pattern, String(path));
-    const state = await learning.addFolder({ path: books + "/", expectedRevision: await rev() });
-    assert.deepEqual(
-      state.learning.folders.map((f) => f.path),
-      [await realpath(books)],
-    );
-    await assert.rejects(async () => learning.addFolder({ path: books, expectedRevision: await rev() }), /已添加/);
-    await assert.rejects(() => learning.addFolder({ path: books, expectedRevision: 0 }), /主库已变化/);
-    const removed = await learning.removeFolder({ id: state.learning.folders[0].id, expectedRevision: await rev() });
-    assert.deepEqual(removed.learning.folders, []);
-  }));
-
 async function snapshot(root) {
   const out = [];
   async function walk(dir) {
@@ -265,7 +235,7 @@ async function snapshot(root) {
 test("书架索引：只列 PDF/EPUB 的文件名、大小、修改时间；不跟随符号链接、不读隐藏目录；原件与目录不变", () =>
   withRepository(async (r, dir) => {
     await r.write(seed(), { initialize: true });
-    const learning = createLearning(r, { clock: () => Date.parse(AT) });
+    const learning = createLearning(r);
     const books = join(dir, "books"),
       outside = join(dir, "outside");
     await mkdir(join(books, "子目录"), { recursive: true });
@@ -280,7 +250,7 @@ test("书架索引：只列 PDF/EPUB 的文件名、大小、修改时间；不�
     await symlink(outside, join(books, "外部目录"));
     await symlink(join(outside, "e.pdf"), join(books, "link.pdf"));
     const rev = (await r.read()).revision;
-    await learning.addFolder({ path: books, expectedRevision: rev });
+    await r.updateLearning(async (l) => ({ ...l, folders: [folder("f1", await realpath(books))] }), { expectedRevision: rev });
     // 快照只覆盖书架与外部目录（主库目录会因添加文件夹而正常写入）。
     const files = async () => [...(await snapshot(books)), ...(await snapshot(outside))];
     const before = await files();
@@ -310,13 +280,13 @@ test("书架索引：只列 PDF/EPUB 的文件名、大小、修改时间；不�
 test("书架索引：文件夹被替换为符号链接时拒绝读取", () =>
   withRepository(async (r, dir) => {
     await r.write(seed(), { initialize: true });
-    const learning = createLearning(r, { clock: () => Date.parse(AT) });
+    const learning = createLearning(r);
     const books = join(dir, "books"),
       other = join(dir, "other");
     await mkdir(books);
     await mkdir(other);
     await writeFile(join(other, "x.pdf"), "x");
-    await learning.addFolder({ path: books, expectedRevision: (await r.read()).revision });
+    await r.updateLearning(async (l) => ({ ...l, folders: [folder("f1", await realpath(books))] }), { expectedRevision: (await r.read()).revision });
     await rm(books, { recursive: true });
     await symlink(other, books);
     const shelf = await learning.shelf();

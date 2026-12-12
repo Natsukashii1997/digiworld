@@ -15,7 +15,6 @@ export async function nightV2Fixture({ prepareState, nightV2 = {} } = {}) {
       defaultRoots: () => [],
       detectAgents: async () => ({ items: [], at: new Date().toISOString() }),
       calendarHelper: { platform: "linux", run: () => deny("calendar") },
-      learningMetadataReader: () => deny("learningMetadataReader"),
       knowledgeFiles: {
         inspectRoot: () => deny("knowledgeFiles.inspectRoot"),
         scan: () => deny("knowledgeFiles.scan"),
