@@ -23,7 +23,7 @@ async function setup(stub){
  app=await fixture({discovery:{calendarHelper:{platform:'darwin',run:stub.run},
   projectActivity:{resolveRoot:deny,runGit:()=>deny},storageStatus:{platform:'linux',runOpen:deny},
   knowledgeTrends:{journal:{list:async()=>[]}},knowledgeFiles:{inspectRoot:deny,scan:deny,read:deny,current:deny},
-  learningMetadataReader:deny,aihotFetch:deny,
+  aihotFetch:deny,
  }});
  await app.repository.write(data.state,{initialize:true});
 }
