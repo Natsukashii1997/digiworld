@@ -14,8 +14,7 @@ function fixture(){
  const adapters={capabilityFilesystem:filesystem,daemonEnvironment:()=>({}),daemonLaunchctl:deny,daemonPortOccupied:deny,
   modelKeychain:{has:deny,get:deny,set:deny,prepareExpected:deny,applyExpected:deny,createBackup:deny,rollback:deny},
   runKeychainHelper:deny,modelTransport:deny,resolveBookInput:deny,inspectNightTask:deny,nightProxyFactory:deny,
-  nightRunProcess:deny,nightInspectStoppedProcess:deny,inspectAgentInventory:deny,inspectAgentPrograms:deny,
-  checkAgentWriteMetadata:deny,vaultWrite:{filesystem}};
+  nightRunProcess:deny,nightInspectStoppedProcess:deny,vaultWrite:{filesystem}};
  const api=createCapabilitiesHttp(repository,{adapters,clock:()=>Date.parse('2026-10-04T12:00:00Z')});
  assert.equal(hostCalls,0,'纯构造必须零宿主动作');
  return{api,repository,hostCalls:()=>hostCalls};
@@ -34,11 +33,10 @@ for(const action of ['confirm','rollback'])for(const code of ['PREVIEW_EXPIRED',
   assert.equal(f.hostCalls(),0);
  });
 }
-for(const capability of ['agent','vault'])for(const code of ['PREVIEW_EXPIRED','KEYCHAIN_UNAVAILABLE']){
- test(`${capability} ${code}仍由旧409白名单处理，宿主0`,async()=>{
-  const f=fixture();
-  if(capability==='agent')f.repository.read=throws(code);else f.api.settings.get=throws(code);
-  await assert.rejects(f.api.dispatch('/api/capabilities/'+capability+'/'+(capability==='agent'?'inspect':'status'),capability==='agent'?'POST':'GET',capability==='agent'?{targetId:'synthetic-target'}:undefined),oldError);
+for(const code of ['PREVIEW_EXPIRED','KEYCHAIN_UNAVAILABLE']){
+ test(`vault ${code}仍由旧409白名单处理，宿主0`,async()=>{
+  const f=fixture();f.api.settings.get=throws(code);
+  await assert.rejects(f.api.dispatch('/api/capabilities/vault/status','GET'),oldError);
   assert.equal(f.hostCalls(),0);
  });
 }

@@ -1,5 +1,5 @@
 import { failure } from "./repository.mjs";
-import { publishedAssetReferences } from "./agent-write.mjs";
+import { publishedAssetReferences } from "./asset-publish-records.mjs";
 
 const titleOf = asset => asset?.versions?.at(-1)?.title || "未命名资产";
 

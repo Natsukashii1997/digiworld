@@ -12,11 +12,10 @@ import {createScopedTextFiles} from '../server/scoped-text-files.mjs';
 import {readConfigFile,atomicReplaceConfig} from '../server/config-file.mjs';
 import {createKnowledgeFiles} from '../server/knowledge-files.mjs';
 import {createKnowledgeWriteFiles} from '../server/knowledge-write-files.mjs';
-import {createAgentWrite} from '../server/agent-write.mjs';
 import {createCapabilitySettings} from '../server/capability-settings.mjs';
 import {createCapabilitiesHttp} from '../server/capabilities-http.mjs';
 import {pendingItems} from '../src/pending.js';
-import {seed,makeAsset,current} from '../src/store.js';
+import {seed} from '../src/store.js';
 const sha=v=>createHash('sha256').update(v).digest('hex');
 async function temp(t){const base=await fs.realpath(await fs.mkdtemp(join(tmpdir(),'guiji-guard-regression-')));t.after(()=>fs.rm(base,{recursive:true,force:true}));return base;}
 async function settle(fn){try{return {value:await fn()};}catch(error){return {error};}}
@@ -73,20 +72,6 @@ test('旧知识候选unlink前授权await期间外部替换：零unlink、替换
  const root=await temp(t);await fs.mkdir(join(root,'00 待整理/生活'),{recursive:true});const source=await createKnowledgeFiles().inspectRoot(root),path='00 待整理/生活/合成.md',absolute=join(root,path);let unlinks=0;
  const filesystem=new Proxy(fs,{get(o,k){if(k==='unlink')return async(...args)=>{unlinks++;return o.unlink(...args);};return o[k];}}),writer=createKnowledgeWriteFiles({filesystem}),target=await writer.preview(source,path);await writer.create(source,target,'原合成候选');const expected=await writer.inspect(source,path);
  await assert.rejects(()=>writer.remove(source,expected,{guard:async()=>{await fs.rename(absolute,absolute+'.owned');await fs.writeFile(absolute,'外部新文件',{mode:0o600});}}));assert.equal(unlinks,0);assert.equal(await fs.readFile(absolute,'utf8'),'外部新文件');assert.equal(await fs.readFile(absolute+'.owned','utf8'),'原合成候选');
-});
-
-async function agentFixture(t,filesystem){
- const base=await temp(t),directory=join(base,'synthetic-data'),home=join(base,'synthetic-home'),program=join(base,'synthetic-cli');await fs.mkdir(directory,{mode:0o700});await fs.mkdir(join(home,'skills'),{recursive:true,mode:0o700});await fs.chmod(home,0o700);await fs.writeFile(program,'SYNTHETIC NEVER EXECUTE',{mode:0o600});
- const asset=makeAsset({type:'Skill',title:'合成固定版本',files:[{path:'SKILL.md',text:true,data:'---\nname: published-example\n---\n# 合成固定版本\n',mode:0o644},{path:'binary.bin',text:false,data:new Uint8Array([1,254,0]),mode:0o644}]}),target={schema:1,id:'synthetic-target',bindingId:'synthetic-binding',agentId:'codex',label:'合成Codex',program:{path:program,kind:'CLI'},home:{id:'synthetic-home',path:home,label:'合成Home'},createdAt:'2026-10-04T00:00:00.000Z',updatedAt:'2026-10-04T00:00:00.000Z'};
- const state={...seed(),revision:1,assets:[asset],connections:{...seed().connections,agentTargets:[target]}},repository={directory,read:async()=>structuredClone(state),withSnapshot:async(_o,fn)=>fn(structuredClone(state))},configuration={enabled:true,generation:randomUUID(),options:{}};
- const settings={get:async()=>({...configuration}),assertEnabled:async()=>{if(!configuration.enabled)throw Object.assign(Error('合成撤权'),{status:409});return {...configuration};}};
- const identity=s=>[s.dev,s.ino,s.birthtimeMs,s.uid,s.size,s.mtimeMs].join(':'),homeIdentity=s=>[s.dev,s.ino,s.birthtimeMs,s.uid].join(':');
- const service=createAgentWrite(repository,{settings,filesystem,checkMetadata:async()=>{},adapters:{checkConfigMetadata:async()=>null,inspectAgentInventory:async()=>({errors:[],truncated:false,homes:[{id:target.home.id,path:home,source:'合成独立Home',status:'present',errors:[],identity:homeIdentity(await fs.lstat(home))}]}),inspectAgentPrograms:async()=>[{...target.program,status:'present',identity:identity(await fs.lstat(program))}]}});
- return{home,configuration,service,publish:()=>service.publishPreview({targetId:target.id,assetId:asset.id,versionId:current(asset).id,revision:1})};
-}
-test('Agent发布handle.stat await期间撤权：真实writeFile零次，保留半包且不认定完成',async t=>{
- let configuration=null,mutated=false,writes=0,path='';const filesystem=new Proxy(fs,{get(o,k){if(k==='open')return async(p,...args)=>{const h=await o.open(p,...args);if(!String(p).includes('/skills/published-example/')||!(Number(args[0])&(constants.O_WRONLY|constants.O_RDWR)))return h;return new Proxy(h,{get(handle,key){if(key==='stat')return async(...a)=>{const s=await handle.stat(...a);if(configuration&&!mutated){configuration.enabled=false;configuration.generation=randomUUID();mutated=true;path=p;}return s;};if(key==='writeFile')return async(...a)=>{writes++;return handle.writeFile(...a);};const value=handle[key];return typeof value==='function'?value.bind(handle):value;}});};return o[k];}});
- const f=await agentFixture(t,filesystem);configuration=f.configuration;const plan=await f.publish(),outcome=await settle(()=>f.service.apply({token:plan.token,revision:plan.revision}));assert(mutated,'必须触发实际文件handle.stat边界');assert.equal(writes,0);assert.equal((await fs.stat(path)).size,0);assert.notEqual(outcome.value?.status,'matches_after');assert.equal(outcome.value?.completedAt??null,null);
 });
 
 test('授权设置onBeforeApply await期间预览过期：不落授权prepared且仍全部关闭',async t=>{

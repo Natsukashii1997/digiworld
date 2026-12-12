@@ -245,8 +245,8 @@ export async function startServer({
   };
   const capabilityAction = (path, method) => {
     if (method !== "POST") return null;
-    const match = path.match(/^\/api\/capabilities\/(vault|agent|model|daemon|night)\/([a-z-]+)$/);
-    const actions = { vault:["apply","rollback"], agent:["apply","model-apply","model-rollback","pool-publish-apply","pool-publish-rollback"], model:["apply-credentials","confirm-test","confirm-book","rollback"], daemon:["apply","rollback"], night:["register-confirm","unregister","save-tasks","confirm","run","rollback","draft-rollback","deliver-morning"] };
+    const match = path.match(/^\/api\/capabilities\/(vault|model|daemon|night)\/([a-z-]+)$/);
+    const actions = { vault:["apply","rollback"], model:["apply-credentials","confirm-test","confirm-book","rollback"], daemon:["apply","rollback"], night:["register-confirm","unregister","save-tasks","confirm","run","rollback","draft-rollback","deliver-morning"] };
     return match && actions[match[1]].includes(match[2]) ? match[1] : null;
   };
   const agentTargets = createAgentTargets(repository, adapters, clock);
@@ -465,8 +465,7 @@ export async function startServer({
           catch (error) { if (action && error.unknownResult) await capabilityUsage.record(action, "unknown").catch(() => {}); throw error; }
           if(!result)throw failure('能力接口未开放',404);
           if (action && !["not_started", "skipped"].includes(result.value?.status)
-            && !(url.pathname === "/api/capabilities/night/run" && result.value?.newlyStarted !== true)
-            && !(["/api/capabilities/agent/apply", "/api/capabilities/agent/model-apply", "/api/capabilities/agent/model-rollback", "/api/capabilities/agent/pool-publish-apply", "/api/capabilities/agent/pool-publish-rollback"].includes(url.pathname) && result.value?.newlyStarted !== true)) await used(action, result.value);
+            && !(url.pathname === "/api/capabilities/night/run" && result.value?.newlyStarted !== true)) await used(action, result.value);
           return send(response,200,result.value);
         }
         if (url.pathname === "/api/night-v2/status" && request.method === "GET")
