@@ -20,7 +20,9 @@
 //           表达式语句和初始化时碰窗口 / 文档 / 存储 / 定时器的声明，留下来的先后顺序不许变。
 //           其余写法上不能确定纯的语句，只要换了相对先后，核对就失败：脚本证明不了换先后有没有关系，不自动放行任何一条；
 //           人把这条语句和它越过的语句逐条看过后，用 --accept-moved 传指纹才放行。
-//           指纹绑着语句所在的模块（换先后的还绑着它越过的语句），同一条出现几次就要传几次；认不出模块的要写成 指纹@模块路径。
+//           指纹绑着语句所在的模块（换先后的还绑着它越过的语句），同一条出现几次就要传几次；认不出模块的要写成 指纹@模块路径；
+//           换了先后的语句越过的语句里有认不出模块的，要写成 指纹@本条模块+越过的认不出的那条所在模块+……（核对会打印该怎么写）。
+//           两个模块里抹掉改名后长得一样的语句按「模块 + 写法」分身份；认不出模块的重复语句分不清谁是谁，按换了处理。
 //           核对逻辑的测试在 tests/prune-unbundled.test.mjs。
 //     样式：现存规则的内容和先后顺序都不变；被删的每条选择器，括号外必需的类名或 id 至少有一个在现存源码里搜不到。
 //   删掉一批之后可能又空出新的（比如只剩一个没人用的辅助函数的文件），重复跑到「共约 0 行」为止。
@@ -440,10 +442,17 @@ const styleOf = (result) => outputs(result).filter((o) => o.type === "asset" && 
 //   函数调用、new、赋值、await、展开；读属性（可能触发 getter 或 Proxy）；计算属性名里不是字面量的；
 //   会做类型转换的运算（+ - ~、算术和比较、模板里插值）作用在不是字面量的东西上。
 const LITERAL = new Set(["NumericLiteral", "StringLiteral", "BooleanLiteral", "NullLiteral", "BigIntLiteral", "RegExpLiteral"]);
-const literalOnly = (n) => !!n && (LITERAL.has(n.type) || (n.type === "TemplateLiteral" && n.expressions.every(literalOnly))
-  || (n.type === "UnaryExpression" && ["-", "+", "!", "~"].includes(n.operator) && literalOnly(n.argument))
-  || (n.type === "BinaryExpression" && literalOnly(n.left) && literalOnly(n.right)));
-const pureKey = (p) => !p.computed || literalOnly(p.key);
+// 字面量之间的运算（含模板插值、计算属性名转字符串）：只认数字、字符串、布尔、null 参与的，且只认下面这些运算符。
+// BigInt 参与的不认（1n / 0n 抛 RangeError，+1n、1n + 1 抛 TypeError）；正则参与的不认（转字符串要调 RegExp.prototype 上可能被改过的方法）；
+// in、instanceof 右边不是对象会抛 TypeError，不认。
+const PRIMITIVE = new Set(["NumericLiteral", "StringLiteral", "BooleanLiteral", "NullLiteral"]);
+const SAFE_UNARY = new Set(["-", "+", "!", "~"]);
+const SAFE_BINARY = new Set(["+", "-", "*", "/", "%", "**", "|", "&", "^", "<<", ">>", ">>>", "==", "!=", "===", "!==", "<", "<=", ">", ">="]);
+const primitiveOnly = (n) => !!n && (PRIMITIVE.has(n.type) || (n.type === "TemplateLiteral" && n.expressions.every(primitiveOnly))
+  || (n.type === "UnaryExpression" && SAFE_UNARY.has(n.operator) && primitiveOnly(n.argument))
+  || (n.type === "BinaryExpression" && SAFE_BINARY.has(n.operator) && primitiveOnly(n.left) && primitiveOnly(n.right)));
+const literalOnly = (n) => !!n && (LITERAL.has(n.type) || primitiveOnly(n));
+const pureKey = (p) => !p.computed || primitiveOnly(p.key) || p.key.type === "BigIntLiteral";
 function pureExpression(n) {
   if (!n) return true;
   if (literalOnly(n)) return true;
@@ -647,13 +656,30 @@ function verify(before, after, modulesBefore = new Map(), modulesAfter = modules
   const gone = a.filter((s) => (ta.get(s.canon) || 0) > (tb.get(s.canon) || 0));
   const show = (s) => s.raw.replace(/\s+/g, " ").slice(0, 150);
   const sha = (text) => createHash("sha1").update(text).digest("hex").slice(0, 10);
-  // 确认用的指纹绑着语句所在的模块；一个指纹确认一次出现。认不出模块的语句不能只凭指纹确认：
-  // 要写成「指纹@模块路径」，由人把归属补上（路径要是产物里真有的模块）。
+  // 确认用的指纹绑着语句所在的模块；一个指纹确认一次出现。指纹认不清的东西不能只凭指纹确认，要由人把归属补上：
+  //   这条语句认不出模块：写成「指纹@模块路径」；
+  //   换了先后的语句越过的语句里有认不出模块的：写成「指纹@本条模块+越过的第 1 条认不出的所在模块+……」，个数要对上（按打印的次序）。
+  // 写进来的路径都要是产物里真有的模块；第一个 @ 之后才是路径（第三方包的作用域名里也有 @）。
   const known = new Set([...a, ...b].map((s) => s.module));
-  const take = (budget, s, id) => {
-    if (s.module !== UNKNOWN_MODULE) { const n = budget.get(id) || 0; if (n > 0) budget.set(id, n - 1); return n > 0; }
-    for (const [token, n] of budget) { const [fp, mod] = token.split("@"); if (n > 0 && fp === id && mod && mod !== UNKNOWN_MODULE && known.has(mod)) { budget.set(token, n - 1); return true; } }
+  const real = (m) => !!m && m !== UNKNOWN_MODULE && known.has(m);
+  const take = (budget, s, id, crossed = []) => {
+    const blind = crossed.filter((x) => x.module === UNKNOWN_MODULE).length;
+    if (s.module !== UNKNOWN_MODULE && !blind) { const n = budget.get(id) || 0; if (n > 0) budget.set(id, n - 1); return n > 0; }
+    for (const [token, n] of budget) {
+      const at = token.indexOf("@");
+      if (n <= 0 || at < 0 || token.slice(0, at) !== id) continue;
+      const [own, ...others] = token.slice(at + 1).split("+");
+      if (!real(own) || (s.module !== UNKNOWN_MODULE && own !== s.module)) continue;
+      if (others.length !== blind || !others.every(real)) continue;
+      budget.set(token, n - 1);
+      return true;
+    }
     return false;
+  };
+  const howToAccept = (s, id, crossed = []) => {
+    const blind = crossed.filter((x) => x.module === UNKNOWN_MODULE).length;
+    if (s.module !== UNKNOWN_MODULE && !blind) return id;
+    return `${id}@${s.module === UNKNOWN_MODULE ? "<本条所在模块>" : s.module}${"+<越过的认不出模块的那条所在模块>".repeat(blind)}`;
   };
   out.log(`\n脚本：顶层语句 ${a.length} → ${b.length}，少了 ${gone.length} 条，多了 ${added.length} 条。`);
   if (added.length) { ok = false; for (const s of added) out.error(`  多：${show(s)}`); }
@@ -665,7 +691,7 @@ function verify(before, after, modulesBefore = new Map(), modulesAfter = modules
     const accepted = take(removedBudget, s, id);
     removed.push({ id, module: s.module, text: s.raw, accepted });
     if (accepted) out.log(`  少（人工确认过是纯计算残留，指纹 ${id}，${s.module}）：${show(s)}`);
-    else { blocked++; out.error(`  少（看不出有没有副作用，没放行，指纹 ${id}，${s.module}）：${show(s)}`); }
+    else { blocked++; out.error(`  少（看不出有没有副作用，没放行，确认时写 ${howToAccept(s, id)}，${s.module}）：${show(s)}`); }
   }
   if (blocked) { ok = false; out.error(`  有 ${blocked} 条少掉的语句看不出有没有副作用。逐条读过、确认没人依赖它的执行后，把指纹用 --accept-removed 传进来重跑（认不出模块的写成 指纹@模块路径）；否则还原改动。`); }
   for (const [id, n] of removedBudget) if (n > 0) out.log(`  提醒：--accept-removed 里的 ${id} 有 ${n} 次没有对上任何语句。`);
@@ -682,24 +708,34 @@ function verify(before, after, modulesBefore = new Map(), modulesAfter = modules
   // 脚本证明不了两条这样的语句换了先后有没有关系（被调的函数可能改共享状态，读属性可能是依赖那份状态的 getter），
   // 所以不自动放行任何一条：找出真正换了相对位置的语句，连同它越过的语句一起打印，人逐条确认后用 --accept-moved 传指纹。
   // 指纹绑着「这条语句 + 它越过的那些语句」：以后越过的东西变了，旧的确认不再有效。
+  // 身份键：模块 + 同一模块里同一规范写法的第几次出现 + 规范写法。不带模块的话，两个模块里长得一样的语句
+  // （const cache$2 = new Map() 和 const cache$3 = new Map()，抹掉后缀后相同）互换位置会被认成没换。
+  // 身份认不清的一律按换了处理：同一规范写法出现不止一次、其中有认不出模块的（分不清谁是谁）；
+  // 或者模块归属前后对不上（改后的身份键在改前找不到，又不是多出来的语句）。它们越过了哪些语句，退回按规范写法的出现次序估。
   const impure = (list) => list.filter((s) => !s.pure);
-  const keyed = (list) => { const n = new Map(); return list.map((s) => { const k = n.get(s.canon) || 0; n.set(s.canon, k + 1); return `${k}\u0000${s.canon}`; }); };
-  const ia = impure(a), ib = impure(b), ka = keyed(ia), kb = keyed(ib);
+  const keyed = (list, withModule) => { const n = new Map(); return list.map((s) => { const base = withModule ? `${s.module}\u0000${s.canon}` : s.canon; const k = n.get(base) || 0; n.set(base, k + 1); return `${k}\u0000${base}`; }); };
+  const ia = impure(a), ib = impure(b), ka = keyed(ia, true), kb = keyed(ib, true), oa = keyed(ia, false), ob = keyed(ib, false);
+  const posA = new Map(ka.map((k, i) => [k, i])), posOA = new Map(oa.map((k, i) => [k, i]));
+  const tia = tally(ia), tib = tally(ib), addedCanon = new Set(added.map((s) => s.canon));
+  const blindCanon = new Set([...ia, ...ib].filter((s) => s.module === UNKNOWN_MODULE && ((tia.get(s.canon) || 0) > 1 || (tib.get(s.canon) || 0) > 1)).map((s) => s.canon));
+  const unclear = (i) => blindCanon.has(ib[i].canon) || (!posA.has(kb[i]) && !addedCanon.has(ib[i].canon));
   const movedKeys = new Set(movedOutOfOrder(ka, kb));
-  const posA = new Map(ka.map((k, i) => [k, i])), posB = new Map(kb.map((k, i) => [k, i]));
-  const crossedBy = (key) => ib.filter((s, i) => kb[i] !== key && posA.has(kb[i]) && (posA.get(kb[i]) < posA.get(key)) !== (i < posB.get(key)));
+  // 第 i 条越过了哪些：两边都找得到的语句里，和它的相对先后改前改后不一致的。
+  const crossedBy = (i, keysA, keysB, posKA) => posKA.has(keysB[i]) ? ib.filter((s, j) => j !== i && posKA.has(keysB[j]) && (posKA.get(keysB[j]) < posKA.get(keysB[i])) !== (j < i)) : [];
   const moveBudget = new Map(acceptMoved), moved = [];
   let confirmed = 0, stuck = 0;
   ib.forEach((s, i) => {
-    if (!movedKeys.has(kb[i])) return;
-    const crossed = crossedBy(kb[i]);
+    const blurred = unclear(i);
+    if (!blurred && !movedKeys.has(kb[i])) return;
+    const crossed = blurred ? crossedBy(i, oa, ob, posOA) : crossedBy(i, ka, kb, posA);
     const id = sha(`${s.module}\n${s.canon}\n--\n${crossed.map((x) => `${x.module}\n${x.canon}`).sort().join("\n")}`);
-    const accepted = take(moveBudget, s, id);
+    const accepted = take(moveBudget, s, id, crossed);
     moved.push({ id, module: s.module, text: s.raw, crossed: crossed.map((x) => ({ module: x.module, text: x.raw })), accepted });
     const summary = new Map(); for (const x of crossed) summary.set(x.module, (summary.get(x.module) || 0) + 1);
-    out.log(`  换了先后（${accepted ? "人工确认过" : "没放行"}，指纹 ${id}，${s.module}，加载时调用 ${[...new Set(loadTimeCalls(s.node))].join(" ") || "无"}）：${show(s)}`);
+    out.log(`  换了先后${blurred ? "（身份认不清，按换了处理）" : ""}（${accepted ? "人工确认过" : "没放行"}，指纹 ${id}，${s.module}，加载时调用 ${[...new Set(loadTimeCalls(s.node))].join(" ") || "无"}）：${show(s)}`);
     out.log(`    它越过了 ${crossed.length} 条：${[...summary].map(([m, n]) => `${m}×${n}`).join("、") || "无"}`);
-    if (accepted) confirmed++; else { stuck++; for (const x of crossed) out.error(`      ${x.module}：${show(x)}`); }
+    if (accepted) confirmed++;
+    else { stuck++; out.error(`    确认时写：${howToAccept(s, id, crossed)}`); for (const x of crossed) out.error(`      ${x.module}：${show(x)}`); }
   });
   out.log(`  写法上不能确定纯的顶层语句共 ${ib.length} 条，其中换了相对先后的 ${moved.length} 条：人工确认的 ${confirmed} 条，没放行的 ${stuck} 条。`);
   if (stuck) { ok = false; out.error("  没放行的逐条看：这条语句和它越过的每一条，执行时读不读、改不改对方用到的状态。确认无关后把指纹用 --accept-moved 传进来重跑。"); }

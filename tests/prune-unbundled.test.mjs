@@ -196,3 +196,89 @@ test("核对器：表达式语句和初始化时碰宿主全局的声明换了�
   assert.equal(check(before, after, { acceptMoved: result.moved.map((m) => m.id) }).ok, false);
   assert.equal(check(`${HEAD}const w = window.innerWidth;\nconst t = document.title;\n`, `${HEAD}const t = document.title;\nconst w = window.innerWidth;\n`).ok, false);
 });
+
+test("少掉的语句：字面量之间的运算只认不会抛错、不会调原型方法的（#149，DW147-P2-08）", () => {
+  for (const code of ["const a = 1 + 2;", "const a = -1;", "const a = 'x' + 1 === 'x1';", "const a = `x${1}`;", "const a = 1n;", "const a = /a/;", "const a = { [1]: 2 };"]) assert.equal(pure(code), true, code);
+  for (const code of [
+    "const a = 1n / 0n;", // RangeError
+    "const a = +1n;", // TypeError
+    "const a = 1n + 1;", // TypeError：BigInt 和数字混算
+    "const a = -1n;", // 不抛错，但 BigInt 参与的运算一律不认
+    "const a = 'k' in 'text';", // 右边不是对象：TypeError
+    "const a = 1 instanceof 2;", // TypeError
+    "const a = /a/ + 1;", // 正则转字符串要调 RegExp.prototype 上的方法，可能被改过
+    "const a = `${/a/}`;",
+    "const a = { [/a/]: 1 };", // 计算属性名同样要转字符串
+  ]) assert.equal(pure(code), false, code);
+  // 核对器整体：少了会抛错的字面量运算，不放行
+  assert.equal(check(`${HEAD}const boom = 1n / 0n;\n`, HEAD).ok, false);
+});
+
+// 按模块拼模拟产物：files 是 [模块路径, 代码]（模块先后就是这里的次序），产物按 beforeOrder / afterOrder 把各模块代码连起来；
+// unknown 里的模块不交给核对器，它里面的语句只能靠前后相邻的模块去猜。
+function checkOrder(files, beforeOrder, afterOrder, { acceptRemoved = [], acceptMoved = [], unknown = [] } = {}) {
+  const count = (list) => { const m = new Map(); for (const id of list) m.set(id, (m.get(id) || 0) + 1); return m; };
+  const code = new Map(files);
+  const modules = new Map(files.filter(([f]) => !unknown.includes(f)).map(([f, c]) => [path.join(process.cwd(), f), c]));
+  const join = (order) => order.map((f) => code.get(f)).join("\n");
+  return verify(bundle(join(beforeOrder)), bundle(join(afterOrder)), modules, modules, { quiet: true, acceptRemoved: count(acceptRemoved), acceptMoved: count(acceptMoved), notClass: new Set() });
+}
+const SWAP = [
+  ["src/head.js", HEAD],
+  ["src/x.js", "const cache$2 = new Map();"],
+  ["src/z.js", "const ready = registerAll();"],
+  ["src/y.js", "const cache$3 = new Map();"],
+  ["src/tail.js", "const done = registerAll(1);"],
+];
+
+test("核对器：两个模块里长得一样的语句互换位置，要认成换了（#149，DW147-P2-07 A）", () => {
+  // cache$2、cache$3 抹掉后缀后一样；互换后各自越过了 z.js 的 registerAll()
+  const before = ["src/head.js", "src/x.js", "src/z.js", "src/y.js", "src/tail.js"], after = ["src/head.js", "src/y.js", "src/z.js", "src/x.js", "src/tail.js"];
+  const swapped = checkOrder(SWAP, before, after);
+  assert.equal(swapped.ok, false);
+  assert.ok(swapped.moved.length >= 1);
+  assert.equal(checkOrder(SWAP, before, after, { acceptMoved: swapped.moved.map((m) => m.id) }).ok, true);
+  assert.equal(checkOrder(SWAP, before, before).ok, true);
+  // 认不出模块的重复语句：分不清谁是谁，按换了处理，光有指纹不放行，要写成 指纹@模块路径
+  const blind = { unknown: ["src/x.js", "src/y.js"] };
+  const unknownSwap = checkOrder(SWAP, before, after, blind);
+  assert.equal(unknownSwap.ok, false);
+  assert.ok(unknownSwap.moved.length >= 1);
+  assert.equal(checkOrder(SWAP, before, after, { ...blind, acceptMoved: unknownSwap.moved.map((m) => m.id) }).ok, false);
+  assert.equal(checkOrder(SWAP, before, before, blind).ok, false);
+});
+
+test("核对器：换了先后的语句越过了认不出模块的语句，不能只凭指纹确认（#149，DW147-P2-07 B）", () => {
+  const files = [
+    ["src/head.js", HEAD],
+    ["src/u.js", "const ready = registerAll();"], // 夹在两个不同模块之间、又没有字符串可认：认不出模块
+    ["src/s.js", "const snapshot = registry.snapshot;"],
+    ["src/tail.js", "const done = registerAll(1);"],
+  ];
+  const before = ["src/head.js", "src/u.js", "src/s.js", "src/tail.js"], after = ["src/head.js", "src/s.js", "src/u.js", "src/tail.js"];
+  const blind = { unknown: ["src/u.js"] };
+  const swapped = checkOrder(files, before, after, blind);
+  assert.equal(swapped.ok, false);
+  const moved = swapped.moved.find((m) => m.module === "src/s.js");
+  assert.ok(moved, "registry.snapshot 那条换了先后");
+  assert.deepEqual(moved.crossed.map((x) => x.module), ["（认不出模块）"]);
+  assert.equal(checkOrder(files, before, after, { ...blind, acceptMoved: [moved.id] }).ok, false);
+  // 人把越过的那条认出模块后写成 指纹@本条模块+越过的模块 才放行；个数不对、模块不在产物里都不行
+  assert.equal(checkOrder(files, before, after, { ...blind, acceptMoved: [`${moved.id}@src/s.js+src/tail.js`] }).ok, true);
+  assert.equal(checkOrder(files, before, after, { ...blind, acceptMoved: [`${moved.id}@src/s.js`] }).ok, false);
+  assert.equal(checkOrder(files, before, after, { ...blind, acceptMoved: [`${moved.id}@src/s.js+src/nowhere.js`] }).ok, false);
+});
+
+test("核对器：确认时写的模块路径里带 @（第三方包的作用域名）也认得（#149）", () => {
+  const files = [
+    ["node_modules/@scope/pkg/index.js", HEAD],
+    ["src/u.js", "handle(2);"], // 表达式语句：去掉分号后也不在别的模块里
+    ["src/tail.js", "const done = registerAll(1);"],
+  ];
+  const before = ["node_modules/@scope/pkg/index.js", "src/u.js", "src/tail.js"], after = ["node_modules/@scope/pkg/index.js", "src/tail.js"];
+  const blind = { unknown: ["src/u.js"] };
+  const result = checkOrder(files, before, after, blind);
+  assert.equal(result.ok, false);
+  assert.equal(result.removed[0].module, "（认不出模块）");
+  assert.equal(checkOrder(files, before, after, { ...blind, acceptRemoved: [`${result.removed[0].id}@node_modules/@scope/pkg/index.js`] }).ok, true);
+});
