@@ -9,6 +9,8 @@ import { dirname, join } from 'node:path';
 import { startServer } from '../server/http.mjs';
 import { createNightCapability } from '../server/night-capability.mjs';
 import records from './fixtures/night-v1-records.json' with { type: 'json' };
+// 改动前的代码（main 714ea6f）对同一份夹具返回的完整结果，生成方式见 #162 审查 DW161-P2-02 的处理说明。
+import responses from './fixtures/night-v1-responses.json' with { type: 'json' };
 
 async function server(t, { withRecords = true } = {}) {
   const directory = await realpath(await mkdtemp(join(tmpdir(), 'night-v1-records-')));
@@ -24,7 +26,9 @@ async function server(t, { withRecords = true } = {}) {
       : { method: 'POST', headers: { 'X-Workbench-Token': token, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     return { status: response.status, body: await response.json() };
   };
-  return { call };
+  const anonymous = async (action) => (await fetch(`${app.url}/api/capabilities/night/${action}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).status;
+  return { call, anonymous };
 }
 
 test('夜巡 v1 旧记录：status、history、targets、morning-reports、draft-history 与 stop 的结果', async t => {
@@ -69,6 +73,16 @@ test('夜巡 v1 旧记录：status、history、targets、morning-reports、draft
     'run', 'read', 'check', 'rollback-preview', 'rollback', 'draft-rollback-preview', 'draft-rollback', 'deliver-morning'])
     assert.equal((await call(action, {})).status, 410, action);
   assert.equal((await call('unknown-action')).status, 404);
+});
+
+test('夜巡 v1 旧记录：五个查看接口的完整返回与改动前逐字段一致；无令牌先回 403', async t => {
+  const { call, anonymous } = await server(t);
+  for (const action of ['status', 'history', 'targets', 'morning-reports', 'draft-history']) {
+    const response = await call(action);
+    assert.equal(response.status, 200, action);
+    assert.deepEqual(response.body, responses[action], action);
+  }
+  for (const action of ['stop', 'preview', 'run', 'rollback']) assert.equal(await anonymous(action), 403, action);
 });
 
 test('夜巡 v1 空数据目录：status 与各列表为空', async t => {
