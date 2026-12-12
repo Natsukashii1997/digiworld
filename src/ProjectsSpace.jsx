@@ -428,13 +428,15 @@ export function ProjectsSpace({ state, navigate, adoptState, notify, ruleInstall
 
   const load = useCallback(async (refresh = false) => {
     setLoading(true);
+    // 每次读取编个号，只有最后发起的那次能改页面（#174 审查 DW174-P2-03）：先发出、晚回来的旧读数不覆盖新的。
     const serial = ++loads.current;
+    const latest = () => live.current && serial === loads.current;
     try {
       // 第一次进来先只读名册把卡带画出来，完整读数到了再替换。
       if (!full.current && !refresh)
         void request("/projects-space?roster=1").then((v) => { if (live.current && !full.current) setData(v); }, () => {});
       const value = await request(refresh ? "/projects-space?refresh=1" : "/projects-space");
-      if (!live.current) return null;
+      if (!latest()) return live.current ? value : null;
       full.current = true;
       setData(value);
       setShownAt(value.at);
@@ -442,15 +444,15 @@ export function ProjectsSpace({ state, navigate, adoptState, notify, ruleInstall
       // GitHub 读数过期时服务端先回上次的（#174）：后台查完再读一次悄悄换上，计数不重播；期间又读过就不覆盖。
       if (value.refreshing)
         void request("/projects-space?latest=1").then(
-          (v) => { if (live.current && serial === loads.current) { setData(v); setError(""); } },
-          (e) => { if (live.current && serial === loads.current) setError(e.message); },
+          (v) => { if (latest()) { setData(v); setError(""); } },
+          (e) => { if (latest()) setError(e.message); },
         );
       return value;
     } catch (e) {
-      if (live.current) setError(e.message);
+      if (latest()) setError(e.message);
       return null;
     } finally {
-      if (live.current) setLoading(false);
+      if (latest()) setLoading(false);
     }
   }, []);
   useEffect(() => { void load(); }, [load]);

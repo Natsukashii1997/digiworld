@@ -231,13 +231,14 @@ async function incrementalFixture(t) {
   return { f, usage, stats, fresh, s1, skillLine, iso, setRoster: (r) => { roster = r; } };
 }
 
-test("增量：文件没变时第二次一个字节都不读，结果与整份读一致", async (t) => {
+test("增量：文件没变时第二次只读核对用的两小段（每个文件不超过 512 字节），结果与整份读一致", async (t) => {
   const x = await incrementalFixture(t);
   const first = await x.usage.refresh();
   assert.ok(x.stats.read > 0);
   x.stats.read = 0;
+  x.stats.opened.length = 0;
   const second = await x.usage.refresh();
-  assert.equal(x.stats.read, 0);
+  assert.ok(x.stats.read <= x.stats.opened.length * 512, `读了 ${x.stats.read} 字节，打开 ${x.stats.opened.length} 个文件`);
   assert.deepEqual(second.projects, first.projects);
   assert.deepEqual(second.projects, await x.fresh());
 });
@@ -249,10 +250,13 @@ test("增量：追加的记录只读新增部分，计数与整份读一致", as
   const added = x.skillLine(x.f.nm, "tdd") + x.skillLine(x.f.nm, "kb-note", 2);
   await fs.appendFile(x.s1, added);
   x.stats.read = 0;
+  x.stats.opened.length = 0;
   const r = await x.usage.refresh();
-  // 只多读开头和读到处之前各一小段用来核对（各不超过 256 字节）。
-  assert.ok(x.stats.read <= Buffer.byteLength(added) + 2 * 256 * 2, `读了 ${x.stats.read} 字节`);
-  assert.ok(x.stats.read < before + Buffer.byteLength(added));
+  // 除了新增部分，每个打开的文件只多读开头和读到处之前各一小段用来核对（读前、读后各一次，各不超过 256 字节）。
+  assert.ok(x.stats.read <= Buffer.byteLength(added) + x.stats.opened.length * 4 * 256, `读了 ${x.stats.read} 字节`);
+  let whole = 0;
+  for (const path of new Set(x.stats.opened)) whole += (await fs.stat(path)).size;
+  assert.ok(x.stats.read < whole, `读了 ${x.stats.read} 字节，打开的文件合计 ${whole} 字节`);
   assert.deepEqual(r.projects, await x.fresh());
   assert.equal(r.projects["work-desk"].skills.find((s) => s.name === "tdd").n, 1);
 });
@@ -360,4 +364,56 @@ test("增量：读完新增部分后出错，不留半截进度，下次整份�
   const r = await usage.refresh();
   assert.deepEqual(r.projects, await x.fresh());
   assert.equal(r.projects["work-desk"].skills.find((s) => s.name === "tdd").n, 1, "新增那条只算一次");
+});
+
+test("增量：大小和修改时间都没变的改写（DW174-P1-01），开头或读到处之前变了也能发现", async (t) => {
+  const x = await incrementalFixture(t);
+  const early = (skill) => JSON.stringify({ message: { role: "assistant", content: [{ type: "tool_use", name: "Skill", input: { skill } }] }, cwd: x.f.nm, timestamp: x.iso(1) }) + "\n";
+  const body = x.skillLine(x.f.nm, "grill-me").repeat(4);
+  // 修改时间统一设成整秒，改回去时才能一模一样（utimes 会丢掉不足一毫秒的部分）
+  const when = new Date(Math.floor((NOW - DAY) / 1000) * 1000);
+  await writeFile(x.s1, early("tdd") + body + x.skillLine(x.f.nm, "kb-note"));
+  await utimes(x.s1, when, when);
+  const keep = await fs.stat(x.s1);
+  assert.equal((await x.usage.refresh()).projects["work-desk"].skills.find((s) => s.name === "tdd").n, 1);
+  // 开头那条改名（长度不变），再把修改时间改回原样
+  await writeFile(x.s1, early("tdx") + body + x.skillLine(x.f.nm, "kb-note"));
+  await utimes(x.s1, when, when);
+  assert.equal((await fs.stat(x.s1)).size, keep.size);
+  assert.equal((await fs.stat(x.s1)).mtimeMs, keep.mtimeMs);
+  const head = await x.usage.refresh();
+  assert.deepEqual(head.projects, await x.fresh());
+  assert.equal(head.projects["work-desk"].skills.some((s) => s.name === "tdd"), false, "开头改掉的那条不再算");
+  // 最后一条改名（在读到处之前那段里），同样保持大小和修改时间
+  await writeFile(x.s1, early("tdx") + body + x.skillLine(x.f.nm, "kb-nxte"));
+  await utimes(x.s1, when, when);
+  assert.equal((await fs.stat(x.s1)).mtimeMs, keep.mtimeMs);
+  const tail = await x.usage.refresh();
+  assert.deepEqual(tail.projects, await x.fresh());
+  // 夹具另一个文件里还有两条 kb-note：改掉末尾这条后从 3 次变 2 次
+  assert.equal(tail.projects["work-desk"].skills.find((s) => s.name === "kb-note").n, 2, "末尾改掉的那条不再算");
+  assert.equal(tail.projects["work-desk"].skills.find((s) => s.name === "kb-nxte").n, 1);
+});
+
+test("增量：同一路径换成另一个文件（大小、修改时间都一样），整份重读", async (t) => {
+  const x = await incrementalFixture(t);
+  const line = (skill) => x.skillLine(x.f.nm, skill);
+  // 两份文件除了中段一个技能名，其余逐字相同、长度相同：只靠两处核对发现不了，要靠认出换了文件
+  const pad = line("grill-me").repeat(6);
+  const when = new Date(Math.floor((NOW - DAY) / 1000) * 1000);
+  await writeFile(x.s1, pad + line("tdd") + pad);
+  await utimes(x.s1, when, when);
+  const keep = await fs.stat(x.s1);
+  assert.equal((await x.usage.refresh()).projects["work-desk"].skills.find((s) => s.name === "tdd").n, 1);
+  const next = x.s1 + ".new";
+  await writeFile(next, pad + line("tdx") + pad);
+  await utimes(next, when, when);
+  await fs.rename(next, x.s1);
+  const swapped = await fs.stat(x.s1);
+  assert.equal(swapped.size, keep.size);
+  assert.equal(swapped.mtimeMs, keep.mtimeMs);
+  assert.notEqual(swapped.ino, keep.ino);
+  const r = await x.usage.refresh();
+  assert.deepEqual(r.projects, await x.fresh());
+  assert.equal(r.projects["work-desk"].skills.some((s) => s.name === "tdd"), false);
 });

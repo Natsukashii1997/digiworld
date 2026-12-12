@@ -62,10 +62,11 @@ test("forProject stale：过期先回上次的并标 stale，后台只查一次�
 
 test("GET /api/projects-space：默认快速读（GitHub 过期先回上次的、标 refreshing），latest=1 与刷新照旧等查完", macOnly(VOLUME_UUID), async () => {
   const seen = [];
-  let stale = true;
+  let stale = true, failed = false;
   const github = {
     async forProject(project, options = {}) {
       seen.push(options);
+      if (failed) return { state: "unknown", repoKey: project.repoKey, message: "合成：上次读取失败", fetchedAt: new Date().toISOString(), cached: true, ...(options.stale && stale ? { stale: true } : {}) };
       return { state: "ok", repoKey: project.repoKey, fetchedAt: new Date().toISOString(), cached: true,
         issues: { state: "ok", items: [], truncated: false }, openPrs: { state: "ok", items: [], truncated: false },
         ...(options.stale && stale ? { stale: true } : {}) };
@@ -88,6 +89,13 @@ test("GET /api/projects-space：默认快速读（GitHub 过期先回上次的�
     const refreshed = await app.call("/projects-space?refresh=1");
     assert.equal(refreshed.body.refreshing, undefined);
     assert.ok(seen.length && seen.every((o) => o.stale === undefined && o.refresh === true), JSON.stringify(seen));
+
+    // 上次读取失败、这次先回旧结果的，同样标 refreshing（DW174-P2-01）
+    failed = true;
+    const failedQuick = await app.call("/projects-space");
+    assert.equal(failedQuick.body.items.find((i) => i.id === "collab").github.state, "error");
+    assert.equal(failedQuick.body.refreshing, true);
+    failed = false;
 
     // GitHub 都没过期时，快速读也不标 refreshing
     stale = false;

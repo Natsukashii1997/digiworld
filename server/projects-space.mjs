@@ -151,7 +151,8 @@ export function createProjectsSpace(repository, {
     } catch {
       return { state: "error", repoKey, message: "GitHub 读取失败" };
     }
-    if (panel.state !== "ok") return { state: "error", repoKey, message: panel.message || "GitHub 读取失败" };
+    // 上次读取失败、这次先回了旧结果的也带 stale：后台重查成功后页面要能自动换上（#174 审查 DW174-P2-01）。
+    if (panel.state !== "ok") return { state: "error", repoKey, message: panel.message || "GitHub 读取失败", ...(panel.stale ? { stale: true } : {}) };
     const issues = issueBreakdown(panel.issues);
     const prs = panel.openPrs?.state === "ok" ? panel.openPrs.items.length : null;
     // 列表只取前 LIMITS 条：读满了标 prsMore / issues.truncated，界面写「20+」，不当成恰好 20（#132）。

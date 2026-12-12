@@ -93,7 +93,8 @@ export const codexSkillsInLine = (record, installed) => codexMentionsInLine(reco
 // 增量读取（#174）：会话记录只往后追加，所以每个文件记住读到哪个字节，下次只读新增部分。
 // 只按整行推进：末尾没有换行的半行不记进度，下次从它开头重读（这一次先按「暂记」算进结果，不会重复计数）。
 // 文件比上次短，或者开头、上次读到处之前各 256 字节跟上次不一样，就当被改写过，整份重读。
-// 前提是会话记录只往后追加：长度不变、只改了中段（两处核对之外）的改写发现不了，要等服务重启后整份重读才纠正。
+// 同一路径换成了别的文件（设备号或 inode 变了）也整份重读。前提是会话记录只往后追加：同一个文件里长度不变、
+// 只改了中段（两处核对之外）的改写发现不了，要等服务重启后整份重读才纠正。
 const CHUNK = 4 << 20, PROBE = 256;
 async function readProbe(handle, position, length) {
   if (length <= 0) return "";
@@ -167,7 +168,7 @@ export function createSkillUsage({
         else if (e.isFile() && e.name.endsWith(".jsonl")) {
           try {
             const info = await filesystem.stat(path);
-            if (info.mtimeMs >= since) out.push({ path, size: info.size, mtimeMs: info.mtimeMs });
+            if (info.mtimeMs >= since) out.push({ path, size: info.size, mtimeMs: info.mtimeMs, dev: info.dev, ino: info.ino });
           } catch {}
         }
       }
@@ -219,14 +220,17 @@ export function createSkillUsage({
     let st = progress.get(file.path);
     // 上次因为归不到名册项目停在第一行的 Codex 会话，名册改了能归上时要接着读，哪怕文件没变。
     const resume = kind === "codex" && st?.stopped && !!(await owner(st.cwd));
-    if (st && st.size === file.size && st.mtimeMs === file.mtimeMs && !resume) return st;
-    if (st && kind === "codex" && st.cwdKnown && !(await owner(st.cwd))) return st;
+    // 归不到名册项目的 Codex 会话不读（汇总时也不算）；能归上时再核对、接着读。
+    if (st && kind === "codex" && st.cwdKnown && !resume && !(await owner(st.cwd))) return st;
     const handle = await filesystem.open(file.path, "r");
     try {
-      if (st && (file.size < st.offset
+      // 先核对再决定沿用（#174 审查 DW174-P1-01）：换了文件（设备号、inode 不同）、变短、开头或读到处之前那段变了，
+      // 都整份重读；大小和修改时间都没变、核对也对上，才原样沿用上次的进度。
+      if (st && (file.dev !== st.dev || file.ino !== st.ino || file.size < st.offset
         || (await readProbe(handle, 0, st.head.length)) !== st.head
         || (await readProbe(handle, st.offset - st.probe.length, st.probe.length)) !== st.probe)) st = null;
-      if (!st) st = { offset: 0, head: "", probe: "", events: new Map(), cwdKnown: false, cwd: undefined, stopped: false };
+      if (st && st.size === file.size && st.mtimeMs === file.mtimeMs && !resume) return st;
+      if (!st) st = { offset: 0, head: "", probe: "", events: new Map(), cwdKnown: false, cwd: undefined, stopped: false, dev: file.dev, ino: file.ino };
       let tail = "";
       if (kind === "claude") {
         const r = await readLinesFrom(handle, st.offset, file.size, claudeLine(st.events));
@@ -280,16 +284,16 @@ export function createSkillUsage({
     const claudeFiles = await recentFiles(claudeRoot, false), codexFiles = await recentFiles(codexRoot, true);
     const live = new Set([...claudeFiles, ...codexFiles].map((f) => f.path));
     for (const path of progress.keys()) if (!live.has(path)) progress.delete(path);
-    // 按文件、按行的先后汇总（来源取第一条有来源的记录，和整份读时一致）；窗口外的旧计数顺手丢掉。
+    // 按文件、按行的先后汇总（来源取第一条有来源的记录，和整份读时一致）。
+    // 窗口外的旧计数先丢掉，不管这个文件这次算不算进结果（DW174-P3-01：归不到项目的 Codex 会话也清）。
+    const prune = (st) => { for (const [k, e] of st.events) if (e.day < sinceDay) st.events.delete(k); };
     const each = async (st, fn) => {
-      for (const [k, e] of st.events) {
-        if (e.day < sinceDay) { st.events.delete(k); continue; }
-        await fn(e);
-      }
+      for (const e of st.events.values()) await fn(e);
       for (const e of st.tailEvents.values()) if (e.day >= sinceDay) await fn(e);
     };
     for (const file of claudeFiles) {
       const st = await sync(file, "claude", owner);
+      prune(st);
       await each(st, async (e) => {
         const id = await owner(e.cwd);
         if (id) bump(result[id].skills, e.name, e.plugin || installed.get(e.name) || "", e.day, e.n, file.path, result[id].sessions);
@@ -297,6 +301,7 @@ export function createSkillUsage({
     }
     for (const file of codexFiles) {
       const st = await sync(file, "codex", owner);
+      prune(st);
       const id = st.cwdKnown ? await owner(st.cwd) : null;
       if (!id) continue;
       await each(st, async (e) => { if (installed.has(e.name)) bump(result[id].codex, e.name, "", e.day, e.n, file.path, null); });
