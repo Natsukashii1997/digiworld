@@ -86,6 +86,39 @@ test("受控执行旧记录：list / status / check / stop 在不接执行适配
   } finally { await app.close(); }
 });
 
+test("受控执行旧记录：终态不被改写；starting 记录 stop 时在调用前取消", async () => {
+  const app = await fixture({ controlledExecution: { clock: () => NOW } });
+  try {
+    const ledger = createLocalCapabilityState(app.repository.directory, {
+      folder: "controlled-execution-ledger", initial: { schema: "controlled-execution-v1", runs: [], closedIds: [] }, validateValue: (v) => v,
+    });
+    const before = await ledger.read();
+    await ledger.write({
+      schema: "controlled-execution-v1", closedIds: [],
+      runs: [run(11, "starting", ["starting"]), run(12, "stopped", ["stopped"]), run(13, "cancelled", ["cancelled"]), run(14, "failed", ["failed"])],
+    }, { expectedSha256: before.sha256, action: "seed", targetRef: "test" });
+    const session = await (await fetch(app.url + "/api/session", { headers: { "x-workbench-client": "1" } })).json();
+    const call = async (action, data) => {
+      const response = await fetch(app.url + "/api/controlled-execution/" + action, {
+        method: "POST", headers: { "x-workbench-token": session.token, "content-type": "application/json" }, body: stringify(data),
+      });
+      return { status: response.status, body: parse(await response.text()) };
+    };
+    const brief = (r) => ({ status: r.status, run: r.run.status, steps: r.run.steps.map((s) => [s.status, s.finishedAt, s.result?.reason ?? null]), stopRequestedAt: r.run.stopRequestedAt });
+    const at = "2026-12-12T08:00:00.000Z";
+
+    for (const [n, status] of [[12, "stopped"], [13, "cancelled"], [14, "failed"]]) {
+      const unchanged = { status, run: status, steps: [[status, null, null]], stopRequestedAt: null };
+      assert.deepEqual(brief((await call("status", { runId: id(n) })).body), unchanged, "status " + status);
+      assert.deepEqual(brief((await call("check", { runId: id(n) })).body), unchanged, "check " + status);
+      assert.deepEqual(brief((await call("stop", { runId: id(n) })).body), unchanged, "stop " + status);
+    }
+    assert.deepEqual(brief((await call("stop", { runId: id(11) })).body),
+      { status: "cancelled", run: "cancelled", steps: [["cancelled", at, "执行者调用前已取消"]], stopRequestedAt: at });
+    assert.deepEqual((await call("list", {})).body.items.map((r) => r.status), ["cancelled", "stopped", "cancelled", "failed"]);
+  } finally { await app.close(); }
+});
+
 test("受控执行服务：缺记录目录时拒绝构造；目录里还没有记录时 list 返回空且说明不能启动", async () => {
   for (const options of [undefined, {}, { directory: "" }])
     assert.throws(() => createControlledExecution(options), (e) => e.code === "SERVICE_INVALID" && e.status === 503);
