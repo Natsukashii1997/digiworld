@@ -1,0 +1,210 @@
+{
+ "status": {
+  "enabled": false,
+  "generation": "initial",
+  "options": {},
+  "draft": {
+   "time": "12:00",
+   "end": "12:30",
+   "tasks": [
+    {
+     "id": "two",
+     "projectId": "p",
+     "agentTargetId": "night-target-caf4c2d0-d91a-44ef-983e-9141b2af74ec",
+     "instruction": "合成第二次",
+     "readFileIds": [
+      "nf-b335630551682c19a781afebcf4d07bf"
+     ],
+     "outputRelativePath": "second.md",
+     "budgetMicrosUsd": 50000
+    }
+   ]
+  },
+  "draftSha256": "4d9625d7f9dd7b59526fa3e8b10bb4e4cf6e9a27216dc8351c832520dd83555e",
+  "running": [],
+  "requiredAgent": "Claude Code >=2.1.286 + macOS Seatbelt",
+  "budgetMeaning": "USD执行停止阈值；账单未核验"
+ },
+ "history": {
+  "items": [
+   {
+    "operationId": "04e00092-95ff-44ad-8f40-c6bc84f97962",
+    "action": "night-run",
+    "targetRef": "night/2026-10-04",
+    "at": "2026-10-04T04:01:00.000Z",
+    "startedAt": "2026-10-04T04:01:00.000Z",
+    "nightDate": "2026-10-04",
+    "taskId": null,
+    "agentTargetId": null,
+    "projectId": null,
+    "sourceOperationId": "f0f0c854-8954-433e-a0de-5aa32c95b9ad",
+    "status": "verified",
+    "outputArtifactRef": "04e00092-95ff-44ad-8f40-c6bc84f97962/output.md",
+    "outputSha256": "3022eeed7d8fadba5b4cb569e1ed2a676b2600dd9c023bd3f136ab186fed530c",
+    "outputFingerprint": "16777232:294782715:1797016123548.8237:501:384:1797016123548.9207:1797016123548.9207:119",
+    "costMicrosUsd": 1000,
+    "costSource": "cli-client-estimate",
+    "stopped": true,
+    "billedCost": null,
+    "durationMs": 0,
+    "process": null
+   },
+   {
+    "operationId": "ac03a590-b770-4b93-82e1-130389344678",
+    "action": "task",
+    "targetRef": "night-task/04e00092-95ff-44ad-8f40-c6bc84f97962/one",
+    "at": "2026-10-04T04:01:00.000Z",
+    "startedAt": "2026-10-04T04:01:00.000Z",
+    "nightDate": "2026-10-04",
+    "taskId": "one",
+    "agentTargetId": "night-target-caf4c2d0-d91a-44ef-983e-9141b2af74ec",
+    "projectId": "p",
+    "sourceOperationId": "04e00092-95ff-44ad-8f40-c6bc84f97962",
+    "status": "verified",
+    "costMicrosUsd": 1000,
+    "stopped": true,
+    "billedCost": null,
+    "durationMs": 0,
+    "outputArtifactRef": "ac03a590-b770-4b93-82e1-130389344678/output.md",
+    "outputSha256": "8170827ec98dfafba29555b9fc3fc4032bf00936c3cd35865a0f0284e26be4c0",
+    "outputFingerprint": "16777232:294782680:1797016123521.3296:501:384:1797016123521.4514:1797016123521.4514:18",
+    "process": {
+     "pid": 90011,
+     "processGroup": 90011,
+     "sessionId": "032d505c-1368-40a6-9fad-3c91ce5ab48c"
+    }
+   },
+   {
+    "operationId": "f0f0c854-8954-433e-a0de-5aa32c95b9ad",
+    "action": "approval",
+    "targetRef": "night/plan",
+    "at": "2026-10-04T04:01:00.000Z",
+    "startedAt": null,
+    "nightDate": null,
+    "taskId": null,
+    "agentTargetId": null,
+    "projectId": null,
+    "sourceOperationId": null,
+    "status": "verified",
+    "stopped": false,
+    "durationMs": null,
+    "process": null
+   }
+  ]
+ },
+ "targets": {
+  "items": [
+   {
+    "id": "night-target-caf4c2d0-d91a-44ef-983e-9141b2af74ec",
+    "projectId": "p",
+    "projectPath": "/private/var/folders/19/41dqp8kj55x991m3vjqpxthc0000gn/T/gen-night-v1-DjIyMR/project",
+    "programPath": "/private/var/folders/19/41dqp8kj55x991m3vjqpxthc0000gn/T/gen-night-v1-DjIyMR/program/claude/versions/2.1.286",
+    "version": "2.1.286",
+    "files": [
+     {
+      "id": "nf-b335630551682c19a781afebcf4d07bf",
+      "path": "README.md"
+     }
+    ],
+    "adoption": "待真实执行验收"
+   }
+  ]
+ },
+ "morning-reports": {
+  "items": [
+   {
+    "operationId": "04e00092-95ff-44ad-8f40-c6bc84f97962",
+    "artifactRef": "04e00092-95ff-44ad-8f40-c6bc84f97962/output.md",
+    "nightDate": "2026-10-04",
+    "receipt": {
+     "status": "verified",
+     "outputArtifactRef": "04e00092-95ff-44ad-8f40-c6bc84f97962/output.md",
+     "outputSha256": "3022eeed7d8fadba5b4cb569e1ed2a676b2600dd9c023bd3f136ab186fed530c",
+     "outputFingerprint": "16777232:294782715:1797016123548.8237:501:384:1797016123548.9207:1797016123548.9207:119",
+     "costMicrosUsd": 1000,
+     "costSource": "cli-client-estimate",
+     "stopped": true,
+     "billedCost": null,
+     "durationMs": 0
+    },
+    "tasks": [
+     {
+      "taskId": "one",
+      "operationId": "ac03a590-b770-4b93-82e1-130389344678",
+      "status": "verified",
+      "outputArtifactRef": "ac03a590-b770-4b93-82e1-130389344678/output.md",
+      "stopped": true,
+      "exitCode": null,
+      "durationMs": 0,
+      "costMicrosUsd": 1000
+     }
+    ],
+    "at": "2026-10-04T04:01:00.000Z"
+   }
+  ]
+ },
+ "draft-history": {
+  "items": [
+   {
+    "operationId": "a233b984-387b-4c6d-a13a-9918940ca616",
+    "at": "2026-10-04T04:01:00.000Z",
+    "draft": {
+     "time": "12:00",
+     "end": "12:10",
+     "tasks": [
+      {
+       "id": "one",
+       "projectId": "p",
+       "agentTargetId": "night-target-caf4c2d0-d91a-44ef-983e-9141b2af74ec",
+       "instruction": "合成分析",
+       "readFileIds": [
+        "nf-b335630551682c19a781afebcf4d07bf"
+       ],
+       "outputRelativePath": "report.md",
+       "budgetMicrosUsd": 100000
+      }
+     ]
+    },
+    "previousDraft": null
+   },
+   {
+    "operationId": "fbff2e9a-79b0-4fc5-a6d8-f10e3a0c157e",
+    "at": "2026-10-04T04:01:00.000Z",
+    "draft": {
+     "time": "12:00",
+     "end": "12:30",
+     "tasks": [
+      {
+       "id": "two",
+       "projectId": "p",
+       "agentTargetId": "night-target-caf4c2d0-d91a-44ef-983e-9141b2af74ec",
+       "instruction": "合成第二次",
+       "readFileIds": [
+        "nf-b335630551682c19a781afebcf4d07bf"
+       ],
+       "outputRelativePath": "second.md",
+       "budgetMicrosUsd": 50000
+      }
+     ]
+    },
+    "previousDraft": {
+     "time": "12:00",
+     "end": "12:10",
+     "tasks": [
+      {
+       "id": "one",
+       "projectId": "p",
+       "agentTargetId": "night-target-caf4c2d0-d91a-44ef-983e-9141b2af74ec",
+       "instruction": "合成分析",
+       "readFileIds": [
+        "nf-b335630551682c19a781afebcf4d07bf"
+       ],
+       "outputRelativePath": "report.md",
+       "budgetMicrosUsd": 100000
+      }
+     ]
+    }
+   }
+  ]
+ }
+}
