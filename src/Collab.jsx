@@ -2,7 +2,6 @@ import { copyText } from './data-flight.js';
 import React, {useEffect,useRef,useState} from "react";
 import {request} from "./api.js";
 import { sha256Hex } from "./collab.js";
-import "./collab.css";
 const STATE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 // 复制成功之后才写留痕；写入失败时保留同一 ID，可补记而不必再复制（服务端按 ID 去重）。
 export function usePromptCopy({ adoptState, notify, onRecorded, successMessage = "口令已复制，已计入操作留痕" }) {

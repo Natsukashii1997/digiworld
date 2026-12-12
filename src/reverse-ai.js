@@ -1,7 +1,5 @@
 import {filterRelayText} from './relay-prompt.js';
 export const EXECUTORS = ['codex','claude','rea'];
-export const EXECUTOR_NAMES = {codex:'Codex',claude:'Claude Code',rea:'仅 REA 取证'};
-export const REA_READ_TOOLS = ['analyze_javascript_application','inspect_analysis_view','trace_application_feature','list_browser_targets','analyze_web_bundle'];
 const fail=message=>{throw Object.assign(new Error('AI结果无效：'+message),{kind:'result',status:400});};
 function exact(o,keys){if(!o||typeof o!=='object'||Array.isArray(o)||Object.keys(o).length!==keys.length||Object.keys(o).some(k=>!keys.includes(k)))fail('字段不符合约定');}
 function text(value,max,label){if(typeof value!=='string'||!value.trim()||value.length>max||/[\x00-\x08\x0b-\x1f\x7f]/.test(value))fail(label);}
@@ -26,13 +24,6 @@ function result(value,normalize){
  text(value.pack,100000,'任务包为空或过长');const pack=filterRelayText(value.pack);
  if(!normalize&&pack.text!==value.pack)fail('任务包仍含凭据');
  return {conclusions,unknowns,pack:pack.text,...(clues===undefined?{}:{clues})};
-}
-export function parseAiResult(raw){
- if(typeof raw!=='string'||raw.length>200000)fail('输出超过上限');
- const match=raw.trim().match(/^```json\s*\n([\s\S]*?)\n```$/);
- if(!match)fail('最终输出必须只有一个JSON代码块');
- let value;try{value=JSON.parse(match[1]);}catch{fail('JSON无法解析');}
- return result(value,true);
 }
 export const validateAiResult=value=>result(value,false);
 export function packTargetMatches(version,target){

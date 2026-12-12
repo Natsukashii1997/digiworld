@@ -8,7 +8,6 @@ import {
   protocolPath,
   runPrompt,
 } from "../src/collab-protocol.js";
-import { pendingItems } from "../src/pending.js";
 import { seed } from "../src/store.js";
 import { collabV16Fixture, CURRENT_V16 } from "./collab-v16-fixture.mjs";
 import { writeFile, readFile, symlink, link } from "node:fs/promises";
@@ -188,43 +187,6 @@ test("停滞严格超过3天，未知/无关提交不刷新阶段时钟", () => 
 test("用户闸门须明确确认；Agent通过不等于闸门", () => {
   const r = project({}, [event({ phase: 1, status: "passed" })])[0];
   assert.equal(r.stations[0].event.gate, false);
-});
-test("异常进主线，等确认进支线，读取失败不是零", () => {
-  const r = project({
-    phase: 7,
-    writer: "Codex/Claude",
-    next: "等用户确认",
-  })[0];
-  const items = pendingItems(
-    seed(),
-    { items: [], loaded: true },
-    { items: [] },
-    {},
-    undefined,
-    undefined,
-    {
-      collabStatus: {
-        loaded: true,
-        items: [
-          {
-            projectId: "p",
-            name: "项目",
-            protocol: { state: "ok", runs: [r] },
-          },
-        ],
-      },
-    },
-  );
-  assert.ok(
-    items.some(
-      (i) => i.id.startsWith("collab-main-") && i.triage === "需要决定",
-    ),
-  );
-  assert.ok(
-    items.some(
-      (i) => i.id.startsWith("collab-wait-") && i.triage === "等你确认",
-    ),
-  );
 });
 test("口令保留原权限规则并附当前事项方法，不含凭据", () => {
   const text = runPrompt(

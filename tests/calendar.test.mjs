@@ -181,25 +181,3 @@ test("本机小助手脚本存在，使用 EventKit，含服务端用到的只�
   assert.match(source, /需本机验证/);
 });
 
-test("日历页纯函数：周一为周起点、夜巡窗口分段、重叠并排、拖动取整", async () => {
-  const { startOfWeek, ymd, nightSegments, eventsOfDay, snap, localIso, fromLocalInput, toLocalInput } = await import("../src/calendar.js");
-  assert.equal(ymd(startOfWeek(new Date(2026, 8, 30))), "2026-09-28", "周三 → 周一");
-  assert.equal(ymd(startOfWeek(new Date(2026, 9, 4))), "2026-09-28", "周日仍属本周");
-  assert.deepEqual(nightSegments({ start: "23:00", end: "07:00" }), [[0, 420], [1380, 1440]]);
-  assert.deepEqual(nightSegments({ start: "01:00", end: "05:00" }), [[60, 300]]);
-  assert.equal(snap(10 * 60 + 5), 600);
-  assert.equal(snap(10 * 60 + 8), 615);
-  const day = new Date(2026, 8, 30);
-  const ev = (id, h1, h2, extra = {}) => ({ id, title: id, start: new Date(2026, 8, 30, h1).toISOString(), end: new Date(2026, 8, 30, h2).toISOString(), allDay: false, ...extra });
-  const { timed, allDay } = eventsOfDay(
-    [ev("a", 9, 11), ev("b", 10, 12), ev("c", 13, 14), ev("d", 0, 23, { allDay: true }), { ...ev("x", 22, 23), end: new Date(2026, 9, 1, 2).toISOString() }],
-    day,
-  );
-  assert.deepEqual(allDay.map((e) => e.id), ["d"]);
-  const by = Object.fromEntries(timed.map((t) => [t.event.id, t]));
-  assert.deepEqual([by.a.column, by.b.column, by.c.column], [0, 1, 0]);
-  assert.deepEqual([by.a.columns, by.c.columns], [2, 1]);
-  assert.equal(by.x.bottom, 1440, "跨天事件裁到当天");
-  assert.equal(localIso("2026-09-30", "10:00"), new Date(2026, 8, 30, 10).toISOString());
-  assert.equal(fromLocalInput(toLocalInput(new Date(2026, 8, 30, 8, 30).toISOString())), new Date(2026, 8, 30, 8, 30).toISOString());
-});

@@ -664,8 +664,6 @@ export function specimenRows(state) {
     })),
   ];
 }
-export const recipeThreshold = (state) =>
-  state.reverseSettings?.threshold ?? 90;
 const sample = (type, rea = false) => ({
   recipe: {
     version: 1,

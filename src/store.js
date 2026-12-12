@@ -148,42 +148,6 @@ export async function readState() {
     r.onerror = () => reject(r.error);
   });
 }
-export async function writeState(state, { initialize = false } = {}) {
-  const database = await db();
-  return new Promise((resolve, reject) => {
-    const t = database.transaction("state", "readwrite");
-    const records = t.objectStore("state");
-    const request = records.get("workspace");
-    let result;
-    let conflict;
-    request.onsuccess = () => {
-      const stored = request.result;
-      if (initialize && stored) {
-        result = stored;
-        return;
-      }
-      if ((stored?.revision ?? 0) !== (state.revision ?? 0)) {
-        conflict = new Error(
-          "另一个页面已更新工作台。本次没有覆盖数据；请先复制未保存内容，再刷新页面。",
-        );
-        t.abort();
-        return;
-      }
-      result = { ...state, revision: (stored?.revision ?? 0) + 1 };
-      try {
-        records.put(result, "workspace");
-      } catch {
-        conflict = new Error(
-          "保存失败，请检查浏览器存储空间和权限。原数据未改变。",
-        );
-        t.abort();
-      }
-    };
-    t.oncomplete = () => resolve(result);
-    t.onerror = () => reject(new Error("保存失败，浏览器存储空间可能不足"));
-    t.onabort = () => reject(conflict || new Error("保存中断，请重试"));
-  });
-}
 export const seed = () => ({
   assets: [
     {

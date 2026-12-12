@@ -144,15 +144,3 @@ export function searchWorkspace(state, query) {
   return { words, assets, archived, notes, references, projects, scrolls, reverse };
 }
 
-// 资产库标签筛选：只统计未归档资产的当前版本，按使用数量、再按名称排序。
-export function tagCounts(assets) {
-  const counts = new Map();
-  for (const a of assets) {
-    if (a.archived) continue;
-    for (const tag of new Set(current(a).tags))
-      counts.set(tag, (counts.get(tag) || 0) + 1);
-  }
-  return [...counts].sort(
-    (a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "zh"),
-  );
-}

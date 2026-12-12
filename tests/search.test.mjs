@@ -1,13 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { seed, makeAsset, revise, current } from "../src/store.js";
-import {
-  terms,
-  assetHit,
-  searchAssets,
-  searchWorkspace,
-  tagCounts,
-} from "../src/search.js";
+import { terms, assetHit, searchAssets, searchWorkspace } from "../src/search.js";
 
 function workspace() {
   const s = seed();
@@ -127,11 +121,6 @@ test("缺少扫描连接的旧主库也能搜索", () => {
   assert.equal(searchWorkspace(s, "周报").projects.length, 0);
 });
 
-test("标签统计只算未归档资产当前版本，按数量再按名称排序", () => {
-  const { s } = workspace();
-  s.assets[2] = { ...s.assets[2], versions: [{ ...current(s.assets[2]), tags: ["归档专用"] }] };
-  assert.deepEqual(tagCounts(s.assets), [["写作", 2], ["复盘", 1]]);
-});
 
 test("按版本对象缓存，重复搜索结果稳定", () => {
   const { prompt } = workspace();
