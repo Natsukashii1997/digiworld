@@ -26,7 +26,7 @@ import { ProjectRules } from "./RuleInstall.jsx";
 import { GithubBlock, useGithubPanel } from "./ProjectGithub.jsx";
 import { STAGES, linkText } from "./collab.js";
 import { usePromptCopy } from "./Collab.jsx";
-import { SlotDesk, LoadoutDialog, ManualNext, deskRows } from "./ProjectDesk.jsx";
+import { SlotDesk, ManualNext, deskRows } from "./ProjectDesk.jsx";
 import { relayDesk, relayDeskSection } from "./relay-desk.js";
 import {
   sortSaveItems,
@@ -586,7 +586,7 @@ function ReadScreen(props) {
             </div>
             {desk.inbox.length > 0 && (
               <div className="pj-waiting">
-                <SlotDesk rows={desk} projectId={item.projectId} projectName={item.name} adoptState={adoptState} notify={notify} onLoadout={props.onLoadout} />
+                <SlotDesk rows={desk} projectId={item.projectId} projectName={item.name} adoptState={adoptState} notify={notify} />
               </div>
             )}
           </div>
@@ -635,8 +635,7 @@ export function ProjectsV16({
     [fold, setFold] = useState(null),
     [daily, setDaily] = useState({ items: [], error: "" }),
     [flight, setFlight] = useState(null),
-    [collection, setCollection] = useState({ notes: [], state: "loading" }),
-    [loadoutFor, setLoadoutFor] = useState(null);
+    [collection, setCollection] = useState({ notes: [], state: "loading" });
   // 收件里的收藏标题与正文来自收藏库；没读到时不把收藏当成已删除，也不让口令漏带。
   useEffect(() => {
     let active = true;
@@ -898,7 +897,6 @@ export function ProjectsV16({
             notify={notify}
             onDetails={() => setSelectedId(shown.projectId)}
             onTeam={() => setTeamFor({ id: shown.projectId, name: shown.name })}
-            onLoadout={() => setLoadoutFor({ id: shown.projectId, name: shown.name })}
             onRecheck={() => { refreshProjectStatus(); loadDaily(); }}
           />
         )}
@@ -1212,19 +1210,8 @@ export function ProjectsV16({
             projectName={teamFor.name}
             adoptState={adoptState}
             notify={notify}
-            onLoadout={() => { setTeamFor(null); setLoadoutFor(teamFor); }}
           />
         </Dialog>
-      )}
-      {loadoutFor && (
-        <LoadoutDialog
-          state={state}
-          projectId={loadoutFor.id}
-          projectName={loadoutFor.name}
-          adoptState={adoptState}
-          notify={notify}
-          onClose={() => setLoadoutFor(null)}
-        />
       )}
       {settings && <Dialog title="项目空间设置" drawer onClose={closeSettings}><ProjectSettings state={state} adoptState={adoptState} notify={notify} onBusyChange={v=>{settingsBusy.current=v;}}/></Dialog>}
       {help && (
