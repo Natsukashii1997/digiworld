@@ -77,45 +77,6 @@ export function createKnowledgeConnections(
     return { source, scan };
   };
   return {
-    async capture(input) {
-      shape(input, ["sourceId", "scanId", "path", "expectedSha256"]);
-      if (!/^[a-f0-9]{64}$/.test(input.expectedSha256))
-        throw failure("所选资料指纹无效");
-      const captured = await repository.withSnapshot({}, (state) => {
-        const { source, scan } = current(state, input);
-        if (source.kind === "feishu")
-          throw failure("飞书来源仅支持只读检索，不进入本机整理或写回链路", 403);
-        const selected = scan.files.get(input.path);
-        if (!selected)
-          throw failure("资料不在本次允许读取的清单中，请重新扫描", 403);
-        return { source, scan, selected };
-      });
-      // Do not keep the repository queue while reading the file. A disconnect
-      // must be able to invalidate the in-flight capture before it returns.
-      const document = await files.read(captured.source, captured.selected);
-      return repository.withSnapshot({}, (state) => {
-        const active = current(state, input);
-        if (
-          active.scan !== captured.scan ||
-          active.source.generation !== captured.source.generation ||
-          active.source.root !== captured.source.root ||
-          active.source.identity !== captured.source.identity
-        )
-          throw failure("整理期间来源已变化，请重新选择资料", 409);
-        if (document.sha256 !== input.expectedSha256)
-          throw failure("资料内容已变化，请重新阅读后加入整理", 409);
-        return {
-          sourceId: captured.source.id,
-          sourceName: captured.source.name,
-          root: captured.source.root,
-          identity: captured.source.identity,
-          generation: captured.source.generation,
-          ...captured.selected,
-          sha256: document.sha256,
-          readAt: new Date(clock()).toISOString(),
-        };
-      });
-    },
     async connect(input) {
       shape(input,["name","kind","root","confirmed","expectedRevision"]);
       if(!["obsidian","markdown"].includes(input.kind))throw failure("请选择本地 Obsidian 或 Markdown 来源");

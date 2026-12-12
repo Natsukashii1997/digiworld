@@ -1,5 +1,7 @@
 # K02 · 来源变化影响与重新整理 v0.17
 
+> 已下线：写接口 2026-11-20 封口回 410（#111）；重新整理的预览、创建、恢复实现 2026-12-12 删除（#163）。留下 `POST /api/knowledge/maintenance/impact`（来源变化影响检查）。下文是历史契约，只供追溯。
+
 状态：ROADMAP 1.4本地工程验收通过，待Claude独立复核与第一阶段真人验收（输入WB-20260929-45，认领46/47，交接48）。详见[QA-v0.17.md](QA-v0.17.md)。start_head `817b2949ffbaeccae97b610691f2b78c35acb0c0`；当前有效基线为[Claude D-S3 157文件指纹](docs/agents/handoffs/2026-09-29-claude-1.3-ds3-code-baseline.sha256)，历史/tmp基线不再依赖。不提交、推送或公网部署。
 
 ## 可观察结果

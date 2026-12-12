@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { randomUUID } from "node:crypto";
 import { openRepository } from "../server/repository.mjs";
 import { createKnowledgeFiles } from "../server/knowledge-files.mjs";
 import { createKnowledgeConnections } from "../server/knowledge-connections.mjs";
@@ -12,6 +13,13 @@ import {
   compilationHash,
   manifestHash,
 } from "../server/knowledge-compilation-schema.mjs";
+
+const version = (candidate, receivedAt) => ({
+  id: randomUUID(),
+  receivedAt,
+  sha256: compilationHash(candidate),
+  candidate,
+});
 
 async function fixture(run) {
   const base = await mkdtemp(join(tmpdir(), "guiji-compile-store-"));
@@ -36,32 +44,25 @@ async function fixture(run) {
       confirmed: true,
       expectedRevision: 1,
     });
-    const sourceId = connected.connections.knowledgeSources[0].id;
-    const scan = await knowledge.scan({ sourceId });
-    const document = await knowledge.read({
-      sourceId,
-      scanId: scan.scanId,
-      path: "source.md",
-    });
-    const compiler = createKnowledgeCompilation(repository, {
-      knowledge,
-      files,
-    });
-    const created = await compiler.create({
-      question: "整理合成资料",
-      selections: [
-        {
-          sourceId,
-          scanId: scan.scanId,
-          path: "source.md",
-          expectedSha256: document.sha256,
-        },
-      ],
-      confirmed: true,
+    const source = connected.connections.knowledgeSources[0];
+    // 整理任务的创建与候选接收已下线（#163）：按原来的形状直接造一条任务和一个候选版本，
+    // 经备份合并（现役路径）装入主库。
+    const { selected, document } = await files.current(source, "source.md");
+    const task = {
+      schema: 1,
+      id: randomUUID(),
       requestId: "store-request",
-      expectedRevision: connected.revision,
-    });
-    const task = created.state.knowledgeTasks[0];
+      question: "整理合成资料",
+      createdAt: "2026-11-10T08:00:00.000Z",
+      evidence: [{
+        id: randomUUID(), sourceId: source.id, sourceName: source.name, root: source.root,
+        identity: source.identity, generation: source.generation, ...selected,
+        sha256: document.sha256, readAt: "2026-11-10T08:00:00.000Z",
+      }],
+      candidates: [],
+      archived: false,
+    };
+    task.manifestHash = manifestHash(task);
     const candidate = {
       schema: 1,
       taskId: task.id,
@@ -80,16 +81,16 @@ async function fixture(run) {
       unknowns: [],
       relations: [],
     };
-    const received = await compiler.receive({
-      taskId: task.id,
-      candidate,
-      expectedRevision: created.state.revision,
-    });
+    const backup = structuredClone(connected);
+    backup.knowledgeTasks = [{ ...task, candidates: [version(candidate, "2026-11-10T08:01:00.000Z")] }];
+    const preview = await repository.previewImport(backup);
+    const received = await repository.importBackup(backup, preview.token);
+    const compiler = createKnowledgeCompilation(repository, { files });
     await run({
       base,
       repository,
       compiler,
-      received: received.state,
+      received,
       task,
       candidate,
       open,
@@ -121,14 +122,6 @@ test("知识任务和候选重启后可读；恢复到空主库保留历史但�
       (await compiler.check({ taskId: f.task.id })).status,
       "revoked",
     );
-    await assert.rejects(
-      compiler.receive({
-        taskId: f.task.id,
-        candidate: f.candidate,
-        expectedRevision: state.revision,
-      }),
-      { status: 409 },
-    );
   }));
 
 test("备份合并追加新任务与兼容候选；旧备份不回退版本或归档", () =>
@@ -139,19 +132,16 @@ test("备份合并追加新任务与兼容候选；旧备份不回退版本或�
     assert.equal(firstPreview.summary.added.knowledgeTasks, 1);
     const first = await target.importBackup(f.received, firstPreview.token);
     assert.deepEqual(first.knowledgeTasks, f.received.knowledgeTasks);
-    const second = await f.compiler.receive({
-      taskId: f.task.id,
-      candidate: { ...f.candidate, summary: "第二版" },
-      expectedRevision: f.received.revision,
-    });
-    const archived = await f.compiler.archive({
-      taskId: f.task.id,
-      expectedRevision: second.state.revision,
-    });
-    const preview = await target.previewImport(archived.state);
+    // 之后的备份：同一任务多了第二个候选版本，并已归档。
+    const archived = structuredClone(f.received);
+    archived.knowledgeTasks[0].candidates.push(
+      version({ ...f.candidate, summary: "第二版" }, "2026-11-10T08:02:00.000Z"),
+    );
+    archived.knowledgeTasks[0].archived = true;
+    const preview = await target.previewImport(archived);
     assert.equal(preview.summary.knowledgeVersions, 1);
-    const merged = await target.importBackup(archived.state, preview.token);
-    assert.deepEqual(merged.knowledgeTasks, archived.state.knowledgeTasks);
+    const merged = await target.importBackup(archived, preview.token);
+    assert.deepEqual(merged.knowledgeTasks, archived.knowledgeTasks);
     const oldPreview = await target.previewImport(f.received);
     const older = await target.importBackup(f.received, oldPreview.token);
     assert.deepEqual(older.knowledgeTasks, merged.knowledgeTasks);
@@ -193,7 +183,7 @@ test("备份拒绝同任务身份变更、候选分叉和请求身份分叉，�
     }
   }));
 
-test("通用保存不能创建、删除、篡改或归档整理历史，专用事务也不能回退历史", () =>
+test("通用保存不能创建、删除、篡改或归档整理历史", () =>
   fixture(async (f) => {
     const before = await f.repository.read();
     const empty = await f.open("generic-initial");
@@ -222,32 +212,6 @@ test("通用保存不能创建、删除、篡改或归档整理历史，专用�
       await assert.rejects(f.repository.write(changed), /专用操作/);
       assert.deepEqual(await f.repository.read(), before);
     }
-    await assert.rejects(
-      f.repository.updateKnowledge(() => [], {
-        expectedRevision: before.revision,
-      }),
-      { status: 400 },
-    );
-    await assert.rejects(
-      f.repository.updateKnowledge(
-        (tasks) => tasks.map((task) => ({ ...task, candidates: [] })),
-        { expectedRevision: before.revision },
-      ),
-      { status: 400 },
-    );
-    assert.deepEqual(await f.repository.read(), before);
-    const archived = await f.compiler.archive({
-      taskId: f.task.id,
-      expectedRevision: before.revision,
-    });
-    await assert.rejects(
-      f.repository.updateKnowledge(
-        (tasks) => tasks.map((task) => ({ ...task, archived: false })),
-        { expectedRevision: archived.state.revision },
-      ),
-      { status: 400 },
-    );
-    assert.deepEqual(await f.repository.read(), archived.state);
   }));
 
 test("缺 knowledgeTasks 的旧版快照仍合法，导入不替换当前知识连接", () =>
