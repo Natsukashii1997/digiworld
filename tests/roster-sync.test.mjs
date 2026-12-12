@@ -8,10 +8,8 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { openRepository } from "../server/repository.mjs";
 import { createRosterSync, inspectRosterPath, rosterRecordId } from "../server/roster-sync.mjs";
-import { createRelaySessions } from "../server/relay-sessions.mjs";
 import { startServer } from "../server/http.mjs";
 import { seed } from "../src/store.js";
-import { CURRENT_SAMPLE } from "./project-status-fixture.mjs";
 
 const UUID = "11111111-2222-3333-4444-555555555555";
 const ids = Array.from({ length: 16 }, (_, i) => `p${String(i + 1).padStart(2, "0")}`);
@@ -165,27 +163,6 @@ test("记录 ID：名册 id 合规就用 roster-<id>，带点号改用摘要；�
   assert.deepEqual(found, { repoKey: "tester/p01", branch: "main", kind: "Git" });
   assert.deepEqual(await inspectRosterPath(join(f.work, "p02"), { volumeUuid: async () => UUID }), {}, "认不出是项目就留空");
   assert.deepEqual(await inspectRosterPath(join(f.work, "不存在"), { volumeUuid: async () => UUID }), {});
-});
-
-test("下游：接力包按派生登记读到项目 CURRENT 的唯一下一步", async (t) => {
-  const f = await setup(t);
-  const project = join(f.real, "p01");
-  await fs.writeFile(join(project, "CURRENT.md"), CURRENT_SAMPLE);
-  // 名册写真实路径，接力会话的 cwd 也是它；roots 取旧扫描目录。
-  await fs.writeFile(f.rosterPath, JSON.stringify({ projects: [{ id: "p01", name: "项目p01", path: project }] }));
-  await f.repository.updateConnections(() => connections([], [f.real]));
-  assert.equal((await createRosterSync(f.repository, { rosterPath: f.rosterPath, inspect: noInspect }).sync()).state, "updated");
-
-  const home = join(f.real, "home"), at = "2026-10-05T04:12:00.000Z";
-  const sessions = join(home, ".claude/projects/p");
-  await fs.mkdir(sessions, { recursive: true });
-  const line = (uuid, parentUuid, role, text) => JSON.stringify({ timestamp: at, uuid, parentUuid, type: role, cwd: project, message: { role, content: text } });
-  await fs.writeFile(join(sessions, "s.jsonl"), [line("u", null, "user", "目标"), line("a", "u", "assistant", "结果")].join("\n"));
-  const relay = createRelaySessions({ home, clock: () => new Date(at), getWorkspace: () => f.repository.read() });
-  const list = await relay.list({ pageId: "fixture-page-00000001" });
-  const prepared = await relay.prepare({ pageId: "fixture-page-00000001", id: list.sessions[0].id });
-  assert.equal(prepared.nextStatus, "ok");
-  assert.match(prepared.prompt, /项目唯一下一步：Claude 读回 12 并合入/);
 });
 
 test("启动时同步：只在打开开关时按名册派生一次（测试起的服务默认不同步）", async (t) => {

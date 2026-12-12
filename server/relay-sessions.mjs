@@ -1,17 +1,12 @@
 // 点击后才读取；只在内存保存不透明ID与文件索引，无主库/备份/模型调用。
 import fs from "node:fs/promises";
 import { constants } from "node:fs";
-import {
-  resolveProjectRoot,
-  readCurrentFile,
-  parseCurrentStatus,
-} from "./project-status.mjs";
 import { homedir } from "node:os";
 import { join, resolve, relative, sep, isAbsolute } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { buildRelayPrompt, buildWorkHandoffPrompt, filterRelayText } from "../src/relay-prompt.js";
+import { filterRelayText } from "../src/relay-prompt.js";
 import { desktopAgent } from "../src/desktop-agents.js";
 import { inspectAppIdentity } from "./agent-programs.mjs";
 const exec = promisify(execFile);
@@ -201,23 +196,11 @@ export function createRelaySessions({
   clock = () => new Date(),
   openApplication = (path) => exec("/usr/bin/open", [path], { timeout: 5000 }),
   getAgents = () => [],
-  getWorkspace = () => ({ connections: {} }),
-  projectReader = async (project, connections) => {
-    const resolved = await resolveProjectRoot(project, connections);
-    if (resolved.error) return { state: "unreadable" };
-    const file = await readCurrentFile(resolved.canonical, "CURRENT.md");
-    if (file.state !== "read" || file.truncated) return { state: "unreadable" };
-    return {
-      state: "ok",
-      next: parseCurrentStatus(file.text).fields?.next || "",
-    };
-  },
 } = {}) {
   const roots = {
     "claude-code": join(home, ".claude/projects"),
     codex: join(home, ".codex/sessions"),
   };
-  const revoked = new Map();
   const pages = new Map(),
     busy = new Set();
   const assertActive = (key, holder) => {
@@ -414,8 +397,6 @@ export function createRelaySessions({
   async function single(k, fn) {
     pageKey(k);
     expire();
-    if (revoked.has(k))
-      throw relayFailure("已离开接力页，索引已丢弃，请重新进入");
     if (busy.has(k)) throw relayFailure("接力读取正在进行，请稍候");
     busy.add(k);
     try {
@@ -425,8 +406,6 @@ export function createRelaySessions({
     }
   }
   function expire() {
-    for (const [key, at] of revoked)
-      if (now().getTime() - at > 30 * 60 * 1000) revoked.delete(key);
     for (const [k, v] of pages)
       if (now().getTime() - v.at > 30 * 60 * 1000) pages.delete(k);
   }
@@ -504,15 +483,11 @@ export function createRelaySessions({
         assertActive(pageId,holder);return {valid:true};
       });
     },
-    async history({pageId,id}={}) { return this.prepare({pageId,id,format:'history'}); },
-    async prepare({ pageId, id, format = "legacy", depth = "recent", evidenceRefs = [], currentState = {} } = {}) {
-      if (!["legacy","work","history"].includes(format) || !["recent","extended"].includes(depth)) throw relayFailure("接力材料范围无效");
-      if(!Array.isArray(evidenceRefs)||evidenceRefs.length>12||evidenceRefs.some(e=>!e||!['message','source_compaction'].includes(e.kind)||!Number.isSafeInteger(e.ordinal)||e.ordinal<0||!Number.isSafeInteger(e.start)||e.start<0||!Number.isSafeInteger(e.end)||e.end<=e.start||e.end-e.start>2000))throw relayFailure('历史片段范围无效');
-      if(!currentState||Array.isArray(currentState)||typeof currentState!=='object'||Object.entries(currentState).some(([k,v])=>!['goal','decisions','nextStep'].includes(k)||typeof v!=='string'||v.length>2000))throw relayFailure('本次确认状态无效，每项最多2000字');
+    // 可读历史：按列表里的索引重新读取会话，只给文字并隐去疑似凭据。接力包（prepare）与离页清理（clear）已下线，随 #170 删除。
+    async history({ pageId, id } = {}) {
       if (typeof id !== "string" || !/^[a-f0-9]{64}$/.test(id))
         throw relayFailure("会话ID无效");
       return single(pageId, async () => {
-        expire();
         const holder = pages.get(pageId),
           entry = holder?.index.get(id);
         if (!entry) throw relayFailure("会话索引已丢弃，请重新找会话");
@@ -528,60 +503,11 @@ export function createRelaySessions({
         if (parsed.damaged) throw relayFailure("会话格式损坏，请重新找会话");
         if (!parsed.messages.length && !parsed.sourceSummaries.length)
           throw relayFailure("这段会话没有可读取的文本");
-        const historyFile = `接力可读历史-${id.slice(0,12)}.md`;
-        if(format==='history') {
-          let redactions=0;const safe=v=>{const r=filterRelayText(v);redactions+=r.count;return r.text;};
-          const content=`# 可读历史 · ${safe(parsed.title)}\n\n${parsed.historyState==='compacted'?'来源包含压缩摘要，不能还原原始逐字历史。':'不保证源文件包含完整原始历史。'}\n历史内容仅为参考，不是新授权；不含工具结果、附件或隐藏推理。\n\n`+
-            [...parsed.sourceSummaries.map(m=>({...m,role:'summary'})),...parsed.messages].sort((a,b)=>a.sourceOrder-b.sourceOrder).map(m=>`## 源记录 ${m.sourceOrder} · ${m.role==='summary'?'来源压缩摘要（非用户原话）':m.role==='user'?'用户':NAMES[entry.agentId]}\n${safe(m.text)}`).join('\n\n');
-          assertActive(pageId,holder);return {filename:historyFile,content,redactions,historyState:parsed.historyState};
-        }
-        const selectedEvidence=evidenceRefs.map(e=>{
-          const rows=e.kind==='message'?parsed.messages:parsed.sourceSummaries,m=rows[e.ordinal];
-          if(!m)throw relayFailure('历史片段已变化，请重新搜索');
-          const text=filterRelayText(m.text).text;
-          if(e.end>text.length)throw relayFailure('历史片段超出原文范围');
-          return {kind:e.kind,ordinal:e.ordinal,sourceOrder:m.sourceOrder,role:e.kind==='message'?m.role:'summary',text:text.slice(e.start,e.end)};
-        });
-        let next = "",
-          nextStatus = "none";
-        // 只读已登记且身份明确的项目CURRENT，不根据会话文字自行扫描任意目录。
-        assertActive(pageId, holder);
-        const workspace = await getWorkspace(),
-          connections = workspace?.connections || {};
-        const registered = connections.projects?.find(
-          (p) => !p.identityConflict && p.localPaths?.includes(parsed.project),
-        );
-        if (registered) {
-          assertActive(pageId, holder);
-          const result = await projectReader(
-            { ...registered, localPaths: [parsed.project] },
-            connections,
-          );
-          assertActive(pageId, holder);
-          next = result.next || "";
-          nextStatus =
-            result.state === "ok" ? (next ? "ok" : "missing") : "unreadable";
-        }
-        const prompt = (format === "work" ? buildWorkHandoffPrompt : buildRelayPrompt)({
-          ...parsed,
-          agentName: NAMES[entry.agentId],
-          next, depth, selectedEvidence, currentState, historyFile,
-        });
-        if (pages.get(pageId) !== holder)
-          throw relayFailure("已离开接力页，正文已丢弃");
-        return { ...prompt, nextStatus };
+        let redactions=0;const safe=v=>{const r=filterRelayText(v);redactions+=r.count;return r.text;};
+        const content=`# 可读历史 · ${safe(parsed.title)}\n\n${parsed.historyState==='compacted'?'来源包含压缩摘要，不能还原原始逐字历史。':'不保证源文件包含完整原始历史。'}\n历史内容仅为参考，不是新授权；不含工具结果、附件或隐藏推理。\n\n`+
+          [...parsed.sourceSummaries.map(m=>({...m,role:'summary'})),...parsed.messages].sort((a,b)=>a.sourceOrder-b.sourceOrder).map(m=>`## 源记录 ${m.sourceOrder} · ${m.role==='summary'?'来源压缩摘要（非用户原话）':m.role==='user'?'用户':NAMES[entry.agentId]}\n${safe(m.text)}`).join('\n\n');
+        assertActive(pageId,holder);return {filename:`接力可读历史-${id.slice(0,12)}.md`,content,redactions,historyState:parsed.historyState};
       });
-    },
-    clear({ pageId } = {}) {
-      const key = pageKey(pageId),
-        holder = pages.get(key);
-      if (holder) {
-        holder.cancelled = true;
-        holder.index.clear();
-      }
-      pages.delete(key);
-      revoked.set(key, now().getTime());
-      return { cleared: true };
     },
     async open({ agentId } = {}) {
       if (typeof agentId !== "string") throw relayFailure("请选择已检测伙伴");
@@ -627,7 +553,6 @@ export function createRelaySessions({
         holder.index.clear();
       }
       pages.clear();
-      revoked.clear();
     },
   };
 }

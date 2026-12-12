@@ -1,11 +1,11 @@
-// 路线 v3 5.2 日历与 todo（服务端）：平台检测、助手输出解析、权限、写后回读核对、冲突以回读为准。
+// 路线 v3 5.2 日历与 todo（服务端，只读）：平台检测、助手输出解析、权限、读一周日程与提醒事项、规划块核对。
+// 建、改、删规划块和 todo 已下线（回 410），服务端实现与对应用例随 #170 删除。
 // EventKit 本身在云端（Linux）无法验证，这里用桩助手（tests/calendar-fixture.mjs）只替换子进程输出。
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
   detectPlatform,
   parseHelperOutput,
-  reconcile,
   createCalendarHelper,
   createCalendar,
   HELPER_SCRIPT,
@@ -32,7 +32,7 @@ test("平台检测：非 macOS 如实返回不可用，不调用助手", async (
   const todos = await cal.todos();
   assert.equal(todos.available, false);
   await assert.rejects(
-    cal.createBlock({ title: "写方案", start: at(9), end: at(10) }),
+    cal.checkBlock({ id: "ev-1" }),
     (e) => e.status === 503 && /不可用/.test(e.message),
   );
   assert.equal(stub.calls.length, 0);
@@ -80,17 +80,7 @@ test("助手输出解析：只接受约定形状，异常输出一律拒绝", ()
     assert.throws(() => parseHelperOutput(bad), /助手输出/, bad);
 });
 
-test("回读核对：逐字段比较写入值与回读值", () => {
-  const want = { title: "写方案", start: at(9), end: at(10) };
-  assert.deepEqual(reconcile(want, { ...want, id: "x" }), { matches: true, differences: [] });
-  // 时间按时刻比较，不按字符串（助手可能输出不同时区写法）。
-  assert.equal(reconcile(want, { ...want, start: "2026-09-30T17:00:00+08:00" }).matches, true);
-  assert.deepEqual(reconcile(want, { ...want, title: "别的" }).differences, ["title"]);
-  assert.deepEqual(reconcile({ completed: true }, { completed: false }).differences, ["completed"]);
-  assert.deepEqual(reconcile({ due: null }, { due: at(9) }).differences, ["due"]);
-});
-
-test("系统日历已有超长备注不拖垮整周读取，改标题也不覆盖备注", async () => {
+test("系统日历已有超长备注不拖垮整周读取", async () => {
   const original = "长备注".repeat(1000);
   const stub = createStubHelper({ events: [{ id: "long", calendar: "工作台", workbench: true,
     title: "原计划", start: at(9), end: at(10), allDay: false, modified: at(8), notes: original }] });
@@ -98,12 +88,10 @@ test("系统日历已有超长备注不拖垮整周读取，改标题也不覆�
   const week = await cal.week({ from: at(0), to: at(0, 0, 31) });
   assert.equal(week.events[0].notesOverflow, true);
   assert.equal(week.events[0].notes, undefined);
-  const changed = await cal.updateBlock({ id: "long", expectedModified: at(8), title: "新计划", start: at(9), end: at(10) });
-  assert.equal(changed.check.matches, true);
   assert.equal(stub.store.events[0].notes, original);
 });
 
-test("未授权：读取返回需要授权，写入被拒绝；申请权限只在显式调用时发生", async () => {
+test("未授权：读取返回需要授权，规划块核对被拒绝；申请权限只在显式调用时发生", async () => {
   const stub = createStubHelper({ calendar: "notDetermined", reminders: "denied" });
   const cal = service(stub);
   const status = await cal.status();
@@ -115,7 +103,8 @@ test("未授权：读取返回需要授权，写入被拒绝；申请权限只�
   const todos = await cal.todos();
   assert.equal(todos.reminders, null);
   assert.match(todos.reason, /未授权/);
-  await assert.rejects(cal.createBlock({ title: "写方案", start: at(9), end: at(10) }), (e) => e.status === 409);
+  await assert.rejects(cal.checkBlock({ id: "ev-1" }), (e) => e.status === 409 && e.operationNotStarted === true);
+  assert.equal(stub.calls.some((c) => c.command === "lookup-event"), false);
   assert.equal(stub.writes().length, 0);
   assert.equal(stub.calls.some((c) => c.command === "request-access"), false);
   const granted = await cal.requestAccess();
@@ -133,143 +122,32 @@ test("系统拒绝完全访问时申请权限不能虚报成功", async () => {
     error.status === 409 && /日历授权未完成/.test(error.message));
 });
 
-test("规划块：输入校验，写入“工作台”日历后回读核对", async () => {
-  const stub = createStubHelper({
-    events: [
-      { id: "m1", calendar: "公司", workbench: false, title: "周会", start: at(2), end: at(3), allDay: false, modified: at(0) },
-    ],
-  });
+test("规划块核对：按 id 查在不在，只读不写；查询结果不明时报未知", async () => {
+  const block = { id: "b1", calendar: "工作台", workbench: true, title: "写方案", start: at(9), end: at(10), allDay: false, modified: at(8) };
+  const stub = createStubHelper({ events: [block] });
   const cal = service(stub);
-  for (const bad of [
-    { title: "", start: at(9), end: at(10) },
-    { title: "x".repeat(201), start: at(9), end: at(10) },
-    { title: "倒序", start: at(10), end: at(9) },
-    { title: "太长", start: at(0), end: at(1, 0, 31) },
-    { title: "坏时间", start: "明天", end: at(10) },
-  ])
-    await assert.rejects(cal.createBlock(bad), (e) => e.status === 400, JSON.stringify(bad));
+  assert.deepEqual(await cal.checkBlock({ id: "b1" }), { state: "present", block });
+  assert.deepEqual(await cal.checkBlock({ id: "gone" }), { state: "absent", block: null });
+  for (const bad of [{}, { id: "" }, { id: 1 }, { id: "x".repeat(513) }])
+    await assert.rejects(cal.checkBlock(bad), (e) => e.status === 400 && /条目标识/.test(e.message), JSON.stringify(bad));
   assert.equal(stub.writes().length, 0);
-  const created = await cal.createBlock({ title: " 写方案 ", start: at(9), end: at(10, 30) });
-  assert.equal(created.block.title, "写方案");
-  assert.equal(created.block.workbench, true);
-  assert.equal(created.check.matches, true);
-  assert.deepEqual(stub.writes()[0], { command: "create-event", input: { title: "写方案", start: at(9), end: at(10, 30) } });
-  const week = await cal.week({ from: at(0), to: at(0, 0, 31) });
-  assert.deepEqual(week.events.map((e) => [e.title, e.workbench]), [["周会", false], ["写方案", true]]);
-  // 回读与写入不一致：以回读为准，并如实提示。
-  stub.external.driftNextTitle("写方案（系统改）");
-  const drifted = await cal.createBlock({ title: "读论文", start: at(11), end: at(12) });
-  assert.equal(drifted.check.matches, false);
-  assert.deepEqual(drifted.check.differences, ["title"]);
-  assert.equal(drifted.block.title, "写方案（系统改）");
-  assert.match(drifted.message, /以回读为准/);
+  const broken = createCalendar({ helper: createCalendarHelper({ platform: "darwin", run: async (command) => {
+    if (command === "lookup-event") throw Object.assign(new Error("timeout"), { killed: true });
+    return stub.run(command);
+  } }) });
+  await assert.rejects(broken.checkBlock({ id: "b1" }), (e) => e.status === 503 && /无法核对规划块/.test(e.message));
+  const vague = createCalendar({ helper: createCalendarHelper({ platform: "darwin", run: async (command) =>
+    command === "lookup-event" ? { stdout: JSON.stringify({ ok: false, error: "failed", message: "合成" }) } : stub.run(command) }) });
+  await assert.rejects(vague.checkBlock({ id: "b1" }), (e) => e.status === 503 && /核对结果未知/.test(e.message));
 });
 
-test("修改规划块：冲突以回读为准并提示；其他日历只读", async () => {
-  const stub = createStubHelper({
-    events: [
-      { id: "m1", calendar: "公司", workbench: false, title: "周会", start: at(2), end: at(3), allDay: false, modified: at(0) },
-    ],
-  });
-  const cal = service(stub);
-  const { block } = await cal.createBlock({ title: "写方案", start: at(9), end: at(10) });
-  const moved = await cal.updateBlock({ id: block.id, title: "写方案", start: at(13), end: at(14), expectedModified: block.modified });
-  assert.equal(moved.conflict, false);
-  assert.equal(moved.block.start, at(13));
-  assert.equal(moved.check.matches, true);
-  stub.external.editEvent(block.id, { title: "在日历应用里改过" });
-  const clash = await cal.updateBlock({ id: block.id, title: "我的改法", start: at(15), end: at(16), expectedModified: moved.block.modified });
-  assert.equal(clash.conflict, true);
-  assert.equal(clash.block.title, "在日历应用里改过");
-  assert.match(clash.message, /以回读为准/);
-  assert.equal(stub.store.events.find((e) => e.id === block.id).title, "在日历应用里改过");
-  await assert.rejects(
-    cal.updateBlock({ id: "m1", title: "改周会", start: at(2), end: at(3), expectedModified: at(0) }),
-    (e) => e.status === 409 && /工作台/.test(e.message),
-  );
-  await assert.rejects(
-    cal.updateBlock({ id: block.id, title: "缺少版本", start: at(2), end: at(3) }),
-    (e) => e.status === 400,
-  );
-});
-
-test("规划块备注与受控删除：旧请求保留备注，删除须确认/版本/归属且独立回读", async () => {
-  const stub = createStubHelper({ events: [
-    { id: "outside", calendar: "公司", workbench: false, title: "公司会议", start: at(9), end: at(10), allDay: false, modified: at(8) },
-  ] });
-  const cal = service(stub);
-  const created = await cal.createBlock({ title: "写方案", start: at(11), end: at(12), notes: "第一行\n第二行" });
-  assert.equal(created.block.notes, "第一行\n第二行");
-  assert.equal(created.check.matches, true);
-  const oldUpdate = await cal.updateBlock({ id: created.block.id, expectedModified: created.block.modified, title: "改期", start: at(13), end: at(14) });
-  assert.equal(oldUpdate.block.notes, "第一行\n第二行", "旧调用未提交备注时保留原值");
-  const cleared = await cal.updateBlock({ id: created.block.id, expectedModified: oldUpdate.block.modified, title: "改期", start: at(13), end: at(14), notes: "" });
-  assert.equal(cleared.block.notes, "");
-  assert.equal(cleared.check.matches, true);
-  assert.deepEqual((await cal.checkBlock({ id: cleared.block.id })).state, "present");
-  const writes = stub.writes().length;
-  await assert.rejects(cal.deleteBlock({ id: cleared.block.id, expectedModified: cleared.block.modified }), /二次确认/);
-  await assert.rejects(cal.deleteBlock({ id: cleared.block.id, expectedModified: null, confirmed: true }), /缺少可核对/);
-  await assert.rejects(cal.deleteBlock({ id: "outside", expectedModified: at(8), confirmed: true }), /工作台/);
-  assert.equal(stub.writes().length, writes + 1, "仅直打非工作台 API 到达助手，未实际删除");
-  stub.external.editEvent(cleared.block.id, { title: "外部已改" });
-  const clash = await cal.deleteBlock({ id: cleared.block.id, expectedModified: cleared.block.modified, confirmed: true });
-  assert.equal(clash.conflict, true);
-  assert.equal(clash.block.title, "外部已改");
-  assert.equal((await cal.checkBlock({ id: cleared.block.id })).state, "present");
-  const current = stub.store.events.find(e => e.id === cleared.block.id);
-  const deleted = await cal.deleteBlock({ id: current.id, expectedModified: current.modified, confirmed: true });
-  assert.equal(deleted.deleted, true);
-  assert.equal(deleted.verified, true);
-  assert.equal((await cal.checkBlock({ id: current.id })).state, "absent");
-  await assert.rejects(cal.deleteBlock({ id: current.id, expectedModified: current.modified, confirmed: true }), /找不到/);
-  assert.equal(stub.store.events.some(e => e.id === "outside"), true);
-});
-
-test("删除提交后回读失败保持未知，按 id 查重后不重放", async () => {
-  const stub = createStubHelper();
-  const cal = service(stub);
-  const { block } = await cal.createBlock({ title: "待删", start: at(9), end: at(10) });
-  stub.external.deleteReadbackFailsOnce();
-  await assert.rejects(cal.deleteBlock({ id: block.id, expectedModified: block.modified, confirmed: true }), e => e.unknownResult === true && /结果未知/.test(e.message));
-  assert.equal((await cal.checkBlock({ id: block.id })).state, "absent");
-  assert.equal(stub.writes().filter(c => c.command === "delete-event").length, 1);
-});
-
-test("todo：新建、勾选完成、设提醒时间，写后回读；冲突以回读为准", async () => {
-  const stub = createStubHelper();
-  const cal = service(stub);
-  await assert.rejects(cal.createTodo({ title: "   " }), (e) => e.status === 400);
-  await assert.rejects(cal.createTodo({ title: "交报告", due: "下午" }), (e) => e.status === 400);
-  const { reminder } = await cal.createTodo({ title: "交报告" });
-  assert.equal(reminder.completed, false);
-  assert.equal(reminder.due, null);
-  const done = await cal.updateTodo({ id: reminder.id, completed: true, expectedModified: reminder.modified });
-  assert.equal(done.conflict, false);
-  assert.equal(done.reminder.completed, true);
-  assert.equal(done.check.matches, true);
-  assert.deepEqual(stub.writes().at(-1).input, { id: reminder.id, completed: true, expectedModified: reminder.modified });
-  const due = await cal.updateTodo({ id: reminder.id, due: at(9), expectedModified: done.reminder.modified });
-  assert.equal(due.reminder.due, at(9));
-  stub.external.editTodo(reminder.id, { completed: false });
-  const clash = await cal.updateTodo({ id: reminder.id, completed: true, expectedModified: due.reminder.modified });
-  assert.equal(clash.conflict, true);
-  assert.equal(clash.reminder.completed, false);
-  assert.match(clash.message, /以回读为准/);
-  const list = await cal.todos();
-  assert.equal(list.list, "工作台");
-  assert.deepEqual(list.reminders.map((r) => [r.title, r.completed]), [["交报告", false]]);
-  await assert.rejects(cal.updateTodo({ id: reminder.id, expectedModified: clash.reminder.modified }), (e) => e.status === 400);
-});
-
-test("助手失败：读取如实报不可用，写入报结果未知、需刷新核对", async () => {
+test("助手失败：读取如实报不可用，规划块核对在发出查询前就停下", async () => {
   let fail = null;
   const stub = createStubHelper();
   const helper = createCalendarHelper({
     platform: "darwin",
     run: async (command, input) => {
-      // onlyWrites：状态检查正常，写入命令本身失败（写入已发出、结果未知）。
-      if (fail && (!fail.onlyWrites || /^(create|update)-/.test(command))) throw fail;
+      if (fail) throw fail;
       return stub.run(command, input);
     },
   });
@@ -279,16 +157,12 @@ test("助手失败：读取如实报不可用，写入报结果未知、需刷�
   assert.equal(status.available, false);
   assert.match(status.reason, /助手/);
   fail = Object.assign(new Error("timeout"), { killed: true, signal: "SIGTERM" });
-  // 写入前的状态检查就失败：写入没有发出，如实报不可用。
+  // 核对前的状态检查就失败：查询没有发出，如实报不可用。
   await assert.rejects(
-    cal.createBlock({ title: "写方案", start: at(9), end: at(10) }),
+    cal.checkBlock({ id: "ev-1" }),
     (e) => e.status === 503 && /不可用/.test(e.message) && e.operationNotStarted === true,
   );
-  fail.onlyWrites = true;
-  await assert.rejects(
-    cal.createBlock({ title: "写方案", start: at(9), end: at(10) }),
-    (e) => e.status === 503 && /结果未知/.test(e.message) && e.unknownResult === true,
-  );
+  assert.equal(stub.calls.some((c) => c.command === "lookup-event"), false);
   fail = null;
   const garbled = createCalendar({
     helper: createCalendarHelper({ platform: "darwin", run: async () => ({ stdout: "{broken" }) }),
@@ -296,13 +170,13 @@ test("助手失败：读取如实报不可用，写入报结果未知、需刷�
   assert.equal((await garbled.status()).available, false);
 });
 
-test("本机小助手脚本存在，使用 EventKit，命令与服务端一致", () => {
+test("本机小助手脚本存在，使用 EventKit，含服务端用到的只读命令", () => {
   assert.ok(existsSync(HELPER_SCRIPT), HELPER_SCRIPT);
   const source = readFileSync(HELPER_SCRIPT, "utf8");
   assert.match(source, /import EventKit/);
-  for (const command of ["status", "request-access", "events", "create-event", "update-event", "lookup-event", "delete-event", "reminders", "create-reminder", "update-reminder"])
+  // 服务端只调这几条只读命令；小助手里的建、改、删命令没有随 #170 改动（已装的小助手照旧），服务端不再调用。
+  for (const command of ["status", "request-access", "events", "lookup-event", "reminders"])
     assert.match(source, new RegExp(`"${command}"`), command);
-  // 只在“工作台”日历 / 列表里新建和修改。
   assert.match(source, /"工作台"/);
   assert.match(source, /需本机验证/);
 });

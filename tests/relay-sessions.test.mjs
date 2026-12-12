@@ -248,7 +248,7 @@ async function writeSession(
   await fs.writeFile(path, text);
   return path;
 }
-test("适配器：创建零读取、批准根列表无正文、选择才正文、目录丢失/不支持分开显示、clear后拒绝", () =>
+test("适配器：创建零读取、批准根列表无正文、选择才正文、目录丢失/不支持分开显示、dispose后拒绝", () =>
   fixture(async (home) => {
     const path = await writeSession(home);
     let reads = 0;
@@ -289,13 +289,13 @@ test("适配器：创建零读取、批准根列表无正文、选择才正文�
       list.sources.find((s) => s.agentId === "hermes").status,
       "unsupported",
     );
-    const r = await service.prepare({ pageId: PAGE, id: list.sessions[0].id });
-    assert.match(r.prompt, /用户：目标/);
-    assert.match(r.prompt, /Claude Code：结果/);
+    const r = await service.history({ pageId: PAGE, id: list.sessions[0].id });
+    assert.match(r.content, /## 源记录 1 · 用户\n目标/);
+    assert.match(r.content, /## 源记录 2 · Claude Code\n结果/);
     assert.equal(reads, 2);
-    service.clear({ pageId: PAGE });
+    service.dispose();
     await assert.rejects(
-      service.prepare({ pageId: PAGE, id: list.sessions[0].id }),
+      service.history({ pageId: PAGE, id: list.sessions[0].id }),
       /丢弃/,
     );
     assert.equal((await fs.readFile(path, "utf8")).includes("结果"), true);
@@ -328,8 +328,8 @@ test("损坏行、超长消息、空目录、权限失败、超过上限：不�
     assert.equal(list.skipped, 2);
     assert.equal(list.incomplete, true);
     assert.match(list.sources[0].reason, /损坏/);
-    const r = await service.prepare({ pageId: PAGE, id: list.sessions[0].id });
-    assert.match(r.prompt, /……/);
+    const r = await service.history({ pageId: PAGE, id: list.sessions[0].id });
+    assert.match(r.content, new RegExp("a".repeat(800)));
     const filesystem = new Proxy(fs, {
       get(t, k) {
         return k === "readdir"
@@ -360,7 +360,7 @@ test("符号/硬链接与文件身份变更拒绝；损坏/超限会话不读取
     await fs.rename(p, p + ".old");
     await fs.writeFile(p, jsonl([c("u", null, "user", "替换")]));
     await assert.rejects(
-      service.prepare({ pageId: PAGE, id: list.sessions[0].id }),
+      service.history({ pageId: PAGE, id: list.sessions[0].id }),
       /身份/,
     );
     await fs.writeFile(
@@ -369,37 +369,6 @@ test("符号/硬链接与文件身份变更拒绝；损坏/超限会话不读取
     );
     list = await service.list({ pageId: PAGE });
     assert.ok(list.skipped >= 1);
-  }));
-test("CURRENT：不信会话cwd；只用已登记项目的身份解析器，受阻省略并标状态", () =>
-  fixture(async (home) => {
-    await writeSession(home);
-    let projectCalls = 0;
-    const options = {
-      home,
-      clock: () => new Date(AT),
-      projectReader: async () => {
-        projectCalls++;
-        return { state: "ok", next: "已确认下一步" };
-      },
-    };
-    const s = createRelaySessions(options);
-    let list = await s.list({ pageId: PAGE });
-    let p = await s.prepare({ pageId: PAGE, id: list.sessions[0].id });
-    assert.equal(projectCalls, 0);
-    assert.doesNotMatch(p.prompt, /项目唯一下一步/);
-    const bound = createRelaySessions({
-      ...options,
-      getWorkspace: () => ({
-        connections: {
-          projects: [{ id: "p", localPaths: ["/fixture/project"] }],
-          roots: ["/fixture"],
-        },
-      }),
-    });
-    list = await bound.list({ pageId: PAGE });
-    p = await bound.prepare({ pageId: PAGE, id: list.sessions[0].id });
-    assert.equal(projectCalls, 1);
-    assert.match(p.prompt, /项目唯一下一步：已确认下一步/);
   }));
 test("应用：只打开重新核验的App，无CLI/提示词参数；未知/路径/跨Agent拒绝", macOnly(PLUTIL), () =>
   fixture(async (home) => {
@@ -438,7 +407,7 @@ test("应用：只打开重新核验的App，无CLI/提示词参数；未知/路
     await assert.rejects(s.open({ agentId: "codex" }), /符号/);
     assert.equal(calls.length, 1);
   }));
-test("离页/并发：读中重复拒绝，clear后迟到列表不返回", () =>
+test("离页/并发：读中重复拒绝，服务关闭（dispose）后迟到列表不返回", () =>
   fixture(async (home) => {
     await writeSession(home);
     let release;
@@ -464,7 +433,7 @@ test("离页/并发：读中重复拒绝，clear后迟到列表不返回", () =>
     const p = s.list({ pageId: PAGE });
     await ready;
     await assert.rejects(s.list({ pageId: PAGE }), /正在进行/);
-    s.clear({ pageId: PAGE });
+    s.dispose();
     release();
     await assert.rejects(p, /离开/);
   }));
@@ -580,37 +549,9 @@ test("guard后祖先换符号链接：打开后核对fd与全部祖先，零正�
     assert.ok(result.skipped > 0);
   }));
 
-test("离页clear先于迟到list：撤销旧scope，零枚举/零正文，新scope才可读取", () =>
-  fixture(async (home) => {
-    await writeSession(home);
-    let reads = 0;
-    const filesystem = new Proxy(fs, {
-      get(t, k) {
-        if (["readdir", "open"].includes(k))
-          return async (...args) => {
-            reads++;
-            return t[k](...args);
-          };
-        return t[k];
-      },
-    });
-    const s = createRelaySessions({
-      home,
-      filesystem,
-      clock: () => new Date(AT),
-    });
-    s.clear({ pageId: PAGE });
-    await assert.rejects(s.list({ pageId: PAGE }), /已离开/);
-    assert.equal(reads, 0);
-    assert.equal(
-      (await s.list({ pageId: "fresh-fixture-page-00001" })).sessions.length,
-      1,
-    );
-  }));
-
 // 派单173全回归发现：并发合成根创建会改变公共祖先目录mtime，不应被当成会话身份替换。
 test('无关兄弟文件新增不影响已批准会话；目录/会话本身仍绑定身份',()=>fixture(async home=>{
- await writeSession(home);let injected=false;const filesystem=new Proxy(fs,{get(t,k){if(k==='open')return async(...args)=>{const h=await t.open(...args);return new Proxy(h,{get(o,n){if(n==='stat')return async(...a)=>{const value=await o.stat(...a);if(!injected){injected=true;await fs.writeFile(join(home,'synthetic-unrelated.txt'),'合成无关文件');}return value;};return typeof o[n]==='function'?o[n].bind(o):o[n];}});};return t[k];}});const service=createRelaySessions({home,filesystem,clock:()=>new Date(AT)});const list=await service.list({pageId:PAGE});assert.equal(injected,true);assert.equal(list.sessions.length,1);assert.match((await service.prepare({pageId:PAGE,id:list.sessions[0].id})).prompt,/用户：目标/);
+ await writeSession(home);let injected=false;const filesystem=new Proxy(fs,{get(t,k){if(k==='open')return async(...args)=>{const h=await t.open(...args);return new Proxy(h,{get(o,n){if(n==='stat')return async(...a)=>{const value=await o.stat(...a);if(!injected){injected=true;await fs.writeFile(join(home,'synthetic-unrelated.txt'),'合成无关文件');}return value;};return typeof o[n]==='function'?o[n].bind(o):o[n];}});};return t[k];}});const service=createRelaySessions({home,filesystem,clock:()=>new Date(AT)});const list=await service.list({pageId:PAGE});assert.equal(injected,true);assert.equal(list.sessions.length,1);assert.match((await service.history({pageId:PAGE,id:list.sessions[0].id})).content,/## 源记录 1 · 用户\n目标/);
 }));
 
 test('来源摘要参与正文检索；analysis摘要不能成为可见证据',()=>fixture(async home=>{

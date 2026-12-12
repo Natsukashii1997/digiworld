@@ -309,7 +309,7 @@ export async function startServer({
   });
   const learning = createLearning(repository, { clock, ...(adapters.learningMetadataReader ? {metadataReader:adapters.learningMetadataReader}: {}) });
   const collection = createCollection(repository, { directory, clock, ...adapters.collection });
-  const projectDesk = createProjectDesk(repository, { collection, clock });
+  const projectDesk = createProjectDesk(repository, { clock });
   const knowledgeProfile = createKnowledgeProfile(repository, {
     files: knowledgeFiles,
     clock,
@@ -331,7 +331,7 @@ export async function startServer({
   const aiAccess = createAiAccess({ readState: () => repository.read(), modelStatus: () => modelCapability("status"),
     modelHistory: async () => (await modelCapability("history")).items, mcp: () => ({ url: mcp?.url || null, error: mcp ? "" : mcpError || "MCP 服务未启用" }),
     ...(adapters.aiAccessProbes ? { probes: adapters.aiAccessProbes } : {}), ...(clock ? { now: clock } : {}) });
-  const relaySessions = adapters.relaySessions || createRelaySessions({clock, getAgents:async()=>(await repository.read())?.connections?.agents||[], getWorkspace:()=>repository.read()});
+  const relaySessions = adapters.relaySessions || createRelaySessions({clock, getAgents:async()=>(await repository.read())?.connections?.agents||[]});
   const savepoints = adapters.savepointsService || createSavepoints(repository,{clock,...adapters.savepoints});
   const scans = new Map();
   function singleScan(key, operation) {
@@ -669,14 +669,9 @@ export async function startServer({
             200,
             await skillCopies[copyAction](await body(request)),
           );
-        const savepointAction=url.pathname.match(/^\/api\/savepoints\/(inspect|detail|compare|handoff|preview|confirm|query|pending)$/)?.[1];
-        if(savepointAction&&request.method==='POST'){
-          let value;
-          try { value = await savepoints[savepointAction](await body(request)); }
-          catch (error) { if (savepointAction === "confirm" && error.unknownResult) await capabilityUsage.record("savepoints", "unknown").catch(() => {}); throw error; }
-          if (savepointAction === "confirm" && value?.newlyStarted === true) await used("savepoints", value);
-          return send(response,200,value);
-        }
+        const savepointAction=url.pathname.match(/^\/api\/savepoints\/(inspect|detail|compare|handoff|query|pending)$/)?.[1];
+        if(savepointAction&&request.method==='POST')
+          return send(response,200,await savepoints[savepointAction](await body(request)));
         if(url.pathname==="/api/agent-health/history" && request.method==="GET") return send(response,200,await healthAudit.history());
         if(url.pathname==="/api/agent-health/inspect" && request.method==="POST") return send(response,200,await healthAudit.inspect(await body(request)));
         if (url.pathname === "/api/project-status/activity" && request.method === "POST")
@@ -721,7 +716,7 @@ export async function startServer({
           return send(response, 200, await controlled[controlledAction](await body(request)));
         if (url.pathname === "/api/project-desk" && request.method === "GET")
           return send(response, 200, await projectDesk.read());
-        const deskAction = url.pathname.match(/^\/api\/project-desk\/(deliver|withdraw|equip|unequip|next)$/)?.[1];
+        const deskAction = url.pathname.match(/^\/api\/project-desk\/(withdraw|next)$/)?.[1];
         if (deskAction && request.method === "POST")
           return send(response, 200, await projectDesk[deskAction](await body(request, 4096)));
         const collabAction = url.pathname.match(
@@ -759,10 +754,10 @@ export async function startServer({
               ruleAction === "revert-preview" ? "revertPreview" : ruleAction
             ](await body(request)),
           );
-        const relayAction=url.pathname.match(/^\/api\/relay-sessions\/(list|prepare|history|validate|clear|open)$/)?.[1];
+        const relayAction=url.pathname.match(/^\/api\/relay-sessions\/(list|history|validate|open)$/)?.[1];
         if(relayAction && request.method==='POST') {
           const data=await body(request);
-          const keys={list:['pageId','earlier','query','cursor'],prepare:['pageId','id','format','depth','evidenceRefs','currentState'],history:['pageId','id'],validate:['pageId','id'],clear:['pageId'],open:['agentId']}[relayAction];
+          const keys={list:['pageId','earlier','query','cursor'],history:['pageId','id'],validate:['pageId','id'],open:['agentId']}[relayAction];
           if(!data||Array.isArray(data)||Object.keys(data).some(k=>!keys.includes(k)))throw failure('接力请求只接受白名单字段');
           return send(response,200,await relaySessions[relayAction](data));
         }
@@ -917,31 +912,18 @@ export async function startServer({
         if (url.pathname === "/api/calendar/status" && request.method === "GET")
           return send(response, 200, await calendar.status());
         const calendarAction = url.pathname.match(
-          /^\/api\/calendar\/(access|week|todos|blocks\/create|blocks\/update|blocks\/check|blocks\/delete|todos\/create|todos\/update)$/,
+          /^\/api\/calendar\/(access|week|todos|blocks\/check)$/,
         )?.[1];
         if (calendarAction && request.method === "POST") {
           const input = await body(request);
           if (!input || typeof input !== "object" || Array.isArray(input))
             throw failure("请求格式无效");
-          let value;
-          try { value = await calendar[
-              {
-                access: "requestAccess",
-                week: "week",
-                todos: "todos",
-                "blocks/create": "createBlock",
-                "blocks/update": "updateBlock",
-                "blocks/check": "checkBlock",
-                "blocks/delete": "deleteBlock",
-                "todos/create": "createTodo",
-                "todos/update": "updateTodo",
-              }[calendarAction]
-            ](input); }
-          catch (error) { if (error.unknownResult) await capabilityUsage.record("calendar", "unknown").catch(() => {}); throw error; }
-          if (calendarAction === "week" ? Array.isArray(value.events)
-            : calendarAction === "todos" ? Array.isArray(value.reminders)
-            : !["access", "blocks/check"].includes(calendarAction))
-            await used("calendar", value, ["week", "todos"].includes(calendarAction) ? "verified" : null);
+          const value = await calendar[
+            { access: "requestAccess", week: "week", todos: "todos", "blocks/check": "checkBlock" }[calendarAction]
+          ](input);
+          // 读到了日程或提醒事项才记一次「已用」；授权和规划块核对不记。
+          if (calendarAction === "week" ? Array.isArray(value.events) : calendarAction === "todos" && Array.isArray(value.reminders))
+            await used("calendar", value, "verified");
           return send(response,200,value);
         }
         if (url.pathname === "/api/import/preview" && request.method === "POST")

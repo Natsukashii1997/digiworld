@@ -1,3 +1,5 @@
+// 存档点只读部分：工作区统计、只读判定、提交与标签、云端分页、预检读取上限。创建存档点（preview / confirm）的用例随实现删除（#170），
+// 旧操作记录的查询与核对见 savepoint-relay-desk-calendar-records.test.mjs。
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -7,7 +9,6 @@ import {
   readFile,
   rm,
   symlink,
-  lstat,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -19,8 +20,6 @@ import { createSavepoints } from "../server/savepoints.mjs";
 import {
   createSavepointGit,
   savepointGitArgs,
-  inspectGit,
-  DEFAULT_IGNORE,
 } from "../server/savepoint-git.mjs";
 import { readOnlyGhArgs } from "../server/project-github.mjs";
 import { seed } from "../src/store.js";
@@ -32,7 +31,7 @@ const exec = promisify(execFile),
     "user.email=fixture@example.invalid",
   ],
   run = createSavepointGit({ identity, globalConfig: "/dev/null" });
-async function fixture({ nogit = false, afterCommit } = {}) {
+async function fixture({ nogit = false } = {}) {
   const base = await mkdtemp(join(tmpdir(), "guiji-savepoints-")),
     root = join(base, "project"),
     data = join(base, "data");
@@ -92,7 +91,7 @@ async function fixture({ nogit = false, afterCommit } = {}) {
     projectScannedAt: new Date().toISOString(),
     agentScannedAt: "",
   }));
-  const service = createSavepoints(repository, { run, afterCommit });
+  const service = createSavepoints(repository, { run });
   return {
     base,
     root,
@@ -104,7 +103,7 @@ async function fixture({ nogit = false, afterCommit } = {}) {
     },
   };
 }
-test("inspect worktree statistics, Current default message, selected commit and read-back", async () => {
+test("inspect worktree statistics and Current header", async () => {
   const f = await fixture();
   try {
     await mkdir(join(f.root, "src"));
@@ -118,110 +117,9 @@ test("inspect worktree statistics, Current default message, selected commit and 
     assert.equal(v.stats.added, 2);
     assert.equal(v.stats.modified, 1);
     assert.equal(v.ahead, null);
-    const p = await f.service.preview({
-      projectId: "test-project",
-      mode: "commit",
-    });
-    assert.match(p.message, /WB-20261006-7.*测试存档/);
-    const r = await f.service.confirm({
-      id: p.id,
-      files: ["src/new.js"],
-      message: "WB-20261006-8 · only new",
-      confirmed: true,
-    });
-    assert.equal(r.state, "verified");
-    assert.equal(
-      (await f.git(["show", "--format=", "--name-only", "HEAD"])).trim(),
-      "src/new.js",
-    );
-    assert.match(await f.git(["status", "--short"]), /README/);
-    assert.equal((await f.service.query({ id: p.id })).hash, r.hash);
-    assert.equal(
-      (
-        await f.service.confirm({
-          id: p.id,
-          files: ["src/new.js"],
-          message: "repeat",
-          confirmed: true,
-        })
-      ).hash,
-      r.hash,
-    );
-  } finally {
-    await f.close();
-  }
-});
-test("unselected staged contents remain unchanged with commit --only", async () => {
-  const f = await fixture();
-  try {
-    await writeFile(join(f.root, "outside.txt"), "outside staged\n");
-    await f.git(["add", "outside.txt"]);
-    const before = await f.git(["ls-files", "--stage", "outside.txt"]);
-    const p = await f.service.preview({
-      projectId: "test-project",
-      mode: "commit",
-    });
-    const r = await f.service.confirm({
-      id: p.id,
-      files: ["README.md"],
-      message: "selected only",
-      confirmed: true,
-    });
-    assert.equal(r.state, "verified");
-    assert.equal(await f.git(["ls-files", "--stage", "outside.txt"]), before);
-    assert.equal(
-      (await f.git(["diff", "--cached", "--name-only"])).trim(),
-      "outside.txt",
-    );
-    assert.equal(
-      (await f.git(["show", "--format=", "--name-only", "HEAD"])).trim(),
-      "README.md",
-    );
-  } finally {
-    await f.close();
-  }
-});
-test("deleted file committed without resetting any other files", async () => {
-  const f = await fixture();
-  try {
-    await rm(join(f.root, "README.md"));
-    const p = await f.service.preview({
-      projectId: "test-project",
-      mode: "commit",
-    });
-    const r = await f.service.confirm({
-      id: p.id,
-      files: ["README.md"],
-      message: "delete selected",
-      confirmed: true,
-    });
-    assert.equal(r.state, "verified");
-  } finally {
-    await f.close();
-  }
-});
-test("init preserves existing ignore and creates first selected savepoint", async () => {
-  const f = await fixture({ nogit: true });
-  try {
-    await writeFile(join(f.root, ".gitignore"), "cache/\n");
-    await mkdir(join(f.root, "cache"));
-    await writeFile(join(f.root, "cache/ignored.txt"), "ignored");
-    const p = await f.service.preview({
-      projectId: "test-project",
-      mode: "init",
-    });
-    assert.ok(!p.files.some((x) => x.path.startsWith("cache/")));
-    const r = await f.service.confirm({
-      id: p.id,
-      files: ["README.md", ".gitignore"],
-      message: "first savepoint",
-      confirmed: true,
-    });
-    assert.equal(r.state, "verified");
-    assert.equal(
-      await readFile(join(f.root, ".gitignore"), "utf8"),
-      "cache/\n",
-    );
+    assert.equal(v.current.fields.stateId, "WB-20261006-7");
+    assert.equal(v.current.task, "测试存档");
+    assert.equal(v.readOnly, false);
   } finally {
     await f.close();
   }
@@ -242,90 +140,6 @@ test("credentials, large file and symlink blocked, ignored file excluded", async
       assert.equal(x.selected, false);
     }
     assert.ok(!JSON.stringify(v).includes("synthetic-secret-value"));
-    const p = await f.service.preview({
-      projectId: "test-project",
-      mode: "commit",
-    });
-    await assert.rejects(
-      f.service.confirm({
-        id: p.id,
-        files: [".env"],
-        message: "bad",
-        confirmed: true,
-      }),
-      /安全预览/,
-    );
-  } finally {
-    await f.close();
-  }
-});
-test("unknown commit result is queried, not replayed, persists across service restart", async () => {
-  let count = 0;
-  const f = await fixture({
-    afterCommit: async () => {
-      count++;
-      throw Error("lost reply");
-    },
-  });
-  try {
-    const p = await f.service.preview({
-        projectId: "test-project",
-        mode: "commit",
-      }),
-      r = await f.service.confirm({
-        id: p.id,
-        files: ["README.md"],
-        message: "lost reply saved",
-        confirmed: true,
-      });
-    assert.equal(r.state, "unknown");
-    await assert.rejects(
-      f.service.preview({ projectId: "test-project", mode: "commit" }),
-      /未知/,
-    );
-    const restarted = createSavepoints(f.repository, { run });
-    const found = await restarted.query({ id: p.id });
-    assert.equal(found.state, "verified");
-    assert.equal(count, 1);
-  } finally {
-    await f.close();
-  }
-});
-test("preview file or project revision change blocks before Git add", async () => {
-  const f = await fixture();
-  try {
-    const p = await f.service.preview({
-      projectId: "test-project",
-      mode: "commit",
-    });
-    await writeFile(join(f.root, "README.md"), "changed again");
-    await assert.rejects(
-      f.service.confirm({
-        id: p.id,
-        files: ["README.md"],
-        message: "stale",
-        confirmed: true,
-      }),
-      /工作区/,
-    );
-    assert.equal((await f.git(["diff", "--cached", "--name-only"])).trim(), "");
-    const next = await f.service.preview({
-      projectId: "test-project",
-      mode: "commit",
-    });
-    await f.repository.updateConnections((c) => ({
-      ...c,
-      projects: c.projects.map((p) => ({ ...p, active: false })),
-    }));
-    await assert.rejects(
-      f.service.confirm({
-        id: next.id,
-        files: ["README.md"],
-        message: "stale",
-        confirmed: true,
-      }),
-      /登记或身份/,
-    );
   } finally {
     await f.close();
   }
@@ -351,9 +165,7 @@ test("detached, custom filter, submodule and merge conflict are read-only", asyn
         );
       const r = await f.service.inspect({ projectId: "test-project" });
       assert.equal(r.readOnly, true);
-      await assert.rejects(
-        f.service.preview({ projectId: "test-project", mode: "commit" }),
-      );
+      assert.ok(r.reason, kind);
     } finally {
       await f.close();
     }
@@ -370,6 +182,10 @@ test("arbitrary Git and gh write shapes rejected before invocation", () => {
     ["config", "user.name", "x"],
     ["add", "-A", "--", "../x"],
     ["commit", "--amend"],
+    // 创建存档点下线后，写入项目的这三种形状也不再放行（#170）。
+    ["add", "-A", "--", "README.md"],
+    ["commit", "--only", "--no-gpg-sign", "-m", "x", "--", "README.md"],
+    ["hash-object", "--path=README.md", "--stdin"],
     ["diff", "--ext-diff"],
   ])
     assert.throws(() => savepointGitArgs(args));
@@ -401,150 +217,6 @@ test("arbitrary Git and gh write shapes rejected before invocation", () => {
   ])
     assert.throws(() => readOnlyGhArgs(args));
 });
-test("write-time HEAD/index/revision changes stop the next Git write", async () => {
-  for (const kind of [
-    "head-before-add",
-    "head-before-commit",
-    "index",
-    "revision",
-  ]) {
-    const f = await fixture();
-    try {
-      let armed = false,
-        diffs = 0;
-      const writes = [];
-      const injected = async (root, args, opts) => {
-        const result = await run(root, args, opts);
-        if (
-          armed &&
-          args[0] === "diff" &&
-          args.includes("--numstat") &&
-          ++diffs === (kind === "head-before-commit" ? 4 : 2)
-        ) {
-          if (kind.startsWith("head"))
-            await f.git([
-              "commit",
-              "--allow-empty",
-              "-m",
-              "external parallel commit",
-            ]);
-          if (kind === "index") {
-            await writeFile(join(f.root, "outside.txt"), "external");
-            await f.git(["add", "outside.txt"]);
-          }
-          if (kind === "revision")
-            await f.repository.updateConnections((c) => ({
-              ...c,
-              projects: c.projects.map((p) => ({
-                ...p,
-                name: "changed registration",
-              })),
-            }));
-        }
-        if (armed && ["add", "commit"].includes(args[0])) writes.push(args[0]);
-        return result;
-      };
-      const service = createSavepoints(f.repository, { run: injected }),
-        p = await service.preview({
-          projectId: "test-project",
-          mode: "commit",
-        });
-      armed = true;
-      const result = await service.confirm({
-        id: p.id,
-        files: ["README.md"],
-        message: "guarded",
-        confirmed: true,
-      });
-      assert.equal(result.state, "unknown");
-      assert.deepEqual(writes, kind === "head-before-commit" ? ["add"] : []);
-      assert.equal(
-        (await service.pending({ projectId: "test-project" })).items.length,
-        1,
-      );
-    } finally {
-      await f.close();
-    }
-  }
-});
-test("same-head branch switch and index flags invalidate preview", async () => {
-  for (const kind of ["branch", "flags"]) {
-    const f = await fixture();
-    try {
-      const p = await f.service.preview({
-        projectId: "test-project",
-        mode: "commit",
-      });
-      if (kind === "branch") {
-        await f.git(["branch", "same-head"]);
-        await f.git(["symbolic-ref", "HEAD", "refs/heads/same-head"]);
-      } else await f.git(["update-index", "--assume-unchanged", "README.md"]);
-      await assert.rejects(
-        f.service.confirm({
-          id: p.id,
-          files: ["README.md"],
-          message: "stale",
-          confirmed: true,
-        }),
-        /工作区/,
-      );
-      assert.equal(
-        (await f.git(["log", "-1", "--format=%s"])).trim(),
-        "WB-20261001-1 · initial",
-      );
-    } finally {
-      await f.close();
-    }
-  }
-});
-test("query-time registration change keeps the operation unresolved", async () => {
-  const f = await fixture({
-    afterCommit: async () => {
-      throw Error("lost reply");
-    },
-  });
-  try {
-    const p = await f.service.preview({
-      projectId: "test-project",
-      mode: "commit",
-    });
-    assert.equal(
-      (
-        await f.service.confirm({
-          id: p.id,
-          files: ["README.md"],
-          message: "saved but unknown",
-          confirmed: true,
-        })
-      ).state,
-      "unknown",
-    );
-    let changed = false;
-    const service = createSavepoints(f.repository, {
-      run: async (root, args, opts) => {
-        const value = await run(root, args, opts);
-        if (args[0] === "ls-tree" && !changed) {
-          changed = true;
-          await f.repository.updateConnections((c) => ({
-            ...c,
-            projects: c.projects.map((p) => ({
-              ...p,
-              name: "revoked during query",
-            })),
-          }));
-        }
-        return value;
-      },
-    });
-    assert.equal((await service.query({ id: p.id })).state, "unknown");
-    assert.equal(
-      (await service.pending({ projectId: "test-project" })).items.length,
-      1,
-    );
-  } finally {
-    await f.close();
-  }
-});
 test("Git metadata parent links are read-only without touching the outside target", async () => {
   for (const name of ["refs", "logs", "objects"]) {
     const f = await fixture();
@@ -556,9 +228,6 @@ test("Git metadata parent links are read-only without touching the outside targe
       await symlink(external, join(f.root, ".git", name));
       const v = await f.service.inspect({ projectId: "test-project" });
       assert.equal(v.readOnly, true);
-      await assert.rejects(
-        f.service.preview({ projectId: "test-project", mode: "commit" }),
-      );
       assert.equal(
         await readFile(join(external, "marker"), "utf8"),
         "unchanged",
@@ -566,47 +235,6 @@ test("Git metadata parent links are read-only without touching the outside targe
     } finally {
       await f.close();
     }
-  }
-});
-test("init preview applies default ignore without changing the project; selected ignore is mandatory", async () => {
-  const f = await fixture({ nogit: true });
-  try {
-    await mkdir(join(f.root, "node_modules"));
-    await writeFile(join(f.root, "node_modules/skip.js"), "ignored");
-    await writeFile(join(f.root, ".env.local"), "fake config");
-    const p = await f.service.preview({
-      projectId: "test-project",
-      mode: "init",
-    });
-    assert.ok(p.files.some((x) => x.path === ".gitignore" && x.generated));
-    assert.ok(
-      !p.files.some(
-        (x) => x.path.startsWith("node_modules/") || x.path === ".env.local",
-      ),
-    );
-    await assert.rejects(lstat(join(f.root, ".git")), { code: "ENOENT" });
-    await assert.rejects(
-      f.service.confirm({
-        id: p.id,
-        files: ["README.md"],
-        message: "missing ignore",
-        confirmed: true,
-      }),
-      /须包含/,
-    );
-    const done = await f.service.confirm({
-      id: p.id,
-      files: ["README.md", ".gitignore"],
-      message: "first selected",
-      confirmed: true,
-    });
-    assert.equal(done.state, "verified");
-    assert.equal(
-      await readFile(join(f.root, ".gitignore"), "utf8"),
-      DEFAULT_IGNORE,
-    );
-  } finally {
-    await f.close();
   }
 });
 test("quoted filenames, nested deletions and annotated tag point at the right commit", async () => {
@@ -618,17 +246,8 @@ test("quoted filenames, nested deletions and annotated tag point at the right co
     await f.git(["commit", "-m", "nested baseline"]);
     await rm(join(f.root, "nested"), { recursive: true });
     await writeFile(join(f.root, 'a "quoted" file.txt'), "quoted\n");
-    const p = await f.service.preview({
-      projectId: "test-project",
-      mode: "commit",
-    });
-    const done = await f.service.confirm({
-      id: p.id,
-      files: ["nested/file.txt", 'a "quoted" file.txt'],
-      message: "quoted and deleted",
-      confirmed: true,
-    });
-    assert.equal(done.state, "verified");
+    await f.git(["add", "--", "nested/file.txt", 'a "quoted" file.txt']);
+    await f.git(["commit", "-m", "quoted and deleted"]);
     await f.git(["tag", "-a", "v-test", "-m", "annotated"]);
     const v = await f.service.inspect({ projectId: "test-project" });
     assert.deepEqual(v.commits[0].tags, ["v-test"]);
@@ -639,41 +258,6 @@ test("quoted filenames, nested deletions and annotated tag point at the right co
     assert.equal(
       v.commits[0].files.find((x) => x.path === "nested/file.txt").kind,
       "D",
-    );
-  } finally {
-    await f.close();
-  }
-});
-test("verified result stays tied to its SHA after later commits and unrelated staging", async () => {
-  const f = await fixture();
-  try {
-    const p = await f.service.preview({
-        projectId: "test-project",
-        mode: "commit",
-      }),
-      done = await f.service.confirm({
-        id: p.id,
-        files: ["README.md"],
-        message: "original result",
-        confirmed: true,
-      });
-    assert.equal(done.state, "verified");
-    for (let i = 0; i < 21; i++)
-      await f.git(["commit", "--allow-empty", "-m", "later " + i]);
-    await writeFile(join(f.root, "later-staged.txt"), "later");
-    await f.git(["add", "later-staged.txt"]);
-    const again = await f.service.confirm({
-      id: p.id,
-      files: ["README.md"],
-      message: "do not replay",
-      confirmed: true,
-    });
-    assert.equal(again.state, "verified");
-    assert.equal(again.hash, done.hash);
-    assert.equal((await f.git(["rev-list", "--count", "HEAD"])).trim(), "23");
-    assert.equal(
-      (await f.service.pending({ projectId: "test-project" })).items.length,
-      0,
     );
   } finally {
     await f.close();
@@ -753,47 +337,6 @@ test("cloud missing fields and wrong SHA fail; bounded valid pages report partia
     await f.close();
   }
 });
-test("per-project locks reject simultaneous confirmations without another commit", async () => {
-  const f = await fixture();
-  let release;
-  const gate = new Promise((r) => (release = r));
-  let reached;
-  const atAdd = new Promise((r) => (reached = r));
-  try {
-    const first = createSavepoints(f.repository, {
-        run: async (root, args, opts) => {
-          if (args[0] === "add") {
-            reached();
-            await gate;
-          }
-          return run(root, args, opts);
-        },
-      }),
-      second = createSavepoints(f.repository, { run });
-    const a = await first.preview({
-        projectId: "test-project",
-        mode: "commit",
-      }),
-      b = await first.preview({ projectId: "test-project", mode: "commit" }),
-      c = await second.preview({ projectId: "test-project", mode: "commit" }),
-      input = (p) => ({
-        id: p.id,
-        files: ["README.md"],
-        message: "one operation",
-        confirmed: true,
-      });
-    const writing = first.confirm(input(a));
-    await atAdd;
-    await assert.rejects(first.confirm(input(b)), /进行/);
-    await assert.rejects(second.confirm(input(c)), /存档锁/);
-    release();
-    assert.equal((await writing).state, "verified");
-    assert.equal((await f.git(["rev-list", "--count", "HEAD"])).trim(), "2");
-  } finally {
-    release();
-    await f.close();
-  }
-});
 test("preflight reads are bounded even when a file grows; ordinary 2MiB files remain selectable", async () => {
   const f = await fixture();
   try {
@@ -806,13 +349,13 @@ test("preflight reads are bounded even when a file grows; ordinary 2MiB files re
     assert.equal(c.blocked,null);assert.equal(c.bytes,2*1024*1024);assert.equal(c.added,1);
   } finally {await f.close();}
 });
-test("large CURRENT keeps complete header defaults and elapsed age preserves 25h/73h boundaries", async () => {
+test("large CURRENT keeps complete header and elapsed age preserves 25h/73h boundaries", async () => {
   const f=await fixture();
   try {
     await writeFile(join(f.root,'CURRENT.md'),'| 字段 | 当前值 |\n|---|---|\n| state_id | WB-20261006-191 |\n| 当前任务 | 合成完整头部任务 |\n| 唯一下一步 | 合成下一步 |\n\n'+'正文'.repeat(50000));
-    const p=await f.service.preview({projectId:'test-project',mode:'commit'});
-    assert.equal(p.message,'WB-20261006-191 · 合成完整头部任务');
-    const last=Date.parse((await f.service.inspect({projectId:'test-project'})).last.at);
+    const first=await f.service.inspect({projectId:'test-project'});
+    assert.equal(first.current.fields.stateId,'WB-20261006-191');assert.equal(first.current.task,'合成完整头部任务');
+    const last=Date.parse(first.last.at);
     for(const hours of [24,25,72,73]){
       const svc=createSavepoints(f.repository,{run,clock:()=>new Date(last+hours*3600000)});
       const v=await svc.inspect({projectId:'test-project'});
@@ -820,23 +363,4 @@ test("large CURRENT keeps complete header defaults and elapsed age preserves 25h
       assert.equal(v.ageDays>1,hours>24);assert.equal(v.ageDays>3,hours>72);
     }
   } finally {await f.close();}
-});
-test("two services and two locations of one project cannot confirm concurrently before journal preparation", async () => {
-  const f=await fixture();let release, reached;
-  const gate=new Promise(r=>release=r),paused=new Promise(r=>reached=r);
-  try {
-    const other=join(f.base,'other');await mkdir(other);await writeFile(join(other,'README.md'),'initial\n');
-    const gitOther=async args=>(await exec('/usr/bin/git',[...identity,'-c','core.hooksPath=/dev/null','-c','commit.gpgSign=false',...args],{cwd:other,env:{...process.env,GIT_CONFIG_GLOBAL:'/dev/null',GIT_CONFIG_NOSYSTEM:'1'}})).stdout;
-    await gitOther(['init','--template=','--initial-branch=main']);await gitOther(['add','README.md']);await gitOther(['commit','-m','other initial']);await writeFile(join(other,'README.md'),'updated\n');
-    const dir=await projectDirectory([f.base],other);
-    await f.repository.updateConnections(c=>({...c,projects:c.projects.map(p=>({...p,localPaths:[f.root,other],locations:[...p.locations,{path:other,status:'present',identity:dir.identity}]}))}));
-    let armed=false;
-    const first=createSavepoints(f.repository,{run:async(root,args,opts)=>{if(armed&&args[0]==='status'){armed=false;reached();await gate;}return run(root,args,opts);}}),second=createSavepoints(f.repository,{run});
-    const a=await first.preview({projectId:'test-project',root:f.root,mode:'commit'}),b=await second.preview({projectId:'test-project',root:other,mode:'commit'});
-    const input=p=>({id:p.id,files:['README.md'],message:'one project one operation',confirmed:true});
-    armed=true;const writing=first.confirm(input(a));await paused;
-    await assert.rejects(second.confirm(input(b)),/存档锁/);
-    assert.equal((await gitOther(['rev-list','--count','HEAD'])).trim(),'1');
-    release();assert.equal((await writing).state,'verified');
-  } finally {release();await f.close();}
 });

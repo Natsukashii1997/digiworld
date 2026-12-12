@@ -3,7 +3,6 @@ import { promisify } from "node:util";
 import {
   lstat,
   open,
-  readFile,
   readdir,
   mkdtemp,
   mkdir,
@@ -12,7 +11,7 @@ import {
 } from "node:fs/promises";
 import { constants } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative, isAbsolute } from "node:path";
+import { join, isAbsolute } from "node:path";
 import { digest, failure } from "./repository.mjs";
 import {
   sensitivePaths,
@@ -63,8 +62,7 @@ export async function unpushedCount(run) {
 }
 
 export function savepointGitArgs(args) {
-  const n = (s) => /^\d{1,6}$/.test(s),
-    pathTail = (i) => args.length > i && args.slice(i).every(safePath);
+  const n = (s) => /^\d{1,6}$/.test(s);
   const ok =
     Array.isArray(args) &&
     args.every((x) => typeof x === "string" && !/[\x00-\x1f\x7f]/.test(x)) &&
@@ -138,22 +136,7 @@ export function savepointGitArgs(args) {
         args[2] === "-r" &&
         HASH.test(args[3]) &&
         args[4] === "--") ||
-      (args[0] === "hash-object" &&
-        args.length === 3 &&
-        args[1].startsWith("--path=") &&
-        safePath(args[1].slice(7)) &&
-        args[2] === "--stdin") ||
-      (args[0] === "add" &&
-        args[1] === "-A" &&
-        args[2] === "--" &&
-        pathTail(3)) ||
-      (args[0] === "commit" &&
-        args[1] === "--only" &&
-        args[2] === "--no-gpg-sign" &&
-        args[3] === "-m" &&
-        args[4].length <= 300 &&
-        args[5] === "--" &&
-        pathTail(6)) ||
+      // 只给 inspectGit 在临时目录里建空仓库、列未跟踪文件用；写入项目的 add / commit / hash-object 随创建存档点下线删除（#170）。
       (args[0] === "init" &&
         JSON.stringify(args) ===
           '["init","--template=","--initial-branch=main"]'));
@@ -165,7 +148,7 @@ export function createSavepointGit({
   timeout = 15000,
   globalConfig,
 } = {}) {
-  return async (root, args, { input, gitDir, workTree } = {}) => {
+  return async (root, args, { gitDir, workTree } = {}) => {
     savepointGitArgs(args);
     const env = Object.fromEntries(
       Object.entries(process.env).filter(
@@ -192,7 +175,6 @@ export function createSavepointGit({
       timeout,
       maxBuffer: 4 * 1024 * 1024,
     });
-    if (input !== undefined) child.child.stdin.end(input);
     try {
       return (await child).stdout;
     } catch (e) {
