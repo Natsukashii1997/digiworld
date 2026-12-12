@@ -1,5 +1,7 @@
 # Vault 受控写入 v1（扩展 KNOWLEDGE-WRITEBACK）
 
+> 已下线：写接口 2026-11-20 封口回 410（#111）；随手记与个人说明的预览、写入、核对、撤回实现 2026-12-12 删除（#163）。留下 GET status、history、pending-notes，只读能力设置和本机旧写入记录（`server/vault-write.mjs`、`server/scoped-text-journal.mjs`），不读 Vault。下文是历史契约，只供追溯。
+
 开发/测试仅合成 fixture；首次真实操作由用户在 5178 上触发。服务导入、页面打开、status、history 均不读取 Vault。只在用户发起 preview/apply/check/rollback 时安全核验所选目标。
 
 默认关闭。共享 settings.get('vault') 返回 enabled、opaque generation、options={sourceId,notesFolder,profileFolders}；配置自身先预览确认、备份、写入回读与回滚。所有源必须已登记为 Obsidian；目标位于用户所选的既存、可见相对子目录，目录根/祖先/目标拒绝符号链接，文件拒绝硬链接、凭据、私人会话、隐藏与特殊文件。不得自动创建目录。

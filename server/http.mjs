@@ -242,8 +242,8 @@ export async function startServer({
   };
   const capabilityAction = (path, method) => {
     if (method !== "POST") return null;
-    const match = path.match(/^\/api\/capabilities\/(vault|model|daemon)\/([a-z-]+)$/);
-    const actions = { vault:["apply","rollback"], model:["apply-credentials","confirm-test","confirm-book","rollback"], daemon:["apply","rollback"] };
+    const match = path.match(/^\/api\/capabilities\/(model|daemon)\/([a-z-]+)$/);
+    const actions = { model:["apply-credentials","confirm-test","confirm-book","rollback"], daemon:["apply","rollback"] };
     return match && actions[match[1]].includes(match[2]) ? match[1] : null;
   };
   const agentTargets = createAgentTargets(repository, adapters, clock);
@@ -287,20 +287,18 @@ export async function startServer({
     queryLimits: adapters.knowledgeQueryLimits,
     initialConnections: () => emptyConnections(adapters.defaultRoots()),
   });
+  // 知识整理、剪藏、写回、维护只剩核对类动作（#163）：写入动作在 retired-writes.mjs 回 410。
   const compilation = createKnowledgeCompilation(repository, {
-    knowledge,
     files: knowledgeFiles,
     clock,
   });
-  const knowledgeClip = createKnowledgeClip(repository, { files: knowledgeFiles, clock });
+  const knowledgeClip = createKnowledgeClip(repository, { clock });
   const knowledgeWrites = createKnowledgeWriteback(repository, {
     settings:capabilities.settings,
-    files: knowledgeFiles,
     clock,
   });
   const knowledgeMaintenance = createKnowledgeMaintenance(repository, {
     compilation,
-    files: knowledgeFiles,
     clock,
   });
   // AI HOT（切片 5.3）：拉取函数可由测试注入桩；未在页面确认“开始拉取”前不会访问网络。
@@ -613,23 +611,10 @@ export async function startServer({
               }[profileAction]
             ](await body(request)),
           );
-        const compilationAction = url.pathname.match(
-          /^\/api\/knowledge\/tasks\/(create|packet|receive|check|archive)$/,
-        )?.[1];
-        const clipAction = url.pathname.match(
-          /^\/api\/knowledge\/clip\/(preview|confirm|check)$/,
-        )?.[1];
-        const maintenanceAction = url.pathname.match(
-          /^\/api\/knowledge\/maintenance\/(impact|preview|create|recover)$/,
-        )?.[1];
-        if (maintenanceAction && request.method === "POST")
-          return send(
-            response,
-            200,
-            await knowledgeMaintenance[maintenanceAction](await body(request)),
-          );
+        if (url.pathname === "/api/knowledge/maintenance/impact" && request.method === "POST")
+          return send(response, 200, await knowledgeMaintenance.impact(await body(request)));
         const writeAction = url.pathname.match(
-          /^\/api\/knowledge\/writes\/(preview|apply|history|check|rollback-preview|rollback)$/,
+          /^\/api\/knowledge\/writes\/(history|check)$/,
         )?.[1];
         if (writeAction && request.method === "POST")
           return send(
@@ -637,14 +622,10 @@ export async function startServer({
             200,
             await knowledgeWrites[writeAction](await body(request)),
           );
-        if (compilationAction && request.method === "POST")
-          return send(
-            response,
-            200,
-            await compilation[compilationAction](await body(request)),
-          );
-        if (clipAction && request.method === "POST")
-          return send(response, 200, await knowledgeClip[clipAction](await body(request)));
+        if (url.pathname === "/api/knowledge/tasks/check" && request.method === "POST")
+          return send(response, 200, await compilation.check(await body(request)));
+        if (url.pathname === "/api/knowledge/clip/check" && request.method === "POST")
+          return send(response, 200, await knowledgeClip.check(await body(request)));
         if(request.method === "POST" && url.pathname === "/api/knowledge/policy")return send(response,200,await knowledgeAccess.setPolicy(await body(request)));
         if (request.method === "GET" && url.pathname === "/api/knowledge/feishu/spaces")
           return send(response, 200, await feishuFiles.listSpaces());

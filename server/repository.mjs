@@ -278,30 +278,6 @@ export async function openRepository(directory, { onPruneError = (error) => cons
         return commit(state);
       });
     },
-    updateKnowledge(update, { expectedRevision, allowNoop = false } = {}) {
-      return serial(async () => {
-        const stored = await read();
-        if (!stored) throw failure("请先打开工作台初始化资产库", 409);
-        if (!allowNoop && expectedRevision !== stored.revision)
-          throw failure("主库已变化，请刷新后重试知识整理", 409);
-        const knowledgeTasks = await update(
-          stored.knowledgeTasks || [],
-          stored,
-        );
-        if (equivalent(knowledgeTasks, stored.knowledgeTasks || []))
-          return stored;
-        if (expectedRevision !== stored.revision)
-          throw failure("主库已变化，请刷新后重试知识整理", 409);
-        const state = {
-          ...stored,
-          knowledgeTasks,
-          revision: stored.revision + 1,
-        };
-        validateState(state);
-        validateHistory(stored, state, { allowKnowledge: true });
-        return commit(state);
-      });
-    },
     // 学习成长书架文件夹（切片 5.4）：只有这里可以改 learning.folders，调用方负责先校验路径。
     updateLearning(update, { expectedRevision } = {}) {
       return serial(async () => {

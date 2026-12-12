@@ -1,0 +1,1029 @@
+{
+ "说明": "#163 删实现前用当时的真实代码生成的主库与本机记录。<BASE> 代表生成时的临时目录；目录身份、文件指纹和依赖它们的摘要在测试里按新目录重新绑定。",
+ "generatedAt": "2026-11-10T08:00:23.000Z",
+ "ids": {
+  "sourceId": "59391d96-1e8f-4ae7-a719-ade83036e681",
+  "otherSourceId": "99f0cd38-b8e6-4707-896f-0a551788c504",
+  "proposalId": "61106a25-a7ad-4b70-92b5-92754f576a49",
+  "vault": {
+   "noteApplied": "3e4199cd-1072-4e98-ba39-69e1a60822f9",
+   "noteTextChanged": "662f9276-020c-4e45-9c97-1f158307c0d0",
+   "noteRolledBack": "b05ecfd2-2cc4-49cc-8b7d-32322f56d1d2",
+   "noteUnknown": "d57889eb-e9e2-4c42-a25d-c894c8583062",
+   "noteDeleted": "55045fcc-c106-41f8-8abc-e23bb99f5e1e",
+   "profileApplied": "752f9019-644c-45e2-821c-2dfc6a819d5a"
+  },
+  "writes": {
+   "applied": "98877d08-e1b6-4430-a1a1-d1e21a107113",
+   "rolledBack": "18a9c6d2-1292-4a8a-aa28-d3fb83291bb9",
+   "changed": "67c0c6fb-ff60-4453-a614-339bf281cc27",
+   "missing": "babf2641-eda6-440e-8fa1-37a56499e2e1",
+   "matchingUnverified": "164dec55-cf58-4a8f-9dd9-897370d73f93",
+   "notApplied": "0252a3ec-11c6-49f0-b046-cef0421a51e2",
+   "rollbackPending": "26244730-5c7e-43e5-bb3c-db7cf8dc712e"
+  },
+  "tasks": {
+   "a": "26ac86f3-c39b-4154-9ad2-fe802ce3ada3",
+   "b": "bc4d7eff-39d4-47f5-a394-11854e7b5081",
+   "c": "70f7021e-071d-40df-ba61-89ed9bc1afdb",
+   "d": "d68174e6-f4d2-4518-9510-85fa9270e90b",
+   "e": "fee9a481-bc87-4a4a-98ab-62832bed01ba",
+   "clip": "3b46b4a9-a9c0-4117-9ebf-3a24a1d13fe5"
+  },
+  "clip": {
+   "saved": "b3d7b8d3-27a7-4aeb-8cfa-7baae4797a7a",
+   "closed": "e7bfff8c-cd87-456d-b59c-b925177aaaf9"
+  }
+ },
+ "directories": [
+  "other",
+  "vault",
+  "vault/00 待整理",
+  "vault/00 待整理/工作",
+  "vault/00 待整理/工作/个人",
+  "vault/00 待整理/生活",
+  "vault/专题",
+  "vault/个人上下文",
+  "vault/随手记"
+ ],
+ "vaultFiles": {
+  "vault/00 待整理/工作/个人/会被改.md": "---\ntype: knowledge-candidate\ndomain: 工作/个人\nstatus: 待整理\nretrieval: 停用\nsensitivity: 受限\naccess_scope: 本人 Obsidian 与个人 Codex\ncreated: 2026-11-10\ntags: [知识整理]\nworkbench_task: 26ac86f3-c39b-4154-9ad2-fe802ce3ada3\nworkbench_candidate: 3df8f9c8-bdb9-47da-b417-0fef53f9b0a5\ncandidate_sha256: 5ad549f682718cf7d58283a1d86b8bd91c0a7c2455e992606f2514f4c06ff405\nsource_refs:\n  - \"[[专题/判断原则.md]]\"\n  - \"[[专题/第二篇.md]]\"\n---\n\n# 合成候选\n\n> 待整理候选，尚未采纳为正式知识；不得用作当前有效结论。\n\n## 综合\n\n> 第二版综合\n\n## 主张与证据\n\n### c1 · 分析判断\n\n> 一次案例不能证明普遍规律。\n\n依据：E1、E2\n\n## 待核对冲突\n\n> 两份资料的适用条件仍需核对\n\n依据：E1、E2\n\n## 关联线索\n\n> 方法关联\n\n依据：E1\n\n## 未知与边界\n\n> 长期效果未知\n\n## 来源版本\n\n### E1\n\n来源：合成 Vault\n\n位置：<BASE>/vault/专题/判断原则.md\n\nSHA-256：c63645072e50fcdcc730db054a4b9487eac40ba86a9306c3a5bb6302bba46290\n\n读取时间：2026-11-10T08:00:07.000Z\n\n### E2\n\n来源：合成 Vault\n\n位置：<BASE>/vault/专题/第二篇.md\n\nSHA-256：602f77ff65fc3a1e254d640370cc3c341022caef4856ca1389ed359dc13384b6\n\n读取时间：2026-11-10T08:00:07.000Z\n\n外部改动\n",
+  "vault/00 待整理/工作/个人/回执未落.md": "---\ntype: knowledge-candidate\ndomain: 工作/个人\nstatus: 待整理\nretrieval: 停用\nsensitivity: 受限\naccess_scope: 本人 Obsidian 与个人 Codex\ncreated: 2026-11-10\ntags: [知识整理]\nworkbench_task: bc4d7eff-39d4-47f5-a394-11854e7b5081\nworkbench_candidate: 212f424f-eda5-4a9b-9bd9-566f5c11350d\ncandidate_sha256: a6586ad833a4a0cffd378e3558529f145d06d9c8238749aa520cc87ef6183c3b\nsource_refs:\n  - \"[[专题/会改的.md]]\"\n---\n\n# 合成候选\n\n> 待整理候选，尚未采纳为正式知识；不得用作当前有效结论。\n\n## 综合\n\n> 先界定问题，再行动。\n\n## 主张与证据\n\n### c1 · 分析判断\n\n> 一次案例不能证明普遍规律。\n\n依据：E1\n\n## 待核对冲突\n\n未列出，不表示已排除。\n\n## 关联线索\n\n> 方法关联\n\n依据：E1\n\n## 未知与边界\n\n> 长期效果未知\n\n## 来源版本\n\n### E1\n\n来源：合成 Vault\n\n位置：<BASE>/vault/专题/会改的.md\n\nSHA-256：2251e59823b7164d132500a2995009393110ba4bbb5dd0d8d643b2d4b4b2e163\n\n读取时间：2026-11-10T08:00:09.000Z\n",
+  "vault/00 待整理/工作/个人/已保存.md": "---\ntype: knowledge-candidate\ndomain: 工作/个人\nstatus: 待整理\nretrieval: 停用\nsensitivity: 受限\naccess_scope: 本人 Obsidian 与个人 Codex\ncreated: 2026-11-10\ntags: [知识整理]\nworkbench_task: 26ac86f3-c39b-4154-9ad2-fe802ce3ada3\nworkbench_candidate: 3df8f9c8-bdb9-47da-b417-0fef53f9b0a5\ncandidate_sha256: 5ad549f682718cf7d58283a1d86b8bd91c0a7c2455e992606f2514f4c06ff405\nsource_refs:\n  - \"[[专题/判断原则.md]]\"\n  - \"[[专题/第二篇.md]]\"\n---\n\n# 合成候选\n\n> 待整理候选，尚未采纳为正式知识；不得用作当前有效结论。\n\n## 综合\n\n> 第二版综合\n\n## 主张与证据\n\n### c1 · 分析判断\n\n> 一次案例不能证明普遍规律。\n\n依据：E1、E2\n\n## 待核对冲突\n\n> 两份资料的适用条件仍需核对\n\n依据：E1、E2\n\n## 关联线索\n\n> 方法关联\n\n依据：E1\n\n## 未知与边界\n\n> 长期效果未知\n\n## 来源版本\n\n### E1\n\n来源：合成 Vault\n\n位置：<BASE>/vault/专题/判断原则.md\n\nSHA-256：c63645072e50fcdcc730db054a4b9487eac40ba86a9306c3a5bb6302bba46290\n\n读取时间：2026-11-10T08:00:07.000Z\n\n### E2\n\n来源：合成 Vault\n\n位置：<BASE>/vault/专题/第二篇.md\n\nSHA-256：602f77ff65fc3a1e254d640370cc3c341022caef4856ca1389ed359dc13384b6\n\n读取时间：2026-11-10T08:00:07.000Z\n",
+  "vault/专题/会改的.md": "# 会改的\n\n这篇之后会被外部改动。\n\n外部改动\n",
+  "vault/专题/判断原则.md": "# 判断原则\n\n先界定问题，再行动。\n",
+  "vault/专题/剪藏原文.md": "# 剪藏原文\n\n可剪藏的一句合成摘录。其余正文。\n",
+  "vault/专题/第二篇.md": "# 第二篇\n\n一次案例不能证明普遍规律。\n",
+  "vault/个人上下文/说明.md": "前文\n\n合成新段落\n\n后文\n",
+  "vault/随手记/第一.md": "## 合成随手记 1\n\n保留原文字节 English🙂 1\n",
+  "vault/随手记/第二.md": "## 合成随手记 2\n\n保留原文字节 English🙂 2\n",
+  "vault/随手记/第五.md": "## 合成随手记 5\n\n保留原文字节 English🙂 5\n",
+  "vault/随手记/第四.md": "## 合成随手记 4\n\n保留原文字节 English🙂 4\n",
+  "other/资料.md": "# 另一来源\n\n这个来源之后会断开。\n"
+ },
+ "state": {
+  "assets": [
+   {
+    "id": "df7cec28-ec50-4f2e-80d6-7a6f53688284",
+    "type": "Skill",
+    "demo": true,
+    "favorite": true,
+    "archived": false,
+    "createdAt": "2026-12-12T00:38:23.636Z",
+    "versions": [
+     {
+      "id": "d816d7ac-a206-4815-9add-e3038ef8cf18",
+      "at": "2026-12-12T00:38:23.636Z",
+      "title": "设计的最后一公里",
+      "description": "从排版到微交互，把「能用」打磨成「好用」。",
+      "content": "# 设计的最后一公里\n\n适用：已完成初稿的产品界面。\n\n1. 确认页面唯一主任务。\n2. 检查字体层级、留白、对齐和状态对比度。\n3. 验证键盘操作、窄屏和异常路径。\n4. 交付具体问题清单和截图证据。",
+      "tags": [
+       "设计",
+       "质量检查"
+      ],
+      "files": [
+       {
+        "path": "SKILL.md",
+        "data": "# 设计的最后一公里\n\n检查排版、留白、对齐、键盘、窄屏和异常路径。\n输出问题清单和截图证据。",
+        "text": true
+       }
+      ],
+      "source": "工作台演示资产"
+     }
+    ],
+    "cover": 0
+   },
+   {
+    "id": "e0d42eee-c57a-4cab-b927-2b66d51b2f62",
+    "type": "Prompt",
+    "demo": true,
+    "favorite": true,
+    "archived": false,
+    "createdAt": "2026-12-12T00:38:23.636Z",
+    "versions": [
+     {
+      "id": "b6fc2f21-d04a-41bb-85ac-e3453e95b6f1",
+      "at": "2026-12-12T00:38:23.636Z",
+      "title": "把模糊想法，变成清晰问题",
+      "description": "不急着给答案。先找到真正要解决的那个问题。",
+      "content": "请帮我梳理以下想法。先区分事实、判断与假设，再明确真实目标、当前差距、关键约束和需要验证的问题。不要直接跳到方案；如果信息不足，集中提出会改变方向的关键问题。\n\n我的想法：\n[在这里补充背景]",
+      "tags": [
+       "思考",
+       "问题定义"
+      ],
+      "files": [],
+      "source": "工作台演示资产"
+     }
+    ],
+    "cover": 1
+   },
+   {
+    "id": "2ce6ebc6-5598-48dc-b9d9-574d2a7e3512",
+    "type": "Workflow",
+    "demo": true,
+    "favorite": false,
+    "archived": false,
+    "createdAt": "2026-12-12T00:38:23.636Z",
+    "versions": [
+     {
+      "id": "287e41df-745b-4890-ba84-86a627cf4413",
+      "at": "2026-12-12T00:38:23.636Z",
+      "title": "从灵感到上线",
+      "description": "让一次网站创作，有起点、有判断，也有交付标准。",
+      "content": "## 输入\n目标用户、核心任务、内容材料、约束。\n\n## 过程\n1. 定义最小交付与验收标准\n2. 设计关键页面并确认方向\n3. 实现主路径\n4. 测试空态、错误态、移动端和键盘\n5. 人工验收后决定是否部署\n\n## 输出\n可运行网站、测试证据、使用说明。\n\n## 边界\n部署、付费和外部数据写入需要单独授权。",
+      "tags": [
+       "开发",
+       "网站"
+      ],
+      "files": [],
+      "source": "工作台演示资产"
+     }
+    ],
+    "cover": 2
+   },
+   {
+    "id": "b476c991-ca3f-4d9c-aac6-8cbf912a0e8a",
+    "type": "Prompt",
+    "demo": true,
+    "favorite": false,
+    "archived": false,
+    "createdAt": "2026-12-12T00:38:23.636Z",
+    "versions": [
+     {
+      "id": "a5269b54-9858-45ae-81ad-a946df0da875",
+      "at": "2026-12-12T00:38:23.636Z",
+      "title": "一次真正有用的复盘",
+      "description": "还原判断如何变化，让一次经历成为下次的依据。",
+      "content": "请依据真实材料复盘，不补造事实。按起点认知、发生的事实、偏差、认知变化、当前判断、下一步整理。区分稳定机制与仅适用于当时情境的策略，标明证据不足的部分。",
+      "tags": [
+       "复盘",
+       "知识沉淀"
+      ],
+      "files": [],
+      "source": "工作台演示资产"
+     }
+    ],
+    "cover": 3
+   },
+   {
+    "id": "29952be2-4c31-45b1-8525-a31c53a5e1de",
+    "type": "Skill",
+    "demo": true,
+    "favorite": false,
+    "archived": false,
+    "createdAt": "2026-12-12T00:38:23.636Z",
+    "versions": [
+     {
+      "id": "119ab434-5590-4fa2-a807-e2899a5a04bf",
+      "at": "2026-12-12T00:38:23.636Z",
+      "title": "有依据的深度研究",
+      "description": "从问题出发，核对来源，保留不确定性。",
+      "content": "# 有依据的深度研究\n\n先定义需要消除的不确定性，再优先查找一手资料。区分来源事实与分析推断，交叉核对关键结论。交付来源、限制与下一步。",
+      "tags": [
+       "研究",
+       "证据"
+      ],
+      "files": [
+       {
+        "path": "SKILL.md",
+        "data": "# 有依据的深度研究\n\n定义问题，寻找一手来源，区分事实与推断，交叉核对结论，保留限制。",
+        "text": true
+       }
+      ],
+      "source": "工作台演示资产"
+     }
+    ],
+    "cover": 4
+   },
+   {
+    "id": "231a2ae8-8ccf-4e03-87ee-37ef9342cf8a",
+    "type": "Workflow",
+    "demo": true,
+    "favorite": false,
+    "archived": false,
+    "createdAt": "2026-12-12T00:38:23.636Z",
+    "versions": [
+     {
+      "id": "7b2799d8-761b-4777-961d-850de564c663",
+      "at": "2026-12-12T00:38:23.636Z",
+      "title": "把经验，留在知识里",
+      "description": "原始资料 → 综合提炼 → 人工确认 → 可复用知识。",
+      "content": "## 输入\n会议记录、项目复盘或日常想法。\n\n## 流程\n1. 原始资料保留不动\n2. 关联已有主题并整理证据\n3. 标记新结论、冲突与适用边界\n4. 生成知识候选\n5. 经本人确认后写入正式知识\n\n## 禁止\n不要将收藏观点当作本人观点；未经确认不晋升正式知识。",
+      "tags": [
+       "知识沉淀",
+       "Obsidian"
+      ],
+      "files": [],
+      "source": "工作台演示资产"
+     }
+    ],
+    "cover": 5
+   }
+  ],
+  "notes": [
+   {
+    "id": "note-1",
+    "text": "## 合成随手记 1\n\n保留原文字节 English🙂 1\n",
+    "at": "2026-11-10T07:00:00.000Z",
+    "format": "md1"
+   },
+   {
+    "id": "note-2",
+    "text": "## 合成随手记 2\n\n保留原文字节 English🙂 2\n\n后来改过的正文\n",
+    "at": "2026-11-10T07:00:00.000Z",
+    "format": "md1"
+   },
+   {
+    "id": "note-3",
+    "text": "## 合成随手记 3\n\n保留原文字节 English🙂 3\n",
+    "at": "2026-11-10T07:00:00.000Z",
+    "format": "md1"
+   },
+   {
+    "id": "note-4",
+    "text": "## 合成随手记 4\n\n保留原文字节 English🙂 4\n",
+    "at": "2026-11-10T07:00:00.000Z",
+    "format": "md1"
+   }
+  ],
+  "collabRunSettings": [],
+  "projects": [],
+  "agents": [],
+  "references": [],
+  "night": {
+   "time": "23:00",
+   "end": "07:00",
+   "budget": "20",
+   "task": "",
+   "enabled": false
+  },
+  "nightV2": {
+   "schema": "night-v2",
+   "revision": 0,
+   "chips": [
+    {
+     "id": "learn",
+     "kind": "chip",
+     "origin": "builtin",
+     "code": "C-01",
+     "name": "深度学习",
+     "color": "violet",
+     "icon": "learn",
+     "output": "report",
+     "canEditCode": false,
+     "network": "readonly",
+     "brake": {
+      "maxRounds": 4,
+      "maxMinutes": 45
+     },
+     "executor": "claude",
+     "reviewer": null,
+     "templatePrompt": "围绕{主题}做深度学习：先写现有理解与三个待验证问题；按顺序记录高质量来源、获得的事实和理解修正；关键洞见至少两个来源交叉印证，否则标待证；结合{项目}给出学习、项目、认知三方面建议。只读网页，不登录或提交表单，不读真实 Vault。",
+     "templateRevision": 1,
+     "acceptance": [
+      "至少五个有链接的高质量来源",
+      "每条关键洞见至少两个来源印证，否则标待证",
+      "学习、项目、认知三类建议各至少一条"
+     ],
+     "templateHistory": [
+      {
+       "revision": 1,
+       "at": null,
+       "prompt": "围绕{主题}做深度学习：先写现有理解与三个待验证问题；按顺序记录高质量来源、获得的事实和理解修正；关键洞见至少两个来源交叉印证，否则标待证；结合{项目}给出学习、项目、认知三方面建议。只读网页，不登录或提交表单，不读真实 Vault。",
+       "snapshot": {
+        "name": "深度学习",
+        "color": "violet",
+        "icon": "learn",
+        "output": "report",
+        "canEditCode": false,
+        "network": "readonly",
+        "brake": {
+         "maxRounds": 4,
+         "maxMinutes": 45
+        },
+        "executor": "claude",
+        "reviewer": null,
+        "templatePrompt": "围绕{主题}做深度学习：先写现有理解与三个待验证问题；按顺序记录高质量来源、获得的事实和理解修正；关键洞见至少两个来源交叉印证，否则标待证；结合{项目}给出学习、项目、认知三方面建议。只读网页，不登录或提交表单，不读真实 Vault。",
+        "acceptance": [
+         "至少五个有链接的高质量来源",
+         "每条关键洞见至少两个来源印证，否则标待证",
+         "学习、项目、认知三类建议各至少一条"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "id": "push",
+     "kind": "chip",
+     "origin": "builtin",
+     "code": "C-02",
+     "name": "继续跑项目",
+     "color": "orange",
+     "icon": "push",
+     "output": "branch",
+     "canEditCode": true,
+     "network": "off",
+     "brake": {
+      "maxRounds": 12,
+      "maxMinutes": 180
+     },
+     "executor": "codex",
+     "reviewer": "claude",
+     "templatePrompt": "在独立 worktree 继续推进{项目}的明确目标。每轮小步修改并运行相关测试与构建，按验收逐条留证据；受阻记录首败和下一步。从不推送、安装依赖、合并主线或修改主目录 CURRENT。",
+     "templateRevision": 1,
+     "acceptance": [
+      "目标验收逐条有测试或可回读证据",
+      "保留变更文件、轮次和最后绿提交",
+      "给出与 main 的冲突检查结果"
+     ],
+     "templateHistory": [
+      {
+       "revision": 1,
+       "at": null,
+       "prompt": "在独立 worktree 继续推进{项目}的明确目标。每轮小步修改并运行相关测试与构建，按验收逐条留证据；受阻记录首败和下一步。从不推送、安装依赖、合并主线或修改主目录 CURRENT。",
+       "snapshot": {
+        "name": "继续跑项目",
+        "color": "orange",
+        "icon": "push",
+        "output": "branch",
+        "canEditCode": true,
+        "network": "off",
+        "brake": {
+         "maxRounds": 12,
+         "maxMinutes": 180
+        },
+        "executor": "codex",
+        "reviewer": "claude",
+        "templatePrompt": "在独立 worktree 继续推进{项目}的明确目标。每轮小步修改并运行相关测试与构建，按验收逐条留证据；受阻记录首败和下一步。从不推送、安装依赖、合并主线或修改主目录 CURRENT。",
+        "acceptance": [
+         "目标验收逐条有测试或可回读证据",
+         "保留变更文件、轮次和最后绿提交",
+         "给出与 main 的冲突检查结果"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "id": "test",
+     "kind": "chip",
+     "origin": "builtin",
+     "code": "C-03",
+     "name": "测试白天功能",
+     "color": "cyan",
+     "icon": "test",
+     "output": "report",
+     "canEditCode": true,
+     "network": "off",
+     "brake": {
+      "maxRounds": 4,
+      "maxMinutes": 45
+     },
+     "executor": "codex",
+     "reviewer": null,
+     "templatePrompt": "对{项目}指定的白天功能做合成和隔离测试。先明确期望与失败路径，再运行用例；缺陷需保存复现、期望、实际、证据和可能原因；新增测试只提交本地独立分支。",
+     "templateRevision": 1,
+     "acceptance": [
+      "列出运行的用例及结果",
+      "缺陷逐条有复现与证据",
+      "记录新增测试及其运行结果"
+     ],
+     "templateHistory": [
+      {
+       "revision": 1,
+       "at": null,
+       "prompt": "对{项目}指定的白天功能做合成和隔离测试。先明确期望与失败路径，再运行用例；缺陷需保存复现、期望、实际、证据和可能原因；新增测试只提交本地独立分支。",
+       "snapshot": {
+        "name": "测试白天功能",
+        "color": "cyan",
+        "icon": "test",
+        "output": "report",
+        "canEditCode": true,
+        "network": "off",
+        "brake": {
+         "maxRounds": 4,
+         "maxMinutes": 45
+        },
+        "executor": "codex",
+        "reviewer": null,
+        "templatePrompt": "对{项目}指定的白天功能做合成和隔离测试。先明确期望与失败路径，再运行用例；缺陷需保存复现、期望、实际、证据和可能原因；新增测试只提交本地独立分支。",
+        "acceptance": [
+         "列出运行的用例及结果",
+         "缺陷逐条有复现与证据",
+         "记录新增测试及其运行结果"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "id": "review",
+     "kind": "chip",
+     "origin": "builtin",
+     "code": "C-04",
+     "name": "代码审查",
+     "color": "pink",
+     "icon": "review",
+     "output": "list",
+     "canEditCode": false,
+     "network": "off",
+     "brake": {
+      "maxRounds": 4,
+      "maxMinutes": 45
+     },
+     "executor": "claude",
+     "reviewer": "codex",
+     "templatePrompt": "只读审查{项目}指定范围，按风险列出位置、证据、影响和验证方法；未经证据支持的不宣称缺陷。另一 Agent 复核重要发现。",
+     "templateRevision": 1,
+     "acceptance": [
+      "每条风险附文件位置或复现证据",
+      "重要发现经另一 Agent 复核",
+      "区分确认缺陷与待验证疑点"
+     ],
+     "templateHistory": [
+      {
+       "revision": 1,
+       "at": null,
+       "prompt": "只读审查{项目}指定范围，按风险列出位置、证据、影响和验证方法；未经证据支持的不宣称缺陷。另一 Agent 复核重要发现。",
+       "snapshot": {
+        "name": "代码审查",
+        "color": "pink",
+        "icon": "review",
+        "output": "list",
+        "canEditCode": false,
+        "network": "off",
+        "brake": {
+         "maxRounds": 4,
+         "maxMinutes": 45
+        },
+        "executor": "claude",
+        "reviewer": "codex",
+        "templatePrompt": "只读审查{项目}指定范围，按风险列出位置、证据、影响和验证方法；未经证据支持的不宣称缺陷。另一 Agent 复核重要发现。",
+        "acceptance": [
+         "每条风险附文件位置或复现证据",
+         "重要发现经另一 Agent 复核",
+         "区分确认缺陷与待验证疑点"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "id": "deps",
+     "kind": "chip",
+     "origin": "builtin",
+     "code": "C-05",
+     "name": "依赖巡检",
+     "color": "yellow",
+     "icon": "deps",
+     "output": "list",
+     "canEditCode": false,
+     "network": "readonly",
+     "brake": {
+      "maxRounds": 4,
+      "maxMinutes": 20
+     },
+     "executor": "codex",
+     "reviewer": null,
+     "templatePrompt": "只读检查{项目}已有依赖与公开安全通告，列出版本、来源、适用范围和证据。只报告，不升级或安装。",
+     "templateRevision": 1,
+     "acceptance": [
+      "每条通告附来源与受影响版本",
+      "区分已确认适用与待核实",
+      "不更改依赖或锁文件"
+     ],
+     "templateHistory": [
+      {
+       "revision": 1,
+       "at": null,
+       "prompt": "只读检查{项目}已有依赖与公开安全通告，列出版本、来源、适用范围和证据。只报告，不升级或安装。",
+       "snapshot": {
+        "name": "依赖巡检",
+        "color": "yellow",
+        "icon": "deps",
+        "output": "list",
+        "canEditCode": false,
+        "network": "readonly",
+        "brake": {
+         "maxRounds": 4,
+         "maxMinutes": 20
+        },
+        "executor": "codex",
+        "reviewer": null,
+        "templatePrompt": "只读检查{项目}已有依赖与公开安全通告，列出版本、来源、适用范围和证据。只报告，不升级或安装。",
+        "acceptance": [
+         "每条通告附来源与受影响版本",
+         "区分已确认适用与待核实",
+         "不更改依赖或锁文件"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "id": "brief",
+     "kind": "chip",
+     "origin": "builtin",
+     "code": "C-06",
+     "name": "明日简报",
+     "color": "mint",
+     "icon": "brief",
+     "output": "brief",
+     "canEditCode": false,
+     "network": "off",
+     "brake": {
+      "maxRounds": 4,
+      "maxMinutes": 10
+     },
+     "executor": "claude",
+     "reviewer": null,
+     "templatePrompt": "依据工作台已有资料，形成一页明日简报：已完成、未决、明日优先事项与证据指针。只读已有资料，不替用户作批准或对外发送。",
+     "templateRevision": 1,
+     "acceptance": [
+      "一页内列出明日优先事项",
+      "每个关键结论有已有资料指针",
+      "明确未决项和责任人"
+     ],
+     "templateHistory": [
+      {
+       "revision": 1,
+       "at": null,
+       "prompt": "依据工作台已有资料，形成一页明日简报：已完成、未决、明日优先事项与证据指针。只读已有资料，不替用户作批准或对外发送。",
+       "snapshot": {
+        "name": "明日简报",
+        "color": "mint",
+        "icon": "brief",
+        "output": "brief",
+        "canEditCode": false,
+        "network": "off",
+        "brake": {
+         "maxRounds": 4,
+         "maxMinutes": 10
+        },
+        "executor": "claude",
+        "reviewer": null,
+        "templatePrompt": "依据工作台已有资料，形成一页明日简报：已完成、未决、明日优先事项与证据指针。只读已有资料，不替用户作批准或对外发送。",
+        "acceptance": [
+         "一页内列出明日优先事项",
+         "每个关键结论有已有资料指针",
+         "明确未决项和责任人"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "slots": [],
+   "window": {
+    "start": "23:00",
+    "end": "07:00"
+   },
+   "supplementArchive": [],
+   "approval": null
+  },
+  "model": {
+   "provider": "",
+   "model": "",
+   "endpoint": ""
+  },
+  "revision": 19,
+  "connections": {
+   "roots": [],
+   "projects": [],
+   "agents": [],
+   "github": {
+    "status": "not_connected",
+    "login": "",
+    "message": "",
+    "at": ""
+   },
+   "projectScannedAt": "",
+   "agentScannedAt": "",
+   "errors": [],
+   "truncated": false,
+   "knowledgeSources": [
+    {
+     "schema": 1,
+     "id": "59391d96-1e8f-4ae7-a719-ade83036e681",
+     "name": "合成 Vault",
+     "kind": "obsidian",
+     "root": "<BASE>/vault",
+     "identity": "3aeebc74a8a2c78493bf0b8d9d478d73a60ef3ba5b821dc2ec66f45d1a9cd4a3",
+     "generation": "e7412812-330e-45e2-9707-61e990fbfa85",
+     "connectedAt": "2026-11-10T08:00:00.000Z",
+     "agentSharing": false,
+     "excludedFolders": []
+    }
+   ],
+   "knowledgeSourceHealth": []
+  },
+  "knowledgeZones": {
+   "schema": 1,
+   "rules": [
+    {
+     "pattern": "GET NOTES/**",
+     "zone": "input"
+    },
+    {
+     "pattern": "个人上下文/**",
+     "zone": "profile"
+    }
+   ],
+   "sourceId": "59391d96-1e8f-4ae7-a719-ade83036e681",
+   "profileSharing": true,
+   "updatedAt": "2026-11-10T08:00:00.000Z"
+  },
+  "profileProposals": [
+   {
+    "schema": 1,
+    "id": "61106a25-a7ad-4b70-92b5-92754f576a49",
+    "sourceId": "59391d96-1e8f-4ae7-a719-ade83036e681",
+    "path": "个人上下文/说明.md",
+    "original": "唯一原段落",
+    "proposed": "合成新段落",
+    "reason": "合成理由",
+    "proposer": "Synthetic",
+    "baseSha256": "df6094b9479e386a92b45ed206a4abac16f1114599fc246eb825013941ad58e8",
+    "createdAt": "2026-11-10T08:00:00.000Z",
+    "status": "confirmed",
+    "decidedAt": "2026-11-10T08:00:00.000Z",
+    "confirmation": {
+     "baseSha256": "df6094b9479e386a92b45ed206a4abac16f1114599fc246eb825013941ad58e8",
+     "resultSha256": "22b1c28447b8d9d3fcddd4163eee12a87b833b4e9dd59a2e565445b110d40dee",
+     "confirmedAt": "2026-11-10T08:00:00.000Z",
+     "write": "awaiting_local"
+    }
+   }
+  ],
+  "knowledgeTasks": [
+   {
+    "schema": 1,
+    "id": "26ac86f3-c39b-4154-9ad2-fe802ce3ada3",
+    "requestId": "request-a",
+    "question": "两份资料说明了什么？",
+    "createdAt": "2026-11-10T08:00:07.000Z",
+    "evidence": [
+     {
+      "id": "6b8cc545-b615-4c25-828a-4983797719b3",
+      "sourceId": "59391d96-1e8f-4ae7-a719-ade83036e681",
+      "sourceName": "合成 Vault",
+      "root": "<BASE>/vault",
+      "identity": "3aeebc74a8a2c78493bf0b8d9d478d73a60ef3ba5b821dc2ec66f45d1a9cd4a3",
+      "generation": "e7412812-330e-45e2-9707-61e990fbfa85",
+      "path": "专题/判断原则.md",
+      "bytes": 47,
+      "modifiedAt": "2026-12-12T00:38:23.620Z",
+      "fingerprint": "d4913497af2341e7b43449882298f2a6aed5edc912b65b18cbf186c77e0a17fd",
+      "sha256": "c63645072e50fcdcc730db054a4b9487eac40ba86a9306c3a5bb6302bba46290",
+      "readAt": "2026-11-10T08:00:07.000Z"
+     },
+     {
+      "id": "c73a4a7d-b575-476b-b541-770043f71718",
+      "sourceId": "59391d96-1e8f-4ae7-a719-ade83036e681",
+      "sourceName": "合成 Vault",
+      "root": "<BASE>/vault",
+      "identity": "3aeebc74a8a2c78493bf0b8d9d478d73a60ef3ba5b821dc2ec66f45d1a9cd4a3",
+      "generation": "e7412812-330e-45e2-9707-61e990fbfa85",
+      "path": "专题/第二篇.md",
+      "bytes": 53,
+      "modifiedAt": "2026-12-12T00:38:23.623Z",
+      "fingerprint": "1a1506bf14c1202965a61a94ae56e2810f9349fe53a152f4bbf605c8b75b634e",
+      "sha256": "602f77ff65fc3a1e254d640370cc3c341022caef4856ca1389ed359dc13384b6",
+      "readAt": "2026-11-10T08:00:07.000Z"
+     }
+    ],
+    "candidates": [
+     {
+      "id": "c85e2a6a-d923-4675-8053-6b1228531b0c",
+      "receivedAt": "2026-11-10T08:00:07.000Z",
+      "sha256": "e21e6e6908d02e8c006b3cdf33aae3228ed250c6002287f51e396e6d38f32923",
+      "candidate": {
+       "schema": 1,
+       "taskId": "26ac86f3-c39b-4154-9ad2-fe802ce3ada3",
+       "manifestHash": "7a8901ba47b3bda6459a182aaabaaac932565de1903ff552cd9ca0009e096d34",
+       "title": "合成候选",
+       "summary": "先界定问题，再行动。",
+       "claims": [
+        {
+         "id": "c1",
+         "text": "一次案例不能证明普遍规律。",
+         "kind": "analysis",
+         "evidenceIds": [
+          "6b8cc545-b615-4c25-828a-4983797719b3",
+          "c73a4a7d-b575-476b-b541-770043f71718"
+         ]
+        }
+       ],
+       "conflicts": [
+        {
+         "text": "两份资料的适用条件仍需核对",
+         "evidenceIds": [
+          "6b8cc545-b615-4c25-828a-4983797719b3",
+          "c73a4a7d-b575-476b-b541-770043f71718"
+         ]
+        }
+       ],
+       "unknowns": [
+        "长期效果未知"
+       ],
+       "relations": [
+        {
+         "text": "方法关联",
+         "evidenceIds": [
+          "6b8cc545-b615-4c25-828a-4983797719b3"
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "id": "3df8f9c8-bdb9-47da-b417-0fef53f9b0a5",
+      "receivedAt": "2026-11-10T08:00:08.000Z",
+      "sha256": "5ad549f682718cf7d58283a1d86b8bd91c0a7c2455e992606f2514f4c06ff405",
+      "candidate": {
+       "schema": 1,
+       "taskId": "26ac86f3-c39b-4154-9ad2-fe802ce3ada3",
+       "manifestHash": "7a8901ba47b3bda6459a182aaabaaac932565de1903ff552cd9ca0009e096d34",
+       "title": "合成候选",
+       "summary": "第二版综合",
+       "claims": [
+        {
+         "id": "c1",
+         "text": "一次案例不能证明普遍规律。",
+         "kind": "analysis",
+         "evidenceIds": [
+          "6b8cc545-b615-4c25-828a-4983797719b3",
+          "c73a4a7d-b575-476b-b541-770043f71718"
+         ]
+        }
+       ],
+       "conflicts": [
+        {
+         "text": "两份资料的适用条件仍需核对",
+         "evidenceIds": [
+          "6b8cc545-b615-4c25-828a-4983797719b3",
+          "c73a4a7d-b575-476b-b541-770043f71718"
+         ]
+        }
+       ],
+       "unknowns": [
+        "长期效果未知"
+       ],
+       "relations": [
+        {
+         "text": "方法关联",
+         "evidenceIds": [
+          "6b8cc545-b615-4c25-828a-4983797719b3"
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "archived": false,
+    "manifestHash": "7a8901ba47b3bda6459a182aaabaaac932565de1903ff552cd9ca0009e096d34"
+   },
+   {
+    "schema": 1,
+    "id": "bc4d7eff-39d4-47f5-a394-11854e7b5081",
+    "requestId": "request-b",
+    "question": "会改的那篇说了什么？",
+    "createdAt": "2026-11-10T08:00:09.000Z",
+    "evidence": [
+     {
+      "id": "025b3e21-68b3-4111-8977-883b588e6adb",
+      "sourceId": "59391d96-1e8f-4ae7-a719-ade83036e681",
+      "sourceName": "合成 Vault",
+      "root": "<BASE>/vault",
+      "identity": "3aeebc74a8a2c78493bf0b8d9d478d73a60ef3ba5b821dc2ec66f45d1a9cd4a3",
+      "generation": "e7412812-330e-45e2-9707-61e990fbfa85",
+      "path": "专题/会改的.md",
+      "bytes": 47,
+      "modifiedAt": "2026-12-12T00:38:23.626Z",
+      "fingerprint": "0c5e29c8b92a496ebd9a6cd139fa743705dadbe6a7318819d0b2be453f952a18",
+      "sha256": "2251e59823b7164d132500a2995009393110ba4bbb5dd0d8d643b2d4b4b2e163",
+      "readAt": "2026-11-10T08:00:09.000Z"
+     }
+    ],
+    "candidates": [
+     {
+      "id": "212f424f-eda5-4a9b-9bd9-566f5c11350d",
+      "receivedAt": "2026-11-10T08:00:09.000Z",
+      "sha256": "a6586ad833a4a0cffd378e3558529f145d06d9c8238749aa520cc87ef6183c3b",
+      "candidate": {
+       "schema": 1,
+       "taskId": "bc4d7eff-39d4-47f5-a394-11854e7b5081",
+       "manifestHash": "ad77d23e3a979e4b854aecb97218ce6b66f39f28d759adf099d68ecec484d9ae",
+       "title": "合成候选",
+       "summary": "先界定问题，再行动。",
+       "claims": [
+        {
+         "id": "c1",
+         "text": "一次案例不能证明普遍规律。",
+         "kind": "analysis",
+         "evidenceIds": [
+          "025b3e21-68b3-4111-8977-883b588e6adb"
+         ]
+        }
+       ],
+       "conflicts": [],
+       "unknowns": [
+        "长期效果未知"
+       ],
+       "relations": [
+        {
+         "text": "方法关联",
+         "evidenceIds": [
+          "025b3e21-68b3-4111-8977-883b588e6adb"
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "archived": false,
+    "manifestHash": "ad77d23e3a979e4b854aecb97218ce6b66f39f28d759adf099d68ecec484d9ae"
+   },
+   {
+    "schema": 1,
+    "id": "70f7021e-071d-40df-ba61-89ed9bc1afdb",
+    "requestId": "request-c",
+    "question": "另一来源说了什么？",
+    "createdAt": "2026-11-10T08:00:10.000Z",
+    "evidence": [
+     {
+      "id": "52a76f3e-04ec-4ee6-a613-5b2efc54a57b",
+      "sourceId": "99f0cd38-b8e6-4707-896f-0a551788c504",
+      "sourceName": "另一来源",
+      "root": "<BASE>/other",
+      "identity": "816ba8134e75d2990546b7f466001ef9e70be2a657aa3a380508f518a1b53e33",
+      "generation": "626d0add-50ce-4308-9008-7ab270dcdaf5",
+      "path": "资料.md",
+      "bytes": 47,
+      "modifiedAt": "2026-12-12T00:38:23.631Z",
+      "fingerprint": "71c662d410d99aa2fa020e283140aea2d96c25eae6468790f23e75eec5046196",
+      "sha256": "188e5f657cf674c979ef16c5b1b699e34abfc755323c2aeb38dc78e91b2e768c",
+      "readAt": "2026-11-10T08:00:10.000Z"
+     }
+    ],
+    "candidates": [],
+    "archived": false,
+    "manifestHash": "e368dcd9a22abcf81dc41ce16df0e77c54ccae7d3f9856a8f76573dcefc6d1dc"
+   },
+   {
+    "schema": 1,
+    "id": "d68174e6-f4d2-4518-9510-85fa9270e90b",
+    "requestId": "request-d",
+    "question": "会删的那篇说了什么？",
+    "createdAt": "2026-11-10T08:00:11.000Z",
+    "evidence": [
+     {
+      "id": "cdc7d76d-d340-430b-842d-11fc984294d3",
+      "sourceId": "59391d96-1e8f-4ae7-a719-ade83036e681",
+      "sourceName": "合成 Vault",
+      "root": "<BASE>/vault",
+      "identity": "3aeebc74a8a2c78493bf0b8d9d478d73a60ef3ba5b821dc2ec66f45d1a9cd4a3",
+      "generation": "e7412812-330e-45e2-9707-61e990fbfa85",
+      "path": "专题/会删的.md",
+      "bytes": 41,
+      "modifiedAt": "2026-12-12T00:38:23.627Z",
+      "fingerprint": "8aa3021560167c7c65f953500e5937519d4552c9179b58f9d9fea8e058311495",
+      "sha256": "83183af1224f268ff58929803d95d2a0fee4214666dc186c531971c16be2287f",
+      "readAt": "2026-11-10T08:00:11.000Z"
+     }
+    ],
+    "candidates": [],
+    "archived": true,
+    "manifestHash": "7ff3adfca9dd39a79d7ce21187439a0919483f571ebf7fbb7a215250d84efd39"
+   },
+   {
+    "schema": 1,
+    "id": "fee9a481-bc87-4a4a-98ab-62832bed01ba",
+    "requestId": "renew-e8bbe6a8-2e5b-4c13-8c0a-1d747a5c36b1",
+    "question": "两份资料说明了什么？",
+    "createdAt": "2026-11-10T08:00:20.000Z",
+    "evidence": [
+     {
+      "id": "834e484b-9bf4-4353-84c4-9ac2fec46786",
+      "sourceId": "59391d96-1e8f-4ae7-a719-ade83036e681",
+      "sourceName": "合成 Vault",
+      "root": "<BASE>/vault",
+      "identity": "3aeebc74a8a2c78493bf0b8d9d478d73a60ef3ba5b821dc2ec66f45d1a9cd4a3",
+      "generation": "e7412812-330e-45e2-9707-61e990fbfa85",
+      "path": "专题/判断原则.md",
+      "bytes": 47,
+      "modifiedAt": "2026-12-12T00:38:23.620Z",
+      "fingerprint": "d4913497af2341e7b43449882298f2a6aed5edc912b65b18cbf186c77e0a17fd",
+      "sha256": "c63645072e50fcdcc730db054a4b9487eac40ba86a9306c3a5bb6302bba46290",
+      "readAt": "2026-11-10T08:00:20.000Z"
+     },
+     {
+      "id": "ae640e33-0cdf-4115-a580-50b7250415dd",
+      "sourceId": "59391d96-1e8f-4ae7-a719-ade83036e681",
+      "sourceName": "合成 Vault",
+      "root": "<BASE>/vault",
+      "identity": "3aeebc74a8a2c78493bf0b8d9d478d73a60ef3ba5b821dc2ec66f45d1a9cd4a3",
+      "generation": "e7412812-330e-45e2-9707-61e990fbfa85",
+      "path": "专题/第二篇.md",
+      "bytes": 53,
+      "modifiedAt": "2026-12-12T00:38:23.623Z",
+      "fingerprint": "1a1506bf14c1202965a61a94ae56e2810f9349fe53a152f4bbf605c8b75b634e",
+      "sha256": "602f77ff65fc3a1e254d640370cc3c341022caef4856ca1389ed359dc13384b6",
+      "readAt": "2026-11-10T08:00:20.000Z"
+     }
+    ],
+    "candidates": [],
+    "archived": false,
+    "basedOn": {
+     "taskId": "26ac86f3-c39b-4154-9ad2-fe802ce3ada3",
+     "manifestHash": "7a8901ba47b3bda6459a182aaabaaac932565de1903ff552cd9ca0009e096d34"
+    },
+    "manifestHash": "86db9a07f17bb299ce073d19f8a45c994db41dad9987dfd86e92a86e9b125d42"
+   },
+   {
+    "schema": 1,
+    "id": "3b46b4a9-a9c0-4117-9ebf-3a24a1d13fe5",
+    "requestId": "b3d7b8d3-27a7-4aeb-8cfa-7baae4797a7a",
+    "question": "整理摘录：剪藏原文",
+    "createdAt": "2026-11-10T08:00:21.000Z",
+    "evidence": [
+     {
+      "id": "ea9afa40-926c-4bdf-934f-7b32f2121a99",
+      "sourceId": "59391d96-1e8f-4ae7-a719-ade83036e681",
+      "sourceName": "合成 Vault",
+      "root": "<BASE>/vault",
+      "identity": "3aeebc74a8a2c78493bf0b8d9d478d73a60ef3ba5b821dc2ec66f45d1a9cd4a3",
+      "generation": "e7412812-330e-45e2-9707-61e990fbfa85",
+      "path": "专题/剪藏原文.md",
+      "bytes": 65,
+      "modifiedAt": "2026-12-12T00:38:23.627Z",
+      "fingerprint": "fbcf3b8cb927757dc44841a59583831aa40fa8cf0939c8490a55e550f9165224",
+      "sha256": "fb198a665d7d933490f82334b00efa317247756a97176c7413dd18627f9fc28a",
+      "readAt": "2026-11-10T08:00:21.000Z"
+     }
+    ],
+    "candidates": [
+     {
+      "id": "a9a01469-7fd5-4d43-90e6-c85eaac4730d",
+      "receivedAt": "2026-11-10T08:00:21.000Z",
+      "sha256": "15421ffd0b01253a645712403e0146cb04f7cdba43e8bb7bc6bc24a19123af51",
+      "candidate": {
+       "schema": 1,
+       "taskId": "3b46b4a9-a9c0-4117-9ebf-3a24a1d13fe5",
+       "manifestHash": "d26512b02282d5b1b2ae6c8ab7a32d8d8f38d3d01123eb713b37b929c0f39e3d",
+       "title": "待整理摘录 · 剪藏原文",
+       "summary": "可剪藏的一句合成摘录。",
+       "claims": [
+        {
+         "id": "clip-1",
+         "text": "可剪藏的一句合成摘录。",
+         "kind": "source_statement",
+         "evidenceIds": [
+          "ea9afa40-926c-4bdf-934f-7b32f2121a99"
+         ]
+        }
+       ],
+       "conflicts": [],
+       "unknowns": [],
+       "relations": []
+      }
+     }
+    ],
+    "archived": false,
+    "manifestHash": "d26512b02282d5b1b2ae6c8ab7a32d8d8f38d3d01123eb713b37b929c0f39e3d"
+   }
+  ]
+ },
+ "dataFiles": {
+  "knowledge-clip-closed/e7bfff8c-cd87-456d-b59c-b925177aaaf9.json": "{\"schema\":1,\"id\":\"e7bfff8c-cd87-456d-b59c-b925177aaaf9\",\"at\":\"2026-11-10T08:00:22.000Z\"}",
+  "knowledge-writes/0252a3ec-11c6-49f0-b046-cef0421a51e2.prepared.json": "{\"schema\":1,\"id\":\"0252a3ec-11c6-49f0-b046-cef0421a51e2\",\"taskId\":\"bc4d7eff-39d4-47f5-a394-11854e7b5081\",\"versionId\":\"212f424f-eda5-4a9b-9bd9-566f5c11350d\",\"versionHash\":\"a6586ad833a4a0cffd378e3558529f145d06d9c8238749aa520cc87ef6183c3b\",\"source\":{\"id\":\"59391d96-1e8f-4ae7-a719-ade83036e681\",\"root\":\"<BASE>/vault\",\"identity\":\"3aeebc74a8a2c78493bf0b8d9d478d73a60ef3ba5b821dc2ec66f45d1a9cd4a3\",\"generation\":\"e7412812-330e-45e2-9707-61e990fbfa85\"},\"path\":\"00 待整理/工作/个人/没写成.md\",\"parentIdentity\":\"[[\\\"<BASE>/vault\\\",\\\"3aeebc74a8a2c78493bf0b8d9d478d73a60ef3ba5b821dc2ec66f45d1a9cd4a3\\\"],[\\\"<BASE>/vault/00 待整理\\\",16777232,296066493,1797035903602.0366],[\\\"<BASE>/vault/00 待整理/工作\\\",16777232,296066504,1797035903609.7039],[\\\"<BASE>/vault/00 待整理/工作/个人\\\",16777232,296066505,1797035903610.5737]]\",\"domain\":\"工作/个人\",\"filename\":\"没写成.md\",\"content\":\"---\\ntype: knowledge-candidate\\ndomain: 工作/个人\\nstatus: 待整理\\nretrieval: 停用\\nsensitivity: 受限\\naccess_scope: 本人 Obsidian 与个人 Codex\\ncreated: 2026-11-10\\ntags: [知识整理]\\nworkbench_task: bc4d7eff-39d4-47f5-a394-11854e7b5081\\nworkbench_candidate: 212f424f-eda5-4a9b-9bd9-566f5c11350d\\ncandidate_sha256: a6586ad833a4a0cffd378e3558529f145d06d9c8238749aa520cc87ef6183c3b\\nsource_refs:\\n  - \\\"[[专题/会改的.md]]\\\"\\n---\\n\\n# 合成候选\\n\\n> 待整理候选，尚未采纳为正式知识；不得用作当前有效结论。\\n\\n## 综合\\n\\n> 先界定问题，再行动。\\n\\n## 主张与证据\\n\\n### c1 · 分析判断\\n\\n> 一次案例不能证明普遍规律。\\n\\n依据：E1\\n\\n## 待核对冲突\\n\\n未列出，不表示已排除。\\n\\n## 关联线索\\n\\n> 方法关联\\n\\n依据：E1\\n\\n## 未知与边界\\n\\n> 长期效果未知\\n\\n## 来源版本\\n\\n### E1\\n\\n来源：合成 Vault\\n\\n位置：<BASE>/vault/专题/会改的.md\\n\\nSHA-256：2251e59823b7164d132500a2995009393110ba4bbb5dd0d8d643b2d4b4b2e163\\n\\n读取时间：2026-11-10T08:00:09.000Z\\n\",\"sha256\":\"6eabf62a21a212252bfc0fa508239e1577138e9a76d179d6048ce3d1afe5f57f\",\"createdAt\":\"2026-11-10T08:00:18.000Z\"}",
+  "knowledge-writes/164dec55-cf58-4a8f-9dd9-897370d73f93.prepared.json": "{\"schema\":1,\"id\":\"164dec55-cf58-4a8f-9dd9-897370d73f93\",\"taskId\":\"bc4d7eff-39d4-47f5-a394-11854e7b5081\",\"versionId\":\"212f424f-eda5-4a9b-9bd9-566f5c11350d\",\"versionHash\":\"a6586ad833a4a0cffd378e3558529f145d06d9c8238749aa520cc87ef6183c3b\",\"source\":{\"id\":\"59391d96-1e8f-4ae7-a719-ade83036e681\",\"root\":\"<BASE>/vault\",\"identity\":\"3aeebc74a8a2c78493bf0b8d9d478d73a60ef3ba5b821dc2ec66f45d1a9cd4a3\",\"generation\":\"e7412812-330e-45e2-9707-61e990fbfa85\"},\"path\":\"00 待整理/工作/个人/回执未落.md\",\"parentIdentity\":\"[[\\\"<BASE>/vault\\\",\\\"3aeebc74a8a2c78493bf0b8d9d478d73a60ef3ba5b821dc2ec66f45d1a9cd4a3\\\"],[\\\"<BASE>/vault/00 待整理\\\",16777232,296066493,1797035903602.0366],[\\\"<BASE>/vault/00 待整理/工作\\\",16777232,296066504,1797035903609.7039],[\\\"<BASE>/vault/00 待整理/工作/个人\\\",16777232,296066505,1797035903610.5737]]\",\"domain\":\"工作/个人\",\"filename\":\"回执未落.md\",\"content\":\"---\\ntype: knowledge-candidate\\ndomain: 工作/个人\\nstatus: 待整理\\nretrieval: 停用\\nsensitivity: 受限\\naccess_scope: 本人 Obsidian 与个人 Codex\\ncreated: 2026-11-10\\ntags: [知识整理]\\nworkbench_task: bc4d7eff-39d4-47f5-a394-11854e7b5081\\nworkbench_candidate: 212f424f-eda5-4a9b-9bd9-566f5c11350d\\ncandidate_sha256: a6586ad833a4a0cffd378e3558529f145d06d9c8238749aa520cc87ef6183c3b\\nsource_refs:\\n  - \\\"[[专题/会改的.md]]\\\"\\n---\\n\\n# 合成候选\\n\\n> 待整理候选，尚未采纳为正式知识；不得用作当前有效结论。\\n\\n## 综合\\n\\n> 先界定问题，再行动。\\n\\n## 主张与证据\\n\\n### c1 · 分析判断\\n\\n> 一次案例不能证明普遍规律。\\n\\n依据：E1\\n\\n## 待核对冲突\\n\\n未列出，不表示已排除。\\n\\n## 关联线索\\n\\n> 方法关联\\n\\n依据：E1\\n\\n## 未知与边界\\n\\n> 长期效果未知\\n\\n## 来源版本\\n\\n### E1\\n\\n来源：合成 Vault\\n\\n位置：<BASE>/vault/专题/会改的.md\\n\\nSHA-256：2251e59823b7164d132500a2995009393110ba4bbb5dd0d8d643b2d4b4b2e163\\n\\n读取时间：2026-11-10T08:00:09.000Z\\n\",\"sha256\":\"6eabf62a21a212252bfc0fa508239e1577138e9a76d179d6048ce3d1afe5f57f\",\"createdAt\":\"2026-11-10T08:00:17.000Z\"}",
+  "knowledge-writes/18a9c6d2-1292-4a8a-aa28-d3fb83291bb9.applied.json": "{\"id\":\"18a9c6d2-1292-4a8a-aa28-d3fb83291bb9\",\"at\":\"2026-11-10T08:00:14.000Z\",\"fingerprint\":\"98aaa8a6817023c8189d0dd4c3dcf6ca1529f09b144de1ec5e19fe6916800e40\"}",
+  "knowledge-writes/18a9c6d2-1292-4a8a-aa28-d3fb83291bb9.prepared.json": "{\"schema\":1,\"id\":\"18a9c6d2-1292-4a8a-aa28-d3fb83291bb9\",\"taskId\":\"26ac86f3-c39b-4154-9ad2-fe802ce3ada3\",\"versionId\":\"3df8f9c8-bdb9-47da-b417-0fef53f9b0a5\",\"versionHash\":\"5ad549f682718cf7d58283a1d86b8bd91c0a7c2455e992606f2514f4c06ff405\",\"source\":{\"id\":\"59391d96-1e8f-4ae7-a719-ade83036e681\",\"root\":\"<BASE>/vault\",\"identity\":\"3aeebc74a8a2c78493bf0b8d9d478d73a60ef3ba5b821dc2ec66f45d1a9cd4a3\",\"generation\":\"e7412812-330e-45e2-9707-61e990fbfa85\"},\"path\":\"00 待整理/工作/个人/已撤回.md\",\"parentIdentity\":\"[[\\\"<BASE>/vault\\\",\\\"3aeebc74a8a2c78493bf0b8d9d478d73a60ef3ba5b821dc2ec66f45d1a9cd4a3\\\"],[\\\"<BASE>/vault/00 待整理\\\",16777232,296066493,1797035903602.0366],[\\\"<BASE>/vault/00 待整理/工作\\\",16777232,296066504,1797035903609.7039],[\\\"<BASE>/vault/00 待整理/工作/个人\\\",16777232,296066505,1797035903610.5737]]\",\"domain\":\"工作/个人\",\"filename\":\"已撤回.md\",\"content\":\"---\\ntype: knowledge-candidate\\ndomain: 工作/个人\\nstatus: 待整理\\nretrieval: 停用\\nsensitivity: 受限\\naccess_scope: 本人 Obsidian 与个人 Codex\\ncreated: 2026-11-10\\ntags: [知识整理]\\nworkbench_task: 26ac86f3-c39b-4154-9ad2-fe802ce3ada3\\nworkbench_candidate: 3df8f9c8-bdb9-47da-b417-0fef53f9b0a5\\ncandidate_sha256: 5ad549f682718cf7d58283a1d86b8bd91c0a7c2455e992606f2514f4c06ff405\\nsource_refs:\\n  - \\\"[[专题/判断原则.md]]\\\"\\n  - \\\"[[专题/第二篇.md]]\\\"\\n---\\n\\n# 合成候选\\n\\n> 待整理候选，尚未采纳为正式知识；不得用作当前有效结论。\\n\\n## 综合\\n\\n> 第二版综合\\n\\n## 主张与证据\\n\\n### c1 · 分析判断\\n\\n> 一次案例不能证明普遍规律。\\n\\n依据：E1、E2\\n\\n## 待核对冲突\\n\\n> 两份资料的适用条件仍需核对\\n\\n依据：E1、E2\\n\\n## 关联线索\\n\\n> 方法关联\\n\\n依据：E1\\n\\n## 未知与边界\\n\\n> 长期效果未知\\n\\n## 来源版本\\n\\n### E1\\n\\n来源：合成 Vault\\n\\n位置：<BASE>/vault/专题/判断原则.md\\n\\nSHA-256：c63645072e50fcdcc730db054a4b9487eac40ba86a9306c3a5bb6302bba46290\\n\\n读取时间：2026-11-10T08:00:07.000Z\\n\\n### E2\\n\\n来源：合成 Vault\\n\\n位置：<BASE>/vault/专题/第二篇.md\\n\\nSHA-256：602f77ff65fc3a1e254d640370cc3c341022caef4856ca1389ed359dc13384b6\\n\\n读取时间：2026-11-10T08:00:07.000Z\\n\",\"sha256\":\"fb5f935efee91129c557d9f594b17eb643729d688c3366948aaef007faa550b0\",\"createdAt\":\"2026-11-10T08:00:14.000Z\"}",
+  "knowledge-writes/18a9c6d2-1292-4a8a-aa28-d3fb83291bb9.rollback-started.json": "{\"id\":\"18a9c6d2-1292-4a8a-aa28-d3fb83291bb9\",\"at\":\"2026-11-10T08:00:14.000Z\",\"fingerprint\":\"98aaa8a6817023c8189d0dd4c3dcf6ca1529f09b144de1ec5e19fe6916800e40\"}",
+  "knowledge-writes/18a9c6d2-1292-4a8a-aa28-d3fb83291bb9.rolled-back.json": "{\"id\":\"18a9c6d2-1292-4a8a-aa28-d3fb83291bb9\",\"at\":\"2026-11-10T08:00:14.000Z\",\"fingerprint\":\"98aaa8a6817023c8189d0dd4c3dcf6ca1529f09b144de1ec5e19fe6916800e40\"}",
+  "knowledge-writes/26244730-5c7e-43e5-bb3c-db7cf8dc712e.applied.json": "{\"id\":\"26244730-5c7e-43e5-bb3c-db7cf8dc712e\",\"at\":\"2026-11-10T08:00:19.000Z\",\"fingerprint\":\"dd59aab11447c1158e266a82f68f5448b86cf7dd70105d6f9d84c1f255989d3b\"}",
+  "knowledge-writes/26244730-5c7e-43e5-bb3c-db7cf8dc712e.prepared.json": "{\"schema\":1,\"id\":\"26244730-5c7e-43e5-bb3c-db7cf8dc712e\",\"taskId\":\"bc4d7eff-39d4-47f5-a394-11854e7b5081\",\"versionId\":\"212f424f-eda5-4a9b-9bd9-566f5c11350d\",\"versionHash\":\"a6586ad833a4a0cffd378e3558529f145d06d9c8238749aa520cc87ef6183c3b\",\"source\":{\"id\":\"59391d96-1e8f-4ae7-a719-ade83036e681\",\"root\":\"<BASE>/vault\",\"identity\":\"3aeebc74a8a2c78493bf0b8d9d478d73a60ef3ba5b821dc2ec66f45d1a9cd4a3\",\"generation\":\"e7412812-330e-45e2-9707-61e990fbfa85\"},\"path\":\"00 待整理/工作/个人/撤回未完.md\",\"parentIdentity\":\"[[\\\"<BASE>/vault\\\",\\\"3aeebc74a8a2c78493bf0b8d9d478d73a60ef3ba5b821dc2ec66f45d1a9cd4a3\\\"],[\\\"<BASE>/vault/00 待整理\\\",16777232,296066493,1797035903602.0366],[\\\"<BASE>/vault/00 待整理/工作\\\",16777232,296066504,1797035903609.7039],[\\\"<BASE>/vault/00 待整理/工作/个人\\\",16777232,296066505,1797035903610.5737]]\",\"domain\":\"工作/个人\",\"filename\":\"撤回未完.md\",\"content\":\"---\\ntype: knowledge-candidate\\ndomain: 工作/个人\\nstatus: 待整理\\nretrieval: 停用\\nsensitivity: 受限\\naccess_scope: 本人 Obsidian 与个人 Codex\\ncreated: 2026-11-10\\ntags: [知识整理]\\nworkbench_task: bc4d7eff-39d4-47f5-a394-11854e7b5081\\nworkbench_candidate: 212f424f-eda5-4a9b-9bd9-566f5c11350d\\ncandidate_sha256: a6586ad833a4a0cffd378e3558529f145d06d9c8238749aa520cc87ef6183c3b\\nsource_refs:\\n  - \\\"[[专题/会改的.md]]\\\"\\n---\\n\\n# 合成候选\\n\\n> 待整理候选，尚未采纳为正式知识；不得用作当前有效结论。\\n\\n## 综合\\n\\n> 先界定问题，再行动。\\n\\n## 主张与证据\\n\\n### c1 · 分析判断\\n\\n> 一次案例不能证明普遍规律。\\n\\n依据：E1\\n\\n## 待核对冲突\\n\\n未列出，不表示已排除。\\n\\n## 关联线索\\n\\n> 方法关联\\n\\n依据：E1\\n\\n## 未知与边界\\n\\n> 长期效果未知\\n\\n## 来源版本\\n\\n### E1\\n\\n来源：合成 Vault\\n\\n位置：<BASE>/vault/专题/会改的.md\\n\\nSHA-256：2251e59823b7164d132500a2995009393110ba4bbb5dd0d8d643b2d4b4b2e163\\n\\n读取时间：2026-11-10T08:00:09.000Z\\n\",\"sha256\":\"6eabf62a21a212252bfc0fa508239e1577138e9a76d179d6048ce3d1afe5f57f\",\"createdAt\":\"2026-11-10T08:00:19.000Z\"}",
+  "knowledge-writes/26244730-5c7e-43e5-bb3c-db7cf8dc712e.rollback-started.json": "{\"id\":\"26244730-5c7e-43e5-bb3c-db7cf8dc712e\",\"at\":\"2026-11-10T08:00:19.000Z\",\"fingerprint\":\"dd59aab11447c1158e266a82f68f5448b86cf7dd70105d6f9d84c1f255989d3b\"}",
+  "knowledge-writes/67c0c6fb-ff60-4453-a614-339bf281cc27.applied.json": "{\"id\":\"67c0c6fb-ff60-4453-a614-339bf281cc27\",\"at\":\"2026-11-10T08:00:15.000Z\",\"fingerprint\":\"0bfc080a51ad2f77a25f5e3cb96e65b42d7649a5bf885d2808ecd13d69274e33\"}",
+  "knowledge-writes/67c0c6fb-ff60-4453-a614-339bf281cc27.prepared.json": "{\"schema\":1,\"id\":\"67c0c6fb-ff60-4453-a614-339bf281cc27\",\"taskId\":\"26ac86f3-c39b-4154-9ad2-fe802ce3ada3\",\"versionId\":\"3df8f9c8-bdb9-47da-b417-0fef53f9b0a5\",\"versionHash\":\"5ad549f682718cf7d58283a1d86b8bd91c0a7c2455e992606f2514f4c06ff405\",\"source\":{\"id\":\"59391d96-1e8f-4ae7-a719-ade83036e681\",\"root\":\"<BASE>/vault\",\"identity\":\"3aeebc74a8a2c78493bf0b8d9d478d73a60ef3ba5b821dc2ec66f45d1a9cd4a3\",\"generation\":\"e7412812-330e-45e2-9707-61e990fbfa85\"},\"path\":\"00 待整理/工作/个人/会被改.md\",\"parentIdentity\":\"[[\\\"<BASE>/vault\\\",\\\"3aeebc74a8a2c78493bf0b8d9d478d73a60ef3ba5b821dc2ec66f45d1a9cd4a3\\\"],[\\\"<BASE>/vault/00 待整理\\\",16777232,296066493,1797035903602.0366],[\\\"<BASE>/vault/00 待整理/工作\\\",16777232,296066504,1797035903609.7039],[\\\"<BASE>/vault/00 待整理/工作/个人\\\",16777232,296066505,1797035903610.5737]]\",\"domain\":\"工作/个人\",\"filename\":\"会被改.md\",\"content\":\"---\\ntype: knowledge-candidate\\ndomain: 工作/个人\\nstatus: 待整理\\nretrieval: 停用\\nsensitivity: 受限\\naccess_scope: 本人 Obsidian 与个人 Codex\\ncreated: 2026-11-10\\ntags: [知识整理]\\nworkbench_task: 26ac86f3-c39b-4154-9ad2-fe802ce3ada3\\nworkbench_candidate: 3df8f9c8-bdb9-47da-b417-0fef53f9b0a5\\ncandidate_sha256: 5ad549f682718cf7d58283a1d86b8bd91c0a7c2455e992606f2514f4c06ff405\\nsource_refs:\\n  - \\\"[[专题/判断原则.md]]\\\"\\n  - \\\"[[专题/第二篇.md]]\\\"\\n---\\n\\n# 合成候选\\n\\n> 待整理候选，尚未采纳为正式知识；不得用作当前有效结论。\\n\\n## 综合\\n\\n> 第二版综合\\n\\n## 主张与证据\\n\\n### c1 · 分析判断\\n\\n> 一次案例不能证明普遍规律。\\n\\n依据：E1、E2\\n\\n## 待核对冲突\\n\\n> 两份资料的适用条件仍需核对\\n\\n依据：E1、E2\\n\\n## 关联线索\\n\\n> 方法关联\\n\\n依据：E1\\n\\n## 未知与边界\\n\\n> 长期效果未知\\n\\n## 来源版本\\n\\n### E1\\n\\n来源：合成 Vault\\n\\n位置：<BASE>/vault/专题/判断原则.md\\n\\nSHA-256：c63645072e50fcdcc730db054a4b9487eac40ba86a9306c3a5bb6302bba46290\\n\\n读取时间：2026-11-10T08:00:07.000Z\\n\\n### E2\\n\\n来源：合成 Vault\\n\\n位置：<BASE>/vault/专题/第二篇.md\\n\\nSHA-256：602f77ff65fc3a1e254d640370cc3c341022caef4856ca1389ed359dc13384b6\\n\\n读取时间：2026-11-10T08:00:07.000Z\\n\",\"sha256\":\"fb5f935efee91129c557d9f594b17eb643729d688c3366948aaef007faa550b0\",\"createdAt\":\"2026-11-10T08:00:15.000Z\"}",
+  "knowledge-writes/98877d08-e1b6-4430-a1a1-d1e21a107113.applied.json": "{\"id\":\"98877d08-e1b6-4430-a1a1-d1e21a107113\",\"at\":\"2026-11-10T08:00:13.000Z\",\"fingerprint\":\"3b7ea05c4eb8454a42cce2675e172b4b49c98d37c32b1a6e7dbc32c7a63f02d7\"}",
+  "knowledge-writes/98877d08-e1b6-4430-a1a1-d1e21a107113.prepared.json": "{\"schema\":1,\"id\":\"98877d08-e1b6-4430-a1a1-d1e21a107113\",\"taskId\":\"26ac86f3-c39b-4154-9ad2-fe802ce3ada3\",\"versionId\":\"3df8f9c8-bdb9-47da-b417-0fef53f9b0a5\",\"versionHash\":\"5ad549f682718cf7d58283a1d86b8bd91c0a7c2455e992606f2514f4c06ff405\",\"source\":{\"id\":\"59391d96-1e8f-4ae7-a719-ade83036e681\",\"root\":\"<BASE>/vault\",\"identity\":\"3aeebc74a8a2c78493bf0b8d9d478d73a60ef3ba5b821dc2ec66f45d1a9cd4a3\",\"generation\":\"e7412812-330e-45e2-9707-61e990fbfa85\"},\"path\":\"00 待整理/工作/个人/已保存.md\",\"parentIdentity\":\"[[\\\"<BASE>/vault\\\",\\\"3aeebc74a8a2c78493bf0b8d9d478d73a60ef3ba5b821dc2ec66f45d1a9cd4a3\\\"],[\\\"<BASE>/vault/00 待整理\\\",16777232,296066493,1797035903602.0366],[\\\"<BASE>/vault/00 待整理/工作\\\",16777232,296066504,1797035903609.7039],[\\\"<BASE>/vault/00 待整理/工作/个人\\\",16777232,296066505,1797035903610.5737]]\",\"domain\":\"工作/个人\",\"filename\":\"已保存.md\",\"content\":\"---\\ntype: knowledge-candidate\\ndomain: 工作/个人\\nstatus: 待整理\\nretrieval: 停用\\nsensitivity: 受限\\naccess_scope: 本人 Obsidian 与个人 Codex\\ncreated: 2026-11-10\\ntags: [知识整理]\\nworkbench_task: 26ac86f3-c39b-4154-9ad2-fe802ce3ada3\\nworkbench_candidate: 3df8f9c8-bdb9-47da-b417-0fef53f9b0a5\\ncandidate_sha256: 5ad549f682718cf7d58283a1d86b8bd91c0a7c2455e992606f2514f4c06ff405\\nsource_refs:\\n  - \\\"[[专题/判断原则.md]]\\\"\\n  - \\\"[[专题/第二篇.md]]\\\"\\n---\\n\\n# 合成候选\\n\\n> 待整理候选，尚未采纳为正式知识；不得用作当前有效结论。\\n\\n## 综合\\n\\n> 第二版综合\\n\\n## 主张与证据\\n\\n### c1 · 分析判断\\n\\n> 一次案例不能证明普遍规律。\\n\\n依据：E1、E2\\n\\n## 待核对冲突\\n\\n> 两份资料的适用条件仍需核对\\n\\n依据：E1、E2\\n\\n## 关联线索\\n\\n> 方法关联\\n\\n依据：E1\\n\\n## 未知与边界\\n\\n> 长期效果未知\\n\\n## 来源版本\\n\\n### E1\\n\\n来源：合成 Vault\\n\\n位置：<BASE>/vault/专题/判断原则.md\\n\\nSHA-256：c63645072e50fcdcc730db054a4b9487eac40ba86a9306c3a5bb6302bba46290\\n\\n读取时间：2026-11-10T08:00:07.000Z\\n\\n### E2\\n\\n来源：合成 Vault\\n\\n位置：<BASE>/vault/专题/第二篇.md\\n\\nSHA-256：602f77ff65fc3a1e254d640370cc3c341022caef4856ca1389ed359dc13384b6\\n\\n读取时间：2026-11-10T08:00:07.000Z\\n\",\"sha256\":\"fb5f935efee91129c557d9f594b17eb643729d688c3366948aaef007faa550b0\",\"createdAt\":\"2026-11-10T08:00:13.000Z\"}",
+  "knowledge-writes/babf2641-eda6-440e-8fa1-37a56499e2e1.applied.json": "{\"id\":\"babf2641-eda6-440e-8fa1-37a56499e2e1\",\"at\":\"2026-11-10T08:00:16.000Z\",\"fingerprint\":\"0ac58f7a02ae7cf8f66b3cc342882cc3f3a63abbd667f5f52860feae25075e1f\"}",
+  "knowledge-writes/babf2641-eda6-440e-8fa1-37a56499e2e1.prepared.json": "{\"schema\":1,\"id\":\"babf2641-eda6-440e-8fa1-37a56499e2e1\",\"taskId\":\"26ac86f3-c39b-4154-9ad2-fe802ce3ada3\",\"versionId\":\"3df8f9c8-bdb9-47da-b417-0fef53f9b0a5\",\"versionHash\":\"5ad549f682718cf7d58283a1d86b8bd91c0a7c2455e992606f2514f4c06ff405\",\"source\":{\"id\":\"59391d96-1e8f-4ae7-a719-ade83036e681\",\"root\":\"<BASE>/vault\",\"identity\":\"3aeebc74a8a2c78493bf0b8d9d478d73a60ef3ba5b821dc2ec66f45d1a9cd4a3\",\"generation\":\"e7412812-330e-45e2-9707-61e990fbfa85\"},\"path\":\"00 待整理/生活/会被删.md\",\"parentIdentity\":\"[[\\\"<BASE>/vault\\\",\\\"3aeebc74a8a2c78493bf0b8d9d478d73a60ef3ba5b821dc2ec66f45d1a9cd4a3\\\"],[\\\"<BASE>/vault/00 待整理\\\",16777232,296066493,1797035903602.0366],[\\\"<BASE>/vault/00 待整理/生活\\\",16777232,296066506,1797035903610.7227]]\",\"domain\":\"生活\",\"filename\":\"会被删.md\",\"content\":\"---\\ntype: knowledge-candidate\\ndomain: 生活\\nstatus: 待整理\\nretrieval: 停用\\nsensitivity: 受限\\naccess_scope: 本人 Obsidian 与个人 Codex\\ncreated: 2026-11-10\\ntags: [知识整理]\\nworkbench_task: 26ac86f3-c39b-4154-9ad2-fe802ce3ada3\\nworkbench_candidate: 3df8f9c8-bdb9-47da-b417-0fef53f9b0a5\\ncandidate_sha256: 5ad549f682718cf7d58283a1d86b8bd91c0a7c2455e992606f2514f4c06ff405\\nsource_refs:\\n  - \\\"[[专题/判断原则.md]]\\\"\\n  - \\\"[[专题/第二篇.md]]\\\"\\n---\\n\\n# 合成候选\\n\\n> 待整理候选，尚未采纳为正式知识；不得用作当前有效结论。\\n\\n## 综合\\n\\n> 第二版综合\\n\\n## 主张与证据\\n\\n### c1 · 分析判断\\n\\n> 一次案例不能证明普遍规律。\\n\\n依据：E1、E2\\n\\n## 待核对冲突\\n\\n> 两份资料的适用条件仍需核对\\n\\n依据：E1、E2\\n\\n## 关联线索\\n\\n> 方法关联\\n\\n依据：E1\\n\\n## 未知与边界\\n\\n> 长期效果未知\\n\\n## 来源版本\\n\\n### E1\\n\\n来源：合成 Vault\\n\\n位置：<BASE>/vault/专题/判断原则.md\\n\\nSHA-256：c63645072e50fcdcc730db054a4b9487eac40ba86a9306c3a5bb6302bba46290\\n\\n读取时间：2026-11-10T08:00:07.000Z\\n\\n### E2\\n\\n来源：合成 Vault\\n\\n位置：<BASE>/vault/专题/第二篇.md\\n\\nSHA-256：602f77ff65fc3a1e254d640370cc3c341022caef4856ca1389ed359dc13384b6\\n\\n读取时间：2026-11-10T08:00:07.000Z\\n\",\"sha256\":\"ee0ff09e55b0586a1e17b5e0116ea8c3e866964ea8f20559b1309fb41df25bb0\",\"createdAt\":\"2026-11-10T08:00:16.000Z\"}",
+  "scoped-text-applied/3e4199cd-1072-4e98-ba39-69e1a60822f9.json": "{\"schema\":\"scoped-text-receipt/v1\",\"id\":\"3e4199cd-1072-4e98-ba39-69e1a60822f9\",\"type\":\"applied\",\"at\":\"2026-11-10T08:00:00.000Z\",\"sha256\":\"fc1f5ce63960f5e8dcfa16a2a080c0b692adb196162ef2d985c6c2eff9edc009\",\"fingerprint\":\"fff20174b0f62fbac317fe525ba652b3a70a93711773b61aa73d1c854aa42e4c\"}",
+  "scoped-text-applied/55045fcc-c106-41f8-8abc-e23bb99f5e1e.json": "{\"schema\":\"scoped-text-receipt/v1\",\"id\":\"55045fcc-c106-41f8-8abc-e23bb99f5e1e\",\"type\":\"applied\",\"at\":\"2026-11-10T08:00:04.000Z\",\"sha256\":\"79c5d1a10a450c7bccbfe3e65831a5f9018ae7d73091f7d0e8472c02df5d3591\",\"fingerprint\":\"0a8a5ef90f108118b90f917301fda3c3adccd67790dae651518a2a50a3923198\"}",
+  "scoped-text-applied/662f9276-020c-4e45-9c97-1f158307c0d0.json": "{\"schema\":\"scoped-text-receipt/v1\",\"id\":\"662f9276-020c-4e45-9c97-1f158307c0d0\",\"type\":\"applied\",\"at\":\"2026-11-10T08:00:01.000Z\",\"sha256\":\"fb652501e93590f22fdc4a286d44225c84c3dd7af20b22869edd0e34921a6326\",\"fingerprint\":\"f5038e4fd0c30fe57cd0dc0c7cf3c134684241b26938036019097af43a149b11\"}",
+  "scoped-text-applied/752f9019-644c-45e2-821c-2dfc6a819d5a.json": "{\"schema\":\"scoped-text-receipt/v1\",\"id\":\"752f9019-644c-45e2-821c-2dfc6a819d5a\",\"type\":\"applied\",\"at\":\"2026-11-10T08:00:05.000Z\",\"sha256\":\"22b1c28447b8d9d3fcddd4163eee12a87b833b4e9dd59a2e565445b110d40dee\",\"fingerprint\":\"b52f5d2df0023af6e773c222275426fd08a096dfb1d773b13ca29ee998bcc146\"}",
+  "scoped-text-applied/b05ecfd2-2cc4-49cc-8b7d-32322f56d1d2.json": "{\"schema\":\"scoped-text-receipt/v1\",\"id\":\"b05ecfd2-2cc4-49cc-8b7d-32322f56d1d2\",\"type\":\"applied\",\"at\":\"2026-11-10T08:00:02.000Z\",\"sha256\":\"98d60d2bb5dd5dc4ba2c0a98da68c0b105f2df100a0dd1814e203eccff8c44b8\",\"fingerprint\":\"e92182f28f0fcb372fcb1ebf76175d0222be827439c129a8d6b0f9dccb056d28\"}",
+  "scoped-text-prepared/3e4199cd-1072-4e98-ba39-69e1a60822f9.json": "{\"schema\":\"scoped-text-operation/v1\",\"id\":\"3e4199cd-1072-4e98-ba39-69e1a60822f9\",\"capability\":\"vault\",\"targetRef\":\"[\\\"vault\\\",\\\"note\\\",\\\"59391d96-1e8f-4ae7-a719-ade83036e681\\\",\\\"note-1\\\",\\\"第一.md\\\",\\\"e7412812-330e-45e2-9707-61e990fbfa85\\\",\\\"58d6345ea93f692e0d0f67848ed8b333e5d96f9481b167ca0674cdc5904fddf0\\\"]\",\"mode\":\"create\",\"targetIdentity\":\"38d55ab0d974605d25abd5eab7bf402baa57ad2a33f05452826c226a7316f315\",\"revision\":7,\"authorizationGeneration\":\"7e49e9e4-87f9-46ce-a470-50904edb474b\",\"before\":null,\"after\":\"## 合成随手记 1\\n\\n保留原文字节 English🙂 1\\n\",\"afterSha256\":\"fc1f5ce63960f5e8dcfa16a2a080c0b692adb196162ef2d985c6c2eff9edc009\",\"createdAt\":\"2026-11-10T08:00:00.000Z\",\"at\":\"2026-11-10T08:00:00.000Z\"}",
+  "scoped-text-prepared/55045fcc-c106-41f8-8abc-e23bb99f5e1e.json": "{\"schema\":\"scoped-text-operation/v1\",\"id\":\"55045fcc-c106-41f8-8abc-e23bb99f5e1e\",\"capability\":\"vault\",\"targetRef\":\"[\\\"vault\\\",\\\"note\\\",\\\"59391d96-1e8f-4ae7-a719-ade83036e681\\\",\\\"note-5\\\",\\\"第五.md\\\",\\\"e7412812-330e-45e2-9707-61e990fbfa85\\\",\\\"58d6345ea93f692e0d0f67848ed8b333e5d96f9481b167ca0674cdc5904fddf0\\\"]\",\"mode\":\"create\",\"targetIdentity\":\"2efd85f8614ed655ba68dd623ea3e7d614c3708206b641737c446d4db43ee396\",\"revision\":7,\"authorizationGeneration\":\"7e49e9e4-87f9-46ce-a470-50904edb474b\",\"before\":null,\"after\":\"## 合成随手记 5\\n\\n保留原文字节 English🙂 5\\n\",\"afterSha256\":\"79c5d1a10a450c7bccbfe3e65831a5f9018ae7d73091f7d0e8472c02df5d3591\",\"createdAt\":\"2026-11-10T08:00:04.000Z\",\"at\":\"2026-11-10T08:00:04.000Z\"}",
+  "scoped-text-prepared/662f9276-020c-4e45-9c97-1f158307c0d0.json": "{\"schema\":\"scoped-text-operation/v1\",\"id\":\"662f9276-020c-4e45-9c97-1f158307c0d0\",\"capability\":\"vault\",\"targetRef\":\"[\\\"vault\\\",\\\"note\\\",\\\"59391d96-1e8f-4ae7-a719-ade83036e681\\\",\\\"note-2\\\",\\\"第二.md\\\",\\\"e7412812-330e-45e2-9707-61e990fbfa85\\\",\\\"58d6345ea93f692e0d0f67848ed8b333e5d96f9481b167ca0674cdc5904fddf0\\\"]\",\"mode\":\"create\",\"targetIdentity\":\"ce9d8e68837f060170c9220f0db63e71882a787e289c5b68f681e26d15500959\",\"revision\":7,\"authorizationGeneration\":\"7e49e9e4-87f9-46ce-a470-50904edb474b\",\"before\":null,\"after\":\"## 合成随手记 2\\n\\n保留原文字节 English🙂 2\\n\",\"afterSha256\":\"fb652501e93590f22fdc4a286d44225c84c3dd7af20b22869edd0e34921a6326\",\"createdAt\":\"2026-11-10T08:00:01.000Z\",\"at\":\"2026-11-10T08:00:01.000Z\"}",
+  "scoped-text-prepared/752f9019-644c-45e2-821c-2dfc6a819d5a.json": "{\"schema\":\"scoped-text-operation/v1\",\"id\":\"752f9019-644c-45e2-821c-2dfc6a819d5a\",\"capability\":\"vault\",\"targetRef\":\"[\\\"vault\\\",\\\"profile\\\",\\\"59391d96-1e8f-4ae7-a719-ade83036e681\\\",\\\"61106a25-a7ad-4b70-92b5-92754f576a49\\\",\\\"个人上下文/说明.md\\\",\\\"e7412812-330e-45e2-9707-61e990fbfa85\\\",\\\"58d6345ea93f692e0d0f67848ed8b333e5d96f9481b167ca0674cdc5904fddf0\\\"]\",\"mode\":\"exact-segment\",\"targetIdentity\":\"3f48b3683568bfe138ef78a622e4d311b5b2096b34b25e85297e5e09a123255b\",\"revision\":7,\"authorizationGeneration\":\"7e49e9e4-87f9-46ce-a470-50904edb474b\",\"before\":{\"sha256\":\"df6094b9479e386a92b45ed206a4abac16f1114599fc246eb825013941ad58e8\",\"fingerprint\":\"c9a89d274415128b402fb526706a0e7ded003c8e6fcc42d3cd2d0af55be6cb9a\",\"parentIdentity\":\"3737e5f3d75dd930ba1a4df324ac5d6af4e9fd222b2d641879b2164193d04e03\",\"content\":\"前文\\n\\n唯一原段落\\n\\n后文\\n\"},\"after\":\"前文\\n\\n合成新段落\\n\\n后文\\n\",\"afterSha256\":\"22b1c28447b8d9d3fcddd4163eee12a87b833b4e9dd59a2e565445b110d40dee\",\"createdAt\":\"2026-11-10T08:00:05.000Z\",\"at\":\"2026-11-10T08:00:05.000Z\"}",
+  "scoped-text-prepared/b05ecfd2-2cc4-49cc-8b7d-32322f56d1d2.json": "{\"schema\":\"scoped-text-operation/v1\",\"id\":\"b05ecfd2-2cc4-49cc-8b7d-32322f56d1d2\",\"capability\":\"vault\",\"targetRef\":\"[\\\"vault\\\",\\\"note\\\",\\\"59391d96-1e8f-4ae7-a719-ade83036e681\\\",\\\"note-3\\\",\\\"第三.md\\\",\\\"e7412812-330e-45e2-9707-61e990fbfa85\\\",\\\"58d6345ea93f692e0d0f67848ed8b333e5d96f9481b167ca0674cdc5904fddf0\\\"]\",\"mode\":\"create\",\"targetIdentity\":\"2ce3d5b119fe4d7400c5199cd44b7b4facfd8c2771a4309581149da465c07997\",\"revision\":7,\"authorizationGeneration\":\"7e49e9e4-87f9-46ce-a470-50904edb474b\",\"before\":null,\"after\":\"## 合成随手记 3\\n\\n保留原文字节 English🙂 3\\n\",\"afterSha256\":\"98d60d2bb5dd5dc4ba2c0a98da68c0b105f2df100a0dd1814e203eccff8c44b8\",\"createdAt\":\"2026-11-10T08:00:02.000Z\",\"at\":\"2026-11-10T08:00:02.000Z\"}",
+  "scoped-text-prepared/d57889eb-e9e2-4c42-a25d-c894c8583062.json": "{\"schema\":\"scoped-text-operation/v1\",\"id\":\"d57889eb-e9e2-4c42-a25d-c894c8583062\",\"capability\":\"vault\",\"targetRef\":\"[\\\"vault\\\",\\\"note\\\",\\\"59391d96-1e8f-4ae7-a719-ade83036e681\\\",\\\"note-4\\\",\\\"第四.md\\\",\\\"e7412812-330e-45e2-9707-61e990fbfa85\\\",\\\"58d6345ea93f692e0d0f67848ed8b333e5d96f9481b167ca0674cdc5904fddf0\\\"]\",\"mode\":\"create\",\"targetIdentity\":\"63da52d92f199078c26806c769f41f6db597cf58fbb11f7cc4967576e03caa1a\",\"revision\":7,\"authorizationGeneration\":\"7e49e9e4-87f9-46ce-a470-50904edb474b\",\"before\":null,\"after\":\"## 合成随手记 4\\n\\n保留原文字节 English🙂 4\\n\",\"afterSha256\":\"84fd9306df2d66a544463364b86d85cddd10478d6525ba1ef3c226c3173a8037\",\"createdAt\":\"2026-11-10T08:00:03.000Z\",\"at\":\"2026-11-10T08:00:03.000Z\"}",
+  "scoped-text-rollback-started/b05ecfd2-2cc4-49cc-8b7d-32322f56d1d2.json": "{\"schema\":\"scoped-text-receipt/v1\",\"id\":\"b05ecfd2-2cc4-49cc-8b7d-32322f56d1d2\",\"type\":\"rollback-started\",\"at\":\"2026-11-10T08:00:02.000Z\",\"expectedFingerprint\":\"e92182f28f0fcb372fcb1ebf76175d0222be827439c129a8d6b0f9dccb056d28\"}",
+  "scoped-text-rolled-back/b05ecfd2-2cc4-49cc-8b7d-32322f56d1d2.json": "{\"schema\":\"scoped-text-receipt/v1\",\"id\":\"b05ecfd2-2cc4-49cc-8b7d-32322f56d1d2\",\"type\":\"rolled-back\",\"at\":\"2026-11-10T08:00:02.000Z\",\"sha256\":\"\",\"fingerprint\":\"\"}"
+ }
+}
