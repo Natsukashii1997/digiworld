@@ -419,6 +419,8 @@ export async function startServer({
           const getAnalysis=path.match(/^\/notes\/((?:[a-f0-9]{24}|douyin-\d{15,25}))\/get-analysis\/retry$/);
           if(method==='POST' && getAnalysis)return send(response,200,await collection.retryGet(getAnalysis[1],await body(request)));
           if (method==='GET' && path==='/notes') return send(response,200,await collection.notes());
+          // 外壳算侧栏待孵化数只要编号和归档表（#174）：不必每次换页拉整份列表。
+          if (method==='GET' && path==='/notes/meta') return send(response,200,await collection.meta());
           if (method==='GET' && path==='/notes/version') return send(response,200,{revision:String((await collection.read()).revision)});
           if (method==='GET' && path==='/health') return send(response,200,await collection.health());
           if (method==='GET' && path==='/desk-workspace') return send(response,200,await collection.desk());

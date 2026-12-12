@@ -113,6 +113,7 @@ export default function App() {
   const { route, anchor } = target;
   const [saveError, setSaveError] = useState("");
   // 阶段 2：收藏在独立存储，外壳只取条目 ID 与归档表，用来算侧栏待孵化数；进出页面时重读。
+  // #174：进出页面只读编号和归档表（/collection/notes/meta，几 KB），不再拉整份列表；收藏页读到整份时照旧顺手更新。
   const [collectionMeta, setCollectionMeta] = useState({ ids: [], archived: {} });
   const adoptCollectionNotes = useCallback((result) => {
     if (Array.isArray(result?.notes)) setCollectionMeta({ ids: result.notes.map((n) => n.id), archived: result.archived || {} });
@@ -120,7 +121,9 @@ export default function App() {
   useEffect(() => {
     if (!state) return;
     let live = true;
-    request("/collection/notes").then((result) => { if (live) adoptCollectionNotes(result); }).catch(() => {});
+    request("/collection/notes/meta").then((result) => {
+      if (live && Array.isArray(result?.ids)) setCollectionMeta({ ids: result.ids, archived: result.archived || {} });
+    }).catch(() => {});
     return () => { live = false; };
   }, [route, !!state]);
   const hatchAsset = (capture) => setCreate({ type: "Prompt", draft: { title: capture.title, content: capture.text, hatchedFrom: { kind: capture.kind, id: capture.id } } });
