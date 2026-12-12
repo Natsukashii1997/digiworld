@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { fixture } from "./fixture.mjs";
 import { assetDeleteBlockers } from "../server/asset-delete.mjs";
 import { scrollDeleteBlockers } from "../src/scrolls.js";
@@ -94,4 +96,49 @@ test("卷删除前列出随手记与逆向记录的结构化引用", () => {
   const previous = { assets: [], scrolls: [scroll], notes: [{ id: "note-a", refined: { scrollId: "scroll-a" } }], reverseRecords: [] };
   const next = { ...previous, scrolls: [{ ...scroll, deletedAt: "2026-10-07T00:00:00.000Z" }] };
   assert.throws(() => validateHistory(previous, next), /卷仍被随手记或逆向记录引用/);
+});
+
+test("旧的 Agent 发布记录仍然挡住资产删除；记录损坏时拒绝删除，不当成没有记录", async () => {
+  const app = await fixture();
+  try {
+    const session = await (await fetch(app.url + "/api/session", { headers: { "x-workbench-client": "1" } })).json();
+    const headers = { "x-workbench-token": session.token, "content-type": "application/json" };
+    const remove = async (data) => {
+      const response = await fetch(app.url + "/api/assets/delete", { method: "POST", headers, body: stringify(data) });
+      return { status: response.status, body: parse(await response.text()) };
+    };
+    const initial = await app.repository.write(seed(), { initialize: true });
+    const published = makeAsset({ title: "发布过", type: "Prompt", content: "内容" });
+    const stopped = makeAsset({ title: "只有停用记录", type: "Prompt", content: "内容" });
+    const saved = await app.repository.write({ ...initial, assets: [published, stopped, ...initial.assets] });
+    const folder = join(app.repository.directory, "agent-write-operations");
+    await mkdir(folder, { mode: 0o700 });
+    const hash = (c) => c.repeat(64);
+    const record = (over) => ({
+      schema: 1, id: crypto.randomUUID(), kind: "publish", targetId: "target-codex",
+      targetSignature: hash("a"), homeSignature: hash("b"), programSignature: hash("c"),
+      name: "published-example", from: null, to: "/fixture/skills/published-example",
+      beforeHash: null, afterHash: hash("d"), directoryIdentity: null, mode: 0o700,
+      at: "2026-10-20T00:00:00.000Z", restores: null, assetId: published.id, versionId: current(published).id,
+      sourceTargetId: null, sourceSignature: null, sourceHash: null, generation: "initial", captureId: crypto.randomUUID(), ...over,
+    });
+    const store = (row) => writeFile(join(folder, row.id + ".json"), JSON.stringify(row), { mode: 0o600 });
+    const row = record({});
+    await store(row);
+    await store(record({ kind: "disable", assetId: stopped.id, versionId: null, captureId: null }));
+
+    const blocked = await remove({ assetId: published.id, expectedRevision: saved.revision });
+    assert.equal(blocked.status, 200);
+    assert.equal(blocked.body.deleted, false);
+    assert.deepEqual(blocked.body.blockers, [
+      { kind: "published", label: "Agent 发布记录：published-example · target-codex", ownerId: row.id, fixed: true },
+    ]);
+    const free = await remove({ assetId: stopped.id, expectedRevision: blocked.body.state.revision });
+    assert.equal(free.body.deleted, true);
+
+    await store(record({ to: "相对路径" }));
+    const broken = await remove({ assetId: published.id, expectedRevision: free.body.state.revision });
+    assert.equal(broken.status, 503);
+    assert.match(broken.body.error, /Agent Skill变更记录无效或不可访问/);
+  } finally { await app.close(); }
 });
