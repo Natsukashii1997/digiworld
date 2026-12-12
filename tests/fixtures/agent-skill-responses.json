@@ -1,0 +1,1031 @@
+{
+ "agent-config/inspect/A": {
+  "status": 200,
+  "body": {
+   "fields": [
+    {
+     "key": "tui.animations",
+     "label": "终端动画",
+     "status": "configured",
+     "value": true
+    },
+    {
+     "key": "tui.show_tooltips",
+     "label": "终端提示",
+     "status": "unset",
+     "value": null
+    }
+   ],
+   "targetId": "target-7f21ea4a-9743-4b05-96ce-e0b42a5ce51a",
+   "path": "<ROOT>/a/.codex/config.toml",
+   "at": "2026-12-12T08:00:00.000Z",
+   "revision": 24,
+   "adoption": "unverified",
+   "scope": "Home"
+  }
+ },
+ "agent-config/inspect/B": {
+  "status": 200,
+  "body": {
+   "fields": [
+    {
+     "key": "display.bell_on_complete",
+     "label": "完成提醒",
+     "status": "configured",
+     "value": true
+    },
+    {
+     "key": "display.show_reasoning",
+     "label": "显示推理内容",
+     "status": "configured",
+     "value": true
+    }
+   ],
+   "targetId": "target-69349094-c689-4963-9a0b-75b49a8258d7",
+   "path": "<ROOT>/b/.hermes/config.yaml",
+   "at": "2026-12-12T08:00:00.000Z",
+   "revision": 24,
+   "adoption": "unverified",
+   "scope": "Home"
+  }
+ },
+ "agent-config/inspect/D": {
+  "status": 200,
+  "body": {
+   "fields": [
+    {
+     "key": "tui.animations",
+     "label": "终端动画",
+     "status": "unset",
+     "value": null
+    },
+    {
+     "key": "tui.show_tooltips",
+     "label": "终端提示",
+     "status": "configured",
+     "value": false
+    }
+   ],
+   "targetId": "target-0005526c-1733-46f2-ac1f-7b1e4aff52b2",
+   "path": "<ROOT>/c/.codex/config.toml",
+   "at": "2026-12-12T08:00:00.000Z",
+   "revision": 24,
+   "adoption": "unverified",
+   "scope": "Home"
+  }
+ },
+ "agent-config/inspect/C-removed": {
+  "status": 409,
+  "body": {
+   "error": "管理目标已不存在"
+  }
+ },
+ "agent-config/check/op1": {
+  "status": 200,
+  "body": {
+   "id": "ab879653-b9a9-454b-bece-15b542f5c5ee",
+   "targetId": "target-7f21ea4a-9743-4b05-96ce-e0b42a5ce51a",
+   "agentId": "codex",
+   "key": "tui.animations",
+   "kind": "apply",
+   "restores": null,
+   "beforeValue": true,
+   "afterValue": false,
+   "at": "2026-11-01T08:04:00.000Z",
+   "completedAt": "2026-11-01T08:04:00.000Z",
+   "adoption": "unverified",
+   "status": "matches_before",
+   "checkedAt": "2026-12-12T08:00:00.000Z",
+   "path": "<ROOT>/a/.codex/config.toml",
+   "message": "当前文件符合修改前内容；不会重放旧操作"
+  }
+ },
+ "agent-config/check/op2": {
+  "status": 200,
+  "body": {
+   "id": "8d900a32-b2e1-4662-b206-ee73650eb0ee",
+   "targetId": "target-7f21ea4a-9743-4b05-96ce-e0b42a5ce51a",
+   "agentId": "codex",
+   "key": "tui.animations",
+   "kind": "restore",
+   "restores": "ab879653-b9a9-454b-bece-15b542f5c5ee",
+   "beforeValue": false,
+   "afterValue": true,
+   "at": "2026-11-01T08:05:00.000Z",
+   "completedAt": "2026-11-01T08:05:00.000Z",
+   "adoption": "unverified",
+   "status": "matches_after",
+   "checkedAt": "2026-12-12T08:00:00.000Z",
+   "path": "<ROOT>/a/.codex/config.toml",
+   "message": "当前文件符合修改后内容；运行采用未验证"
+  }
+ },
+ "agent-config/check/op3": {
+  "status": 200,
+  "body": {
+   "id": "630713f9-87fb-4cf8-b7c1-52237a0251b1",
+   "targetId": "target-69349094-c689-4963-9a0b-75b49a8258d7",
+   "agentId": "hermes",
+   "key": "display.bell_on_complete",
+   "kind": "apply",
+   "restores": null,
+   "beforeValue": false,
+   "afterValue": true,
+   "at": "2026-11-01T08:06:00.000Z",
+   "completedAt": "2026-11-01T08:06:00.000Z",
+   "adoption": "unverified",
+   "status": "changed",
+   "checkedAt": "2026-12-12T08:00:00.000Z",
+   "path": "<ROOT>/b/.hermes/config.yaml",
+   "message": "文件已有其他变动，不能覆盖或恢复旧版本"
+  }
+ },
+ "agent-config/check/op4": {
+  "status": 200,
+  "body": {
+   "id": "70fced53-3bb1-4efa-b858-33896154c7e9",
+   "targetId": "target-c3bca8bb-a52b-4930-82e7-a59e00e1a17b",
+   "agentId": "codex",
+   "key": "tui.show_tooltips",
+   "kind": "apply",
+   "restores": null,
+   "beforeValue": true,
+   "afterValue": false,
+   "at": "2026-11-01T08:07:00.000Z",
+   "completedAt": "2026-11-01T08:07:00.000Z",
+   "adoption": "unverified",
+   "status": "unknown",
+   "checkedAt": "2026-12-12T08:00:00.000Z",
+   "message": "无法核验当前目标或文件，请检查目标与访问范围；未自动重试"
+  }
+ },
+ "agent-config/check/missing": {
+  "status": 404,
+  "body": {
+   "error": "没有找到此配置操作"
+  }
+ },
+ "agent-config/history/targetA": {
+  "status": 200,
+  "body": {
+   "items": [
+    {
+     "id": "8d900a32-b2e1-4662-b206-ee73650eb0ee",
+     "targetId": "target-7f21ea4a-9743-4b05-96ce-e0b42a5ce51a",
+     "agentId": "codex",
+     "key": "tui.animations",
+     "kind": "restore",
+     "restores": "ab879653-b9a9-454b-bece-15b542f5c5ee",
+     "beforeValue": false,
+     "afterValue": true,
+     "at": "2026-11-01T08:05:00.000Z",
+     "completedAt": "2026-11-01T08:05:00.000Z",
+     "adoption": "unverified",
+     "status": "unchecked"
+    },
+    {
+     "id": "ab879653-b9a9-454b-bece-15b542f5c5ee",
+     "targetId": "target-7f21ea4a-9743-4b05-96ce-e0b42a5ce51a",
+     "agentId": "codex",
+     "key": "tui.animations",
+     "kind": "apply",
+     "restores": null,
+     "beforeValue": true,
+     "afterValue": false,
+     "at": "2026-11-01T08:04:00.000Z",
+     "completedAt": "2026-11-01T08:04:00.000Z",
+     "adoption": "unverified",
+     "status": "unchecked"
+    }
+   ]
+  }
+ },
+ "agent-config/history/targetB": {
+  "status": 200,
+  "body": {
+   "items": [
+    {
+     "id": "630713f9-87fb-4cf8-b7c1-52237a0251b1",
+     "targetId": "target-69349094-c689-4963-9a0b-75b49a8258d7",
+     "agentId": "hermes",
+     "key": "display.bell_on_complete",
+     "kind": "apply",
+     "restores": null,
+     "beforeValue": false,
+     "afterValue": true,
+     "at": "2026-11-01T08:06:00.000Z",
+     "completedAt": "2026-11-01T08:06:00.000Z",
+     "adoption": "unverified",
+     "status": "unchecked"
+    }
+   ]
+  }
+ },
+ "agent-config/history/targetC": {
+  "status": 200,
+  "body": {
+   "items": [
+    {
+     "id": "70fced53-3bb1-4efa-b858-33896154c7e9",
+     "targetId": "target-c3bca8bb-a52b-4930-82e7-a59e00e1a17b",
+     "agentId": "codex",
+     "key": "tui.show_tooltips",
+     "kind": "apply",
+     "restores": null,
+     "beforeValue": true,
+     "afterValue": false,
+     "at": "2026-11-01T08:07:00.000Z",
+     "completedAt": "2026-11-01T08:07:00.000Z",
+     "adoption": "unverified",
+     "status": "unchecked"
+    }
+   ]
+  }
+ },
+ "agent-config/history/targetD": {
+  "status": 200,
+  "body": {
+   "items": []
+  }
+ },
+ "agent-config/history/bad": {
+  "status": 400,
+  "body": {
+   "error": "配置请求字段无效"
+  }
+ },
+ "agent-targets/options/codex": {
+  "status": 200,
+  "body": {
+   "programs": [
+    {
+     "id": "codex-codex",
+     "path": "<ROOT>/bin/codex",
+     "kind": "CLI",
+     "status": "present",
+     "identity": "synthetic-program-codex",
+     "version": {
+      "status": "known",
+      "value": "1.0.0",
+      "source": "合成",
+      "evidencePath": "",
+      "message": ""
+     }
+    },
+    {
+     "id": "codex-codex2",
+     "path": "<ROOT>/bin/codex2",
+     "kind": "CLI",
+     "status": "missing",
+     "version": {
+      "status": "known",
+      "value": "1.0.0",
+      "source": "合成",
+      "evidencePath": "",
+      "message": ""
+     }
+    }
+   ],
+   "homes": [
+    {
+     "id": "codex-home-a",
+     "path": "<ROOT>/a/.codex",
+     "label": "合成 Codex 甲",
+     "source": "默认目录",
+     "status": "present",
+     "identity": "synthetic-home-a",
+     "errors": [],
+     "skills": [
+      {
+       "path": "<ROOT>/a/.codex/skills",
+       "label": "个人 Skill 目录",
+       "status": "present",
+       "scope": "home",
+       "identity": "synthetic-home-a-skills"
+      }
+     ]
+    },
+    {
+     "id": "codex-home-c",
+     "path": "<ROOT>/c/.codex",
+     "label": "合成 Codex 丙",
+     "source": "默认目录",
+     "status": "present",
+     "identity": "synthetic-home-c",
+     "errors": [],
+     "skills": [
+      {
+       "path": "<ROOT>/c/.codex/skills",
+       "label": "个人 Skill 目录",
+       "status": "present",
+       "scope": "home",
+       "identity": "synthetic-home-c-skills"
+      }
+     ]
+    }
+   ],
+   "errors": [],
+   "token": "<UUID>",
+   "at": "2026-12-12T08:00:00.000Z",
+   "expiresAt": "2026-12-12T08:05:00.000Z",
+   "revision": 24,
+   "targets": [
+    {
+     "id": "target-7f21ea4a-9743-4b05-96ce-e0b42a5ce51a",
+     "status": "available"
+    },
+    {
+     "id": "target-0005526c-1733-46f2-ac1f-7b1e4aff52b2",
+     "status": "program_missing"
+    }
+   ]
+  }
+ },
+ "agent-targets/options/hermes": {
+  "status": 200,
+  "body": {
+   "programs": [
+    {
+     "id": "hermes-hermes",
+     "path": "<ROOT>/bin/hermes",
+     "kind": "CLI",
+     "status": "present",
+     "identity": "synthetic-program-hermes",
+     "version": {
+      "status": "known",
+      "value": "1.0.0",
+      "source": "合成",
+      "evidencePath": "",
+      "message": ""
+     }
+    }
+   ],
+   "homes": [
+    {
+     "id": "hermes-home-b",
+     "path": "<ROOT>/b/.hermes",
+     "label": "合成 Hermes 乙",
+     "source": "默认目录",
+     "status": "present",
+     "identity": "synthetic-home-b",
+     "errors": [],
+     "skills": [
+      {
+       "path": "<ROOT>/b/.hermes/skills",
+       "label": "个人 Skill 目录",
+       "status": "present",
+       "scope": "home",
+       "identity": "synthetic-home-b-skills"
+      }
+     ]
+    }
+   ],
+   "errors": [],
+   "token": "<UUID>",
+   "at": "2026-12-12T08:00:00.000Z",
+   "expiresAt": "2026-12-12T08:05:00.000Z",
+   "revision": 24,
+   "targets": [
+    {
+     "id": "target-69349094-c689-4963-9a0b-75b49a8258d7",
+     "status": "available"
+    }
+   ]
+  }
+ },
+ "agent-targets/options/claude": {
+  "status": 400,
+  "body": {
+   "error": "此 Agent 暂不支持管理目标"
+  }
+ },
+ "skill-copies/discover/A": {
+  "status": 200,
+  "body": {
+   "roots": [
+    "<ROOT>/a/.codex/skills"
+   ],
+   "items": [
+    {
+     "id": "<PATH_ID>",
+     "path": "<ROOT>/a/.codex/skills/alpha",
+     "root": "<ROOT>/a/.codex/skills",
+     "name": "alpha",
+     "status": "candidate",
+     "message": "尚未核验完整包"
+    },
+    {
+     "id": "<PATH_ID>",
+     "path": "<ROOT>/a/.codex/skills/beta",
+     "root": "<ROOT>/a/.codex/skills",
+     "name": "beta",
+     "status": "candidate",
+     "message": "尚未核验完整包"
+    }
+   ],
+   "errors": [],
+   "truncated": false,
+   "at": "2026-12-12T08:00:00.000Z",
+   "token": "<UUID>",
+   "expiresAt": "2026-12-12T08:05:00.000Z",
+   "revision": 24
+  }
+ },
+ "skill-copies/discover/B": {
+  "status": 200,
+  "body": {
+   "roots": [
+    "<ROOT>/b/.hermes/skills"
+   ],
+   "items": [
+    {
+     "id": "<PATH_ID>",
+     "path": "<ROOT>/b/.hermes/skills/epsilon",
+     "root": "<ROOT>/b/.hermes/skills",
+     "name": "epsilon",
+     "status": "candidate",
+     "message": "尚未核验完整包"
+    }
+   ],
+   "errors": [],
+   "truncated": false,
+   "at": "2026-12-12T08:00:00.000Z",
+   "token": "<UUID>",
+   "expiresAt": "2026-12-12T08:05:00.000Z",
+   "revision": 24
+  }
+ },
+ "skill-copies/discover/C-removed": {
+  "status": 409,
+  "body": {
+   "error": "管理目标已不存在，请重新选择"
+  }
+ },
+ "skill-copies/check/copyAlpha": {
+  "status": 200,
+  "body": {
+   "id": "copy-d457325c-934f-4b66-a9b3-151cb093b952",
+   "at": "2026-12-12T08:00:00.000Z",
+   "location": "<ROOT>/a/.codex/skills/alpha",
+   "versionId": "914a5707-1734-4db6-9175-6bf9ff6b8381",
+   "versionNumber": 1,
+   "hasNewVersion": true,
+   "status": "identical",
+   "message": "文件内容与已知权限一致；不代表已启用",
+   "comparison": {
+    "status": "identical",
+    "permissionsKnown": true,
+    "counts": {
+     "expected": 4,
+     "actual": 4
+    },
+    "files": []
+   }
+  }
+ },
+ "skill-copies/check/copyBeta": {
+  "status": 200,
+  "body": {
+   "id": "copy-e95c210e-7d2c-419a-8b93-7bf0e11b94a9",
+   "at": "2026-12-12T08:00:00.000Z",
+   "location": "<ROOT>/a/.codex/skills/beta",
+   "versionId": "914a5707-1734-4db6-9175-6bf9ff6b8381",
+   "versionNumber": 1,
+   "hasNewVersion": true,
+   "status": "different",
+   "message": "副本与固定版本存在差异",
+   "comparison": {
+    "status": "different",
+    "permissionsKnown": true,
+    "counts": {
+     "expected": 4,
+     "actual": 1
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "status": "modified",
+      "changes": [
+       "content"
+      ],
+      "expected": {
+       "bytes": 83,
+       "mode": 420,
+       "directory": false
+      },
+      "actual": {
+       "bytes": 87,
+       "mode": 420,
+       "directory": false
+      }
+     },
+     {
+      "path": "notes.md",
+      "status": "removed",
+      "changes": [],
+      "expected": {
+       "bytes": 13,
+       "mode": 420,
+       "directory": false
+      },
+      "actual": null
+     },
+     {
+      "path": "scripts",
+      "status": "removed",
+      "changes": [],
+      "expected": {
+       "bytes": 0,
+       "mode": 493,
+       "directory": true
+      },
+      "actual": null
+     },
+     {
+      "path": "scripts/run.sh",
+      "status": "removed",
+      "changes": [],
+      "expected": {
+       "bytes": 25,
+       "mode": 493,
+       "directory": false
+      },
+      "actual": null
+     }
+    ]
+   }
+  }
+ },
+ "skill-copies/check/copyGamma": {
+  "status": 200,
+  "body": {
+   "id": "copy-9beb474f-569d-4c26-9ccb-0a7a1aab588f",
+   "at": "2026-12-12T08:00:00.000Z",
+   "location": "<ROOT>/a/.codex/skills/gamma",
+   "versionId": "914a5707-1734-4db6-9175-6bf9ff6b8381",
+   "versionNumber": 1,
+   "hasNewVersion": true,
+   "status": "missing",
+   "message": "来源文件或目录不存在，请重新扫描"
+  }
+ },
+ "skill-copies/check/copyDelta": {
+  "status": 200,
+  "body": {
+   "id": "copy-9f2b873a-fb9f-4ebc-be69-f3e4aa03beec",
+   "at": "2026-12-12T08:00:00.000Z",
+   "location": "<ROOT>/c/.codex/skills/delta",
+   "versionId": "914a5707-1734-4db6-9175-6bf9ff6b8381",
+   "versionNumber": 1,
+   "hasNewVersion": true,
+   "status": "target_missing",
+   "message": "管理目标已解除；原目录未修改"
+  }
+ },
+ "skill-copies/check/copyEpsilon": {
+  "status": 200,
+  "body": {
+   "id": "copy-8b4c59bc-15f1-4306-adcb-affa0e55761e",
+   "at": "2026-12-12T08:00:00.000Z",
+   "location": "<ROOT>/b/.hermes/skills/epsilon",
+   "versionId": "94a2cbe3-c41a-48f4-b211-8ba12426a29f",
+   "versionNumber": 1,
+   "hasNewVersion": false,
+   "status": "asset_unavailable",
+   "message": "资产或固定版本不可用"
+  }
+ },
+ "skill-copies/check/copyD": {
+  "status": 200,
+  "body": {
+   "id": "copy-a466cf1a-eda5-4165-a347-b1fdc5e7f7f8",
+   "at": "2026-12-12T08:00:00.000Z",
+   "location": "<ROOT>/a/.codex/skills/alpha",
+   "versionId": "914a5707-1734-4db6-9175-6bf9ff6b8381",
+   "versionNumber": 1,
+   "hasNewVersion": true,
+   "status": "target_changed",
+   "message": "管理目标已改绑，请重新关联"
+  }
+ },
+ "skill-copies/check/missing": {
+  "status": 404,
+  "body": {
+   "error": "副本关联已不存在"
+  }
+ },
+ "skill-sources/defaults": {
+  "status": 200,
+  "body": {
+   "roots": [
+    "<HOME>/.codex/skills",
+    "<HOME>/.agents/skills",
+    "<HOME>/.hermes/skills"
+   ]
+  }
+ },
+ "skill-sources/discover/sources": {
+  "status": 200,
+  "body": {
+   "roots": [
+    "<ROOT>/sources"
+   ],
+   "items": [
+    {
+     "id": "<PATH_ID>",
+     "path": "<ROOT>/sources/l1",
+     "root": "<ROOT>/sources",
+     "name": "l1",
+     "status": "candidate",
+     "message": "尚未核验完整包"
+    },
+    {
+     "id": "<PATH_ID>",
+     "path": "<ROOT>/sources/l2",
+     "root": "<ROOT>/sources",
+     "name": "l2",
+     "status": "candidate",
+     "message": "尚未核验完整包"
+    }
+   ],
+   "errors": [],
+   "truncated": false,
+   "at": "<SCAN_AT>"
+  }
+ },
+ "skill-sources/discover/a": {
+  "status": 200,
+  "body": {
+   "roots": [
+    "<ROOT>/a/.codex/skills",
+    "<ROOT>/missing"
+   ],
+   "items": [
+    {
+     "id": "<PATH_ID>",
+     "path": "<ROOT>/a/.codex/skills/alpha",
+     "root": "<ROOT>/a/.codex/skills",
+     "name": "alpha",
+     "status": "candidate",
+     "message": "尚未核验完整包"
+    },
+    {
+     "id": "<PATH_ID>",
+     "path": "<ROOT>/a/.codex/skills/beta",
+     "root": "<ROOT>/a/.codex/skills",
+     "name": "beta",
+     "status": "candidate",
+     "message": "尚未核验完整包"
+    }
+   ],
+   "errors": [
+    {
+     "path": "<ROOT>/missing",
+     "message": "目录不存在"
+    }
+   ],
+   "truncated": false,
+   "at": "<SCAN_AT>"
+  }
+ },
+ "skill-source-updates/check/skillS1": {
+  "status": 200,
+  "body": {
+   "assetId": "4985fc86-57d4-45ca-a79b-60f30b2ccc72",
+   "status": "unavailable",
+   "reason": "没有结构化来源，更新情况待接入数据"
+  }
+ },
+ "skill-source-updates/check/skillS2": {
+  "status": 404,
+  "body": {
+   "error": "Skill 不存在或已归档，请刷新核对"
+  }
+ },
+ "skill-source-updates/check/derivedV": {
+  "status": 200,
+  "body": {
+   "assetId": "92a0c9e9-3a23-4fd2-9f7f-7c4b1505bb5a",
+   "status": "current",
+   "source": {
+    "kind": "derived",
+    "assetId": "4985fc86-57d4-45ca-a79b-60f30b2ccc72",
+    "versionId": "7fd7b0ff-c734-4cbb-83c4-ac357851a0bf",
+    "number": 2,
+    "title": "合成 Skill 甲"
+   },
+   "baseline": "7fd7b0ff-c734-4cbb-83c4-ac357851a0bf",
+   "lastAdoption": {
+    "id": "f646dc3f-a70a-4f90-8bf0-a5c871b95f5d",
+    "assetId": "92a0c9e9-3a23-4fd2-9f7f-7c4b1505bb5a",
+    "assetVersionId": "f43a6c59-6a97-46ef-9cf5-72b0189e47e6",
+    "sourceKind": "derived",
+    "sourceAssetId": "4985fc86-57d4-45ca-a79b-60f30b2ccc72",
+    "sourceVersionId": "7fd7b0ff-c734-4cbb-83c4-ac357851a0bf",
+    "at": "2026-11-01T08:22:00.000Z"
+   },
+   "token": "<UUID>",
+   "revision": 24,
+   "expiresAt": "2026-12-12T08:05:00.000Z"
+  }
+ },
+ "skill-source-updates/check/derivedW": {
+  "status": 200,
+  "body": {
+   "assetId": "18988e22-0107-45e6-8dbf-304611d7a1d1",
+   "status": "updated",
+   "source": {
+    "kind": "derived",
+    "assetId": "4985fc86-57d4-45ca-a79b-60f30b2ccc72",
+    "versionId": "7fd7b0ff-c734-4cbb-83c4-ac357851a0bf",
+    "number": 2,
+    "title": "合成 Skill 甲"
+   },
+   "baseline": "914a5707-1734-4db6-9175-6bf9ff6b8381",
+   "lastAdoption": null,
+   "token": "<UUID>",
+   "revision": 24,
+   "expiresAt": "2026-12-12T08:05:00.000Z"
+  }
+ },
+ "skill-source-updates/check/localL1": {
+  "status": 200,
+  "body": {
+   "assetId": "f9d9c373-0158-405a-8fe6-4d184298b5f9",
+   "status": "updated",
+   "source": {
+    "kind": "local",
+    "location": "<ROOT>/sources/l1",
+    "fingerprint": "50504d4ba8a21eecefc3285efa018c167b7d2dea61aa9da326afb9a628d23097",
+    "title": "local-one"
+   },
+   "baseline": "fa0e0a3298aae54c237388721db03163ce15f26f88a730bcb3d7e12914c18944",
+   "lastAdoption": null,
+   "token": "<UUID>",
+   "revision": 24,
+   "expiresAt": "2026-12-12T08:05:00.000Z"
+  }
+ },
+ "skill-source-updates/check/localL2": {
+  "status": 200,
+  "body": {
+   "assetId": "3c4a36be-f151-41d8-8eb2-879e660ec0cb",
+   "status": "current",
+   "source": {
+    "kind": "local",
+    "location": "<ROOT>/sources/l2",
+    "fingerprint": "a2caf1da1a995f977542fabbc8d93ba88bf09ae114950f897013aaf8ed9bc14e",
+    "title": "local-two"
+   },
+   "baseline": "a2caf1da1a995f977542fabbc8d93ba88bf09ae114950f897013aaf8ed9bc14e",
+   "lastAdoption": {
+    "id": "d734fc2a-d5e3-4171-afce-b657e01d0ad9",
+    "assetId": "3c4a36be-f151-41d8-8eb2-879e660ec0cb",
+    "assetVersionId": "7b105b35-b5c2-4705-987b-155d91412563",
+    "sourceKind": "local",
+    "sourceFingerprint": "a2caf1da1a995f977542fabbc8d93ba88bf09ae114950f897013aaf8ed9bc14e",
+    "at": "2026-11-01T08:23:00.000Z"
+   },
+   "token": "<UUID>",
+   "revision": 24,
+   "expiresAt": "2026-12-12T08:05:00.000Z"
+  }
+ },
+ "skill-source-updates/check/localL3": {
+  "status": 200,
+  "body": {
+   "assetId": "fd1e0687-4d45-4424-9d65-cc5af7e7803a",
+   "status": "unavailable",
+   "reason": "来源文件或目录不存在，请重新扫描"
+  }
+ },
+ "rule-templates/check/rule1": {
+  "status": 200,
+  "body": {
+   "id": "9b4fc6e1-ee8e-498e-b8f1-cccf97688dc8",
+   "kind": "apply",
+   "action": "append",
+   "restores": null,
+   "projectId": "project-p1",
+   "root": "<ROOT>/projects/p1",
+   "file": "AGENTS.md",
+   "path": "<ROOT>/projects/p1/AGENTS.md",
+   "assetId": "701c6a37-0d15-45ca-b065-a2be678824bb",
+   "versionId": "74b24cd5-bad0-4f9e-b409-f0e9d9e35815",
+   "previousAssetId": null,
+   "previousVersionId": null,
+   "drift": false,
+   "at": "2026-11-01T08:26:00.000Z",
+   "completedAt": "2026-11-01T08:26:00.000Z",
+   "status": "matches_after",
+   "checkedAt": "2026-12-12T08:00:00.000Z",
+   "message": "文件符合本次写入后的内容"
+  }
+ },
+ "rule-templates/check/rule2": {
+  "status": 200,
+  "body": {
+   "id": "5f84455d-3bbc-44a5-a457-e86f15b7313c",
+   "kind": "apply",
+   "action": "upgrade",
+   "restores": null,
+   "projectId": "project-p1",
+   "root": "<ROOT>/projects/p1",
+   "file": "AGENTS.md",
+   "path": "<ROOT>/projects/p1/AGENTS.md",
+   "assetId": "701c6a37-0d15-45ca-b065-a2be678824bb",
+   "versionId": "6bd7f4a0-bcd2-4dcb-80f8-ae549217689c",
+   "previousAssetId": "701c6a37-0d15-45ca-b065-a2be678824bb",
+   "previousVersionId": "74b24cd5-bad0-4f9e-b409-f0e9d9e35815",
+   "drift": false,
+   "at": "2026-11-01T08:27:00.000Z",
+   "completedAt": "2026-11-01T08:27:00.000Z",
+   "status": "matches_before",
+   "checkedAt": "2026-12-12T08:00:00.000Z",
+   "message": "文件符合写入前的内容；不会重放旧操作"
+  }
+ },
+ "rule-templates/check/rule3": {
+  "status": 200,
+  "body": {
+   "id": "50116e36-77f9-44ea-99c8-04b4c58a368b",
+   "kind": "restore",
+   "action": "restore",
+   "restores": "5f84455d-3bbc-44a5-a457-e86f15b7313c",
+   "projectId": "project-p1",
+   "root": "<ROOT>/projects/p1",
+   "file": "AGENTS.md",
+   "path": "<ROOT>/projects/p1/AGENTS.md",
+   "assetId": "701c6a37-0d15-45ca-b065-a2be678824bb",
+   "versionId": "74b24cd5-bad0-4f9e-b409-f0e9d9e35815",
+   "previousAssetId": "701c6a37-0d15-45ca-b065-a2be678824bb",
+   "previousVersionId": "6bd7f4a0-bcd2-4dcb-80f8-ae549217689c",
+   "drift": false,
+   "at": "2026-11-01T08:28:00.000Z",
+   "completedAt": "2026-11-01T08:28:00.000Z",
+   "status": "matches_after",
+   "checkedAt": "2026-12-12T08:00:00.000Z",
+   "message": "文件符合本次写入后的内容"
+  }
+ },
+ "rule-templates/check/rule4": {
+  "status": 200,
+  "body": {
+   "id": "85374254-34ad-4efe-b813-c4224c3a5283",
+   "kind": "apply",
+   "action": "create",
+   "restores": null,
+   "projectId": "project-p1",
+   "root": "<ROOT>/projects/p1",
+   "file": "CLAUDE.md",
+   "path": "<ROOT>/projects/p1/CLAUDE.md",
+   "assetId": "701c6a37-0d15-45ca-b065-a2be678824bb",
+   "versionId": "6bd7f4a0-bcd2-4dcb-80f8-ae549217689c",
+   "previousAssetId": null,
+   "previousVersionId": null,
+   "drift": false,
+   "at": "2026-11-01T08:29:00.000Z",
+   "completedAt": "2026-11-01T08:29:00.000Z",
+   "status": "matches_after",
+   "checkedAt": "2026-12-12T08:00:00.000Z",
+   "message": "文件符合本次写入后的内容"
+  }
+ },
+ "rule-templates/check/rule5": {
+  "status": 200,
+  "body": {
+   "id": "0629e8d5-0e29-49d0-bbd5-c6d7a6e4002d",
+   "kind": "apply",
+   "action": "append",
+   "restores": null,
+   "projectId": "project-p2",
+   "root": "<ROOT>/projects/p2",
+   "file": "AGENTS.md",
+   "path": "<ROOT>/projects/p2/AGENTS.md",
+   "assetId": "701c6a37-0d15-45ca-b065-a2be678824bb",
+   "versionId": "6bd7f4a0-bcd2-4dcb-80f8-ae549217689c",
+   "previousAssetId": null,
+   "previousVersionId": null,
+   "drift": false,
+   "at": "2026-11-01T08:30:00.000Z",
+   "completedAt": "2026-11-01T08:30:00.000Z",
+   "status": "changed",
+   "checkedAt": "2026-12-12T08:00:00.000Z",
+   "message": "文件之后有其他改动，不能覆盖或撤回"
+  }
+ },
+ "rule-templates/check/rulePending": {
+  "status": 200,
+  "body": {
+   "id": "464add82-ab04-46d8-9613-de78c0a1525a",
+   "kind": "apply",
+   "action": "append",
+   "restores": null,
+   "projectId": "project-p2",
+   "root": "<ROOT>/projects/p2",
+   "file": "CLAUDE.md",
+   "path": "<ROOT>/projects/p2/CLAUDE.md",
+   "assetId": "3cc2d420-e848-44aa-9793-86a1a08cda15",
+   "versionId": "89190251-c0ea-4ca8-93c6-409c2e5fa844",
+   "previousAssetId": null,
+   "previousVersionId": null,
+   "drift": false,
+   "at": "2026-11-01T08:31:00.000Z",
+   "completedAt": null,
+   "status": "matches_before",
+   "checkedAt": "2026-12-12T08:00:00.000Z",
+   "message": "文件符合写入前的内容；不会重放旧操作"
+  }
+ },
+ "rule-templates/check/missing": {
+  "status": 404,
+  "body": {
+   "error": "没有找到这次写入记录"
+  }
+ },
+ "rule-templates/installs": {
+  "status": 200,
+  "body": {
+   "items": [
+    {
+     "id": "0629e8d5-0e29-49d0-bbd5-c6d7a6e4002d",
+     "kind": "apply",
+     "action": "append",
+     "restores": null,
+     "projectId": "project-p2",
+     "root": "<ROOT>/projects/p2",
+     "file": "AGENTS.md",
+     "path": "<ROOT>/projects/p2/AGENTS.md",
+     "assetId": "701c6a37-0d15-45ca-b065-a2be678824bb",
+     "versionId": "6bd7f4a0-bcd2-4dcb-80f8-ae549217689c",
+     "previousAssetId": null,
+     "previousVersionId": null,
+     "drift": false,
+     "at": "2026-11-01T08:30:00.000Z",
+     "completedAt": "2026-11-01T08:30:00.000Z",
+     "pending": null
+    },
+    {
+     "id": "85374254-34ad-4efe-b813-c4224c3a5283",
+     "kind": "apply",
+     "action": "create",
+     "restores": null,
+     "projectId": "project-p1",
+     "root": "<ROOT>/projects/p1",
+     "file": "CLAUDE.md",
+     "path": "<ROOT>/projects/p1/CLAUDE.md",
+     "assetId": "701c6a37-0d15-45ca-b065-a2be678824bb",
+     "versionId": "6bd7f4a0-bcd2-4dcb-80f8-ae549217689c",
+     "previousAssetId": null,
+     "previousVersionId": null,
+     "drift": false,
+     "at": "2026-11-01T08:29:00.000Z",
+     "completedAt": "2026-11-01T08:29:00.000Z",
+     "pending": null
+    },
+    {
+     "id": "50116e36-77f9-44ea-99c8-04b4c58a368b",
+     "kind": "restore",
+     "action": "restore",
+     "restores": "5f84455d-3bbc-44a5-a457-e86f15b7313c",
+     "projectId": "project-p1",
+     "root": "<ROOT>/projects/p1",
+     "file": "AGENTS.md",
+     "path": "<ROOT>/projects/p1/AGENTS.md",
+     "assetId": "701c6a37-0d15-45ca-b065-a2be678824bb",
+     "versionId": "74b24cd5-bad0-4f9e-b409-f0e9d9e35815",
+     "previousAssetId": "701c6a37-0d15-45ca-b065-a2be678824bb",
+     "previousVersionId": "6bd7f4a0-bcd2-4dcb-80f8-ae549217689c",
+     "drift": false,
+     "at": "2026-11-01T08:28:00.000Z",
+     "completedAt": "2026-11-01T08:28:00.000Z",
+     "pending": null
+    },
+    {
+     "projectId": "project-p2",
+     "root": "<ROOT>/projects/p2",
+     "file": "CLAUDE.md",
+     "path": "<ROOT>/projects/p2/CLAUDE.md",
+     "id": null,
+     "assetId": null,
+     "versionId": null,
+     "completedAt": null,
+     "pending": {
+      "id": "464add82-ab04-46d8-9613-de78c0a1525a",
+      "kind": "apply",
+      "action": "append",
+      "assetId": "3cc2d420-e848-44aa-9793-86a1a08cda15",
+      "versionId": "89190251-c0ea-4ca8-93c6-409c2e5fa844",
+      "at": "2026-11-01T08:31:00.000Z"
+     }
+    }
+   ]
+  }
+ },
+ "rule-templates/installs/bad": {
+  "status": 400,
+  "body": {
+   "error": "规则模板请求字段无效"
+  }
+ }
+}
