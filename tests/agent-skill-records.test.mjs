@@ -6,7 +6,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readdir, readFile } from 'node:fs/promises';
+import { readdir, readFile, rename, symlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { openRepository } from '../server/repository.mjs';
 import { createAgentConfig } from '../server/agent-config.mjs';
@@ -141,7 +141,7 @@ test('直接构造留下的服务：构造不碰宿主，结果与 HTTP 快照�
   const config = createAgentConfig(repository, adapters, { clock });
   const targets = createAgentTargets(repository, adapters, clock);
   const copies = createSkillCopies(repository, adapters, clock);
-  const sources = createSkillSources(repository, clock);
+  const sources = createSkillSources();
   const updates = createSkillSourceUpdates(repository, { clock });
   const rules = createRuleTemplates(repository, { clock });
   assert.equal(touched, 0);
@@ -183,4 +183,85 @@ test('空数据目录：留下的查看接口如实为空或报错', async t => 
   assert.equal((await request('/skill-source-updates/check', { assetId: 'asset-none' })).status, 404);
   assert.deepEqual((await request('/agent-targets/options', { agentId: 'codex' })).body.targets, []);
   for (const path of RETIRED_POSTS) assert.equal((await request(path, {})).status, 410, path);
+});
+
+// 以下几条原在随写入实现删除的 agent-targets / skill-copies / skill-sources 测试里，测的是留下的查看逻辑，搬到这里用旧记录测。
+async function seededServices(t, agentOptions = {}) {
+  const seeded = await seedDirectory();
+  const repository = await openRepository(seeded.data);
+  t.after(async () => { await repository.close(); await seeded.close(); });
+  const adapters = syntheticAgents(seeded.root, { missingPrograms: ['codex2'], ...agentOptions });
+  return { ...seeded, repository, adapters };
+}
+
+test('管理目标选项：多余字段拒绝；目录检查不完整、目录受阻或缺失时如实标出目标状态', async t => {
+  const f = await seededServices(t);
+  const options = input => createAgentTargets(f.repository, f.adapters, clock).options(input);
+  await assert.rejects(options({ agentId: 'codex', home: '/' }), { status: 400 });
+  await assert.rejects(options({ agentId: 'codex\n' }), { status: 400 });
+  const inventory = f.adapters.inspectAgentInventory;
+  const statuses = async change => {
+    f.adapters.inspectAgentInventory = async id => change(await inventory(id));
+    try { return (await options({ agentId: 'codex' })).targets.map(target => target.status); } finally { f.adapters.inspectAgentInventory = inventory; }
+  };
+  assert.deepEqual(await statuses(value => ({ ...value, truncated: true })), ['unknown', 'unknown']);
+  assert.deepEqual(await statuses(value => ({ ...value, homes: value.homes.map(h => h.id === 'codex-home-a' ? { ...h, status: 'blocked' } : h) })), ['blocked', 'program_missing']);
+  assert.deepEqual(await statuses(value => ({ ...value, homes: value.homes.map(h => h.id === 'codex-home-a' ? { ...h, status: 'missing' } : h) })), ['home_missing', 'program_missing']);
+});
+
+test('管理目标与副本关联：普通写入不能伪造或改写，备份导入不改动它们', async t => {
+  const f = await seededServices(t);
+  const state = await f.repository.read();
+  const tampered = structuredClone(state);
+  tampered.connections.agentTargets[0].home.path = '/etc';
+  await assert.rejects(f.repository.write(tampered), { status: 400 });
+  await assert.rejects(f.repository.write({ ...state, connections: { ...state.connections, skillCopies: [] } }), { status: 400 });
+  // 被副本关联引用的 Skill 不能经普通写入移除
+  await assert.rejects(f.repository.write({ ...state, assets: state.assets.filter(a => a.id !== ids.skillS1) }), { status: 400 });
+  const preview = await f.repository.previewImport(tampered);
+  const restored = await f.repository.importBackup(tampered, preview.token);
+  assert.deepEqual(restored.connections.agentTargets, state.connections.agentTargets);
+  assert.deepEqual(restored.connections.skillCopies, state.connections.skillCopies);
+});
+
+test('副本核对：目标改名、目录身份变化、核对中主库变化、目录换成链接，都如实报告且不改关联', async t => {
+  const f = await seededServices(t);
+  const before = await f.repository.read();
+  const check = (adapters = f.adapters) => createSkillCopies(f.repository, adapters, clock).check({ id: ids.copyAlpha });
+  // 目标改名不使固定关系失效
+  const renamed = await f.repository.updateConnections(c => ({ ...c, agentTargets: c.agentTargets.map(target => target.id === ids.targetA ? { ...target, label: '已改名' } : target) }));
+  assert.equal((await check()).status, 'identical');
+  // Home 目录身份变化（同路径换了目录）
+  const moved = { ...f.adapters, inspectAgentInventory: async id => {
+    const value = await f.adapters.inspectAgentInventory(id);
+    return { ...value, homes: value.homes.map(h => h.id === 'codex-home-a' ? { ...h, identity: 'synthetic-home-a-replaced' } : h) };
+  } };
+  assert.deepEqual(await check(moved).then(r => [r.status, r.message]), ['target_changed', '目标目录身份已变化，请重新关联']);
+  // 核对过程中主库变化：不返回一致
+  let raced = false;
+  const racing = { ...f.adapters, inspectAgentInventory: async id => {
+    const value = await f.adapters.inspectAgentInventory(id);
+    if (!raced) { raced = true; await f.repository.updateConnections(c => ({ ...c, agentScannedAt: NOW })); }
+    return value;
+  } };
+  const blocked = await check(racing);
+  assert.deepEqual([blocked.status, blocked.message, blocked.comparison], ['blocked', '核对期间主库已变化，请重新核对', undefined]);
+  // 副本目录被换成指向扫描范围外的链接
+  const alpha = join(f.root, 'a/.codex/skills/alpha');
+  await rename(alpha, join(f.root, 'outside-alpha'));
+  await symlink(join(f.root, 'outside-alpha'), alpha);
+  assert.equal((await check()).status, 'blocked');
+  const after = await f.repository.read();
+  assert.deepEqual(after.connections.skillCopies, before.connections.skillCopies);
+  assert.equal(after.revision, renamed.revision + 1, '只有测试自己的两次写入');
+});
+
+test('Skill 来源扫描：同一时间只跑一次扫描，重叠的请求回 409', async t => {
+  const f = await seededServices(t);
+  const sources = createSkillSources();
+  const [first, second] = await Promise.allSettled([
+    sources.discover({ roots: [f.root + '/sources'] }), sources.discover({ roots: [f.root + '/sources'] })]);
+  assert.equal(first.status, 'fulfilled');
+  assert.deepEqual([second.status, second.reason?.status, second.reason?.message], ['rejected', 409, '正在扫描，请稍候']);
+  assert.equal((await sources.discover({ roots: [f.root + '/sources'] })).items.length, 2, '扫描结束后可以再扫');
 });

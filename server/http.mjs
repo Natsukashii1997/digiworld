@@ -194,7 +194,7 @@ export async function startServer({
   const deliveries = createDeliveries(repository, clock);
   const activity = createAssetActivity(repository, deliveries, clock);
   const projectContext = createProjectContext(repository, clock);
-  const skillSources = createSkillSources(repository, clock);
+  const skillSources = createSkillSources();
   const token = randomBytes(32).toString("hex");
   const adapters = {
     detectAgents,
@@ -248,7 +248,7 @@ export async function startServer({
   };
   const agentTargets = createAgentTargets(repository, adapters, clock);
   const skillCopies = createSkillCopies(repository, adapters, clock);
-  const agentConfig = createAgentConfig(repository, adapters, { clock, settings:capabilities.settings,filesystem:adapters.capabilityFilesystem });
+  const agentConfig = createAgentConfig(repository, adapters, { clock, filesystem:adapters.capabilityFilesystem });
   const ruleTemplates = createRuleTemplates(repository, { clock });
   const assetDeletion = createAssetDeletion(repository, ruleTemplates);
   const feishuFiles = adapters.feishuKnowledge || createFeishuKnowledgeFiles({ clock });
@@ -664,23 +664,10 @@ export async function startServer({
             200,
             await knowledge[knowledgeAction](await body(request)),
           );
-        if (
-          request.method === "POST" &&
-          [
-            "/api/agent-targets/options",
-            "/api/agent-targets/save",
-            "/api/agent-targets/remove",
-          ].includes(url.pathname)
-        ) {
-          const action = url.pathname.split("/").at(-1);
-          return send(
-            response,
-            200,
-            await agentTargets[action](await body(request)),
-          );
-        }
+        if (url.pathname === "/api/agent-targets/options" && request.method === "POST")
+          return send(response, 200, await agentTargets.options(await body(request)));
         const copyAction = url.pathname.match(
-          /^\/api\/skill-copies\/(discover|preview|bind|check|remove)$/,
+          /^\/api\/skill-copies\/(discover|check)$/,
         )?.[1];
         if (copyAction && request.method === "POST")
           return send(
@@ -753,31 +740,15 @@ export async function startServer({
             await collabBoard[collabAction](await body(request)),
           );
         const configAction = url.pathname.match(
-          /^\/api\/agent-config\/(inspect|preview|apply|check|history|restore-preview)$/,
+          /^\/api\/agent-config\/(inspect|check|history)$/,
         )?.[1];
-        if (configAction && request.method === "POST") {
-          if(configAction==='apply'){try{await capabilities.settings.assertEnabled('agent');}catch(e){e.operationNotStarted=true;throw e;}}
-          const action =
-            configAction === "restore-preview"
-              ? "restorePreview"
-              : configAction;
-          let value;
-          try { value = await agentConfig[action](await body(request)); }
-          catch (error) { if (configAction === "apply" && error.unknownResult) await capabilityUsage.record("agent", "unknown").catch(() => {}); throw error; }
-          if (configAction === "apply" && value?.newlyStarted === true) await used("agent", value);
-          return send(response,200,value);
-        }
+        if (configAction && request.method === "POST")
+          return send(response, 200, await agentConfig[configAction](await body(request)));
         const ruleAction = url.pathname.match(
-          /^\/api\/rule-templates\/(preview|apply|check|installs|revert-preview)$/,
+          /^\/api\/rule-templates\/(check|installs)$/,
         )?.[1];
         if (ruleAction && request.method === "POST")
-          return send(
-            response,
-            200,
-            await ruleTemplates[
-              ruleAction === "revert-preview" ? "revertPreview" : ruleAction
-            ](await body(request)),
-          );
+          return send(response, 200, await ruleTemplates[ruleAction](await body(request)));
         const relayAction=url.pathname.match(/^\/api\/relay-sessions\/(list|prepare|history|validate|clear|open)$/)?.[1];
         if(relayAction && request.method==='POST') {
           const data=await body(request);
@@ -812,19 +783,11 @@ export async function startServer({
             200,
             await agentContents.inspect(await body(request)),
           );
-        const updateAction=url.pathname.match(/^\/api\/skill-source-updates\/(check|adopt)$/)?.[1];
-        if(updateAction&&request.method==="POST")return send(response,200,await skillSourceUpdates[updateAction](await body(request)));
+        if(url.pathname==="/api/skill-source-updates/check"&&request.method==="POST")return send(response,200,await skillSourceUpdates.check(await body(request)));
         if (url.pathname === "/api/skill-sources" && request.method === "GET")
           return send(response, 200, skillSources.defaults());
-        const skillAction = url.pathname.match(
-          /^\/api\/skill-sources\/(discover|preview|import|derive)$/,
-        )?.[1];
-        if (skillAction && request.method === "POST")
-          return send(
-            response,
-            200,
-            await skillSources[skillAction](await body(request)),
-          );
+        if (url.pathname === "/api/skill-sources/discover" && request.method === "POST")
+          return send(response, 200, await skillSources.discover(await body(request)));
         if (
           url.pathname === "/api/project-context/preview" &&
           request.method === "POST"
