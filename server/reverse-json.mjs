@@ -1,5 +1,4 @@
 import { createReadStream } from 'node:fs';
-import { filterRelayText } from '../src/relay-prompt.js';
 
 // Streaming JSON visitor: retain only a token and a bounded-depth path, never a
 // graph/object. Huge source strings are validated but deliberately not retained.
@@ -61,39 +60,6 @@ export async function visitJson(file, visit, { signal } = {}) {
   decoder.decode();
   if (mode === 'atom') { try { scalar(JSON.parse(token)); } catch { invalid(); } mode = ''; }
   if (mode || stack.length !== 1 || current().state !== 'comma') invalid();
-}
-
-export async function summarizeEvidence(file, kind, options) {
-  const result = { kind, limitations: 0, integrityMismatches: 0, clues: [] };
-  const fields = {
-    evidence_id: 'evidenceId',
-    'normalized_result.root_artifact_sha256': 'sha256',
-    'normalized_result.statistics.modules': 'modules',
-    'normalized_result.statistics.parsed_javascript_files': 'parsedJavaScriptFiles',
-    'normalized_result.summary.ipc.literal_channels': 'ipcChannels',
-    'normalized_result.summary.native_addon_bindings': 'nativeBindings',
-    'normalized_result.capture.scripts_observed': 'scriptsObserved',
-    'normalized_result.capture.scripts_analyzed': 'scriptsAnalyzed',
-    'normalized_result.completeness.status': 'coverage',
-    'normalized_result.summary.matched_seeds': 'hits',
-  };
-  const locations = new Set(), selected = new Set();
-  await visitJson(file, (path, value, type) => {
-    const key = path.join('.');
-    if (type === 'scalar' && fields[key]) { if (selected.has(key)) throw new Error('REA摘要含重复关键字段'); selected.add(key); result[fields[key]] = value; }
-    if (type === 'array' && key === 'normalized_result.limitations') result.limitations = value;
-    if (type === 'array' && key === 'normalized_result.integrity_contradictions') result.integrityMismatches = value;
-    if (type === 'array' && key === 'normalized_result.unknowns') result.unknowns = value;
-    if (kind === 'trace' && type === 'scalar' && typeof value === 'string' &&
-        /^normalized_result\.graph\.nodes\.\d+\.(identity|observations)\./.test(key) &&
-        /(?:path|channel|file)$/.test(key) && locations.size < 5) locations.add(filterRelayText(value).text.slice(0, 500));
-  }, options);
-  if (!/^ev_[a-f0-9]{64}$/.test(result.evidenceId || '')) throw new Error('REA 摘要缺少有效 Evidence ID');
-  const counts = kind === 'electron' ? ['modules', 'parsedJavaScriptFiles', 'ipcChannels', 'nativeBindings'] : kind === 'web' ? ['scriptsObserved', 'scriptsAnalyzed'] : ['hits'];
-  if (counts.some(k => !Number.isSafeInteger(result[k]) || result[k] < 0)) throw new Error('REA 摘要统计字段缺失或版本不兼容');
-  if (kind === 'electron' && !/^[a-f0-9]{64}$/.test(result.sha256 || '')) throw new Error('REA 摘要缺少目标 SHA256');
-  if (kind === 'trace') result.locations = [...locations];
-  return result;
 }
 
 export async function browserTargets(file, options) {
