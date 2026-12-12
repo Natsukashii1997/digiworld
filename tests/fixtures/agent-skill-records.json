@@ -1,0 +1,1436 @@
+{
+ "generated": "改动前的代码（main 6b37df9）在合成目录里真实跑出；生成脚本 evidence/167-agent-skill/generate.mjs",
+ "ids": {
+  "targetA": "target-7f21ea4a-9743-4b05-96ce-e0b42a5ce51a",
+  "targetB": "target-69349094-c689-4963-9a0b-75b49a8258d7",
+  "targetC": "target-c3bca8bb-a52b-4930-82e7-a59e00e1a17b",
+  "targetD": "target-0005526c-1733-46f2-ac1f-7b1e4aff52b2",
+  "op1": "ab879653-b9a9-454b-bece-15b542f5c5ee",
+  "op2": "8d900a32-b2e1-4662-b206-ee73650eb0ee",
+  "op3": "630713f9-87fb-4cf8-b7c1-52237a0251b1",
+  "op4": "70fced53-3bb1-4efa-b858-33896154c7e9",
+  "skillS1": "4985fc86-57d4-45ca-a79b-60f30b2ccc72",
+  "skillS1v1": "914a5707-1734-4db6-9175-6bf9ff6b8381",
+  "skillS1v2": "7fd7b0ff-c734-4cbb-83c4-ac357851a0bf",
+  "skillS2": "7177ca9c-5b27-431a-8064-41b691ceb337",
+  "copyAlpha": "copy-d457325c-934f-4b66-a9b3-151cb093b952",
+  "copyBeta": "copy-e95c210e-7d2c-419a-8b93-7bf0e11b94a9",
+  "copyGamma": "copy-9beb474f-569d-4c26-9ccb-0a7a1aab588f",
+  "copyDelta": "copy-9f2b873a-fb9f-4ebc-be69-f3e4aa03beec",
+  "copyEpsilon": "copy-8b4c59bc-15f1-4306-adcb-affa0e55761e",
+  "copyD": "copy-a466cf1a-eda5-4165-a347-b1fdc5e7f7f8",
+  "derivedV": "92a0c9e9-3a23-4fd2-9f7f-7c4b1505bb5a",
+  "derivedW": "18988e22-0107-45e6-8dbf-304611d7a1d1",
+  "localL1": "f9d9c373-0158-405a-8fe6-4d184298b5f9",
+  "localL2": "3c4a36be-f151-41d8-8eb2-879e660ec0cb",
+  "localL3": "fd1e0687-4d45-4424-9d65-cc5af7e7803a",
+  "ruleR1": "701c6a37-0d15-45ca-b065-a2be678824bb",
+  "ruleR2": "3cc2d420-e848-44aa-9793-86a1a08cda15",
+  "ruleR3": "d3f5683e-b5ef-4754-810c-dc40d1cdd329",
+  "rule1": "9b4fc6e1-ee8e-498e-b8f1-cccf97688dc8",
+  "rule2": "5f84455d-3bbc-44a5-a457-e86f15b7313c",
+  "rule3": "50116e36-77f9-44ea-99c8-04b4c58a368b",
+  "rule4": "85374254-34ad-4efe-b813-c4224c3a5283",
+  "rule5": "0629e8d5-0e29-49d0-bbd5-c6d7a6e4002d",
+  "rulePending": "464add82-ab04-46d8-9613-de78c0a1525a"
+ },
+ "signatures": {
+  "191970a59f935e7e72e5a5347cb00381a1ad6cbd5713da53ca7a0a3864b880c0": [
+   "codex",
+   "<ROOT>/bin/codex",
+   "CLI",
+   "codex-home-a",
+   "<ROOT>/a/.codex",
+   "d5006ba5-d761-498e-80d6-145887df21c2"
+  ],
+  "69a4fd766e28fb002031cce26f60da60d15b521bc9048b9fb02c18136d31135e": [
+   "synthetic-home-a",
+   [
+    [
+     "<ROOT>/a/.codex/skills",
+     "synthetic-home-a-skills"
+    ]
+   ]
+  ],
+  "1316aa098f673d67d9a9252a6fcaf48eaf70280223b859137b3a006b4f41342d": [
+   "hermes",
+   "<ROOT>/bin/hermes",
+   "CLI",
+   "hermes-home-b",
+   "<ROOT>/b/.hermes",
+   "b1f17d76-d36a-4a14-8495-1ec660be3db8"
+  ],
+  "06b37ced00455cf059a674370bc93b791d41aa2de6ccf7b7cea3cf5ce2ce2e22": [
+   "synthetic-home-b",
+   [
+    [
+     "<ROOT>/b/.hermes/skills",
+     "synthetic-home-b-skills"
+    ]
+   ]
+  ],
+  "8882d918a245d868b01f3d370bc8130a40dbff273e7d19a20d028e2939b9d4e1": [
+   "codex",
+   "<ROOT>/bin/codex",
+   "CLI",
+   "codex-home-c",
+   "<ROOT>/c/.codex",
+   "367f5cb0-6906-47fe-9a8c-2d46b5cdd499"
+  ],
+  "2a8c84a4cf9460a6a163efa6cefbbc291ffee8ab43ef891b2e741189ca3e67c7": [
+   "synthetic-home-c",
+   [
+    [
+     "<ROOT>/c/.codex/skills",
+     "synthetic-home-c-skills"
+    ]
+   ]
+  ],
+  "868899ba812eb31a2f46bed3b3c660dc446128c31d3f3ccb6296cbf8b044c0eb": [
+   "codex",
+   "<ROOT>/bin/codex2",
+   "CLI",
+   "codex-home-a",
+   "<ROOT>/a/.codex",
+   "443a636a-47af-4eb2-ad5c-f86bdf661b0f"
+  ],
+  "896390b3eeb068f181dcca9625d91adc72cc178cf69616af24efcf845821a5c0": [
+   "codex",
+   "<ROOT>/bin/codex2",
+   "CLI",
+   "codex-home-c",
+   "<ROOT>/c/.codex",
+   "a76cd28c-71f8-4157-9108-91596d77f89e"
+  ]
+ },
+ "tree": {
+  "a": {
+   "directory": true,
+   "mode": 493
+  },
+  "a/.codex": {
+   "directory": true,
+   "mode": 493
+  },
+  "a/.codex/config.toml": {
+   "mode": 384,
+   "text": "# 合成 Codex 甲配置\nmodel = \"synthetic\"\n\n[tui]\nanimations = true\n"
+  },
+  "a/.codex/skills": {
+   "directory": true,
+   "mode": 493
+  },
+  "a/.codex/skills/alpha": {
+   "directory": true,
+   "mode": 493
+  },
+  "a/.codex/skills/alpha/SKILL.md": {
+   "mode": 420,
+   "text": "---\nname: alpha\ndescription: 合成 Skill alpha\n---\n# 甲\n先核对，再动手。\n"
+  },
+  "a/.codex/skills/alpha/notes.md": {
+   "mode": 420,
+   "text": "合成说明\n"
+  },
+  "a/.codex/skills/alpha/scripts": {
+   "directory": true,
+   "mode": 493
+  },
+  "a/.codex/skills/alpha/scripts/run.sh": {
+   "mode": 493,
+   "text": "#!/bin/sh\necho synthetic\n"
+  },
+  "a/.codex/skills/beta": {
+   "directory": true,
+   "mode": 493
+  },
+  "a/.codex/skills/beta/SKILL.md": {
+   "mode": 420,
+   "text": "---\nname: beta\ndescription: 合成 Skill beta\n---\n# 乙\n内容和固定版本不同。\n"
+  },
+  "b": {
+   "directory": true,
+   "mode": 493
+  },
+  "b/.hermes": {
+   "directory": true,
+   "mode": 493
+  },
+  "b/.hermes/config.yaml": {
+   "mode": 384,
+   "text": "# 合成 Hermes 乙配置\ndisplay:\n  bell_on_complete: true\n  show_reasoning: true\n# 之后手动改动\n"
+  },
+  "b/.hermes/skills": {
+   "directory": true,
+   "mode": 493
+  },
+  "b/.hermes/skills/epsilon": {
+   "directory": true,
+   "mode": 493
+  },
+  "b/.hermes/skills/epsilon/SKILL.md": {
+   "mode": 420,
+   "text": "---\nname: epsilon\ndescription: 合成 Skill epsilon\n---\n# 戊\nHermes 里的副本。\n"
+  },
+  "bin": {
+   "directory": true,
+   "mode": 493
+  },
+  "bin/codex": {
+   "mode": 493,
+   "text": "SYNTHETIC PROGRAM - NEVER EXECUTE\n"
+  },
+  "bin/codex2": {
+   "mode": 493,
+   "text": "SYNTHETIC PROGRAM - NEVER EXECUTE\n"
+  },
+  "bin/hermes": {
+   "mode": 493,
+   "text": "SYNTHETIC PROGRAM - NEVER EXECUTE\n"
+  },
+  "c": {
+   "directory": true,
+   "mode": 493
+  },
+  "c/.codex": {
+   "directory": true,
+   "mode": 493
+  },
+  "c/.codex/config.toml": {
+   "mode": 384,
+   "text": "# 合成 Codex 丙配置\n[tui]\nshow_tooltips = false\n"
+  },
+  "c/.codex/skills": {
+   "directory": true,
+   "mode": 493
+  },
+  "c/.codex/skills/delta": {
+   "directory": true,
+   "mode": 493
+  },
+  "c/.codex/skills/delta/SKILL.md": {
+   "mode": 420,
+   "text": "---\nname: delta\ndescription: 合成 Skill delta\n---\n# 丁\n丙 Home 里的副本。\n"
+  },
+  "projects": {
+   "directory": true,
+   "mode": 493
+  },
+  "projects/p1": {
+   "directory": true,
+   "mode": 493
+  },
+  "projects/p1/AGENTS.md": {
+   "mode": 420,
+   "text": "# 项目一\n仅修改当前项目。\n\n<!-- guiji:rules:begin template=701c6a37-0d15-45ca-b065-a2be678824bb version=74b24cd5-bad0-4f9e-b409-f0e9d9e35815 sha256=aef11bbd5bbffbd50fcbe3d464a830aaf9286be37778ceb552686d3c40e75dd0 -->\n## 协同\n先读 CURRENT.md。\n<!-- guiji:rules:end -->\n"
+  },
+  "projects/p1/CLAUDE.md": {
+   "mode": 420,
+   "text": "<!-- guiji:rules:begin template=701c6a37-0d15-45ca-b065-a2be678824bb version=6bd7f4a0-bcd2-4dcb-80f8-ae549217689c sha256=6ddfe50345e2bcf4eb759145d61a76cee84578bfe0736b4c5e9598c494221b96 -->\n## 协同\n先读 CURRENT.md，再认领。\n<!-- guiji:rules:end -->\n"
+  },
+  "projects/p1/README.md": {
+   "mode": 420,
+   "text": "合成项目一\n"
+  },
+  "projects/p2": {
+   "directory": true,
+   "mode": 493
+  },
+  "projects/p2/AGENTS.md": {
+   "mode": 420,
+   "text": "# 项目二\n发布需人工确认。\n\n<!-- guiji:rules:begin template=701c6a37-0d15-45ca-b065-a2be678824bb version=6bd7f4a0-bcd2-4dcb-80f8-ae549217689c sha256=6ddfe50345e2bcf4eb759145d61a76cee84578bfe0736b4c5e9598c494221b96 -->\n## 协同\n先读 CURRENT.md，再认领。\n<!-- guiji:rules:end -->\n\n手动追加一行。\n"
+  },
+  "projects/p2/CLAUDE.md": {
+   "mode": 420,
+   "text": "# 项目二 Claude\n先读 AGENTS.md。\n"
+  },
+  "projects/p3": {
+   "directory": true,
+   "mode": 493
+  },
+  "projects/p3/README.md": {
+   "mode": 420,
+   "text": "合成项目三（没有装规则）\n"
+  },
+  "shared": {
+   "directory": true,
+   "mode": 493
+  },
+  "sources": {
+   "directory": true,
+   "mode": 493
+  },
+  "sources/l1": {
+   "directory": true,
+   "mode": 493
+  },
+  "sources/l1/SKILL.md": {
+   "mode": 420,
+   "text": "---\nname: local-one\ndescription: 合成 Skill local-one\n---\n# 本机来源一\n收录后改动（已改）。\n"
+  },
+  "sources/l2": {
+   "directory": true,
+   "mode": 493
+  },
+  "sources/l2/SKILL.md": {
+   "mode": 420,
+   "text": "---\nname: local-two\ndescription: 合成 Skill local-two\n---\n# 本机来源二\n收录后改动，并确认采用（已改）。\n"
+  }
+ },
+ "files": {
+  "config-operations/630713f9-87fb-4cf8-b7c1-52237a0251b1.json": "{\"schema\":1,\"id\":\"630713f9-87fb-4cf8-b7c1-52237a0251b1\",\"kind\":\"apply\",\"restores\":null,\"targetId\":\"target-69349094-c689-4963-9a0b-75b49a8258d7\",\"agentId\":\"hermes\",\"key\":\"display.bell_on_complete\",\"beforeValue\":false,\"afterValue\":true,\"targetSignature\":\"1316aa098f673d67d9a9252a6fcaf48eaf70280223b859137b3a006b4f41342d\",\"homeSignature\":\"cb6be19d3a05fe23335d0300535aa9783d98272ffe096f5a566a9862e609b498\",\"beforeHash\":\"c3b9620b1634e482509643f368e527913b9fcfef4717ddd7edeeee530a0a03a4\",\"afterHash\":\"f66085ffad6bd9ba5b26d5762ff13931eeeb842a71474da7a36b4cf1f1dc087a\",\"mode\":384,\"uid\":\"<UID>\",\"gid\":\"<GID>\",\"patch\":{\"offset\":55,\"before\":\"false\",\"after\":\"true\"},\"at\":\"2026-11-01T08:06:00.000Z\"}",
+  "config-operations/630713f9-87fb-4cf8-b7c1-52237a0251b1.receipt.json": "{\"schema\":1,\"id\":\"630713f9-87fb-4cf8-b7c1-52237a0251b1\",\"at\":\"2026-11-01T08:06:00.000Z\"}",
+  "config-operations/70fced53-3bb1-4efa-b858-33896154c7e9.json": "{\"schema\":1,\"id\":\"70fced53-3bb1-4efa-b858-33896154c7e9\",\"kind\":\"apply\",\"restores\":null,\"targetId\":\"target-c3bca8bb-a52b-4930-82e7-a59e00e1a17b\",\"agentId\":\"codex\",\"key\":\"tui.show_tooltips\",\"beforeValue\":true,\"afterValue\":false,\"targetSignature\":\"8882d918a245d868b01f3d370bc8130a40dbff273e7d19a20d028e2939b9d4e1\",\"homeSignature\":\"9fd3717fd7246f32093ee579e1141a83c5296762e56da0c5cf1727d9687b4841\",\"beforeHash\":\"e89366e542c0b88691ac1a9eb3846a9082d41f6ef3a0eb0f375119b1edb98de6\",\"afterHash\":\"7049f02ad91f082c38b3f9729e3ef1c20941f307807697e830c161f84b89f89c\",\"mode\":384,\"uid\":\"<UID>\",\"gid\":\"<GID>\",\"patch\":{\"offset\":47,\"before\":\"true\",\"after\":\"false\"},\"at\":\"2026-11-01T08:07:00.000Z\"}",
+  "config-operations/70fced53-3bb1-4efa-b858-33896154c7e9.receipt.json": "{\"schema\":1,\"id\":\"70fced53-3bb1-4efa-b858-33896154c7e9\",\"at\":\"2026-11-01T08:07:00.000Z\"}",
+  "config-operations/8d900a32-b2e1-4662-b206-ee73650eb0ee.json": "{\"schema\":1,\"id\":\"8d900a32-b2e1-4662-b206-ee73650eb0ee\",\"kind\":\"restore\",\"restores\":\"ab879653-b9a9-454b-bece-15b542f5c5ee\",\"targetId\":\"target-7f21ea4a-9743-4b05-96ce-e0b42a5ce51a\",\"agentId\":\"codex\",\"key\":\"tui.animations\",\"beforeValue\":false,\"afterValue\":true,\"targetSignature\":\"191970a59f935e7e72e5a5347cb00381a1ad6cbd5713da53ca7a0a3864b880c0\",\"homeSignature\":\"2cc5bc1b3f1e894f2622df2ee10fdbed39361da7fb5b705e6be9cf9c6c7fbea9\",\"beforeHash\":\"292d8c79cb32a93066798decdd34f09222c1617fa03e0bcfcaa8a14a46f22261\",\"afterHash\":\"79418d47251eb5b8049375c709fb85e06840af0c73f3d78d73a6caa6da8be6eb\",\"mode\":384,\"uid\":\"<UID>\",\"gid\":\"<GID>\",\"patch\":{\"offset\":65,\"before\":\"false\",\"after\":\"true\"},\"at\":\"2026-11-01T08:05:00.000Z\"}",
+  "config-operations/8d900a32-b2e1-4662-b206-ee73650eb0ee.receipt.json": "{\"schema\":1,\"id\":\"8d900a32-b2e1-4662-b206-ee73650eb0ee\",\"at\":\"2026-11-01T08:05:00.000Z\"}",
+  "config-operations/ab879653-b9a9-454b-bece-15b542f5c5ee.json": "{\"schema\":1,\"id\":\"ab879653-b9a9-454b-bece-15b542f5c5ee\",\"kind\":\"apply\",\"restores\":null,\"targetId\":\"target-7f21ea4a-9743-4b05-96ce-e0b42a5ce51a\",\"agentId\":\"codex\",\"key\":\"tui.animations\",\"beforeValue\":true,\"afterValue\":false,\"targetSignature\":\"191970a59f935e7e72e5a5347cb00381a1ad6cbd5713da53ca7a0a3864b880c0\",\"homeSignature\":\"2cc5bc1b3f1e894f2622df2ee10fdbed39361da7fb5b705e6be9cf9c6c7fbea9\",\"beforeHash\":\"79418d47251eb5b8049375c709fb85e06840af0c73f3d78d73a6caa6da8be6eb\",\"afterHash\":\"292d8c79cb32a93066798decdd34f09222c1617fa03e0bcfcaa8a14a46f22261\",\"mode\":384,\"uid\":\"<UID>\",\"gid\":\"<GID>\",\"patch\":{\"offset\":65,\"before\":\"true\",\"after\":\"false\"},\"at\":\"2026-11-01T08:04:00.000Z\"}",
+  "config-operations/ab879653-b9a9-454b-bece-15b542f5c5ee.receipt.json": "{\"schema\":1,\"id\":\"ab879653-b9a9-454b-bece-15b542f5c5ee\",\"at\":\"2026-11-01T08:04:00.000Z\"}",
+  "rule-operations/0629e8d5-0e29-49d0-bbd5-c6d7a6e4002d.json": "{\"schema\":1,\"id\":\"0629e8d5-0e29-49d0-bbd5-c6d7a6e4002d\",\"kind\":\"apply\",\"restores\":null,\"projectId\":\"project-p2\",\"root\":\"<ROOT>/projects/p2\",\"file\":\"AGENTS.md\",\"path\":\"<ROOT>/projects/p2/AGENTS.md\",\"assetId\":\"701c6a37-0d15-45ca-b065-a2be678824bb\",\"versionId\":\"6bd7f4a0-bcd2-4dcb-80f8-ae549217689c\",\"previousAssetId\":null,\"previousVersionId\":null,\"action\":\"append\",\"drift\":false,\"beforeHash\":\"73577df8fc498713b1496542aa3e5eb490db0baee7483bc79d88d6b99772ee08\",\"afterHash\":\"dbcbbb1b8742c0496afdbc87713ba2251707a98e9324a1163fce90fa350df801\",\"mode\":420,\"uid\":\"<UID>\",\"gid\":\"<GID>\",\"patch\":{\"offset\":37,\"before\":\"\",\"after\":\"\\n<!-- guiji:rules:begin template=701c6a37-0d15-45ca-b065-a2be678824bb version=6bd7f4a0-bcd2-4dcb-80f8-ae549217689c sha256=6ddfe50345e2bcf4eb759145d61a76cee84578bfe0736b4c5e9598c494221b96 -->\\n## 协同\\n先读 CURRENT.md，再认领。\\n<!-- guiji:rules:end -->\\n\"},\"at\":\"2026-11-01T08:30:00.000Z\"}",
+  "rule-operations/0629e8d5-0e29-49d0-bbd5-c6d7a6e4002d.receipt.json": "{\"schema\":1,\"id\":\"0629e8d5-0e29-49d0-bbd5-c6d7a6e4002d\",\"at\":\"2026-11-01T08:30:00.000Z\"}",
+  "rule-operations/464add82-ab04-46d8-9613-de78c0a1525a.json": "{\"schema\":1,\"id\":\"464add82-ab04-46d8-9613-de78c0a1525a\",\"kind\":\"apply\",\"restores\":null,\"projectId\":\"project-p2\",\"root\":\"<ROOT>/projects/p2\",\"file\":\"CLAUDE.md\",\"path\":\"<ROOT>/projects/p2/CLAUDE.md\",\"assetId\":\"3cc2d420-e848-44aa-9793-86a1a08cda15\",\"versionId\":\"89190251-c0ea-4ca8-93c6-409c2e5fa844\",\"previousAssetId\":null,\"previousVersionId\":null,\"action\":\"append\",\"drift\":false,\"beforeHash\":\"c64ac4e00f2beb772dfb912de3ab51cb5232ed77d2a9dff6ae8a77a19dc37238\",\"afterHash\":\"47a9b9a2ea82915d9bb4b8add3803c1c33089bdf606bbaf3189d12e9a13eccb8\",\"mode\":420,\"uid\":\"<UID>\",\"gid\":\"<GID>\",\"patch\":{\"offset\":39,\"before\":\"\",\"after\":\"\\n<!-- guiji:rules:begin template=3cc2d420-e848-44aa-9793-86a1a08cda15 version=89190251-c0ea-4ca8-93c6-409c2e5fa844 sha256=41725839aaac7e0e7352c16758cd303ad08cef2d3194ca45cb2018a232600db4 -->\\n## 发布\\n发布前人工确认。\\n<!-- guiji:rules:end -->\\n\"},\"at\":\"2026-11-01T08:31:00.000Z\"}",
+  "rule-operations/50116e36-77f9-44ea-99c8-04b4c58a368b.json": "{\"schema\":1,\"id\":\"50116e36-77f9-44ea-99c8-04b4c58a368b\",\"kind\":\"restore\",\"restores\":\"5f84455d-3bbc-44a5-a457-e86f15b7313c\",\"projectId\":\"project-p1\",\"root\":\"<ROOT>/projects/p1\",\"file\":\"AGENTS.md\",\"path\":\"<ROOT>/projects/p1/AGENTS.md\",\"assetId\":\"701c6a37-0d15-45ca-b065-a2be678824bb\",\"versionId\":\"74b24cd5-bad0-4f9e-b409-f0e9d9e35815\",\"previousAssetId\":\"701c6a37-0d15-45ca-b065-a2be678824bb\",\"previousVersionId\":\"6bd7f4a0-bcd2-4dcb-80f8-ae549217689c\",\"action\":\"restore\",\"drift\":false,\"beforeHash\":\"977a4459e830f4446ec47f0c86529bdd57a8b7e3e49a565d0d47817d07ac155a\",\"afterHash\":\"e042825b59caf7aae0f55252076999bc309eded48d7627783ba1a9bfdd10d2e5\",\"mode\":420,\"uid\":\"<UID>\",\"gid\":\"<GID>\",\"patch\":{\"offset\":38,\"before\":\"<!-- guiji:rules:begin template=701c6a37-0d15-45ca-b065-a2be678824bb version=6bd7f4a0-bcd2-4dcb-80f8-ae549217689c sha256=6ddfe50345e2bcf4eb759145d61a76cee84578bfe0736b4c5e9598c494221b96 -->\\n## 协同\\n先读 CURRENT.md，再认领。\\n<!-- guiji:rules:end -->\",\"after\":\"<!-- guiji:rules:begin template=701c6a37-0d15-45ca-b065-a2be678824bb version=74b24cd5-bad0-4f9e-b409-f0e9d9e35815 sha256=aef11bbd5bbffbd50fcbe3d464a830aaf9286be37778ceb552686d3c40e75dd0 -->\\n## 协同\\n先读 CURRENT.md。\\n<!-- guiji:rules:end -->\"},\"at\":\"2026-11-01T08:28:00.000Z\"}",
+  "rule-operations/50116e36-77f9-44ea-99c8-04b4c58a368b.receipt.json": "{\"schema\":1,\"id\":\"50116e36-77f9-44ea-99c8-04b4c58a368b\",\"at\":\"2026-11-01T08:28:00.000Z\"}",
+  "rule-operations/5f84455d-3bbc-44a5-a457-e86f15b7313c.json": "{\"schema\":1,\"id\":\"5f84455d-3bbc-44a5-a457-e86f15b7313c\",\"kind\":\"apply\",\"restores\":null,\"projectId\":\"project-p1\",\"root\":\"<ROOT>/projects/p1\",\"file\":\"AGENTS.md\",\"path\":\"<ROOT>/projects/p1/AGENTS.md\",\"assetId\":\"701c6a37-0d15-45ca-b065-a2be678824bb\",\"versionId\":\"6bd7f4a0-bcd2-4dcb-80f8-ae549217689c\",\"previousAssetId\":\"701c6a37-0d15-45ca-b065-a2be678824bb\",\"previousVersionId\":\"74b24cd5-bad0-4f9e-b409-f0e9d9e35815\",\"action\":\"upgrade\",\"drift\":false,\"beforeHash\":\"e042825b59caf7aae0f55252076999bc309eded48d7627783ba1a9bfdd10d2e5\",\"afterHash\":\"977a4459e830f4446ec47f0c86529bdd57a8b7e3e49a565d0d47817d07ac155a\",\"mode\":420,\"uid\":\"<UID>\",\"gid\":\"<GID>\",\"patch\":{\"offset\":38,\"before\":\"<!-- guiji:rules:begin template=701c6a37-0d15-45ca-b065-a2be678824bb version=74b24cd5-bad0-4f9e-b409-f0e9d9e35815 sha256=aef11bbd5bbffbd50fcbe3d464a830aaf9286be37778ceb552686d3c40e75dd0 -->\\n## 协同\\n先读 CURRENT.md。\\n<!-- guiji:rules:end -->\",\"after\":\"<!-- guiji:rules:begin template=701c6a37-0d15-45ca-b065-a2be678824bb version=6bd7f4a0-bcd2-4dcb-80f8-ae549217689c sha256=6ddfe50345e2bcf4eb759145d61a76cee84578bfe0736b4c5e9598c494221b96 -->\\n## 协同\\n先读 CURRENT.md，再认领。\\n<!-- guiji:rules:end -->\"},\"at\":\"2026-11-01T08:27:00.000Z\"}",
+  "rule-operations/5f84455d-3bbc-44a5-a457-e86f15b7313c.receipt.json": "{\"schema\":1,\"id\":\"5f84455d-3bbc-44a5-a457-e86f15b7313c\",\"at\":\"2026-11-01T08:27:00.000Z\"}",
+  "rule-operations/85374254-34ad-4efe-b813-c4224c3a5283.json": "{\"schema\":1,\"id\":\"85374254-34ad-4efe-b813-c4224c3a5283\",\"kind\":\"apply\",\"restores\":null,\"projectId\":\"project-p1\",\"root\":\"<ROOT>/projects/p1\",\"file\":\"CLAUDE.md\",\"path\":\"<ROOT>/projects/p1/CLAUDE.md\",\"assetId\":\"701c6a37-0d15-45ca-b065-a2be678824bb\",\"versionId\":\"6bd7f4a0-bcd2-4dcb-80f8-ae549217689c\",\"previousAssetId\":null,\"previousVersionId\":null,\"action\":\"create\",\"drift\":false,\"beforeHash\":null,\"afterHash\":\"e5208cb59cc5b24321e4fcb6be8bac4c1121c214d92993e12596860a199b458a\",\"mode\":null,\"uid\":null,\"gid\":null,\"patch\":{\"offset\":0,\"before\":\"\",\"after\":\"<!-- guiji:rules:begin template=701c6a37-0d15-45ca-b065-a2be678824bb version=6bd7f4a0-bcd2-4dcb-80f8-ae549217689c sha256=6ddfe50345e2bcf4eb759145d61a76cee84578bfe0736b4c5e9598c494221b96 -->\\n## 协同\\n先读 CURRENT.md，再认领。\\n<!-- guiji:rules:end -->\\n\"},\"at\":\"2026-11-01T08:29:00.000Z\"}",
+  "rule-operations/85374254-34ad-4efe-b813-c4224c3a5283.receipt.json": "{\"schema\":1,\"id\":\"85374254-34ad-4efe-b813-c4224c3a5283\",\"at\":\"2026-11-01T08:29:00.000Z\"}",
+  "rule-operations/9b4fc6e1-ee8e-498e-b8f1-cccf97688dc8.json": "{\"schema\":1,\"id\":\"9b4fc6e1-ee8e-498e-b8f1-cccf97688dc8\",\"kind\":\"apply\",\"restores\":null,\"projectId\":\"project-p1\",\"root\":\"<ROOT>/projects/p1\",\"file\":\"AGENTS.md\",\"path\":\"<ROOT>/projects/p1/AGENTS.md\",\"assetId\":\"701c6a37-0d15-45ca-b065-a2be678824bb\",\"versionId\":\"74b24cd5-bad0-4f9e-b409-f0e9d9e35815\",\"previousAssetId\":null,\"previousVersionId\":null,\"action\":\"append\",\"drift\":false,\"beforeHash\":\"f5e9994c042d760f048f366ed6f6284cba8378ff1fe42bc8c6e2b38eb095ca42\",\"afterHash\":\"e042825b59caf7aae0f55252076999bc309eded48d7627783ba1a9bfdd10d2e5\",\"mode\":420,\"uid\":\"<UID>\",\"gid\":\"<GID>\",\"patch\":{\"offset\":37,\"before\":\"\",\"after\":\"\\n<!-- guiji:rules:begin template=701c6a37-0d15-45ca-b065-a2be678824bb version=74b24cd5-bad0-4f9e-b409-f0e9d9e35815 sha256=aef11bbd5bbffbd50fcbe3d464a830aaf9286be37778ceb552686d3c40e75dd0 -->\\n## 协同\\n先读 CURRENT.md。\\n<!-- guiji:rules:end -->\\n\"},\"at\":\"2026-11-01T08:26:00.000Z\"}",
+  "rule-operations/9b4fc6e1-ee8e-498e-b8f1-cccf97688dc8.receipt.json": "{\"schema\":1,\"id\":\"9b4fc6e1-ee8e-498e-b8f1-cccf97688dc8\",\"at\":\"2026-11-01T08:26:00.000Z\"}"
+ },
+ "state": {
+  "assets": [
+   {
+    "id": "18988e22-0107-45e6-8dbf-304611d7a1d1",
+    "type": "Skill",
+    "demo": false,
+    "favorite": false,
+    "archived": false,
+    "createdAt": "2026-12-12T03:33:12.291Z",
+    "versions": [
+     {
+      "id": "a5120126-47c2-41f3-b2d2-909bab5eaa0c",
+      "at": "2026-12-12T03:33:12.291Z",
+      "title": "派生个人版 W",
+      "description": "和 alpha 目录一致",
+      "content": "---\nname: alpha\ndescription: 合成 Skill alpha\n---\n# 甲\n先核对，再动手。\n",
+      "tags": [
+       "合成"
+      ],
+      "files": [
+       {
+        "path": "SKILL.md",
+        "text": false,
+        "data": {
+         "__binary": "LS0tCm5hbWU6IGFscGhhCmRlc2NyaXB0aW9uOiDlkIjmiJAgU2tpbGwgYWxwaGEKLS0tCiMg55SyCuWFiOaguOWvue+8jOWGjeWKqOaJi+OAggo="
+        },
+        "mode": 420
+       },
+       {
+        "path": "notes.md",
+        "text": false,
+        "data": {
+         "__binary": "5ZCI5oiQ6K+05piOCg=="
+        },
+        "mode": 420
+       },
+       {
+        "path": "scripts",
+        "text": false,
+        "data": {
+         "__binary": ""
+        },
+        "mode": 493,
+        "directory": true
+       },
+       {
+        "path": "scripts/run.sh",
+        "text": false,
+        "data": {
+         "__binary": "IyEvYmluL3NoCmVjaG8gc3ludGhldGljCg=="
+        },
+        "mode": 493
+       }
+      ],
+      "source": "个人创建"
+     }
+    ],
+    "origin": {
+     "kind": "derived",
+     "assetId": "4985fc86-57d4-45ca-a79b-60f30b2ccc72",
+     "versionId": "914a5707-1734-4db6-9175-6bf9ff6b8381"
+    }
+   },
+   {
+    "id": "92a0c9e9-3a23-4fd2-9f7f-7c4b1505bb5a",
+    "type": "Skill",
+    "demo": false,
+    "favorite": false,
+    "archived": false,
+    "createdAt": "2026-12-12T03:33:12.242Z",
+    "versions": [
+     {
+      "id": "f43a6c59-6a97-46ef-9cf5-72b0189e47e6",
+      "at": "2026-12-12T03:33:12.242Z",
+      "title": "派生个人版 V",
+      "description": "和 alpha 目录一致",
+      "content": "---\nname: alpha\ndescription: 合成 Skill alpha\n---\n# 甲\n先核对，再动手。\n",
+      "tags": [
+       "合成"
+      ],
+      "files": [
+       {
+        "path": "SKILL.md",
+        "text": false,
+        "data": {
+         "__binary": "LS0tCm5hbWU6IGFscGhhCmRlc2NyaXB0aW9uOiDlkIjmiJAgU2tpbGwgYWxwaGEKLS0tCiMg55SyCuWFiOaguOWvue+8jOWGjeWKqOaJi+OAggo="
+        },
+        "mode": 420
+       },
+       {
+        "path": "notes.md",
+        "text": false,
+        "data": {
+         "__binary": "5ZCI5oiQ6K+05piOCg=="
+        },
+        "mode": 420
+       },
+       {
+        "path": "scripts",
+        "text": false,
+        "data": {
+         "__binary": ""
+        },
+        "mode": 493,
+        "directory": true
+       },
+       {
+        "path": "scripts/run.sh",
+        "text": false,
+        "data": {
+         "__binary": "IyEvYmluL3NoCmVjaG8gc3ludGhldGljCg=="
+        },
+        "mode": 493
+       }
+      ],
+      "source": "个人创建"
+     }
+    ],
+    "origin": {
+     "kind": "derived",
+     "assetId": "4985fc86-57d4-45ca-a79b-60f30b2ccc72",
+     "versionId": "914a5707-1734-4db6-9175-6bf9ff6b8381"
+    }
+   },
+   {
+    "id": "fd1e0687-4d45-4424-9d65-cc5af7e7803a",
+    "type": "Skill",
+    "demo": false,
+    "favorite": false,
+    "archived": false,
+    "createdAt": "2026-12-12T03:33:12.189Z",
+    "versions": [
+     {
+      "id": "d89a9ddc-a5b2-4ae5-862b-f96438b990db",
+      "at": "2026-12-12T03:33:12.189Z",
+      "title": "本机来源三",
+      "description": "",
+      "content": "---\nname: local-three\ndescription: 合成 Skill local-three\n---\n# 本机来源三\n收录后删掉。\n",
+      "tags": [],
+      "files": [
+       {
+        "path": "SKILL.md",
+        "text": false,
+        "data": {
+         "__binary": "LS0tCm5hbWU6IGxvY2FsLXRocmVlCmRlc2NyaXB0aW9uOiDlkIjmiJAgU2tpbGwgbG9jYWwtdGhyZWUKLS0tCiMg5pys5py65p2l5rqQ5LiJCuaUtuW9leWQjuWIoOaOieOAggo="
+        },
+        "mode": 420
+       }
+      ],
+      "source": "<ROOT>/sources/l3"
+     }
+    ],
+    "origin": {
+     "kind": "local",
+     "location": "<ROOT>/sources/l3",
+     "fingerprint": "b8cb1f541cf29a121e7937cfdf119f904e696cfb6895853bd5b8dae59d35baf5",
+     "capturedAt": "2026-11-01T08:18:00.000Z"
+    }
+   },
+   {
+    "id": "3c4a36be-f151-41d8-8eb2-879e660ec0cb",
+    "type": "Skill",
+    "demo": false,
+    "favorite": false,
+    "archived": false,
+    "createdAt": "2026-12-12T03:33:12.124Z",
+    "versions": [
+     {
+      "id": "7b105b35-b5c2-4705-987b-155d91412563",
+      "at": "2026-12-12T03:33:12.124Z",
+      "title": "本机来源二",
+      "description": "",
+      "content": "---\nname: local-two\ndescription: 合成 Skill local-two\n---\n# 本机来源二\n收录后改动，并确认采用。\n",
+      "tags": [],
+      "files": [
+       {
+        "path": "SKILL.md",
+        "text": false,
+        "data": {
+         "__binary": "LS0tCm5hbWU6IGxvY2FsLXR3bwpkZXNjcmlwdGlvbjog5ZCI5oiQIFNraWxsIGxvY2FsLXR3bwotLS0KIyDmnKzmnLrmnaXmupDkuowK5pS25b2V5ZCO5pS55Yqo77yM5bm256Gu6K6k6YeH55So44CCCg=="
+        },
+        "mode": 420
+       }
+      ],
+      "source": "<ROOT>/sources/l2"
+     }
+    ],
+    "origin": {
+     "kind": "local",
+     "location": "<ROOT>/sources/l2",
+     "fingerprint": "30ce634ae10ef7e19f7803401f90bc3170adf2d8a0858da9f67688f5e55aee4b",
+     "capturedAt": "2026-11-01T08:17:00.000Z"
+    }
+   },
+   {
+    "id": "f9d9c373-0158-405a-8fe6-4d184298b5f9",
+    "type": "Skill",
+    "demo": false,
+    "favorite": false,
+    "archived": false,
+    "createdAt": "2026-12-12T03:33:12.065Z",
+    "versions": [
+     {
+      "id": "a44457cf-a2ae-4ef6-8ff4-787bb2d3230c",
+      "at": "2026-12-12T03:33:12.065Z",
+      "title": "本机来源一",
+      "description": "",
+      "content": "---\nname: local-one\ndescription: 合成 Skill local-one\n---\n# 本机来源一\n收录后改动。\n",
+      "tags": [],
+      "files": [
+       {
+        "path": "SKILL.md",
+        "text": false,
+        "data": {
+         "__binary": "LS0tCm5hbWU6IGxvY2FsLW9uZQpkZXNjcmlwdGlvbjog5ZCI5oiQIFNraWxsIGxvY2FsLW9uZQotLS0KIyDmnKzmnLrmnaXmupDkuIAK5pS25b2V5ZCO5pS55Yqo44CCCg=="
+        },
+        "mode": 420
+       }
+      ],
+      "source": "<ROOT>/sources/l1"
+     }
+    ],
+    "origin": {
+     "kind": "local",
+     "location": "<ROOT>/sources/l1",
+     "fingerprint": "fa0e0a3298aae54c237388721db03163ce15f26f88a730bcb3d7e12914c18944",
+     "capturedAt": "2026-11-01T08:16:00.000Z"
+    }
+   },
+   {
+    "id": "4985fc86-57d4-45ca-a79b-60f30b2ccc72",
+    "type": "Skill",
+    "demo": false,
+    "favorite": false,
+    "archived": false,
+    "createdAt": "2026-12-12T03:33:11.080Z",
+    "versions": [
+     {
+      "id": "914a5707-1734-4db6-9175-6bf9ff6b8381",
+      "at": "2026-12-12T03:33:11.080Z",
+      "title": "合成 Skill 甲",
+      "description": "和 alpha 目录一致",
+      "content": "---\nname: alpha\ndescription: 合成 Skill alpha\n---\n# 甲\n先核对，再动手。\n",
+      "tags": [
+       "合成"
+      ],
+      "files": [
+       {
+        "path": "SKILL.md",
+        "text": false,
+        "data": {
+         "__binary": "LS0tCm5hbWU6IGFscGhhCmRlc2NyaXB0aW9uOiDlkIjmiJAgU2tpbGwgYWxwaGEKLS0tCiMg55SyCuWFiOaguOWvue+8jOWGjeWKqOaJi+OAggo="
+        },
+        "mode": 420
+       },
+       {
+        "path": "notes.md",
+        "text": false,
+        "data": {
+         "__binary": "5ZCI5oiQ6K+05piOCg=="
+        },
+        "mode": 420
+       },
+       {
+        "path": "scripts",
+        "text": false,
+        "data": {
+         "__binary": ""
+        },
+        "mode": 493,
+        "directory": true
+       },
+       {
+        "path": "scripts/run.sh",
+        "text": false,
+        "data": {
+         "__binary": "IyEvYmluL3NoCmVjaG8gc3ludGhldGljCg=="
+        },
+        "mode": 493
+       }
+      ],
+      "source": "个人创建"
+     },
+     {
+      "id": "7fd7b0ff-c734-4cbb-83c4-ac357851a0bf",
+      "at": "2026-12-12T03:33:12.332Z",
+      "title": "合成 Skill 甲",
+      "description": "和 alpha 目录一致",
+      "content": "---\nname: alpha\ndescription: 合成 Skill alpha\n---\n# 甲\n先核对，再动手。\n\n新版补充\n",
+      "tags": [
+       "合成"
+      ],
+      "files": [
+       {
+        "path": "SKILL.md",
+        "text": false,
+        "data": {
+         "__binary": "LS0tCm5hbWU6IGFscGhhCmRlc2NyaXB0aW9uOiDlkIjmiJAgU2tpbGwgYWxwaGEKLS0tCiMg55SyCuWFiOaguOWvue+8jOWGjeWKqOaJi+OAggo="
+        },
+        "mode": 420
+       },
+       {
+        "path": "notes.md",
+        "text": false,
+        "data": {
+         "__binary": "5ZCI5oiQ6K+05piOCg=="
+        },
+        "mode": 420
+       },
+       {
+        "path": "scripts",
+        "text": false,
+        "data": {
+         "__binary": ""
+        },
+        "mode": 493,
+        "directory": true
+       },
+       {
+        "path": "scripts/run.sh",
+        "text": false,
+        "data": {
+         "__binary": "IyEvYmluL3NoCmVjaG8gc3ludGhldGljCg=="
+        },
+        "mode": 493
+       }
+      ],
+      "source": "个人创建"
+     }
+    ]
+   },
+   {
+    "id": "7177ca9c-5b27-431a-8064-41b691ceb337",
+    "type": "Skill",
+    "demo": false,
+    "favorite": false,
+    "archived": true,
+    "createdAt": "2026-12-12T03:33:11.080Z",
+    "versions": [
+     {
+      "id": "94a2cbe3-c41a-48f4-b211-8ba12426a29f",
+      "at": "2026-12-12T03:33:11.080Z",
+      "title": "合成 Skill 戊",
+      "description": "",
+      "content": "---\nname: epsilon\ndescription: 合成 Skill epsilon\n---\n# 戊\nHermes 里的副本。\n",
+      "tags": [],
+      "files": [
+       {
+        "path": "SKILL.md",
+        "text": false,
+        "data": {
+         "__binary": "LS0tCm5hbWU6IGVwc2lsb24KZGVzY3JpcHRpb246IOWQiOaIkCBTa2lsbCBlcHNpbG9uCi0tLQojIOaIigpIZXJtZXMg6YeM55qE5Ymv5pys44CCCg=="
+        },
+        "mode": 420
+       }
+      ],
+      "source": "个人创建"
+     }
+    ]
+   },
+   {
+    "id": "701c6a37-0d15-45ca-b065-a2be678824bb",
+    "type": "Rule",
+    "demo": false,
+    "favorite": false,
+    "archived": false,
+    "createdAt": "2026-12-12T03:33:11.080Z",
+    "versions": [
+     {
+      "id": "74b24cd5-bad0-4f9e-b409-f0e9d9e35815",
+      "at": "2026-12-12T03:33:11.080Z",
+      "title": "合成协同规则",
+      "description": "所有 Agent 共用",
+      "content": "## 协同\n先读 CURRENT.md。\n",
+      "tags": [
+       "协同"
+      ],
+      "files": [],
+      "source": "个人创建"
+     },
+     {
+      "id": "6bd7f4a0-bcd2-4dcb-80f8-ae549217689c",
+      "at": "2026-12-12T03:33:12.659Z",
+      "title": "合成协同规则",
+      "description": "所有 Agent 共用",
+      "content": "## 协同\n先读 CURRENT.md，再认领。\n",
+      "tags": [
+       "协同"
+      ],
+      "files": [],
+      "source": "个人创建"
+     }
+    ]
+   },
+   {
+    "id": "3cc2d420-e848-44aa-9793-86a1a08cda15",
+    "type": "Rule",
+    "demo": false,
+    "favorite": false,
+    "archived": false,
+    "createdAt": "2026-12-12T03:33:11.080Z",
+    "versions": [
+     {
+      "id": "89190251-c0ea-4ca8-93c6-409c2e5fa844",
+      "at": "2026-12-12T03:33:11.080Z",
+      "title": "合成发布规则",
+      "description": "",
+      "content": "## 发布\n发布前人工确认。\n",
+      "tags": [],
+      "files": [],
+      "source": "个人创建"
+     }
+    ]
+   },
+   {
+    "id": "d3f5683e-b5ef-4754-810c-dc40d1cdd329",
+    "type": "Rule",
+    "demo": false,
+    "favorite": false,
+    "archived": false,
+    "createdAt": "2026-12-12T03:33:11.080Z",
+    "versions": [
+     {
+      "id": "10a92b5c-fdfe-4f9d-bcad-20ebc52c586d",
+      "at": "2026-12-12T03:33:11.080Z",
+      "title": "合成未装规则",
+      "description": "",
+      "content": "## 未装\n只在资产仓库里。\n",
+      "tags": [],
+      "files": [],
+      "source": "个人创建"
+     }
+    ]
+   },
+   {
+    "id": "ef65ce60-a720-43b8-9868-81c20aa105a7",
+    "type": "Skill",
+    "demo": true,
+    "favorite": true,
+    "archived": false,
+    "createdAt": "2026-12-12T03:33:11.080Z",
+    "versions": [
+     {
+      "id": "58dd4227-d324-4298-87e2-da0cc77b2342",
+      "at": "2026-12-12T03:33:11.080Z",
+      "title": "设计的最后一公里",
+      "description": "从排版到微交互，把「能用」打磨成「好用」。",
+      "content": "# 设计的最后一公里\n\n适用：已完成初稿的产品界面。\n\n1. 确认页面唯一主任务。\n2. 检查字体层级、留白、对齐和状态对比度。\n3. 验证键盘操作、窄屏和异常路径。\n4. 交付具体问题清单和截图证据。",
+      "tags": [
+       "设计",
+       "质量检查"
+      ],
+      "files": [
+       {
+        "path": "SKILL.md",
+        "data": "# 设计的最后一公里\n\n检查排版、留白、对齐、键盘、窄屏和异常路径。\n输出问题清单和截图证据。",
+        "text": true
+       }
+      ],
+      "source": "工作台演示资产"
+     }
+    ],
+    "cover": 0
+   },
+   {
+    "id": "5a89d5d2-47fe-4b3e-9547-707de240b306",
+    "type": "Prompt",
+    "demo": true,
+    "favorite": true,
+    "archived": false,
+    "createdAt": "2026-12-12T03:33:11.080Z",
+    "versions": [
+     {
+      "id": "158fc60a-5922-450f-86a9-9e72642722ff",
+      "at": "2026-12-12T03:33:11.080Z",
+      "title": "把模糊想法，变成清晰问题",
+      "description": "不急着给答案。先找到真正要解决的那个问题。",
+      "content": "请帮我梳理以下想法。先区分事实、判断与假设，再明确真实目标、当前差距、关键约束和需要验证的问题。不要直接跳到方案；如果信息不足，集中提出会改变方向的关键问题。\n\n我的想法：\n[在这里补充背景]",
+      "tags": [
+       "思考",
+       "问题定义"
+      ],
+      "files": [],
+      "source": "工作台演示资产"
+     }
+    ],
+    "cover": 1
+   },
+   {
+    "id": "55630dd5-730b-44b9-b6fc-d5753deeb6a3",
+    "type": "Workflow",
+    "demo": true,
+    "favorite": false,
+    "archived": false,
+    "createdAt": "2026-12-12T03:33:11.080Z",
+    "versions": [
+     {
+      "id": "337ca5e0-b792-485e-9bf3-da81cb546582",
+      "at": "2026-12-12T03:33:11.080Z",
+      "title": "从灵感到上线",
+      "description": "让一次网站创作，有起点、有判断，也有交付标准。",
+      "content": "## 输入\n目标用户、核心任务、内容材料、约束。\n\n## 过程\n1. 定义最小交付与验收标准\n2. 设计关键页面并确认方向\n3. 实现主路径\n4. 测试空态、错误态、移动端和键盘\n5. 人工验收后决定是否部署\n\n## 输出\n可运行网站、测试证据、使用说明。\n\n## 边界\n部署、付费和外部数据写入需要单独授权。",
+      "tags": [
+       "开发",
+       "网站"
+      ],
+      "files": [],
+      "source": "工作台演示资产"
+     }
+    ],
+    "cover": 2
+   },
+   {
+    "id": "892dab28-34bd-40ad-92f9-5dee51891d05",
+    "type": "Prompt",
+    "demo": true,
+    "favorite": false,
+    "archived": false,
+    "createdAt": "2026-12-12T03:33:11.080Z",
+    "versions": [
+     {
+      "id": "37db346b-156d-4499-94be-f3f818d65566",
+      "at": "2026-12-12T03:33:11.080Z",
+      "title": "一次真正有用的复盘",
+      "description": "还原判断如何变化，让一次经历成为下次的依据。",
+      "content": "请依据真实材料复盘，不补造事实。按起点认知、发生的事实、偏差、认知变化、当前判断、下一步整理。区分稳定机制与仅适用于当时情境的策略，标明证据不足的部分。",
+      "tags": [
+       "复盘",
+       "知识沉淀"
+      ],
+      "files": [],
+      "source": "工作台演示资产"
+     }
+    ],
+    "cover": 3
+   },
+   {
+    "id": "d4a1eb24-5dde-4d8b-9c7e-c1168fcedde1",
+    "type": "Skill",
+    "demo": true,
+    "favorite": false,
+    "archived": false,
+    "createdAt": "2026-12-12T03:33:11.080Z",
+    "versions": [
+     {
+      "id": "1e1e62ee-2c78-44b9-94d3-3d802c07a9b0",
+      "at": "2026-12-12T03:33:11.080Z",
+      "title": "有依据的深度研究",
+      "description": "从问题出发，核对来源，保留不确定性。",
+      "content": "# 有依据的深度研究\n\n先定义需要消除的不确定性，再优先查找一手资料。区分来源事实与分析推断，交叉核对关键结论。交付来源、限制与下一步。",
+      "tags": [
+       "研究",
+       "证据"
+      ],
+      "files": [
+       {
+        "path": "SKILL.md",
+        "data": "# 有依据的深度研究\n\n定义问题，寻找一手来源，区分事实与推断，交叉核对结论，保留限制。",
+        "text": true
+       }
+      ],
+      "source": "工作台演示资产"
+     }
+    ],
+    "cover": 4
+   },
+   {
+    "id": "f02f6480-a45a-446b-a237-233d7d73fcb6",
+    "type": "Workflow",
+    "demo": true,
+    "favorite": false,
+    "archived": false,
+    "createdAt": "2026-12-12T03:33:11.080Z",
+    "versions": [
+     {
+      "id": "724fa554-eeb1-4da2-aa24-b32db531ae1d",
+      "at": "2026-12-12T03:33:11.080Z",
+      "title": "把经验，留在知识里",
+      "description": "原始资料 → 综合提炼 → 人工确认 → 可复用知识。",
+      "content": "## 输入\n会议记录、项目复盘或日常想法。\n\n## 流程\n1. 原始资料保留不动\n2. 关联已有主题并整理证据\n3. 标记新结论、冲突与适用边界\n4. 生成知识候选\n5. 经本人确认后写入正式知识\n\n## 禁止\n不要将收藏观点当作本人观点；未经确认不晋升正式知识。",
+      "tags": [
+       "知识沉淀",
+       "Obsidian"
+      ],
+      "files": [],
+      "source": "工作台演示资产"
+     }
+    ],
+    "cover": 5
+   }
+  ],
+  "notes": [],
+  "collabRunSettings": [],
+  "projects": [],
+  "agents": [],
+  "references": [],
+  "night": {
+   "time": "23:00",
+   "end": "07:00",
+   "budget": "20",
+   "task": "",
+   "enabled": false
+  },
+  "nightV2": {
+   "schema": "night-v2",
+   "revision": 0,
+   "chips": [
+    {
+     "id": "learn",
+     "kind": "chip",
+     "origin": "builtin",
+     "code": "C-01",
+     "name": "深度学习",
+     "color": "violet",
+     "icon": "learn",
+     "output": "report",
+     "canEditCode": false,
+     "network": "readonly",
+     "brake": {
+      "maxRounds": 4,
+      "maxMinutes": 45
+     },
+     "executor": "claude",
+     "reviewer": null,
+     "templatePrompt": "围绕{主题}做深度学习：先写现有理解与三个待验证问题；按顺序记录高质量来源、获得的事实和理解修正；关键洞见至少两个来源交叉印证，否则标待证；结合{项目}给出学习、项目、认知三方面建议。只读网页，不登录或提交表单，不读真实 Vault。",
+     "templateRevision": 1,
+     "acceptance": [
+      "至少五个有链接的高质量来源",
+      "每条关键洞见至少两个来源印证，否则标待证",
+      "学习、项目、认知三类建议各至少一条"
+     ],
+     "templateHistory": [
+      {
+       "revision": 1,
+       "at": null,
+       "prompt": "围绕{主题}做深度学习：先写现有理解与三个待验证问题；按顺序记录高质量来源、获得的事实和理解修正；关键洞见至少两个来源交叉印证，否则标待证；结合{项目}给出学习、项目、认知三方面建议。只读网页，不登录或提交表单，不读真实 Vault。",
+       "snapshot": {
+        "name": "深度学习",
+        "color": "violet",
+        "icon": "learn",
+        "output": "report",
+        "canEditCode": false,
+        "network": "readonly",
+        "brake": {
+         "maxRounds": 4,
+         "maxMinutes": 45
+        },
+        "executor": "claude",
+        "reviewer": null,
+        "templatePrompt": "围绕{主题}做深度学习：先写现有理解与三个待验证问题；按顺序记录高质量来源、获得的事实和理解修正；关键洞见至少两个来源交叉印证，否则标待证；结合{项目}给出学习、项目、认知三方面建议。只读网页，不登录或提交表单，不读真实 Vault。",
+        "acceptance": [
+         "至少五个有链接的高质量来源",
+         "每条关键洞见至少两个来源印证，否则标待证",
+         "学习、项目、认知三类建议各至少一条"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "id": "push",
+     "kind": "chip",
+     "origin": "builtin",
+     "code": "C-02",
+     "name": "继续跑项目",
+     "color": "orange",
+     "icon": "push",
+     "output": "branch",
+     "canEditCode": true,
+     "network": "off",
+     "brake": {
+      "maxRounds": 12,
+      "maxMinutes": 180
+     },
+     "executor": "codex",
+     "reviewer": "claude",
+     "templatePrompt": "在独立 worktree 继续推进{项目}的明确目标。每轮小步修改并运行相关测试与构建，按验收逐条留证据；受阻记录首败和下一步。从不推送、安装依赖、合并主线或修改主目录 CURRENT。",
+     "templateRevision": 1,
+     "acceptance": [
+      "目标验收逐条有测试或可回读证据",
+      "保留变更文件、轮次和最后绿提交",
+      "给出与 main 的冲突检查结果"
+     ],
+     "templateHistory": [
+      {
+       "revision": 1,
+       "at": null,
+       "prompt": "在独立 worktree 继续推进{项目}的明确目标。每轮小步修改并运行相关测试与构建，按验收逐条留证据；受阻记录首败和下一步。从不推送、安装依赖、合并主线或修改主目录 CURRENT。",
+       "snapshot": {
+        "name": "继续跑项目",
+        "color": "orange",
+        "icon": "push",
+        "output": "branch",
+        "canEditCode": true,
+        "network": "off",
+        "brake": {
+         "maxRounds": 12,
+         "maxMinutes": 180
+        },
+        "executor": "codex",
+        "reviewer": "claude",
+        "templatePrompt": "在独立 worktree 继续推进{项目}的明确目标。每轮小步修改并运行相关测试与构建，按验收逐条留证据；受阻记录首败和下一步。从不推送、安装依赖、合并主线或修改主目录 CURRENT。",
+        "acceptance": [
+         "目标验收逐条有测试或可回读证据",
+         "保留变更文件、轮次和最后绿提交",
+         "给出与 main 的冲突检查结果"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "id": "test",
+     "kind": "chip",
+     "origin": "builtin",
+     "code": "C-03",
+     "name": "测试白天功能",
+     "color": "cyan",
+     "icon": "test",
+     "output": "report",
+     "canEditCode": true,
+     "network": "off",
+     "brake": {
+      "maxRounds": 4,
+      "maxMinutes": 45
+     },
+     "executor": "codex",
+     "reviewer": null,
+     "templatePrompt": "对{项目}指定的白天功能做合成和隔离测试。先明确期望与失败路径，再运行用例；缺陷需保存复现、期望、实际、证据和可能原因；新增测试只提交本地独立分支。",
+     "templateRevision": 1,
+     "acceptance": [
+      "列出运行的用例及结果",
+      "缺陷逐条有复现与证据",
+      "记录新增测试及其运行结果"
+     ],
+     "templateHistory": [
+      {
+       "revision": 1,
+       "at": null,
+       "prompt": "对{项目}指定的白天功能做合成和隔离测试。先明确期望与失败路径，再运行用例；缺陷需保存复现、期望、实际、证据和可能原因；新增测试只提交本地独立分支。",
+       "snapshot": {
+        "name": "测试白天功能",
+        "color": "cyan",
+        "icon": "test",
+        "output": "report",
+        "canEditCode": true,
+        "network": "off",
+        "brake": {
+         "maxRounds": 4,
+         "maxMinutes": 45
+        },
+        "executor": "codex",
+        "reviewer": null,
+        "templatePrompt": "对{项目}指定的白天功能做合成和隔离测试。先明确期望与失败路径，再运行用例；缺陷需保存复现、期望、实际、证据和可能原因；新增测试只提交本地独立分支。",
+        "acceptance": [
+         "列出运行的用例及结果",
+         "缺陷逐条有复现与证据",
+         "记录新增测试及其运行结果"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "id": "review",
+     "kind": "chip",
+     "origin": "builtin",
+     "code": "C-04",
+     "name": "代码审查",
+     "color": "pink",
+     "icon": "review",
+     "output": "list",
+     "canEditCode": false,
+     "network": "off",
+     "brake": {
+      "maxRounds": 4,
+      "maxMinutes": 45
+     },
+     "executor": "claude",
+     "reviewer": "codex",
+     "templatePrompt": "只读审查{项目}指定范围，按风险列出位置、证据、影响和验证方法；未经证据支持的不宣称缺陷。另一 Agent 复核重要发现。",
+     "templateRevision": 1,
+     "acceptance": [
+      "每条风险附文件位置或复现证据",
+      "重要发现经另一 Agent 复核",
+      "区分确认缺陷与待验证疑点"
+     ],
+     "templateHistory": [
+      {
+       "revision": 1,
+       "at": null,
+       "prompt": "只读审查{项目}指定范围，按风险列出位置、证据、影响和验证方法；未经证据支持的不宣称缺陷。另一 Agent 复核重要发现。",
+       "snapshot": {
+        "name": "代码审查",
+        "color": "pink",
+        "icon": "review",
+        "output": "list",
+        "canEditCode": false,
+        "network": "off",
+        "brake": {
+         "maxRounds": 4,
+         "maxMinutes": 45
+        },
+        "executor": "claude",
+        "reviewer": "codex",
+        "templatePrompt": "只读审查{项目}指定范围，按风险列出位置、证据、影响和验证方法；未经证据支持的不宣称缺陷。另一 Agent 复核重要发现。",
+        "acceptance": [
+         "每条风险附文件位置或复现证据",
+         "重要发现经另一 Agent 复核",
+         "区分确认缺陷与待验证疑点"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "id": "deps",
+     "kind": "chip",
+     "origin": "builtin",
+     "code": "C-05",
+     "name": "依赖巡检",
+     "color": "yellow",
+     "icon": "deps",
+     "output": "list",
+     "canEditCode": false,
+     "network": "readonly",
+     "brake": {
+      "maxRounds": 4,
+      "maxMinutes": 20
+     },
+     "executor": "codex",
+     "reviewer": null,
+     "templatePrompt": "只读检查{项目}已有依赖与公开安全通告，列出版本、来源、适用范围和证据。只报告，不升级或安装。",
+     "templateRevision": 1,
+     "acceptance": [
+      "每条通告附来源与受影响版本",
+      "区分已确认适用与待核实",
+      "不更改依赖或锁文件"
+     ],
+     "templateHistory": [
+      {
+       "revision": 1,
+       "at": null,
+       "prompt": "只读检查{项目}已有依赖与公开安全通告，列出版本、来源、适用范围和证据。只报告，不升级或安装。",
+       "snapshot": {
+        "name": "依赖巡检",
+        "color": "yellow",
+        "icon": "deps",
+        "output": "list",
+        "canEditCode": false,
+        "network": "readonly",
+        "brake": {
+         "maxRounds": 4,
+         "maxMinutes": 20
+        },
+        "executor": "codex",
+        "reviewer": null,
+        "templatePrompt": "只读检查{项目}已有依赖与公开安全通告，列出版本、来源、适用范围和证据。只报告，不升级或安装。",
+        "acceptance": [
+         "每条通告附来源与受影响版本",
+         "区分已确认适用与待核实",
+         "不更改依赖或锁文件"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "id": "brief",
+     "kind": "chip",
+     "origin": "builtin",
+     "code": "C-06",
+     "name": "明日简报",
+     "color": "mint",
+     "icon": "brief",
+     "output": "brief",
+     "canEditCode": false,
+     "network": "off",
+     "brake": {
+      "maxRounds": 4,
+      "maxMinutes": 10
+     },
+     "executor": "claude",
+     "reviewer": null,
+     "templatePrompt": "依据工作台已有资料，形成一页明日简报：已完成、未决、明日优先事项与证据指针。只读已有资料，不替用户作批准或对外发送。",
+     "templateRevision": 1,
+     "acceptance": [
+      "一页内列出明日优先事项",
+      "每个关键结论有已有资料指针",
+      "明确未决项和责任人"
+     ],
+     "templateHistory": [
+      {
+       "revision": 1,
+       "at": null,
+       "prompt": "依据工作台已有资料，形成一页明日简报：已完成、未决、明日优先事项与证据指针。只读已有资料，不替用户作批准或对外发送。",
+       "snapshot": {
+        "name": "明日简报",
+        "color": "mint",
+        "icon": "brief",
+        "output": "brief",
+        "canEditCode": false,
+        "network": "off",
+        "brake": {
+         "maxRounds": 4,
+         "maxMinutes": 10
+        },
+        "executor": "claude",
+        "reviewer": null,
+        "templatePrompt": "依据工作台已有资料，形成一页明日简报：已完成、未决、明日优先事项与证据指针。只读已有资料，不替用户作批准或对外发送。",
+        "acceptance": [
+         "一页内列出明日优先事项",
+         "每个关键结论有已有资料指针",
+         "明确未决项和责任人"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "slots": [],
+   "window": {
+    "start": "23:00",
+    "end": "07:00"
+   },
+   "supplementArchive": [],
+   "approval": null
+  },
+  "model": {
+   "provider": "",
+   "model": "",
+   "endpoint": ""
+  },
+  "revision": 24,
+  "connections": {
+   "roots": [
+    "<ROOT>/projects"
+   ],
+   "projects": [
+    {
+     "id": "project-p1",
+     "name": "合成项目p1",
+     "localPaths": [
+      "<ROOT>/projects/p1"
+     ],
+     "repoKey": "",
+     "kind": "Node"
+    },
+    {
+     "id": "project-p2",
+     "name": "合成项目p2",
+     "localPaths": [
+      "<ROOT>/projects/p2"
+     ],
+     "repoKey": "",
+     "kind": "Node"
+    },
+    {
+     "id": "project-p3",
+     "name": "合成项目p3",
+     "localPaths": [
+      "<ROOT>/projects/p3"
+     ],
+     "repoKey": "",
+     "kind": "Node"
+    }
+   ],
+   "agents": [],
+   "github": {
+    "status": "not_connected",
+    "login": "",
+    "message": "",
+    "at": ""
+   },
+   "projectScannedAt": "",
+   "agentScannedAt": "",
+   "errors": [],
+   "truncated": false,
+   "agentTargets": [
+    {
+     "schema": 1,
+     "id": "target-7f21ea4a-9743-4b05-96ce-e0b42a5ce51a",
+     "bindingId": "d5006ba5-d761-498e-80d6-145887df21c2",
+     "agentId": "codex",
+     "label": "合成 Codex 甲",
+     "program": {
+      "path": "<ROOT>/bin/codex",
+      "kind": "CLI"
+     },
+     "home": {
+      "id": "codex-home-a",
+      "path": "<ROOT>/a/.codex",
+      "label": "合成 Codex 甲"
+     },
+     "createdAt": "2026-11-01T08:00:00.000Z",
+     "updatedAt": "2026-11-01T08:00:00.000Z"
+    },
+    {
+     "schema": 1,
+     "id": "target-69349094-c689-4963-9a0b-75b49a8258d7",
+     "bindingId": "b1f17d76-d36a-4a14-8495-1ec660be3db8",
+     "agentId": "hermes",
+     "label": "合成 Hermes 乙",
+     "program": {
+      "path": "<ROOT>/bin/hermes",
+      "kind": "CLI"
+     },
+     "home": {
+      "id": "hermes-home-b",
+      "path": "<ROOT>/b/.hermes",
+      "label": "合成 Hermes 乙"
+     },
+     "createdAt": "2026-11-01T08:01:00.000Z",
+     "updatedAt": "2026-11-01T08:01:00.000Z"
+    },
+    {
+     "schema": 1,
+     "id": "target-0005526c-1733-46f2-ac1f-7b1e4aff52b2",
+     "bindingId": "a76cd28c-71f8-4157-9108-91596d77f89e",
+     "agentId": "codex",
+     "label": "合成 Codex 丁",
+     "program": {
+      "path": "<ROOT>/bin/codex2",
+      "kind": "CLI"
+     },
+     "home": {
+      "id": "codex-home-c",
+      "path": "<ROOT>/c/.codex",
+      "label": "合成 Codex 丙"
+     },
+     "createdAt": "2026-11-01T08:03:00.000Z",
+     "updatedAt": "2026-11-01T08:14:00.000Z"
+    }
+   ],
+   "skillCopies": [
+    {
+     "schema": 1,
+     "id": "copy-d457325c-934f-4b66-a9b3-151cb093b952",
+     "assetId": "4985fc86-57d4-45ca-a79b-60f30b2ccc72",
+     "versionId": "914a5707-1734-4db6-9175-6bf9ff6b8381",
+     "targetId": "target-7f21ea4a-9743-4b05-96ce-e0b42a5ce51a",
+     "targetSignature": "191970a59f935e7e72e5a5347cb00381a1ad6cbd5713da53ca7a0a3864b880c0",
+     "scopeSignature": "69a4fd766e28fb002031cce26f60da60d15b521bc9048b9fb02c18136d31135e",
+     "root": "<ROOT>/a/.codex/skills",
+     "location": "<ROOT>/a/.codex/skills/alpha",
+     "boundFingerprint": "50c14662e5fa8782d131a8cdb4c1ccbc04a93e56f01dbbac0c67ebc1724c486d",
+     "boundAt": "2026-11-01T08:08:00.000Z"
+    },
+    {
+     "schema": 1,
+     "id": "copy-e95c210e-7d2c-419a-8b93-7bf0e11b94a9",
+     "assetId": "4985fc86-57d4-45ca-a79b-60f30b2ccc72",
+     "versionId": "914a5707-1734-4db6-9175-6bf9ff6b8381",
+     "targetId": "target-7f21ea4a-9743-4b05-96ce-e0b42a5ce51a",
+     "targetSignature": "191970a59f935e7e72e5a5347cb00381a1ad6cbd5713da53ca7a0a3864b880c0",
+     "scopeSignature": "69a4fd766e28fb002031cce26f60da60d15b521bc9048b9fb02c18136d31135e",
+     "root": "<ROOT>/a/.codex/skills",
+     "location": "<ROOT>/a/.codex/skills/beta",
+     "boundFingerprint": "b679bc708524fc1283af90fb293e5eadb9052ea7b6a74e23c46a56ff8f545c38",
+     "boundAt": "2026-11-01T08:09:00.000Z"
+    },
+    {
+     "schema": 1,
+     "id": "copy-9beb474f-569d-4c26-9ccb-0a7a1aab588f",
+     "assetId": "4985fc86-57d4-45ca-a79b-60f30b2ccc72",
+     "versionId": "914a5707-1734-4db6-9175-6bf9ff6b8381",
+     "targetId": "target-7f21ea4a-9743-4b05-96ce-e0b42a5ce51a",
+     "targetSignature": "191970a59f935e7e72e5a5347cb00381a1ad6cbd5713da53ca7a0a3864b880c0",
+     "scopeSignature": "69a4fd766e28fb002031cce26f60da60d15b521bc9048b9fb02c18136d31135e",
+     "root": "<ROOT>/a/.codex/skills",
+     "location": "<ROOT>/a/.codex/skills/gamma",
+     "boundFingerprint": "dbfaa1e2138155c0a282f24a3bcc093c2184a3a9dd8ef55a221055640b23c7af",
+     "boundAt": "2026-11-01T08:10:00.000Z"
+    },
+    {
+     "schema": 1,
+     "id": "copy-9f2b873a-fb9f-4ebc-be69-f3e4aa03beec",
+     "assetId": "4985fc86-57d4-45ca-a79b-60f30b2ccc72",
+     "versionId": "914a5707-1734-4db6-9175-6bf9ff6b8381",
+     "targetId": "target-c3bca8bb-a52b-4930-82e7-a59e00e1a17b",
+     "targetSignature": "8882d918a245d868b01f3d370bc8130a40dbff273e7d19a20d028e2939b9d4e1",
+     "scopeSignature": "2a8c84a4cf9460a6a163efa6cefbbc291ffee8ab43ef891b2e741189ca3e67c7",
+     "root": "<ROOT>/c/.codex/skills",
+     "location": "<ROOT>/c/.codex/skills/delta",
+     "boundFingerprint": "af67c580ac262110b0c2d82b5aa4ee7a3f296f50aec37b58bb084eb14cd1784f",
+     "boundAt": "2026-11-01T08:11:00.000Z"
+    },
+    {
+     "schema": 1,
+     "id": "copy-8b4c59bc-15f1-4306-adcb-affa0e55761e",
+     "assetId": "7177ca9c-5b27-431a-8064-41b691ceb337",
+     "versionId": "94a2cbe3-c41a-48f4-b211-8ba12426a29f",
+     "targetId": "target-69349094-c689-4963-9a0b-75b49a8258d7",
+     "targetSignature": "1316aa098f673d67d9a9252a6fcaf48eaf70280223b859137b3a006b4f41342d",
+     "scopeSignature": "06b37ced00455cf059a674370bc93b791d41aa2de6ccf7b7cea3cf5ce2ce2e22",
+     "root": "<ROOT>/b/.hermes/skills",
+     "location": "<ROOT>/b/.hermes/skills/epsilon",
+     "boundFingerprint": "c2c0b3e5483ce25cf67061862a2fdb33d8693224c742b81bb5bd0aacc1c8b423",
+     "boundAt": "2026-11-01T08:12:00.000Z"
+    },
+    {
+     "schema": 1,
+     "id": "copy-a466cf1a-eda5-4165-a347-b1fdc5e7f7f8",
+     "assetId": "4985fc86-57d4-45ca-a79b-60f30b2ccc72",
+     "versionId": "914a5707-1734-4db6-9175-6bf9ff6b8381",
+     "targetId": "target-0005526c-1733-46f2-ac1f-7b1e4aff52b2",
+     "targetSignature": "868899ba812eb31a2f46bed3b3c660dc446128c31d3f3ccb6296cbf8b044c0eb",
+     "scopeSignature": "69a4fd766e28fb002031cce26f60da60d15b521bc9048b9fb02c18136d31135e",
+     "root": "<ROOT>/a/.codex/skills",
+     "location": "<ROOT>/a/.codex/skills/alpha",
+     "boundFingerprint": "50c14662e5fa8782d131a8cdb4c1ccbc04a93e56f01dbbac0c67ebc1724c486d",
+     "boundAt": "2026-11-01T08:13:00.000Z"
+    }
+   ]
+  },
+  "skillSourceAdoptions": [
+   {
+    "id": "f646dc3f-a70a-4f90-8bf0-a5c871b95f5d",
+    "assetId": "92a0c9e9-3a23-4fd2-9f7f-7c4b1505bb5a",
+    "assetVersionId": "f43a6c59-6a97-46ef-9cf5-72b0189e47e6",
+    "sourceKind": "derived",
+    "sourceAssetId": "4985fc86-57d4-45ca-a79b-60f30b2ccc72",
+    "sourceVersionId": "7fd7b0ff-c734-4cbb-83c4-ac357851a0bf",
+    "at": "2026-11-01T08:22:00.000Z"
+   },
+   {
+    "id": "d734fc2a-d5e3-4171-afce-b657e01d0ad9",
+    "assetId": "3c4a36be-f151-41d8-8eb2-879e660ec0cb",
+    "assetVersionId": "7b105b35-b5c2-4705-987b-155d91412563",
+    "sourceKind": "local",
+    "sourceFingerprint": "a2caf1da1a995f977542fabbc8d93ba88bf09ae114950f897013aaf8ed9bc14e",
+    "at": "2026-11-01T08:23:00.000Z"
+   }
+  ]
+ }
+}

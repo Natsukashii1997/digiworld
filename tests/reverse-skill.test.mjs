@@ -20,7 +20,6 @@ import {
 } from "../src/skill-version.js";
 import { makeAsset, current, revise, restore } from "../src/store.js";
 import { buildSkillZip, fileBytes } from "../src/skill-package.js";
-import { createSkillSources } from "../server/skill-sources.mjs";
 import {
   buildWorkflowBundle,
   buildWorkflowDeploymentBundle,
@@ -594,65 +593,6 @@ test("makeAsset/revise/restore保存固定版本媒体；恢复旧无媒体版�
     current(restoredLegacy).mediaManifest ?? [],
     [],
     "恢复无媒体旧版不可继承当前图片",
-  );
-});
-
-test("derive调用真实固定版本派生规则，内存repository保留独立mediaManifest与来源历史", async () => {
-  const source1 = makeAsset({
-      ...generateRecipeSkill(verifiedRecord("IMG")),
-      type: "Skill",
-    }),
-    v1 = current(source1);
-  const source = revise(
-    source1,
-    generateRecipeSkill(
-      verifiedRecord("IMG", {
-        picturePool: [pictures[3], pictures[0], pictures[1]],
-      }),
-    ),
-  );
-  let state = { revision: 1, assets: [clone(source)] };
-  const repository = {
-    read: async () => clone(state),
-    updateAssets: async (update, { expectedRevision } = {}) => {
-      assert.equal(expectedRevision, state.revision);
-      const assets = await update(clone(state.assets));
-      state = { ...state, revision: state.revision + 1, assets };
-      return clone(state);
-    },
-  };
-  const before = clone(state),
-    service = createSkillSources(repository);
-  const result = await service.derive({
-    assetId: source.id,
-    versionId: v1.id,
-    revision: 1,
-    title: "合成个人派生",
-  });
-  const derived = result.state.assets.find((a) => a.id === result.assetId);
-  assert.notEqual(derived.id, source.id);
-  assert.notEqual(current(derived).id, v1.id);
-  assert.deepEqual(derived.origin, {
-    kind: "derived",
-    assetId: source.id,
-    versionId: v1.id,
-  });
-  assert.deepEqual(current(derived).files, v1.files);
-  assert.deepEqual(current(derived).mediaManifest, v1.mediaManifest);
-  assert.deepEqual(
-    result.state.assets.find((a) => a.id === source.id),
-    before.assets[0],
-  );
-  assert.notDeepEqual(
-    current(derived).mediaManifest,
-    current(source).mediaManifest,
-    "不可派生最新版本替代指定旧版",
-  );
-  current(derived).mediaManifest[0].path = "assets/independent.png";
-  assert.deepEqual(
-    state.assets.find((a) => a.id === source.id),
-    before.assets[0],
-    "派生对象后续改动不能改变来源",
   );
 });
 

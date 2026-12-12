@@ -209,16 +209,6 @@ export async function openRepository(directory, { onPruneError = (error) => cons
         return commit(state);
       });
     },
-    updateSkillSourceAdoptions(update, {expectedRevision} = {}) {
-      return serial(async()=>{
-        const stored=await read();if(!stored)throw failure("请先初始化资产库",409);
-        if(expectedRevision!==stored.revision)throw failure("主库已变化，请重新核验来源后确认",409);
-        const skillSourceAdoptions=await update(stored.skillSourceAdoptions||[],stored);
-        if(equivalent(skillSourceAdoptions,stored.skillSourceAdoptions||[]))return stored;
-        const state={...stored,skillSourceAdoptions,revision:stored.revision+1};
-        validateState(state);validateHistory(stored,state,{allowSkillSourceAdoptions:true});return commit(state);
-      });
-    },
     updateActivity(update, { expectedRevision } = {}) {
       return serial(async () => {
         const stored = await read();

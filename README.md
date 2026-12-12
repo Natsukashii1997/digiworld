@@ -119,9 +119,6 @@ node tests/history-capacity.mjs
 node tests/workflow-browser.mjs
 node tests/skill-source-browser.mjs
 node tests/agent-inventory-browser.mjs
-node tests/agent-targets-browser.mjs
-node tests/skill-copies-browser.mjs
-node tests/agent-config-browser.mjs
 node tests/project-identity-browser.mjs
 node tests/knowledge-browser.mjs
 node tests/knowledge-query-browser.mjs
