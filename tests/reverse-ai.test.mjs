@@ -24,5 +24,9 @@ test('AI可选线索严格校验、不许重复并兼容旧结果',()=>{
  assert.equal(validateAiResult(sample()).clues,undefined);
  assert.deepEqual(validateAiResult({...sample(),clues:['migrate','handoff','context']}).clues,['migrate','handoff','context']);
  assert.throws(()=>validateAiResult({...sample(),clues:['migrate','handoff','migrate']}),/线索词重复/);
- for(const clues of [null,'copy',[''],['x'.repeat(61)],['中文'],['two words'],['a\nb'],['api_key=secret'],Array(9).fill('copy')])assert.throws(()=>validateAiResult({...sample(),clues}),/线索/);
+ for(const clues of [null,'copy',[''],['x'.repeat(61)],['中文'],['two words'],['a\nb'],['api_key=secret']])assert.throws(()=>validateAiResult({...sample(),clues}),/线索/);
+ // 上限用互不相同的合法词测，免得撞上「重复」报错：8 个放行，9 个拒绝
+ const distinct=n=>Array.from({length:n},(_,i)=>`clue${i}`);
+ assert.deepEqual(validateAiResult({...sample(),clues:distinct(8)}).clues,distinct(8));
+ assert.throws(()=>validateAiResult({...sample(),clues:distinct(9)}),/最多8个/);
 });
