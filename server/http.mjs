@@ -11,7 +11,6 @@ import { createKnowledgeAccess } from "./knowledge-access.mjs";
 import { createSavepoints } from './savepoints.mjs';
 import {createRelaySessions} from "./relay-sessions.mjs";
 import {createReverseMedia} from './reverse-media.mjs';
-import {checkReverseTarget} from './reverse-target.mjs';
 import {createCapabilitiesHttp} from './capabilities-http.mjs';
 import {readDataRootIdentity} from './data-root-identity.mjs';
 import {createNightV2Harness} from './night-v2-harness.mjs';
@@ -242,8 +241,8 @@ export async function startServer({
   };
   const capabilityAction = (path, method) => {
     if (method !== "POST") return null;
-    const match = path.match(/^\/api\/capabilities\/(model|daemon)\/([a-z-]+)$/);
-    const actions = { model:["apply-credentials","confirm-test","confirm-book","rollback"], daemon:["apply","rollback"] };
+    const match = path.match(/^\/api\/capabilities\/(daemon)\/([a-z-]+)$/);
+    const actions = { daemon:["apply","rollback"] };
     return match && actions[match[1]].includes(match[2]) ? match[1] : null;
   };
   const agentTargets = createAgentTargets(repository, adapters, clock);
@@ -307,7 +306,7 @@ export async function startServer({
     fetch: adapters.aihotFetch || globalThis.fetch,
     clock,
   });
-  const learning = createLearning(repository, { clock, ...(adapters.learningMetadataReader ? {metadataReader:adapters.learningMetadataReader}: {}) });
+  const learning = createLearning(repository);
   const collection = createCollection(repository, { directory, clock, ...adapters.collection });
   const projectDesk = createProjectDesk(repository, { collection, clock });
   const knowledgeProfile = createKnowledgeProfile(repository, {
@@ -531,11 +530,6 @@ export async function startServer({
         if(url.pathname==='/api/reverse/update/query'&&request.method==='POST')return send(response,200,await reaUpdater.query());
         if(url.pathname==='/api/reverse/status'&&request.method==='GET')return send(response,200,await reverseRunner.status());
         if(url.pathname==='/api/reverse/runs/query'&&request.method==='GET')return send(response,200,await reverseRunner.query(Object.fromEntries(url.searchParams)));
-        if(url.pathname==='/api/reverse/runs/start'&&request.method==='POST'){
-          const input=await body(request);
-          if(input.executor==='codex')throw failure('Codex 已使用原生会话，请从原生分析区开始',400);
-          const result=await reverseRunner.start(input);return send(response,result.run?202:200,result);
-        }
         if(url.pathname==='/api/reverse/target/precheck'&&request.method==='POST')return send(response,200,await reverseRunner.precheck(await body(request)));
         if(url.pathname==='/api/reverse/pack/select'&&request.method==='POST')return send(response,200,await reverseRunner.selectVersion(await body(request)));
         if(url.pathname==='/api/reverse/runs/stop'&&request.method==='POST')return send(response,200,await reverseRunner.stop(await body(request)));
@@ -553,21 +547,6 @@ export async function startServer({
           return send(response, 200, await aihot.saveSettings(await body(request)));
         if (url.pathname === "/api/learning/shelf" && request.method === "GET")
           return send(response, 200, await learning.shelf());
-        if (url.pathname === "/api/learning/metadata" && request.method === "POST")
-          return send(response, 200, await learning.metadata(await body(request)));
-        const folderAction = url.pathname.match(/^\/api\/learning\/folders\/(add|remove)$/)?.[1];
-        if (folderAction && request.method === "POST") {
-          const input = await body(request);
-          if (!input || typeof input !== "object" || Array.isArray(input))
-            throw failure("请求格式无效");
-          return send(
-            response,
-            200,
-            folderAction === "add"
-              ? await learning.addFolder({ path: input.path, expectedRevision: input.expectedRevision })
-              : await learning.removeFolder({ id: input.id, expectedRevision: input.expectedRevision }),
-          );
-        }
         if (url.pathname === "/api/asset-activity") {
           if (request.method === "GET") return send(response, 200, await activity.query(url.searchParams.get("id")));
           if (request.method === "POST") return send(response, 200, await activity.append(await body(request)));

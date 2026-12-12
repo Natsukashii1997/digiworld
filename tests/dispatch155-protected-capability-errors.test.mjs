@@ -1,19 +1,17 @@
-// 派单155：C06错误归一限定授权/模型/常驻；保护Night/Agent/Vault原错误口径。
+// 派单155：C06错误归一限定授权/模型/常驻；保护Night/Agent/Vault原错误口径。模型钥匙串转 503 已随实现删除（#165）。
 // 工厂与路由纯合成桩，文件系统/网络/钥匙串/CLI/5178全部拒绝；不创建真实fixture文件。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createCapabilitiesHttp} from '../server/capabilities-http.mjs';
 
 const oldMessage='能力操作被拒绝，请核对授权、来源或原操作记录；未自动重试';
-const unavailableMessage='钥匙串不可用：钥匙串锁定或当前会话不能交互；未保存到明文，请先处理钥匙串后重新预览';
 function fixture(){
  let hostCalls=0;
  const deny=()=>{hostCalls++;assert.fail('不能访问真实文件系统、网络、CLI、钥匙串或5178');};
  const repository={directory:'/synthetic/workbench/error-scope',read:deny,write:deny,withSnapshot:deny};
  const filesystem=new Proxy({}, {get:()=>deny});
  const adapters={capabilityFilesystem:filesystem,daemonEnvironment:()=>({}),daemonLaunchctl:deny,daemonPortOccupied:deny,
-  modelKeychain:{has:deny,get:deny,set:deny,prepareExpected:deny,applyExpected:deny,createBackup:deny,rollback:deny},
-  runKeychainHelper:deny,modelTransport:deny,resolveBookInput:deny,inspectNightTask:deny,nightProxyFactory:deny,
+  inspectNightTask:deny,nightProxyFactory:deny,
   nightRunProcess:deny,nightInspectStoppedProcess:deny};
  const api=createCapabilitiesHttp(repository,{adapters,clock:()=>Date.parse('2026-10-04T12:00:00Z')});
  assert.equal(hostCalls,0,'纯构造必须零宿主动作');
@@ -41,13 +39,8 @@ for(const capability of ['settings','model','daemon']){
   });assert.equal(f.hostCalls(),0);
  });
 }
-test('只有model KEYCHAIN_UNAVAILABLE归一503白名单原因，宿主0',async()=>{
- const f=fixture();f.api.settings.get=throws('KEYCHAIN_UNAVAILABLE');
- await assert.rejects(f.api.dispatch('/api/capabilities/model/status','GET'),e=>{
-  assert.equal(e.status,503);assert.equal(e.message,unavailableMessage);assert.equal(e.operationNotStarted,true);return true;
- });assert.equal(f.hostCalls(),0);
-});
-for(const capability of ['settings','daemon']){
+// 模型钥匙串转 503 随实现删除（#165），model 和 settings、daemon 一样保留原 409。
+for(const capability of ['settings','model','daemon']){
  test(`${capability} KEYCHAIN_UNAVAILABLE不扩大C06范围，保留原409，宿主0`,async()=>{
   const f=fixture();if(capability==='settings')f.api.settings.read=throws('KEYCHAIN_UNAVAILABLE');else f.api.settings.get=throws('KEYCHAIN_UNAVAILABLE');
   await assert.rejects(f.api.dispatch('/api/capabilities/'+capability+'/status','GET'),oldError);assert.equal(f.hostCalls(),0);

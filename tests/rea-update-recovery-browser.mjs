@@ -24,7 +24,7 @@ async function fixture(state) {
   try {
     app = await startServer({ directory, port: 0, staticRoot: process.env.WORKBENCH_TEST_STATIC_ROOT || join(serverRoot, 'dist'),
       reaUpdate: fake,
-      reverse: { execute: fake.execute, executeAi: async () => { throw Error('禁止真实AI'); } },
+      reverse: { execute: fake.execute },
       reverseNative: { connect: async () => { throw Error('禁止真实Agent'); } },
       discovery: { defaultRoots: () => ['/synthetic/projects'], detectAgents: async () => { throw Error('禁止探测'); }, inspectAgentInventory: async () => ({ homes: [], errors: [], truncated: false }), calendarHelper: { platform: 'linux', run: async () => { throw Error('禁止日历'); } } },
     });

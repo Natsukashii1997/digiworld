@@ -20,10 +20,10 @@ async function ui(p,label){await geometry(p,'[role="dialog"]',label);await axe(p
 async function inspectRows(d,expected){for(const [title,text]of Object.entries(expected)){const term=d.locator('dt').filter({hasText:title});assert.equal(await term.count(),1);assert.equal(await term.evaluate(e=>e.nextElementSibling.textContent),text,title);}}
 async function start(){
  app=await fixture({discovery:{
-  calendarHelper:{platform:'linux',run:deny},learningMetadataReader:deny,
+  calendarHelper:{platform:'linux',run:deny},
   knowledgeFiles:{inspectRoot:deny,scan:deny,read:deny,current:deny},knowledgeTrends:{journal:{list:async()=>[]}},
   projectActivity:{resolveRoot:deny,runGit:deny},storageStatus:{platform:'linux',runOpen:deny},aihotFetch:deny,
-  inspectAgentInventory:deny,inspectAgentPrograms:deny,modelTransport:deny,runKeychainHelper:deny,resolveBookInput:deny,
+  inspectAgentInventory:deny,inspectAgentPrograms:deny,
   nightRunProcess:deny,nightProxyFactory:deny,nightInspectStoppedProcess:deny,daemonLaunchctl:deny,daemonPortOccupied:deny,
  }});
  await app.repository.write({...seed(),assets:[],notes:[]},{initialize:true});
