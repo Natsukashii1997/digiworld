@@ -1,7 +1,5 @@
 import fs from "node:fs/promises";
 import { join } from "node:path";
-import { randomUUID } from "node:crypto";
-import { constants } from "node:fs";
 import { readConfigFile } from "./config-file.mjs";
 import { failure } from "./repository.mjs";
 import { knowledgeTextHash, candidatePath } from "./knowledge-write-files.mjs";
@@ -55,18 +53,13 @@ function validate(row) {
 
 // Immutable prepared record + immutable receipts. Stored separately from asset
 // backups, with complete recovery text; never infer target success from a log.
+// 候选写回已下线（#163）：只读旧记录（get / list），供写回核对、维护影响检查和知识趋势使用。
 export function createKnowledgeWriteJournal(
   directory,
   { filesystem = fs } = {},
 ) {
   const root = join(directory, "knowledge-writes");
-  async function folder(create = false) {
-    if (create)
-      try {
-        await filesystem.mkdir(root, { mode: 0o700 });
-      } catch (error) {
-        if (error.code !== "EEXIST") throw bad();
-      }
+  async function folder() {
     try {
       const info = await filesystem.lstat(root);
       if (
@@ -79,7 +72,7 @@ export function createKnowledgeWriteJournal(
         throw bad();
       return `${info.dev}:${info.ino}:${info.birthtimeMs}`;
     } catch (error) {
-      if (!create && error.code === "ENOENT") return null;
+      if (error.code === "ENOENT") return null;
       throw bad();
     }
   }
@@ -119,49 +112,6 @@ export function createKnowledgeWriteJournal(
       throw bad();
     }
   }
-  async function sync(path) {
-    const handle = await filesystem.open(
-      path,
-      constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW,
-    );
-    try {
-      await handle.sync();
-    } finally {
-      await handle.close();
-    }
-  }
-  async function store(id, kind, row) {
-    const identity = await folder(true);
-    await sync(directory);
-    if ((await folder()) !== identity || (await read(id, kind))) throw bad();
-    const temporary = join(root, `.${randomUUID()}.tmp`);
-    const file = await filesystem.open(temporary, "wx", 0o600);
-    const owned = await file.stat();
-    try {
-      await file.writeFile(JSON.stringify(row));
-      await file.sync();
-      await file.close();
-      if ((await folder()) !== identity || (await read(id, kind))) throw bad();
-      await filesystem.rename(temporary, location(id, kind));
-      await sync(root);
-      if (JSON.stringify(await read(id, kind)) !== JSON.stringify(row))
-        throw bad();
-    } finally {
-      await file.close().catch(() => {});
-      try {
-        const info = await filesystem.lstat(temporary);
-        if (
-          (await folder()) === identity &&
-          info.isFile() &&
-          info.dev === owned.dev &&
-          info.ino === owned.ino
-        )
-          await filesystem.unlink(temporary);
-      } catch {
-        /* Retain any unowned or ambiguous artifact. */
-      }
-    }
-  }
   const api = {
     async get(id) {
       const row = await read(id, "prepared");
@@ -195,24 +145,6 @@ export function createKnowledgeWriteJournal(
       return rows.sort((a, b) =>
         b.row.createdAt.localeCompare(a.row.createdAt),
       );
-    },
-    async prepare(row) {
-      validate(row);
-      if (Buffer.byteLength(JSON.stringify(row)) > 240 * 1024)
-        throw failure("候选记录超过本机保存上限", 413);
-      const rows = await api.list();
-      if (rows.length >= 250)
-        throw failure("本机候选保存记录已达 250 条上限", 413);
-      if (rows.some((item) => item.row.id === row.id))
-        throw failure("操作已存在，请核对结果，不要重放", 409);
-      await store(row.id, "prepared", row);
-    },
-    async receipt(id, kind, at, fingerprint) {
-      if (!(await read(id, "prepared"))) throw bad();
-      sha(fingerprint);
-      if (!Number.isFinite(Date.parse(at))) throw bad();
-      const row = { id, at, fingerprint };
-      if (!(await read(id, kind))) await store(id, kind, row);
     },
   };
   return api;

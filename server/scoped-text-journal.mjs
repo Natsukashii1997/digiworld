@@ -1,4 +1,4 @@
-// 复用既有私有700目录/600文件/owner/link/SHA/fsync不可变日志；不放宽原ConfigOperation验证器。
+// 复用既有私有700目录/600文件/owner/link/SHA不可变日志；不放宽原ConfigOperation验证器。
 import { createHash } from "node:crypto";
 const sha = v => createHash("sha256").update(v).digest("hex");
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
@@ -22,42 +22,20 @@ function validatePrepared(r) {
   return r;
 }
 function validateReceipt(type, r) {
-  const extras = type === "applied" ? ["sha256", "fingerprint"] : type === "rollback-started" ? ["expectedFingerprint"] : ["sha256", "fingerprint"];
-  if (!exact(r, ["schema", "id", "type", "at", ...extras]) || r.schema !== "scoped-text-receipt/v1" || !uuid.test(r.id) || r.type !== type || !instant(r.at)) fail();
-  if (type === "rollback-started" ? !short(r.expectedFingerprint)
-    : !(hash.test(r.sha256) && short(r.fingerprint) || type === "rolled-back" && r.sha256 === "" && r.fingerprint === "")) fail();
+  if (!exact(r, ["schema", "id", "type", "at", "sha256", "fingerprint"]) || r.schema !== "scoped-text-receipt/v1" || !uuid.test(r.id) || r.type !== type || !instant(r.at)) fail();
+  if (!(hash.test(r.sha256) && short(r.fingerprint) || type === "rolled-back" && r.sha256 === "" && r.fingerprint === "")) fail();
   return r;
 }
 const withoutComplete = row => { if (!row) return null; const { completedAt: _unused, ...rest } = row; return rest; };
+// Vault 写入已下线（#163）：只读旧记录（准备记录、写入回执、撤回回执），判定规则和原来一样。
 export function createScopedTextJournal(directory, { createConfigJournal, filesystem }) {
   const common = { ...(filesystem ? { filesystem } : {}), label: "受控文字", readLimit: 1024 * 1024 };
   const prepared = createConfigJournal(directory, { ...common, folder: "scoped-text-prepared", validate: validatePrepared });
-  const sets = Object.fromEntries(["applied", "rollback-started", "rolled-back"].map(type => [type,
+  const sets = Object.fromEntries(["applied", "rolled-back"].map(type => [type,
     createConfigJournal(directory, { ...common, folder: "scoped-text-" + type, validate: r => validateReceipt(type, r) })]));
-  async function add(type, id, values, options = {}) {
-    if (!await prepared.get(id)) fail();
-    const record = { schema: "scoped-text-receipt/v1", id, type, ...values };
-    validateReceipt(type, record);
-    const existing = withoutComplete(await sets[type].get(id));
-    if (existing) { if (JSON.stringify(existing) !== JSON.stringify(record)) fail(); return existing; }
-    return withoutComplete(await sets[type].prepare(record,options));
-  }
   return {
-    async prepare(r, options = {}) { return withoutComplete(await prepared.prepare({ ...r, at: r.createdAt },options)); },
-    async read(id) { const row = withoutComplete(await prepared.get(id)); if (!row) return null; const { at: _at, ...r } = row; return r; },
-    applied: (id, values, options) => add("applied", id, values, options),
     appliedReceipt: async id => withoutComplete(await sets.applied.get(id)),
-    rollbackStarted: (id, values, options) => add("rollback-started", id, values, options),
-    rolledBack: (id, values, options) => add("rolled-back", id, values, options),
     rolledBackReceipt: async id => withoutComplete(await sets["rolled-back"].get(id)),
-    async unresolvedForTarget(ref) {
-      const result = [];
-      for (const row of await prepared.list()) {
-        if (row.targetRef !== ref || await sets.applied.get(row.id) || await sets["rolled-back"].get(row.id)) continue;
-        const { completedAt: _completed, at: _at, ...record } = row; result.push(record);
-      }
-      return result;
-    },
     async history() { return (await prepared.list()).map(r => ({ operationId: r.id, capability: r.capability, targetRef: r.targetRef,
       beforeSha256: r.before?.sha256 || "", afterSha256: r.afterSha256, at: r.createdAt })); },
   };

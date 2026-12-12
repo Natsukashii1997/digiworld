@@ -1,6 +1,5 @@
 import fs from "node:fs/promises";
-import { constants } from "node:fs";
-import { join, dirname } from "node:path";
+import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { createKnowledgeFiles } from "./knowledge-files.mjs";
 import { readConfigFile } from "./config-file.mjs";
@@ -32,14 +31,13 @@ function safe(error) {
       error.status,
     );
   if (error.status) return error;
-  if (error.code === "EEXIST") return failure("目标文件已存在，不能覆盖", 409);
   if (["ENOENT", "ENOTDIR"].includes(error.code))
     return failure("待整理目录不存在，请先在知识库中建立所选目录", 404);
   return failure("无法安全访问候选目标，请检查权限和目录", 503);
 }
 
-// Restricted new-file writer. No directory creation, existing-file overwrite,
-// or arbitrary path support. Path checks are observational, not OS-level CAS.
+// 候选写回已下线（#163）：只剩对旧保存记录目标的只读核对（inspect / preview），不建、不删文件。
+// Path checks are observational, not OS-level CAS.
 export function createKnowledgeWriteFiles({ filesystem = fs } = {}) {
   const knowledge = createKnowledgeFiles({ fs: filesystem });
   async function chain(source, path) {
@@ -104,104 +102,8 @@ export function createKnowledgeWriteFiles({ filesystem = fs } = {}) {
       throw safe(error);
     }
   }
-  async function syncDirectory(source, path) {
-    const handle = await filesystem.open(
-      dirname(join(source.root, path)),
-      constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW,
-    );
-    try {
-      await handle.sync();
-    } finally {
-      await handle.close();
-    }
-  }
   return {
     inspect,
     preview,
-    async create(source, target, content,{guard=async()=>{}}={}) {
-      if (
-        typeof content !== "string" ||
-        Buffer.byteLength(content) > 256 * 1024
-      )
-        throw failure("候选正文超过保存上限", 413);
-      let attempted = false,
-        owned;
-      try {
-        const current = await preview(source, target.path);
-        if (current.parentIdentity !== target.parentIdentity)
-          throw failure("保存目录已变化，请重新预览", 409);
-        await guard();
-        // Any ambiguity after exclusive creation must be resolved from the journal.
-        const handle = await filesystem.open(
-          join(source.root, target.path),
-          constants.O_WRONLY |
-            constants.O_CREAT |
-            constants.O_EXCL |
-            constants.O_NOFOLLOW,
-          0o600,
-        );
-        attempted = true;
-        try {
-          owned = await handle.stat();
-          if ((await chain(source, target.path)) !== target.parentIdentity)
-            throw failure("保存目录已变化", 409);
-          await guard();
-          await handle.writeFile(content, "utf8");
-          await handle.sync();
-        } finally {
-          await handle.close();
-        }
-        await syncDirectory(source, target.path);
-        const written = await inspect(source, target.path);
-        const actual = await filesystem.lstat(join(source.root, target.path));
-        if (
-          !written ||
-          actual.dev !== owned.dev ||
-          actual.ino !== owned.ino ||
-          written.parentIdentity !== target.parentIdentity ||
-          written.sha256 !== knowledgeTextHash(content)
-        )
-          throw failure("保存后回读不一致", 409);
-        return written;
-      } catch (error) {
-        if (attempted)
-          throw Object.assign(
-            failure("候选保存结果未知，请先核对操作记录；未自动重试", 503),
-            { outcome: "unknown" },
-          );
-        throw safe(error);
-      }
-    },
-    async remove(source, expected,{guard=async()=>{}}={}) {
-      let attempted = false;
-      try {
-        const current = await inspect(source, expected.path);
-        if (
-          !current ||
-          current.fingerprint !== expected.fingerprint ||
-          current.sha256 !== expected.sha256
-        )
-          throw failure("文件已变化或缺失，不能撤回", 409);
-        await guard();
-        const afterGuard=await inspect(source,expected.path);
-        if(!afterGuard||afterGuard.fingerprint!==expected.fingerprint||afterGuard.sha256!==expected.sha256)throw failure('核验期间文件归属已变化，不能撤回',409);
-        attempted = true;
-        await filesystem.unlink(join(source.root, expected.path));
-        await syncDirectory(source, expected.path);
-        if (
-          (await chain(source, expected.path)) !== expected.parentIdentity ||
-          (await inspect(source, expected.path))
-        )
-          throw failure("撤回后核验不一致", 409);
-        return { path: expected.path, absent: true };
-      } catch (error) {
-        if (attempted)
-          throw Object.assign(
-            failure("撤回结果未知，请先核对记录；未自动重试", 503),
-            { outcome: "unknown" },
-          );
-        throw safe(error);
-      }
-    },
   };
 }

@@ -1,5 +1,7 @@
 # K02 · 候选审阅与受控保存 v0.16
 
+> 已下线：写接口 2026-11-20 封口回 410（#111）；候选保存与撤回的预览、执行实现 2026-12-12 删除（#163）。留下 `POST /api/knowledge/writes/history`、`check`，只读核对本机旧保存记录与目标文件现状，不写 Vault。下文是历史契约，只供追溯。
+
 状态：本地验证通过、待用户验收。start_head `817b2949ffbaeccae97b610691f2b78c35acb0c0`；未提交，v0.15 源码/测试/构建基线 `/tmp/guiji-v016-baseline-XJsyQW`；最终实现 `/tmp/guiji-v016-final-7RpnaX`。验收证据见 `QA-v0.16.md`。
 
 ## 用户结果与范围
