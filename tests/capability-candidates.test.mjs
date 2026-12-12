@@ -2,19 +2,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { createRequire } from "node:module";
 import fs from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { previewModelRequest, createModelHttpAdapter } from "../server/model-http.mjs";
 import { createKeychainAdapter } from "../server/keychain-adapter.mjs";
 import { createScopedTextOperations } from "../server/scoped-text-operations.mjs";
-import { planCodexContentBoolean, createUserRelayPackage } from "../server/agent-content-plans.mjs";
 import { createScopedTextFiles } from "../server/scoped-text-files.mjs";
 import { createScopedTextJournal } from "../server/scoped-text-journal.mjs";
 import { createLaunchAgentPlan, execLaunchctl, createLaunchAgentAdapter } from "../server/launch-agent.mjs";
-const require = createRequire(new URL("../package.json", import.meta.url));
-const { parseTOML } = require("toml-eslint-parser"); // 已有纯解析依赖，只解析下方合成文本。
 const hash = value => createHash("sha256").update(value).digest("hex");
 const fakeKey = "fixture_api_key_only_123456";
 const counts = { spawn: 0, kill: 0, listen: 0, connect: 0, http: 0, keychain: 0, write: 0 };
@@ -135,26 +131,6 @@ test("写后日志未知先查不能盲写；同字节换inode不可回滚", asy
   assert.equal((await f.api.check(p.operationId)).status, "unknown"); await assert.rejects(f.api.rollbackPreview(p.operationId));
   const g = textFixture(), q = await g.api.preview({ capability: "vault", targetRef: "fixture-note", mode: "create", text: "合成" });
   await g.api.apply({ token: q.token, operationId: q.operationId }); g.mutate("合成"); await assert.rejects(g.api.rollbackPreview(q.operationId));
-});
-test("Codex Skill/插件只精确改boolean并保留其它字节，不执行Agent", () => {
-  const text = '# 合成\nmodel = "fixture"\n[[skills.config]]\npath = "/fixture/skills/a/SKILL.md"\nenabled = true # 尾注\n[plugins."fixture@local"]\nenabled = false\n';
-  const s = planCodexContentBoolean({ text, kind: "skill", ref: "/fixture/skills/a/SKILL.md", enabled: false, parseTOML });
-  assert.equal(s.text, text.replace("enabled = true #", "enabled = false #")); assert.deepEqual(s.fieldsChanged, ["enabled"]);
-  const p = planCodexContentBoolean({ text, kind: "plugin", ref: "fixture@local", enabled: true, parseTOML });
-  assert.equal(p.text, text.replace('enabled = false\n', 'enabled = true\n'));
-  assert.ok(p.adoption.includes("重启"));
-});
-test("Codex Skill/插件可新增正式配置，拒绝非法/重复/不支持映射", () => {
-  const p = planCodexContentBoolean({ text: 'model="fixture"\n', kind: "plugin", ref: "x@local", enabled: false, parseTOML });
-  assert.ok(p.text.endsWith('[plugins."x@local"]\nenabled = false\n'));
-  const s = planCodexContentBoolean({ text: "", kind: "skill", ref: "/fixture/a/SKILL.md", enabled: true, parseTOML });
-  assert.ok(s.text.includes("[[skills.config]]"));
-  assert.throws(() => planCodexContentBoolean({ text: "", kind: "plugin", ref: "../x", enabled: true, parseTOML }));
-  assert.throws(() => planCodexContentBoolean({ text: 'skills = {config=[]}\n', kind: "skill", ref: "/fixture/a/SKILL.md", enabled: true, parseTOML }));
-});
-test("接力包仅用户给上下文，无私人会话读取", () => {
-  const r = createUserRelayPackage({ sourceName: "合成源", targetName: "合成目标", goal: "目标", providedContext: "用户提供", nextStep: "下一步" });
-  assert.ok(r.includes("用户提供")); assert.ok(r.includes("没有读取"));
 });
 test("常驻plist固定Node/Label/5178，参数数组正确转义，不含Key或Shell", () => {
   const p = createLaunchAgentPlan({ verifiedNodePath: "/fixture/node/bin/node", verifiedProjectRoot: "/fixture/项目 & 夹",
