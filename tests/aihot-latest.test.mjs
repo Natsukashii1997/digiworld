@@ -28,12 +28,14 @@ test('精选使用近7天、10条上限，保留来源顺序；不足不补齐�
   assert.equal((await service.status()).cache.sections.selected.window,'7d','scope persists through readback');
   count=3;result=await service.refresh();
   assert.equal(result.cache.sections.selected.items.length,3);
+  assert.equal(result.cache.sections.selected.window,'7d','不足 10 条仍标明是近7天的结果（原经前端文案「仅有 3 条」检查）');
   const kept=result.cache.sections.selected;
   fail=true;result=await service.refresh();
   assert.equal(result.cache.status,'failed');
   assert.deepEqual(result.cache.sections.selected,kept,'failed refresh retains both records and their range');
   fail=false;count=0;result=await service.refresh();
   assert.equal(result.cache.sections.selected.items.length,0);
+  assert.equal(result.cache.sections.selected.window,'7d','零条结果仍标明是近7天的结果（原经前端文案「仅有 0 条」检查）');
  }finally{service.close();await rm(directory,{recursive:true,force:true});}
 });
 
