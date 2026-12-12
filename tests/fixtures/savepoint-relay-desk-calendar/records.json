@@ -1,0 +1,1481 @@
+{
+ "generated": "改动前的代码（origin/main 42cf356）直接调模块在合成目录里跑出：存档点甲已核对、乙已提交待查询、丙开启存档前中断；项目桌两个项目的收件、装备与手填下一步。接力会话文件与日历小助手输出是合成输入（#170）",
+ "savepoints": {
+  "ids": {
+   "verified": "4b230d78-eb97-4158-a23c-8a84e219b56c",
+   "committedUnknown": "c3913ecb-e69a-46a5-a1ea-e23b00053c51",
+   "initUnknown": "7180b5ad-2a5c-4978-8998-4cda6aff7efa"
+  },
+  "state": {
+   "assets": [
+    {
+     "id": "585b43b1-5a2b-492a-8b5a-afe1cd16c503",
+     "type": "Skill",
+     "demo": true,
+     "favorite": true,
+     "archived": false,
+     "createdAt": "2026-12-12T04:06:09.924Z",
+     "versions": [
+      {
+       "id": "8afb6977-9c8f-4e42-aa6e-c4fa9219a66f",
+       "at": "2026-12-12T04:06:09.924Z",
+       "title": "设计的最后一公里",
+       "description": "从排版到微交互，把「能用」打磨成「好用」。",
+       "content": "# 设计的最后一公里\n\n适用：已完成初稿的产品界面。\n\n1. 确认页面唯一主任务。\n2. 检查字体层级、留白、对齐和状态对比度。\n3. 验证键盘操作、窄屏和异常路径。\n4. 交付具体问题清单和截图证据。",
+       "tags": [
+        "设计",
+        "质量检查"
+       ],
+       "files": [
+        {
+         "path": "SKILL.md",
+         "data": "# 设计的最后一公里\n\n检查排版、留白、对齐、键盘、窄屏和异常路径。\n输出问题清单和截图证据。",
+         "text": true
+        }
+       ],
+       "source": "工作台演示资产"
+      }
+     ],
+     "cover": 0
+    },
+    {
+     "id": "e36974fe-84aa-49a9-ab24-6a09ab44c2b7",
+     "type": "Prompt",
+     "demo": true,
+     "favorite": true,
+     "archived": false,
+     "createdAt": "2026-12-12T04:06:09.924Z",
+     "versions": [
+      {
+       "id": "f460f6b2-7e84-4d3c-bc65-9fdf922da9e5",
+       "at": "2026-12-12T04:06:09.924Z",
+       "title": "把模糊想法，变成清晰问题",
+       "description": "不急着给答案。先找到真正要解决的那个问题。",
+       "content": "请帮我梳理以下想法。先区分事实、判断与假设，再明确真实目标、当前差距、关键约束和需要验证的问题。不要直接跳到方案；如果信息不足，集中提出会改变方向的关键问题。\n\n我的想法：\n[在这里补充背景]",
+       "tags": [
+        "思考",
+        "问题定义"
+       ],
+       "files": [],
+       "source": "工作台演示资产"
+      }
+     ],
+     "cover": 1
+    },
+    {
+     "id": "3756b38f-2237-44f7-9fa0-d52bf854ea66",
+     "type": "Workflow",
+     "demo": true,
+     "favorite": false,
+     "archived": false,
+     "createdAt": "2026-12-12T04:06:09.924Z",
+     "versions": [
+      {
+       "id": "0c331375-9524-4c8e-863e-97bdb811e423",
+       "at": "2026-12-12T04:06:09.924Z",
+       "title": "从灵感到上线",
+       "description": "让一次网站创作，有起点、有判断，也有交付标准。",
+       "content": "## 输入\n目标用户、核心任务、内容材料、约束。\n\n## 过程\n1. 定义最小交付与验收标准\n2. 设计关键页面并确认方向\n3. 实现主路径\n4. 测试空态、错误态、移动端和键盘\n5. 人工验收后决定是否部署\n\n## 输出\n可运行网站、测试证据、使用说明。\n\n## 边界\n部署、付费和外部数据写入需要单独授权。",
+       "tags": [
+        "开发",
+        "网站"
+       ],
+       "files": [],
+       "source": "工作台演示资产"
+      }
+     ],
+     "cover": 2
+    },
+    {
+     "id": "f1990675-9ccf-4b69-963d-2e0c4400b103",
+     "type": "Prompt",
+     "demo": true,
+     "favorite": false,
+     "archived": false,
+     "createdAt": "2026-12-12T04:06:09.924Z",
+     "versions": [
+      {
+       "id": "4e7ff312-a320-468b-b5cc-602be278cd15",
+       "at": "2026-12-12T04:06:09.924Z",
+       "title": "一次真正有用的复盘",
+       "description": "还原判断如何变化，让一次经历成为下次的依据。",
+       "content": "请依据真实材料复盘，不补造事实。按起点认知、发生的事实、偏差、认知变化、当前判断、下一步整理。区分稳定机制与仅适用于当时情境的策略，标明证据不足的部分。",
+       "tags": [
+        "复盘",
+        "知识沉淀"
+       ],
+       "files": [],
+       "source": "工作台演示资产"
+      }
+     ],
+     "cover": 3
+    },
+    {
+     "id": "3e411cd3-4dea-48b2-84e1-9e74f2510991",
+     "type": "Skill",
+     "demo": true,
+     "favorite": false,
+     "archived": false,
+     "createdAt": "2026-12-12T04:06:09.924Z",
+     "versions": [
+      {
+       "id": "272db7fd-83ed-4f3e-bf0e-ad97857ef6fa",
+       "at": "2026-12-12T04:06:09.924Z",
+       "title": "有依据的深度研究",
+       "description": "从问题出发，核对来源，保留不确定性。",
+       "content": "# 有依据的深度研究\n\n先定义需要消除的不确定性，再优先查找一手资料。区分来源事实与分析推断，交叉核对关键结论。交付来源、限制与下一步。",
+       "tags": [
+        "研究",
+        "证据"
+       ],
+       "files": [
+        {
+         "path": "SKILL.md",
+         "data": "# 有依据的深度研究\n\n定义问题，寻找一手来源，区分事实与推断，交叉核对结论，保留限制。",
+         "text": true
+        }
+       ],
+       "source": "工作台演示资产"
+      }
+     ],
+     "cover": 4
+    },
+    {
+     "id": "70e2089d-13d6-49c9-b0b7-91006072ef6b",
+     "type": "Workflow",
+     "demo": true,
+     "favorite": false,
+     "archived": false,
+     "createdAt": "2026-12-12T04:06:09.924Z",
+     "versions": [
+      {
+       "id": "4390236f-f6d7-4130-93d2-d5273f57f5bb",
+       "at": "2026-12-12T04:06:09.924Z",
+       "title": "把经验，留在知识里",
+       "description": "原始资料 → 综合提炼 → 人工确认 → 可复用知识。",
+       "content": "## 输入\n会议记录、项目复盘或日常想法。\n\n## 流程\n1. 原始资料保留不动\n2. 关联已有主题并整理证据\n3. 标记新结论、冲突与适用边界\n4. 生成知识候选\n5. 经本人确认后写入正式知识\n\n## 禁止\n不要将收藏观点当作本人观点；未经确认不晋升正式知识。",
+       "tags": [
+        "知识沉淀",
+        "Obsidian"
+       ],
+       "files": [],
+       "source": "工作台演示资产"
+      }
+     ],
+     "cover": 5
+    }
+   ],
+   "notes": [],
+   "collabRunSettings": [],
+   "projects": [],
+   "agents": [],
+   "references": [],
+   "night": {
+    "time": "23:00",
+    "end": "07:00",
+    "budget": "20",
+    "task": "",
+    "enabled": false
+   },
+   "nightV2": {
+    "schema": "night-v2",
+    "revision": 0,
+    "chips": [
+     {
+      "id": "learn",
+      "kind": "chip",
+      "origin": "builtin",
+      "code": "C-01",
+      "name": "深度学习",
+      "color": "violet",
+      "icon": "learn",
+      "output": "report",
+      "canEditCode": false,
+      "network": "readonly",
+      "brake": {
+       "maxRounds": 4,
+       "maxMinutes": 45
+      },
+      "executor": "claude",
+      "reviewer": null,
+      "templatePrompt": "围绕{主题}做深度学习：先写现有理解与三个待验证问题；按顺序记录高质量来源、获得的事实和理解修正；关键洞见至少两个来源交叉印证，否则标待证；结合{项目}给出学习、项目、认知三方面建议。只读网页，不登录或提交表单，不读真实 Vault。",
+      "templateRevision": 1,
+      "acceptance": [
+       "至少五个有链接的高质量来源",
+       "每条关键洞见至少两个来源印证，否则标待证",
+       "学习、项目、认知三类建议各至少一条"
+      ],
+      "templateHistory": [
+       {
+        "revision": 1,
+        "at": null,
+        "prompt": "围绕{主题}做深度学习：先写现有理解与三个待验证问题；按顺序记录高质量来源、获得的事实和理解修正；关键洞见至少两个来源交叉印证，否则标待证；结合{项目}给出学习、项目、认知三方面建议。只读网页，不登录或提交表单，不读真实 Vault。",
+        "snapshot": {
+         "name": "深度学习",
+         "color": "violet",
+         "icon": "learn",
+         "output": "report",
+         "canEditCode": false,
+         "network": "readonly",
+         "brake": {
+          "maxRounds": 4,
+          "maxMinutes": 45
+         },
+         "executor": "claude",
+         "reviewer": null,
+         "templatePrompt": "围绕{主题}做深度学习：先写现有理解与三个待验证问题；按顺序记录高质量来源、获得的事实和理解修正；关键洞见至少两个来源交叉印证，否则标待证；结合{项目}给出学习、项目、认知三方面建议。只读网页，不登录或提交表单，不读真实 Vault。",
+         "acceptance": [
+          "至少五个有链接的高质量来源",
+          "每条关键洞见至少两个来源印证，否则标待证",
+          "学习、项目、认知三类建议各至少一条"
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "id": "push",
+      "kind": "chip",
+      "origin": "builtin",
+      "code": "C-02",
+      "name": "继续跑项目",
+      "color": "orange",
+      "icon": "push",
+      "output": "branch",
+      "canEditCode": true,
+      "network": "off",
+      "brake": {
+       "maxRounds": 12,
+       "maxMinutes": 180
+      },
+      "executor": "codex",
+      "reviewer": "claude",
+      "templatePrompt": "在独立 worktree 继续推进{项目}的明确目标。每轮小步修改并运行相关测试与构建，按验收逐条留证据；受阻记录首败和下一步。从不推送、安装依赖、合并主线或修改主目录 CURRENT。",
+      "templateRevision": 1,
+      "acceptance": [
+       "目标验收逐条有测试或可回读证据",
+       "保留变更文件、轮次和最后绿提交",
+       "给出与 main 的冲突检查结果"
+      ],
+      "templateHistory": [
+       {
+        "revision": 1,
+        "at": null,
+        "prompt": "在独立 worktree 继续推进{项目}的明确目标。每轮小步修改并运行相关测试与构建，按验收逐条留证据；受阻记录首败和下一步。从不推送、安装依赖、合并主线或修改主目录 CURRENT。",
+        "snapshot": {
+         "name": "继续跑项目",
+         "color": "orange",
+         "icon": "push",
+         "output": "branch",
+         "canEditCode": true,
+         "network": "off",
+         "brake": {
+          "maxRounds": 12,
+          "maxMinutes": 180
+         },
+         "executor": "codex",
+         "reviewer": "claude",
+         "templatePrompt": "在独立 worktree 继续推进{项目}的明确目标。每轮小步修改并运行相关测试与构建，按验收逐条留证据；受阻记录首败和下一步。从不推送、安装依赖、合并主线或修改主目录 CURRENT。",
+         "acceptance": [
+          "目标验收逐条有测试或可回读证据",
+          "保留变更文件、轮次和最后绿提交",
+          "给出与 main 的冲突检查结果"
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "id": "test",
+      "kind": "chip",
+      "origin": "builtin",
+      "code": "C-03",
+      "name": "测试白天功能",
+      "color": "cyan",
+      "icon": "test",
+      "output": "report",
+      "canEditCode": true,
+      "network": "off",
+      "brake": {
+       "maxRounds": 4,
+       "maxMinutes": 45
+      },
+      "executor": "codex",
+      "reviewer": null,
+      "templatePrompt": "对{项目}指定的白天功能做合成和隔离测试。先明确期望与失败路径，再运行用例；缺陷需保存复现、期望、实际、证据和可能原因；新增测试只提交本地独立分支。",
+      "templateRevision": 1,
+      "acceptance": [
+       "列出运行的用例及结果",
+       "缺陷逐条有复现与证据",
+       "记录新增测试及其运行结果"
+      ],
+      "templateHistory": [
+       {
+        "revision": 1,
+        "at": null,
+        "prompt": "对{项目}指定的白天功能做合成和隔离测试。先明确期望与失败路径，再运行用例；缺陷需保存复现、期望、实际、证据和可能原因；新增测试只提交本地独立分支。",
+        "snapshot": {
+         "name": "测试白天功能",
+         "color": "cyan",
+         "icon": "test",
+         "output": "report",
+         "canEditCode": true,
+         "network": "off",
+         "brake": {
+          "maxRounds": 4,
+          "maxMinutes": 45
+         },
+         "executor": "codex",
+         "reviewer": null,
+         "templatePrompt": "对{项目}指定的白天功能做合成和隔离测试。先明确期望与失败路径，再运行用例；缺陷需保存复现、期望、实际、证据和可能原因；新增测试只提交本地独立分支。",
+         "acceptance": [
+          "列出运行的用例及结果",
+          "缺陷逐条有复现与证据",
+          "记录新增测试及其运行结果"
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "id": "review",
+      "kind": "chip",
+      "origin": "builtin",
+      "code": "C-04",
+      "name": "代码审查",
+      "color": "pink",
+      "icon": "review",
+      "output": "list",
+      "canEditCode": false,
+      "network": "off",
+      "brake": {
+       "maxRounds": 4,
+       "maxMinutes": 45
+      },
+      "executor": "claude",
+      "reviewer": "codex",
+      "templatePrompt": "只读审查{项目}指定范围，按风险列出位置、证据、影响和验证方法；未经证据支持的不宣称缺陷。另一 Agent 复核重要发现。",
+      "templateRevision": 1,
+      "acceptance": [
+       "每条风险附文件位置或复现证据",
+       "重要发现经另一 Agent 复核",
+       "区分确认缺陷与待验证疑点"
+      ],
+      "templateHistory": [
+       {
+        "revision": 1,
+        "at": null,
+        "prompt": "只读审查{项目}指定范围，按风险列出位置、证据、影响和验证方法；未经证据支持的不宣称缺陷。另一 Agent 复核重要发现。",
+        "snapshot": {
+         "name": "代码审查",
+         "color": "pink",
+         "icon": "review",
+         "output": "list",
+         "canEditCode": false,
+         "network": "off",
+         "brake": {
+          "maxRounds": 4,
+          "maxMinutes": 45
+         },
+         "executor": "claude",
+         "reviewer": "codex",
+         "templatePrompt": "只读审查{项目}指定范围，按风险列出位置、证据、影响和验证方法；未经证据支持的不宣称缺陷。另一 Agent 复核重要发现。",
+         "acceptance": [
+          "每条风险附文件位置或复现证据",
+          "重要发现经另一 Agent 复核",
+          "区分确认缺陷与待验证疑点"
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "id": "deps",
+      "kind": "chip",
+      "origin": "builtin",
+      "code": "C-05",
+      "name": "依赖巡检",
+      "color": "yellow",
+      "icon": "deps",
+      "output": "list",
+      "canEditCode": false,
+      "network": "readonly",
+      "brake": {
+       "maxRounds": 4,
+       "maxMinutes": 20
+      },
+      "executor": "codex",
+      "reviewer": null,
+      "templatePrompt": "只读检查{项目}已有依赖与公开安全通告，列出版本、来源、适用范围和证据。只报告，不升级或安装。",
+      "templateRevision": 1,
+      "acceptance": [
+       "每条通告附来源与受影响版本",
+       "区分已确认适用与待核实",
+       "不更改依赖或锁文件"
+      ],
+      "templateHistory": [
+       {
+        "revision": 1,
+        "at": null,
+        "prompt": "只读检查{项目}已有依赖与公开安全通告，列出版本、来源、适用范围和证据。只报告，不升级或安装。",
+        "snapshot": {
+         "name": "依赖巡检",
+         "color": "yellow",
+         "icon": "deps",
+         "output": "list",
+         "canEditCode": false,
+         "network": "readonly",
+         "brake": {
+          "maxRounds": 4,
+          "maxMinutes": 20
+         },
+         "executor": "codex",
+         "reviewer": null,
+         "templatePrompt": "只读检查{项目}已有依赖与公开安全通告，列出版本、来源、适用范围和证据。只报告，不升级或安装。",
+         "acceptance": [
+          "每条通告附来源与受影响版本",
+          "区分已确认适用与待核实",
+          "不更改依赖或锁文件"
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "id": "brief",
+      "kind": "chip",
+      "origin": "builtin",
+      "code": "C-06",
+      "name": "明日简报",
+      "color": "mint",
+      "icon": "brief",
+      "output": "brief",
+      "canEditCode": false,
+      "network": "off",
+      "brake": {
+       "maxRounds": 4,
+       "maxMinutes": 10
+      },
+      "executor": "claude",
+      "reviewer": null,
+      "templatePrompt": "依据工作台已有资料，形成一页明日简报：已完成、未决、明日优先事项与证据指针。只读已有资料，不替用户作批准或对外发送。",
+      "templateRevision": 1,
+      "acceptance": [
+       "一页内列出明日优先事项",
+       "每个关键结论有已有资料指针",
+       "明确未决项和责任人"
+      ],
+      "templateHistory": [
+       {
+        "revision": 1,
+        "at": null,
+        "prompt": "依据工作台已有资料，形成一页明日简报：已完成、未决、明日优先事项与证据指针。只读已有资料，不替用户作批准或对外发送。",
+        "snapshot": {
+         "name": "明日简报",
+         "color": "mint",
+         "icon": "brief",
+         "output": "brief",
+         "canEditCode": false,
+         "network": "off",
+         "brake": {
+          "maxRounds": 4,
+          "maxMinutes": 10
+         },
+         "executor": "claude",
+         "reviewer": null,
+         "templatePrompt": "依据工作台已有资料，形成一页明日简报：已完成、未决、明日优先事项与证据指针。只读已有资料，不替用户作批准或对外发送。",
+         "acceptance": [
+          "一页内列出明日优先事项",
+          "每个关键结论有已有资料指针",
+          "明确未决项和责任人"
+         ]
+        }
+       }
+      ]
+     }
+    ],
+    "slots": [],
+    "window": {
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "supplementArchive": [],
+    "approval": null
+   },
+   "model": {
+    "provider": "",
+    "model": "",
+    "endpoint": ""
+   },
+   "revision": 2,
+   "connections": {
+    "roots": [
+     "<BASE>/projects"
+    ],
+    "projects": [
+     {
+      "id": "sp-local",
+      "name": "合成本机项目",
+      "kind": "Git",
+      "localPaths": [
+       "<BASE>/projects/local"
+      ],
+      "active": true,
+      "locations": [
+       {
+        "path": "<BASE>/projects/local",
+        "status": "present",
+        "identity": "c42368ad07f9c685575e283c87b702fce829300c0107cd7b6b14d8401024145e"
+       }
+      ],
+      "repoKey": "",
+      "identityConflict": false
+     },
+     {
+      "id": "sp-nogit",
+      "name": "合成未建档项目",
+      "kind": "Node",
+      "localPaths": [
+       "<BASE>/projects/nogit"
+      ],
+      "active": false,
+      "locations": [
+       {
+        "path": "<BASE>/projects/nogit",
+        "status": "present",
+        "identity": "ecc55c3bc9f68ade4767612ae5771942bb6456cb047c22678f3270e03a84bd24"
+       }
+      ],
+      "repoKey": "",
+      "identityConflict": false
+     },
+     {
+      "id": "sp-cloud",
+      "name": "合成云端项目",
+      "kind": "GitHub",
+      "localPaths": [],
+      "active": false,
+      "locations": [],
+      "repoKey": "synthetic-owner/cloud-repo",
+      "identityConflict": false
+     }
+    ],
+    "agents": [],
+    "github": {
+     "status": "not_connected",
+     "login": "",
+     "message": "",
+     "at": ""
+    },
+    "errors": [],
+    "truncated": false,
+    "projectScannedAt": "2026-11-01T00:00:00.000Z",
+    "agentScannedAt": ""
+   }
+  },
+  "dataFiles": {
+   "savepoint-operations/4b230d78-eb97-4158-a23c-8a84e219b56c.json": "{\"schema\":1,\"id\":\"4b230d78-eb97-4158-a23c-8a84e219b56c\",\"projectId\":\"sp-local\",\"root\":\"<BASE>/projects/local\",\"at\":\"2026-11-02T08:02:00.000Z\",\"mode\":\"commit\",\"parent\":\"8a543bbdb70fcec0d21ee6e4ac7b97dd5d237280\",\"message\":\"WB-20261102-1 · 合成存档甲\",\"files\":[\"CURRENT.md\",\"src/a.js\"],\"tree\":[{\"path\":\"CURRENT.md\",\"hash\":\"cf0eb73c07de541336a5136ca6fdfb717d4b8780\",\"mode\":\"100644\"},{\"path\":\"src/a.js\",\"hash\":\"cc798ff50da9473effe8bdb31c8c120fe42b61e3\",\"mode\":\"100644\"}],\"identity\":\"c823eeefd4ee0f98c150404c99366c4fe2dce529bdd872ce5dbdbbc259ab6d96\",\"revision\":2,\"outsideIndex\":[\"100644 5d7dd7957971c0c1f89c4c7125e5981d49eabd7c 0\\tREADME.md\",\"100644 286cf460ca0f9957917f1358d3b0b849eac39b08 0\\tdocs/agents/handoffs/2026-11-01-3-合成交接.md\",\"100755 16544a06285280e8bc7580a8cd1a4148d40aab03 0\\tscripts/run.sh\"]}",
+   "savepoint-operations/4b230d78-eb97-4158-a23c-8a84e219b56c.receipt.json": "{\"schema\":1,\"id\":\"4b230d78-eb97-4158-a23c-8a84e219b56c\",\"at\":\"2026-11-02T08:02:00.000Z\"}",
+   "savepoint-operations/7180b5ad-2a5c-4978-8998-4cda6aff7efa.json": "{\"schema\":1,\"id\":\"7180b5ad-2a5c-4978-8998-4cda6aff7efa\",\"projectId\":\"sp-nogit\",\"root\":\"<BASE>/projects/nogit\",\"at\":\"2026-11-02T08:06:00.000Z\",\"mode\":\"init\",\"parent\":null,\"message\":\"开启存档 · 合成未建档项目\",\"files\":[\".gitignore\",\"notes.md\"],\"tree\":[{\"path\":\".gitignore\",\"hash\":\"e390759d0250979c462ef3613ae169f077ac0c36\",\"mode\":\"100644\"},{\"path\":\"notes.md\",\"hash\":\"4f8d4abf4f4abaedba8756b623123b1ba986610d\",\"mode\":\"100644\"}],\"identity\":\"d39d3dd409af38906226bc1ba14f8f7708c6e5502fa404e4257328c42bdeb690\",\"revision\":2,\"outsideIndex\":[]}",
+   "savepoint-operations/c3913ecb-e69a-46a5-a1ea-e23b00053c51.json": "{\"schema\":1,\"id\":\"c3913ecb-e69a-46a5-a1ea-e23b00053c51\",\"projectId\":\"sp-local\",\"root\":\"<BASE>/projects/local\",\"at\":\"2026-11-02T08:04:00.000Z\",\"mode\":\"commit\",\"parent\":\"17151606532ed936b5041908c6d366d6d4d0c27e\",\"message\":\"WB-20261102-2 · 合成存档乙\",\"files\":[\"README.md\",\"src/b.js\"],\"tree\":[{\"path\":\"README.md\",\"hash\":\"39878b10952796ebe0e8b6cb70634dd5462be39b\",\"mode\":\"100644\"},{\"path\":\"src/b.js\",\"hash\":\"202103085ce76c654eae0528cbd05a6c47304560\",\"mode\":\"100644\"}],\"identity\":\"c823eeefd4ee0f98c150404c99366c4fe2dce529bdd872ce5dbdbbc259ab6d96\",\"revision\":2,\"outsideIndex\":[\"100644 cf0eb73c07de541336a5136ca6fdfb717d4b8780 0\\tCURRENT.md\",\"100644 286cf460ca0f9957917f1358d3b0b849eac39b08 0\\tdocs/agents/handoffs/2026-11-01-3-合成交接.md\",\"100755 16544a06285280e8bc7580a8cd1a4148d40aab03 0\\tscripts/run.sh\",\"100644 cc798ff50da9473effe8bdb31c8c120fe42b61e3 0\\tsrc/a.js\"]}",
+   "savepoint-results/4b230d78-eb97-4158-a23c-8a84e219b56c.json": "{\"schema\":1,\"id\":\"4b230d78-eb97-4158-a23c-8a84e219b56c\",\"at\":\"2026-11-02T08:02:00.000Z\",\"hash\":\"17151606532ed936b5041908c6d366d6d4d0c27e\"}"
+  },
+  "tree": {
+   "local/.git/COMMIT_EDITMSG": {
+    "mode": 420,
+    "base64": "V0ItMjAyNjExMDItMiDCtyDlkIjmiJDlrZjmoaPkuZkK"
+   },
+   "local/.git/config": {
+    "mode": 420,
+    "base64": "W2NvcmVdCglyZXBvc2l0b3J5Zm9ybWF0dmVyc2lvbiA9IDAKCWZpbGVtb2RlID0gdHJ1ZQoJYmFyZSA9IGZhbHNlCglsb2dhbGxyZWZ1cGRhdGVzID0gdHJ1ZQoJaWdub3JlY2FzZSA9IHRydWUKCXByZWNvbXBvc2V1bmljb2RlID0gdHJ1ZQo="
+   },
+   "local/.git/HEAD": {
+    "mode": 420,
+    "base64": "cmVmOiByZWZzL2hlYWRzL21haW4K"
+   },
+   "local/.git/index": {
+    "mode": 420,
+    "base64": "RElSQwAAAAIAAAAGaxzIMTlNq7VrHMgxOUzQ9QEAABAR7HcEAACBpAAAAfUAAAAUAAAAYM8OtzwH3lQTNqUTbKb9+3F9S4eAAApDVVJSRU5ULm1kAAAAAAAAAABrHMgyIyJF+2scyDIjIXWmAQAAEBHsdq8AAIGkAAAB9QAAABQAAAAoOYeLEJUnluvg6LbLcGNN1UYr45sACVJFQURNRS5tZABrHMgxNDQWDWscyDE0MzugAQAAEBHsdrMAAIGkAAAB9QAAABQAAABBKGz0YMoPmVeRfxNY07C4SerDmwgAMWRvY3MvYWdlbnRzL2hhbmRvZmZzLzIwMjYtMTEtMDEtMy3lkIjmiJDkuqTmjqUubWQAaxzIMTQ3HcVrHMgxNDZS+AEAABAR7Ha1AACB7QAAAfUAAAAUAAAAGRZUSgYoUoDovHWAqM0aQUjUCqsDAA5zY3JpcHRzL3J1bi5zaAAAAABrHMgxOVClwmscyDE5UBNvAQAAEBHsdwYAAIGkAAAB9QAAABQAAAAUzHmP9Q2pRz7/6L2zHIwSD+QrYeMACHNyYy9hLmpzAABrHMgyIx+rzWscyDIjHsAgAQAAEBHsd6MAAIGkAAAB9QAAABQAAAAUICEDCFznbGVOrgUoy9BabEcwRWAACHNyYy9iLmpzAABUUkVFAAAAsgA2IDMKMdP9JW17Yo1woBC8G53xQPMtdVpzcmMAMiAwChxLzD8AV75e4uHED8Izj/DFgxCGZG9jcwAxIDEKtI2JkAh3rUNVqqA8okq9xHVutBVhZ2VudHMAMSAxCk3YbsB1YYFoQS89/x7MK/gQhLPuaGFuZG9mZnMAMSAwCvr5ijgV6YqdVMrnWryPzu1+gCaBc2NyaXB0cwAxIDAKBW95HD/Otr0akt2AZ/DnBPuvR0D0f6TbJrBCLh8cgLsdZ3No50r2/g=="
+   },
+   "local/.git/logs/HEAD": {
+    "mode": 420,
+    "base64": "MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCA4YTU0M2JiZGI3MGZjZWMwZDIxZWU2ZTRhYzdiOTdkZDVkMjM3MjgwIOWQiOaIkOa1i+ivlSA8Zml4dHVyZUBleGFtcGxlLmludmFsaWQ+IDE3OTM0OTQ4MDAgKzA4MDAJY29tbWl0IChpbml0aWFsKTogV0ItMjAyNjExMDEtMyDCtyDlkIjmiJDliJ3lp4vlrZjmoaMKOGE1NDNiYmRiNzBmY2VjMGQyMWVlNmU0YWM3Yjk3ZGQ1ZDIzNzI4MCAxNzE1MTYwNjUzMmVkOTM2YjUwNDE5MDhjNmQzNjZkNmQ0ZDBjMjdlIOWQiOaIkOa1i+ivlSA8Zml4dHVyZUBleGFtcGxlLmludmFsaWQ+IDE3OTcwNDgzNzAgKzA4MDAJY29tbWl0OiBXQi0yMDI2MTEwMi0xIMK3IOWQiOaIkOWtmOaho+eUsgoxNzE1MTYwNjUzMmVkOTM2YjUwNDE5MDhjNmQzNjZkNmQ0ZDBjMjdlIDFkOGE2NjBlZDI2MjIxNDFjYmNjNjMwYzQ3NWNhMTUwOTgxOWNkM2Ig5ZCI5oiQ5rWL6K+VIDxmaXh0dXJlQGV4YW1wbGUuaW52YWxpZD4gMTc5NzA0ODM3MSArMDgwMAljb21taXQ6IFdCLTIwMjYxMTAyLTIgwrcg5ZCI5oiQ5a2Y5qGj5LmZCg=="
+   },
+   "local/.git/logs/refs/heads/main": {
+    "mode": 420,
+    "base64": "MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCA4YTU0M2JiZGI3MGZjZWMwZDIxZWU2ZTRhYzdiOTdkZDVkMjM3MjgwIOWQiOaIkOa1i+ivlSA8Zml4dHVyZUBleGFtcGxlLmludmFsaWQ+IDE3OTM0OTQ4MDAgKzA4MDAJY29tbWl0IChpbml0aWFsKTogV0ItMjAyNjExMDEtMyDCtyDlkIjmiJDliJ3lp4vlrZjmoaMKOGE1NDNiYmRiNzBmY2VjMGQyMWVlNmU0YWM3Yjk3ZGQ1ZDIzNzI4MCAxNzE1MTYwNjUzMmVkOTM2YjUwNDE5MDhjNmQzNjZkNmQ0ZDBjMjdlIOWQiOaIkOa1i+ivlSA8Zml4dHVyZUBleGFtcGxlLmludmFsaWQ+IDE3OTcwNDgzNzAgKzA4MDAJY29tbWl0OiBXQi0yMDI2MTEwMi0xIMK3IOWQiOaIkOWtmOaho+eUsgoxNzE1MTYwNjUzMmVkOTM2YjUwNDE5MDhjNmQzNjZkNmQ0ZDBjMjdlIDFkOGE2NjBlZDI2MjIxNDFjYmNjNjMwYzQ3NWNhMTUwOTgxOWNkM2Ig5ZCI5oiQ5rWL6K+VIDxmaXh0dXJlQGV4YW1wbGUuaW52YWxpZD4gMTc5NzA0ODM3MSArMDgwMAljb21taXQ6IFdCLTIwMjYxMTAyLTIgwrcg5ZCI5oiQ5a2Y5qGj5LmZCg=="
+   },
+   "local/.git/objects/05/6f791c3fceb6bd1a92dd8067f0e704fbaf4740": {
+    "mode": 292,
+    "base64": "eAErKUpNVTA2YTA0MDA3NVUoKs3TK85gEAvxYtMIanixp7RhxVkpR48rXKuZAQqgDdk="
+   },
+   "local/.git/objects/05/b796a4cc2c3552611de029dba988542482421d": {
+    "mode": 292,
+    "base64": "eAErKUpNVTA2YjA0MDAzMVFI1MsqZjhT2f+Vd6W73f8XezfL9AjxP9FOfAwADmsPaA=="
+   },
+   "local/.git/objects/16/544a06285280e8bc7580a8cd1a4148d40aab03": {
+    "mode": 292,
+    "base64": "eAFLyslPUjAyZVBW1E/KzNMvzuBKTc7IVyiuzCvJSC3JTOYCAKgnCos="
+   },
+   "local/.git/objects/17/151606532ed936b5041908c6d366d6d4d0c27e": {
+    "mode": 292,
+    "base64": "eAGdzkFKAzEUAFDXOUX2pfKTTPITEBEv4fon/wcHOm0ZUukRCt10odBtcS2CIO69S0ePIYgn8AKPV1bD0DdtPV60UURX4ZgCsvPRxBqoliSp5lozsQfuyLgYMWS1plGWTUfyncuZM0ItUoCtEQnSUcGckNmzdWgjKNq0+9Woz4fdtDtM7/vv1yd9Vftt24xyI1sa1gu57JcPtOj5WhtMCF10CHoGEUCV32eT/wvq7nZuwQZjwM6N/vz4u5xfjtPp+evxTf0AxYdf6g=="
+   },
+   "local/.git/objects/1c/4bcc3f0057be5ee2e1c40fc2338ff0c5831086": {
+    "mode": 292,
+    "base64": "eAErKUpNVTAzYTA0MDAzMVFI1MsqZjhT2f+Vd6W73f8XezfL9AjxP9FOfAyVTwLJKygyc8Q8z0n1W8eqcfpCVI67gWsCAIfPGS8="
+   },
+   "local/.git/objects/1d/8a660ed2622141cbcc630c475ca1509819cd3b": {
+    "mode": 292,
+    "base64": "eAGdzjFqAkEUANDUc4rpxfD/n50/uyAiXsJ6dv5fsuCqLKN4BMHGRkjKkDqkCsHWs8Qlx0gIOUEu8Hhp3XVttuTDXe5VrUNxjZBnCTVTKQEiINQJ60oaLKBxJMH7aDax11W2GNAjA3tHKpXj2kOBFZSJxTELSyGQKKiJ2/yw7u3tdBgOp+H9+PV2tpOm3edtrzPdx26z1Pt2tYvLVqY/bBWgKF1AO4ISwKTfZ9b/C2YxHxMQIwKNyV4//i6318fh+eXz8mS+AZqlXVU="
+   },
+   "local/.git/objects/20/2103085ce76c654eae0528cbd05a6c47304560": {
+    "mode": 292,
+    "base64": "eAFLyslPUjAyYEitKMgvKlFIzs8rLlFIUrBVMLLmAgCFIQiB"
+   },
+   "local/.git/objects/28/6cf460ca0f9957917f1358d3b0b849eac39b08": {
+    "mode": 292,
+    "base64": "eAFLyslPUjAzZVBWeLJrybO+pQrhTrpGBkZmhoYGhrrGXE8ndDzrmACRerZ28bNp7e/3zHra2vFi/W4F59CgIFe/EL3clMcNTVwAkZQh7w=="
+   },
+   "local/.git/objects/31/d3fd256d7b628d70a010bc1b9df140f32d755a": {
+    "mode": 292,
+    "base64": "eAErKUpNVTA0N2AwNDAwMzFRcA4NCnL1C9HLTWE4z7fdhv1eiLDZUuGcZX9/F9Z6tzdAVQW5Orr4uoIUWbZ3C0xVn/b6wYttpwuSfa+6aT+ebWIABAop+cnFDFt6OydwlK91Dl21wGaR194jpXlbRCHSxclFmQUlxQys+ZUy9ue27ZWadLch/cNzlt/r3R2gKoqSGWS8z9gzhO+Le/TwCP8h4/4PR5sF2gDVM0Wz"
+   },
+   "local/.git/objects/39/878b10952796ebe0e8b6cb70634dd5462be39b": {
+    "mode": 292,
+    "base64": "eAEBMADP/2Jsb2IgNDAAIyDlkIjmiJDmnKzmnLrpobnnm64K5LmZ5pS56L+H55qE6K+05piOCnFcHEY="
+   },
+   "local/.git/objects/4d/d86ec075618168412f3dff1ecc2bf81084b3ee": {
+    "mode": 292,
+    "base64": "eAErKUpNVTA2ZTAxAAKFjMS8lPy0tGKGXz+7LERfds0NOfU8ak//ubd1DWqNAFOLEno="
+   },
+   "local/.git/objects/5d/7dd7957971c0c1f89c4c7125e5981d49eabd7c": {
+    "mode": 292,
+    "base64": "eAEBKgDV/2Jsb2IgMzQAIyDlkIjmiJDmnKzmnLrpobnnm64K5Yid5aeL6K+05piOCsuRF84="
+   },
+   "local/.git/objects/8a/543bbdb70fcec0d21ee6e4ac7b97dd5d237280": {
+    "mode": 292,
+    "base64": "eAFLzs/NzSxRMDI0YigpSk1VSLM0TEpMMkxOSjNIMTeyMLG0TE02NzE3TUtJtUxKNUo1MDBKSTNNNeBKLC3JyC9SeDqh41nHhGdbu1+sn6pgk5ZZUVJalOqQWpGYW5CTqpeZV5aYk5lip2BobmlsYmliYWCgoG0AJLmSwfaWpJJvAle4k66RgZGZoaGBoa6xwqHtULc87Zj7dHn307Uzni1czAUA0LlTWQ=="
+   },
+   "local/.git/objects/b4/8d89900877ad4355aaa03ca24abdc4756eb415": {
+    "mode": 292,
+    "base64": "eAErKUpNVTA2ZjAxAAKFxPTUvJJiBt8beQdKExszHPVt/8ud0f4h0LL5HQAYxw/N"
+   },
+   "local/.git/objects/cc/798ff50da9473effe8bdb31c8c120fe42b61e3": {
+    "mode": 292,
+    "base64": "eAFLyslPUjAyYEitKMgvKlFIzs8rLlFIVLBVMLTmAgCFFwh/"
+   },
+   "local/.git/objects/cf/0eb73c07de541336a5136ca6fdfb717d4b8780": {
+    "mode": 292,
+    "base64": "eAFLyslPUrA0Y6hRKC5JLEmNz0xRqFEId9I1MjAyMzQ0MNI1VKjhqlF4unfy087eJ7t3P+1aCFTwdELHs44JT9fOeLZw8fMpm8BKnuzofrKj4dnapWjyT3bOBMoDAOiIMj4="
+   },
+   "local/.git/objects/f9/1bab1cbf0d728499ec7475fde9be2e002df5e0": {
+    "mode": 292,
+    "base64": "eAErKUpNVTA0MGIwNDAwMzFRCHJ1dPF11ctNYYitvT61svDAwR9zfApVn86Q9Xy1t8bEAAgUUvKTixm29HZO4Chf6xy6aoHNIq+9R0rztohCpIuTizILSooZWPMrZezPbdsrNeluQ/qH5yy/17s7AADp9Cwo"
+   },
+   "local/.git/objects/fa/f98a3815e98a9d54cae75abc8fceed7e802681": {
+    "mode": 292,
+    "base64": "eAEBQAC//3RyZWUgNTYAMTAwNjQ0IDIwMjYtMTEtMDEtMy3lkIjmiJDkuqTmjqUubWQAKGz0YMoPmVeRfxNY07C4SerDmwiztxlU"
+   },
+   "local/.git/objects/fe/d8967d35818f6afc9e9fbffbad50d4a138876b": {
+    "mode": 292,
+    "base64": "eAErKUpNVTA0N2AwNDAwMzFRcA4NCnL1C9HLTWE4z7fdhv1eiLDZUuGcZX9/F9Z6tzdAVQW5Orr4uoIUxdZen1pZeODgjzk+hapPZ8h6vtpbY2IABAop+cnFDFt6OydwlK91Dl21wGaR194jpXlbRCHSxclFmQUlxQys+ZUy9ue27ZWadLch/cNzlt/r3R2gKoqSGVi3T1tyRsc0KFH2gebtlR0hKk1OsgADsUSv"
+   },
+   "local/.git/refs/heads/main": {
+    "mode": 420,
+    "base64": "MWQ4YTY2MGVkMjYyMjE0MWNiY2M2MzBjNDc1Y2ExNTA5ODE5Y2QzYgo="
+   },
+   "local/.git/refs/tags/v0.1": {
+    "mode": 420,
+    "base64": "OGE1NDNiYmRiNzBmY2VjMGQyMWVlNmU0YWM3Yjk3ZGQ1ZDIzNzI4MAo="
+   },
+   "local/CURRENT.md": {
+    "mode": 420,
+    "base64": "fCBzdGF0ZV9pZCB8IFdCLTIwMjYxMTAyLTEgfAp8IOW9k+WJjeS7u+WKoSB8IOWQiOaIkOWtmOaho+eUsiB8Cnwg5LiL5LiA5q2lIHwg5ZCI5oiQ5a2Y5qGj5LmZIHwK"
+   },
+   "local/docs/agents/handoffs/2026-11-01-3-合成交接.md": {
+    "mode": 420,
+    "base64": "IyDkuqTmjqUgV0ItMjAyNjExMDEtMwrlkIjmiJDkuqTmjqXmraPmlofvvJrlhYjor7sgQ1VSUkVOVC5tZOOAggo="
+   },
+   "local/draft.md": {
+    "mode": 420,
+    "base64": "5ZCI5oiQ6I2J56i/77yM5pyq6Lef6LiqCg=="
+   },
+   "local/README.md": {
+    "mode": 420,
+    "base64": "IyDlkIjmiJDmnKzmnLrpobnnm64K5LmZ5pS56L+H55qE6K+05piOCg=="
+   },
+   "local/scripts/run.sh": {
+    "mode": 493,
+    "base64": "IyEvYmluL3NoCmVjaG8gc3ludGhldGljCg=="
+   },
+   "local/src/a.js": {
+    "mode": 420,
+    "base64": "ZXhwb3J0IGNvbnN0IGEgPSAxOwpleHBvcnQgY29uc3QgbGF0ZXIgPSB0cnVlOwo="
+   },
+   "local/src/b.js": {
+    "mode": 420,
+    "base64": "ZXhwb3J0IGNvbnN0IGIgPSAyOwo="
+   },
+   "nogit/notes.md": {
+    "mode": 420,
+    "base64": "5ZCI5oiQ5pyq5bu65qGj6aG555uuCg=="
+   }
+  }
+ },
+ "desk": {
+  "state": {
+   "assets": [
+    {
+     "id": "001414a7-8851-4b2f-8813-7519bf114bfc",
+     "type": "Rule",
+     "demo": false,
+     "favorite": false,
+     "archived": false,
+     "createdAt": "2026-12-12T04:06:11.211Z",
+     "versions": [
+      {
+       "id": "9e2bbf63-a810-41a9-8a2a-6a95ef78dae6",
+       "at": "2026-12-12T04:06:11.211Z",
+       "title": "合成规则甲",
+       "description": "",
+       "content": "## 甲\n先核对。\n",
+       "tags": [],
+       "files": [],
+       "source": "个人创建"
+      }
+     ]
+    },
+    {
+     "id": "2d0254b1-e361-438c-9035-2583d344f396",
+     "type": "Prompt",
+     "demo": false,
+     "favorite": false,
+     "archived": false,
+     "createdAt": "2026-12-12T04:06:11.211Z",
+     "versions": [
+      {
+       "id": "13d76d67-2977-4375-9be2-b7aadcaf8fd8",
+       "at": "2026-12-12T04:06:11.211Z",
+       "title": "合成提示词乙",
+       "description": "",
+       "content": "第一版",
+       "tags": [],
+       "files": [],
+       "source": "个人创建"
+      },
+      {
+       "id": "31aee313-2410-4bb1-8e79-6ad8d143c521",
+       "at": "2026-12-12T04:06:11.211Z",
+       "title": "合成提示词乙",
+       "description": "",
+       "content": "第二版",
+       "tags": [],
+       "files": [],
+       "source": "个人创建"
+      }
+     ]
+    },
+    {
+     "id": "3ba733ba-54f9-4497-91e6-aa0ae1df5ce1",
+     "type": "Prompt",
+     "demo": false,
+     "favorite": false,
+     "archived": true,
+     "createdAt": "2026-12-12T04:06:11.211Z",
+     "versions": [
+      {
+       "id": "1b06e729-1878-4423-912e-be1829641289",
+       "at": "2026-12-12T04:06:11.211Z",
+       "title": "合成已归档",
+       "description": "",
+       "content": "归档",
+       "tags": [],
+       "files": [],
+       "source": "个人创建"
+      }
+     ]
+    },
+    {
+     "id": "97904872-8d4b-4516-9bf1-fa450b4e2a0d",
+     "type": "Skill",
+     "demo": true,
+     "favorite": true,
+     "archived": false,
+     "createdAt": "2026-12-12T04:06:11.211Z",
+     "versions": [
+      {
+       "id": "2c348ca0-cfc1-43ea-bbd5-dddac9f5d68e",
+       "at": "2026-12-12T04:06:11.211Z",
+       "title": "设计的最后一公里",
+       "description": "从排版到微交互，把「能用」打磨成「好用」。",
+       "content": "# 设计的最后一公里\n\n适用：已完成初稿的产品界面。\n\n1. 确认页面唯一主任务。\n2. 检查字体层级、留白、对齐和状态对比度。\n3. 验证键盘操作、窄屏和异常路径。\n4. 交付具体问题清单和截图证据。",
+       "tags": [
+        "设计",
+        "质量检查"
+       ],
+       "files": [
+        {
+         "path": "SKILL.md",
+         "data": "# 设计的最后一公里\n\n检查排版、留白、对齐、键盘、窄屏和异常路径。\n输出问题清单和截图证据。",
+         "text": true
+        }
+       ],
+       "source": "工作台演示资产"
+      }
+     ],
+     "cover": 0
+    },
+    {
+     "id": "d5992ed5-b4f6-4c7e-90fa-94c5340a6bb0",
+     "type": "Prompt",
+     "demo": true,
+     "favorite": true,
+     "archived": false,
+     "createdAt": "2026-12-12T04:06:11.211Z",
+     "versions": [
+      {
+       "id": "a47d1218-5179-47c4-b575-e6cb45aecc43",
+       "at": "2026-12-12T04:06:11.211Z",
+       "title": "把模糊想法，变成清晰问题",
+       "description": "不急着给答案。先找到真正要解决的那个问题。",
+       "content": "请帮我梳理以下想法。先区分事实、判断与假设，再明确真实目标、当前差距、关键约束和需要验证的问题。不要直接跳到方案；如果信息不足，集中提出会改变方向的关键问题。\n\n我的想法：\n[在这里补充背景]",
+       "tags": [
+        "思考",
+        "问题定义"
+       ],
+       "files": [],
+       "source": "工作台演示资产"
+      }
+     ],
+     "cover": 1
+    },
+    {
+     "id": "2f72d8ca-afa5-47f8-a265-7047310afa5a",
+     "type": "Workflow",
+     "demo": true,
+     "favorite": false,
+     "archived": false,
+     "createdAt": "2026-12-12T04:06:11.211Z",
+     "versions": [
+      {
+       "id": "a71d7492-7da9-41c6-aeb3-3e00176fb2b7",
+       "at": "2026-12-12T04:06:11.211Z",
+       "title": "从灵感到上线",
+       "description": "让一次网站创作，有起点、有判断，也有交付标准。",
+       "content": "## 输入\n目标用户、核心任务、内容材料、约束。\n\n## 过程\n1. 定义最小交付与验收标准\n2. 设计关键页面并确认方向\n3. 实现主路径\n4. 测试空态、错误态、移动端和键盘\n5. 人工验收后决定是否部署\n\n## 输出\n可运行网站、测试证据、使用说明。\n\n## 边界\n部署、付费和外部数据写入需要单独授权。",
+       "tags": [
+        "开发",
+        "网站"
+       ],
+       "files": [],
+       "source": "工作台演示资产"
+      }
+     ],
+     "cover": 2
+    },
+    {
+     "id": "f0f7fa31-0320-4813-851c-893d9d2b48b5",
+     "type": "Prompt",
+     "demo": true,
+     "favorite": false,
+     "archived": false,
+     "createdAt": "2026-12-12T04:06:11.211Z",
+     "versions": [
+      {
+       "id": "f553cb51-f373-43bf-a806-bc47caaa3c19",
+       "at": "2026-12-12T04:06:11.211Z",
+       "title": "一次真正有用的复盘",
+       "description": "还原判断如何变化，让一次经历成为下次的依据。",
+       "content": "请依据真实材料复盘，不补造事实。按起点认知、发生的事实、偏差、认知变化、当前判断、下一步整理。区分稳定机制与仅适用于当时情境的策略，标明证据不足的部分。",
+       "tags": [
+        "复盘",
+        "知识沉淀"
+       ],
+       "files": [],
+       "source": "工作台演示资产"
+      }
+     ],
+     "cover": 3
+    },
+    {
+     "id": "be6665d2-4f0b-4dae-a8eb-ce2b628d5bce",
+     "type": "Skill",
+     "demo": true,
+     "favorite": false,
+     "archived": false,
+     "createdAt": "2026-12-12T04:06:11.211Z",
+     "versions": [
+      {
+       "id": "8260751a-99af-4366-87d0-ef0de3b8763e",
+       "at": "2026-12-12T04:06:11.211Z",
+       "title": "有依据的深度研究",
+       "description": "从问题出发，核对来源，保留不确定性。",
+       "content": "# 有依据的深度研究\n\n先定义需要消除的不确定性，再优先查找一手资料。区分来源事实与分析推断，交叉核对关键结论。交付来源、限制与下一步。",
+       "tags": [
+        "研究",
+        "证据"
+       ],
+       "files": [
+        {
+         "path": "SKILL.md",
+         "data": "# 有依据的深度研究\n\n定义问题，寻找一手来源，区分事实与推断，交叉核对结论，保留限制。",
+         "text": true
+        }
+       ],
+       "source": "工作台演示资产"
+      }
+     ],
+     "cover": 4
+    },
+    {
+     "id": "b949ec98-0868-464b-af66-7a9d5584476b",
+     "type": "Workflow",
+     "demo": true,
+     "favorite": false,
+     "archived": false,
+     "createdAt": "2026-12-12T04:06:11.211Z",
+     "versions": [
+      {
+       "id": "d94a551b-2ed0-4210-ac30-5fe812b062ab",
+       "at": "2026-12-12T04:06:11.211Z",
+       "title": "把经验，留在知识里",
+       "description": "原始资料 → 综合提炼 → 人工确认 → 可复用知识。",
+       "content": "## 输入\n会议记录、项目复盘或日常想法。\n\n## 流程\n1. 原始资料保留不动\n2. 关联已有主题并整理证据\n3. 标记新结论、冲突与适用边界\n4. 生成知识候选\n5. 经本人确认后写入正式知识\n\n## 禁止\n不要将收藏观点当作本人观点；未经确认不晋升正式知识。",
+       "tags": [
+        "知识沉淀",
+        "Obsidian"
+       ],
+       "files": [],
+       "source": "工作台演示资产"
+      }
+     ],
+     "cover": 5
+    }
+   ],
+   "notes": [
+    {
+     "id": "note-a",
+     "at": "2026-11-02T08:00:00.000Z",
+     "text": "合成需求便签"
+    },
+    {
+     "id": "note-b",
+     "at": "2026-11-02T08:01:00.000Z",
+     "text": "另一条便签"
+    }
+   ],
+   "collabRunSettings": [],
+   "projects": [],
+   "agents": [],
+   "references": [],
+   "night": {
+    "time": "23:00",
+    "end": "07:00",
+    "budget": "20",
+    "task": "",
+    "enabled": false
+   },
+   "nightV2": {
+    "schema": "night-v2",
+    "revision": 0,
+    "chips": [
+     {
+      "id": "learn",
+      "kind": "chip",
+      "origin": "builtin",
+      "code": "C-01",
+      "name": "深度学习",
+      "color": "violet",
+      "icon": "learn",
+      "output": "report",
+      "canEditCode": false,
+      "network": "readonly",
+      "brake": {
+       "maxRounds": 4,
+       "maxMinutes": 45
+      },
+      "executor": "claude",
+      "reviewer": null,
+      "templatePrompt": "围绕{主题}做深度学习：先写现有理解与三个待验证问题；按顺序记录高质量来源、获得的事实和理解修正；关键洞见至少两个来源交叉印证，否则标待证；结合{项目}给出学习、项目、认知三方面建议。只读网页，不登录或提交表单，不读真实 Vault。",
+      "templateRevision": 1,
+      "acceptance": [
+       "至少五个有链接的高质量来源",
+       "每条关键洞见至少两个来源印证，否则标待证",
+       "学习、项目、认知三类建议各至少一条"
+      ],
+      "templateHistory": [
+       {
+        "revision": 1,
+        "at": null,
+        "prompt": "围绕{主题}做深度学习：先写现有理解与三个待验证问题；按顺序记录高质量来源、获得的事实和理解修正；关键洞见至少两个来源交叉印证，否则标待证；结合{项目}给出学习、项目、认知三方面建议。只读网页，不登录或提交表单，不读真实 Vault。",
+        "snapshot": {
+         "name": "深度学习",
+         "color": "violet",
+         "icon": "learn",
+         "output": "report",
+         "canEditCode": false,
+         "network": "readonly",
+         "brake": {
+          "maxRounds": 4,
+          "maxMinutes": 45
+         },
+         "executor": "claude",
+         "reviewer": null,
+         "templatePrompt": "围绕{主题}做深度学习：先写现有理解与三个待验证问题；按顺序记录高质量来源、获得的事实和理解修正；关键洞见至少两个来源交叉印证，否则标待证；结合{项目}给出学习、项目、认知三方面建议。只读网页，不登录或提交表单，不读真实 Vault。",
+         "acceptance": [
+          "至少五个有链接的高质量来源",
+          "每条关键洞见至少两个来源印证，否则标待证",
+          "学习、项目、认知三类建议各至少一条"
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "id": "push",
+      "kind": "chip",
+      "origin": "builtin",
+      "code": "C-02",
+      "name": "继续跑项目",
+      "color": "orange",
+      "icon": "push",
+      "output": "branch",
+      "canEditCode": true,
+      "network": "off",
+      "brake": {
+       "maxRounds": 12,
+       "maxMinutes": 180
+      },
+      "executor": "codex",
+      "reviewer": "claude",
+      "templatePrompt": "在独立 worktree 继续推进{项目}的明确目标。每轮小步修改并运行相关测试与构建，按验收逐条留证据；受阻记录首败和下一步。从不推送、安装依赖、合并主线或修改主目录 CURRENT。",
+      "templateRevision": 1,
+      "acceptance": [
+       "目标验收逐条有测试或可回读证据",
+       "保留变更文件、轮次和最后绿提交",
+       "给出与 main 的冲突检查结果"
+      ],
+      "templateHistory": [
+       {
+        "revision": 1,
+        "at": null,
+        "prompt": "在独立 worktree 继续推进{项目}的明确目标。每轮小步修改并运行相关测试与构建，按验收逐条留证据；受阻记录首败和下一步。从不推送、安装依赖、合并主线或修改主目录 CURRENT。",
+        "snapshot": {
+         "name": "继续跑项目",
+         "color": "orange",
+         "icon": "push",
+         "output": "branch",
+         "canEditCode": true,
+         "network": "off",
+         "brake": {
+          "maxRounds": 12,
+          "maxMinutes": 180
+         },
+         "executor": "codex",
+         "reviewer": "claude",
+         "templatePrompt": "在独立 worktree 继续推进{项目}的明确目标。每轮小步修改并运行相关测试与构建，按验收逐条留证据；受阻记录首败和下一步。从不推送、安装依赖、合并主线或修改主目录 CURRENT。",
+         "acceptance": [
+          "目标验收逐条有测试或可回读证据",
+          "保留变更文件、轮次和最后绿提交",
+          "给出与 main 的冲突检查结果"
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "id": "test",
+      "kind": "chip",
+      "origin": "builtin",
+      "code": "C-03",
+      "name": "测试白天功能",
+      "color": "cyan",
+      "icon": "test",
+      "output": "report",
+      "canEditCode": true,
+      "network": "off",
+      "brake": {
+       "maxRounds": 4,
+       "maxMinutes": 45
+      },
+      "executor": "codex",
+      "reviewer": null,
+      "templatePrompt": "对{项目}指定的白天功能做合成和隔离测试。先明确期望与失败路径，再运行用例；缺陷需保存复现、期望、实际、证据和可能原因；新增测试只提交本地独立分支。",
+      "templateRevision": 1,
+      "acceptance": [
+       "列出运行的用例及结果",
+       "缺陷逐条有复现与证据",
+       "记录新增测试及其运行结果"
+      ],
+      "templateHistory": [
+       {
+        "revision": 1,
+        "at": null,
+        "prompt": "对{项目}指定的白天功能做合成和隔离测试。先明确期望与失败路径，再运行用例；缺陷需保存复现、期望、实际、证据和可能原因；新增测试只提交本地独立分支。",
+        "snapshot": {
+         "name": "测试白天功能",
+         "color": "cyan",
+         "icon": "test",
+         "output": "report",
+         "canEditCode": true,
+         "network": "off",
+         "brake": {
+          "maxRounds": 4,
+          "maxMinutes": 45
+         },
+         "executor": "codex",
+         "reviewer": null,
+         "templatePrompt": "对{项目}指定的白天功能做合成和隔离测试。先明确期望与失败路径，再运行用例；缺陷需保存复现、期望、实际、证据和可能原因；新增测试只提交本地独立分支。",
+         "acceptance": [
+          "列出运行的用例及结果",
+          "缺陷逐条有复现与证据",
+          "记录新增测试及其运行结果"
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "id": "review",
+      "kind": "chip",
+      "origin": "builtin",
+      "code": "C-04",
+      "name": "代码审查",
+      "color": "pink",
+      "icon": "review",
+      "output": "list",
+      "canEditCode": false,
+      "network": "off",
+      "brake": {
+       "maxRounds": 4,
+       "maxMinutes": 45
+      },
+      "executor": "claude",
+      "reviewer": "codex",
+      "templatePrompt": "只读审查{项目}指定范围，按风险列出位置、证据、影响和验证方法；未经证据支持的不宣称缺陷。另一 Agent 复核重要发现。",
+      "templateRevision": 1,
+      "acceptance": [
+       "每条风险附文件位置或复现证据",
+       "重要发现经另一 Agent 复核",
+       "区分确认缺陷与待验证疑点"
+      ],
+      "templateHistory": [
+       {
+        "revision": 1,
+        "at": null,
+        "prompt": "只读审查{项目}指定范围，按风险列出位置、证据、影响和验证方法；未经证据支持的不宣称缺陷。另一 Agent 复核重要发现。",
+        "snapshot": {
+         "name": "代码审查",
+         "color": "pink",
+         "icon": "review",
+         "output": "list",
+         "canEditCode": false,
+         "network": "off",
+         "brake": {
+          "maxRounds": 4,
+          "maxMinutes": 45
+         },
+         "executor": "claude",
+         "reviewer": "codex",
+         "templatePrompt": "只读审查{项目}指定范围，按风险列出位置、证据、影响和验证方法；未经证据支持的不宣称缺陷。另一 Agent 复核重要发现。",
+         "acceptance": [
+          "每条风险附文件位置或复现证据",
+          "重要发现经另一 Agent 复核",
+          "区分确认缺陷与待验证疑点"
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "id": "deps",
+      "kind": "chip",
+      "origin": "builtin",
+      "code": "C-05",
+      "name": "依赖巡检",
+      "color": "yellow",
+      "icon": "deps",
+      "output": "list",
+      "canEditCode": false,
+      "network": "readonly",
+      "brake": {
+       "maxRounds": 4,
+       "maxMinutes": 20
+      },
+      "executor": "codex",
+      "reviewer": null,
+      "templatePrompt": "只读检查{项目}已有依赖与公开安全通告，列出版本、来源、适用范围和证据。只报告，不升级或安装。",
+      "templateRevision": 1,
+      "acceptance": [
+       "每条通告附来源与受影响版本",
+       "区分已确认适用与待核实",
+       "不更改依赖或锁文件"
+      ],
+      "templateHistory": [
+       {
+        "revision": 1,
+        "at": null,
+        "prompt": "只读检查{项目}已有依赖与公开安全通告，列出版本、来源、适用范围和证据。只报告，不升级或安装。",
+        "snapshot": {
+         "name": "依赖巡检",
+         "color": "yellow",
+         "icon": "deps",
+         "output": "list",
+         "canEditCode": false,
+         "network": "readonly",
+         "brake": {
+          "maxRounds": 4,
+          "maxMinutes": 20
+         },
+         "executor": "codex",
+         "reviewer": null,
+         "templatePrompt": "只读检查{项目}已有依赖与公开安全通告，列出版本、来源、适用范围和证据。只报告，不升级或安装。",
+         "acceptance": [
+          "每条通告附来源与受影响版本",
+          "区分已确认适用与待核实",
+          "不更改依赖或锁文件"
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "id": "brief",
+      "kind": "chip",
+      "origin": "builtin",
+      "code": "C-06",
+      "name": "明日简报",
+      "color": "mint",
+      "icon": "brief",
+      "output": "brief",
+      "canEditCode": false,
+      "network": "off",
+      "brake": {
+       "maxRounds": 4,
+       "maxMinutes": 10
+      },
+      "executor": "claude",
+      "reviewer": null,
+      "templatePrompt": "依据工作台已有资料，形成一页明日简报：已完成、未决、明日优先事项与证据指针。只读已有资料，不替用户作批准或对外发送。",
+      "templateRevision": 1,
+      "acceptance": [
+       "一页内列出明日优先事项",
+       "每个关键结论有已有资料指针",
+       "明确未决项和责任人"
+      ],
+      "templateHistory": [
+       {
+        "revision": 1,
+        "at": null,
+        "prompt": "依据工作台已有资料，形成一页明日简报：已完成、未决、明日优先事项与证据指针。只读已有资料，不替用户作批准或对外发送。",
+        "snapshot": {
+         "name": "明日简报",
+         "color": "mint",
+         "icon": "brief",
+         "output": "brief",
+         "canEditCode": false,
+         "network": "off",
+         "brake": {
+          "maxRounds": 4,
+          "maxMinutes": 10
+         },
+         "executor": "claude",
+         "reviewer": null,
+         "templatePrompt": "依据工作台已有资料，形成一页明日简报：已完成、未决、明日优先事项与证据指针。只读已有资料，不替用户作批准或对外发送。",
+         "acceptance": [
+          "一页内列出明日优先事项",
+          "每个关键结论有已有资料指针",
+          "明确未决项和责任人"
+         ]
+        }
+       }
+      ]
+     }
+    ],
+    "slots": [],
+    "window": {
+     "start": "23:00",
+     "end": "07:00"
+    },
+    "supplementArchive": [],
+    "approval": null
+   },
+   "model": {
+    "provider": "",
+    "model": "",
+    "endpoint": ""
+   },
+   "revision": 11,
+   "connections": {
+    "roots": [],
+    "agents": [],
+    "github": {
+     "status": "not_connected",
+     "login": "",
+     "message": "",
+     "at": ""
+    },
+    "errors": [],
+    "truncated": false,
+    "projectScannedAt": "2026-11-01T00:00:00.000Z",
+    "agentScannedAt": "",
+    "projects": [
+     {
+      "id": "desk-one",
+      "name": "合成推进项目一",
+      "kind": "Node",
+      "localPaths": [],
+      "active": true,
+      "locations": [],
+      "repoKey": "",
+      "identityConflict": false
+     },
+     {
+      "id": "desk-two",
+      "name": "合成推进项目二",
+      "kind": "Node",
+      "localPaths": [],
+      "active": true,
+      "locations": [],
+      "repoKey": "",
+      "identityConflict": false
+     },
+     {
+      "id": "desk-three",
+      "name": "合成未推进项目",
+      "kind": "Node",
+      "localPaths": [],
+      "active": false,
+      "locations": [],
+      "repoKey": "",
+      "identityConflict": false
+     }
+    ]
+   },
+   "projectDesk": [
+    {
+     "projectId": "desk-one",
+     "inbox": [
+      {
+       "kind": "note",
+       "id": "note-a",
+       "at": "2026-11-03T08:01:00.000Z"
+      },
+      {
+       "kind": "collection",
+       "id": "clip-1",
+       "at": "2026-11-03T08:02:00.000Z"
+      },
+      {
+       "kind": "note",
+       "id": "note-b",
+       "at": "2026-11-03T08:03:00.000Z"
+      }
+     ],
+     "loadout": [
+      {
+       "assetId": "001414a7-8851-4b2f-8813-7519bf114bfc",
+       "versionId": "9e2bbf63-a810-41a9-8a2a-6a95ef78dae6",
+       "at": "2026-11-03T08:04:00.000Z"
+      },
+      {
+       "assetId": "2d0254b1-e361-438c-9035-2583d344f396",
+       "versionId": "13d76d67-2977-4375-9be2-b7aadcaf8fd8",
+       "at": "2026-11-03T08:05:00.000Z"
+      }
+     ],
+     "next": {
+      "text": "把合成书架筛选做完",
+      "at": "2026-11-03T08:06:00.000Z"
+     }
+    },
+    {
+     "projectId": "desk-two",
+     "inbox": [
+      {
+       "kind": "collection",
+       "id": "clip-2",
+       "at": "2026-11-03T08:08:00.000Z"
+      }
+     ],
+     "loadout": [
+      {
+       "assetId": "2d0254b1-e361-438c-9035-2583d344f396",
+       "versionId": "31aee313-2410-4bb1-8e79-6ad8d143c521",
+       "at": "2026-11-03T08:07:00.000Z"
+      }
+     ],
+     "next": {
+      "text": "合成项目二的下一步",
+      "at": "2026-11-03T08:09:00.000Z"
+     }
+    }
+   ]
+  }
+ },
+ "relayHome": {
+  ".claude/projects/-fixture-relay-project/claude-recent.jsonl": "{\"timestamp\":\"2026-12-10T04:00:00.000Z\",\"uuid\":\"u1\",\"parentUuid\":null,\"type\":\"user\",\"cwd\":\"/fixture/relay-project\",\"message\":{\"role\":\"user\",\"content\":\"合成接力：整理书架筛选的需求\"}}\n{\"timestamp\":\"2026-12-10T04:00:00.000Z\",\"uuid\":\"a1\",\"parentUuid\":\"u1\",\"type\":\"assistant\",\"cwd\":\"/fixture/relay-project\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"先确认筛选维度：作者、年份。\"},{\"type\":\"thinking\",\"thinking\":\"PRIVATE\"}]}}\n{\"timestamp\":\"2026-12-10T04:00:00.000Z\",\"uuid\":\"u2\",\"parentUuid\":\"a1\",\"type\":\"user\",\"cwd\":\"/fixture/relay-project\",\"message\":{\"role\":\"user\",\"content\":\"再加上标签，api_key=fixture-secret-0000000000 不要外传\"}}\n{\"timestamp\":\"2026-12-10T04:00:00.000Z\",\"uuid\":\"a2\",\"parentUuid\":\"u2\",\"type\":\"assistant\",\"cwd\":\"/fixture/relay-project\",\"message\":{\"role\":\"assistant\",\"content\":\"已记下标签筛选；下一步写测试。\"}}\n",
+  ".claude/projects/-fixture-relay-project/claude-compacted.jsonl": "{\"timestamp\":\"2026-12-10T04:00:00.000Z\",\"uuid\":\"s1\",\"parentUuid\":null,\"type\":\"user\",\"cwd\":\"/fixture/relay-project\",\"message\":{\"role\":\"user\",\"content\":\"压缩摘要：已改成方案 B，预算 7200 元\"},\"isCompactSummary\":true}\n{\"timestamp\":\"2026-12-10T04:00:00.000Z\",\"uuid\":\"u3\",\"parentUuid\":\"s1\",\"type\":\"user\",\"cwd\":\"/fixture/relay-project\",\"message\":{\"role\":\"user\",\"content\":\"继续按方案 B 推进\"}}\n{\"timestamp\":\"2026-12-10T04:00:00.000Z\",\"uuid\":\"a3\",\"parentUuid\":\"u3\",\"type\":\"assistant\",\"cwd\":\"/fixture/relay-project\",\"message\":{\"role\":\"assistant\",\"content\":\"好的，继续方案 B。\"}}\n",
+  ".claude/projects/-fixture-relay-project/claude-old.jsonl": "{\"timestamp\":\"2026-11-20T04:00:00.000Z\",\"uuid\":\"o1\",\"parentUuid\":null,\"type\":\"user\",\"cwd\":\"/fixture/relay-project\",\"message\":{\"role\":\"user\",\"content\":\"很早以前的合成会话\"}}\n{\"timestamp\":\"2026-11-20T04:00:00.000Z\",\"uuid\":\"o2\",\"parentUuid\":\"o1\",\"type\":\"assistant\",\"cwd\":\"/fixture/relay-project\",\"message\":{\"role\":\"assistant\",\"content\":\"早期回复\"}}\n",
+  ".codex/sessions/2026/12/10/rollout-fixture.jsonl": "{\"timestamp\":\"2026-12-10T04:00:00.000Z\",\"type\":\"session_meta\",\"payload\":{\"cwd\":\"/fixture/codex-project\",\"history_mode\":\"full\"}}\n{\"timestamp\":\"2026-12-10T04:00:00.000Z\",\"type\":\"response_item\",\"payload\":{\"type\":\"message\",\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"合成 Codex 会话：修复导出按钮\"}]}}\n{\"timestamp\":\"2026-12-10T04:00:00.000Z\",\"type\":\"response_item\",\"payload\":{\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"导出按钮已修复，补了回归测试。\"}]}}\n",
+  ".codex/sessions/2026/12/10/rollout-damaged.jsonl": "{\"timestamp\":\"2026-12-10T04:00:00.000Z\",\"type\":\"response_item\",\n"
+ },
+ "calendar": {
+  "access": {
+   "calendar": "authorized",
+   "reminders": "authorized"
+  },
+  "events": [
+   {
+    "id": "evt-2",
+    "calendar": "工作台",
+    "workbench": true,
+    "title": "合成规划块乙",
+    "start": "2026-12-08T03:00:00.000Z",
+    "end": "2026-12-08T04:00:00.000Z",
+    "allDay": false,
+    "modified": "2026-12-01T00:00:00.000Z",
+    "notes": "合成备注"
+   },
+   {
+    "id": "evt-1",
+    "calendar": "个人",
+    "workbench": false,
+    "title": "合成会议甲",
+    "start": "2026-12-07T01:00:00.000Z",
+    "end": "2026-12-07T02:00:00.000Z",
+    "allDay": false,
+    "modified": null
+   },
+   {
+    "id": "evt-3",
+    "calendar": "工作台",
+    "workbench": true,
+    "title": "合成全天",
+    "start": "2026-12-09T00:00:00.000Z",
+    "end": "2026-12-10T00:00:00.000Z",
+    "allDay": true,
+    "modified": "2026-12-01T00:00:00.000Z",
+    "notesOverflow": true
+   }
+  ],
+  "reminders": [
+   {
+    "id": "rem-1",
+    "title": "合成待办甲",
+    "completed": false,
+    "due": "2026-12-08T09:00:00.000Z",
+    "dueHasTime": true,
+    "modified": "2026-12-01T00:00:00.000Z"
+   },
+   {
+    "id": "rem-2",
+    "title": "合成待办乙",
+    "completed": true,
+    "due": null,
+    "modified": null
+   }
+  ]
+ }
+}

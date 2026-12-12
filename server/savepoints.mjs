@@ -1,17 +1,9 @@
+// 存档点（只读部分）：列提交、看详情与对比、读项目交接、核对旧操作的结果。
+// 创建存档点（preview / confirm）已于 2026-11-20 下线，实现随 #170 删除；旧的操作记录照旧能查询、核对并收尾。
 import { identityOptions } from "./directory-identity.mjs";
-import { randomUUID } from "node:crypto";
 import { join } from "node:path";
-import {
-  lstat,
-  open,
-  mkdir,
-  unlink,
-  writeFile,
-  readdir,
-  realpath,
-} from "node:fs/promises";
-import { constants } from "node:fs";
-import { failure, digest } from "./repository.mjs";
+import { lstat, readdir, realpath } from "node:fs/promises";
+import { failure } from "./repository.mjs";
 import {
   projectDirectory,
   assertDirectoryConfirmed,
@@ -24,7 +16,6 @@ import {
   createSavepointGit,
   inspectGit,
   repositorySafety,
-  candidateFile,
   parseNumstat,
   parseCommits,
   DEFAULT_IGNORE,
@@ -105,11 +96,8 @@ export function createSavepoints(
     clock = () => Date.now(),
     run = createSavepointGit(),
     gh = createGhRunner(),
-    afterCommit = async () => {},
   } = {},
 ) {
-  const previews = new Map(),
-    locks = new Set();
   const journalPromise = realpath(repository.directory).then((dir) =>
     createConfigJournal(dir, {
       folder: "savepoint-operations",
@@ -141,7 +129,7 @@ export function createSavepoints(
     ]),
   );
   const journal = Object.fromEntries(
-    ["get", "list", "prepare", "complete"].map((k) => [
+    ["get", "list", "complete"].map((k) => [
       k,
       async (...args) => (await journalPromise)[k](...args),
     ]),
@@ -531,326 +519,6 @@ export function createSavepoints(
       const c = await readCurrentFile(ctx.root, path);
       if (c.state !== "read" || c.truncated) throw failure("交接读取不完整");
       return { path, text: filterRelayText(c.text).text };
-    },
-    async preview(input) {
-      if (
-        !exact(input, ["projectId", "root", "mode"]) ||
-        !["commit", "init"].includes(input.mode)
-      )
-        throw failure("预览请求无效");
-      const ctx = await context(input, true);
-      if (ctx.cloud) throw failure("云端项目只读");
-      if (await blocked(ctx.project.id))
-        throw failure("上次结果未知，先查询结果", 409);
-      const g = await inspectGit(ctx.root, run);
-      if (g.reason) throw failure(g.reason, 409);
-      if ((input.mode === "init") !== (g.state === "nogit"))
-        throw failure("项目存档状态已变化，请重新读取", 409);
-      await run(ctx.root, ["var", "GIT_AUTHOR_IDENT"]);
-      const id = randomUUID(),
-        expires = new Date(
-          new Date(clock()).getTime() + 10 * 60000,
-        ).toISOString(),
-        message = g.current.fields?.stateId
-          ? [
-              g.current.fields.stateId,
-              g.current.task || g.current.fields.next || "项目进度",
-            ]
-              .join(" · ")
-              .slice(0, 280)
-          : clockValue(clock).slice(0, 10) +
-            " · " +
-            g.directories
-              .map((d) => d.name)
-              .slice(0, 3)
-              .join("、");
-      const plan = {
-        id,
-        expires,
-        projectId: ctx.project.id,
-        root: ctx.root,
-        dir: ctx.dir.stamp,
-        revision: ctx.state.revision,
-        mode: input.mode,
-        g,
-      };
-      previews.set(id, plan);
-      return {
-        id,
-        expires,
-        mode: input.mode,
-        files: g.files,
-        message,
-        defaultIgnore: input.mode === "init" ? DEFAULT_IGNORE : null,
-      };
-    },
-    async confirm(input) {
-      if (
-        !exact(input, ["id", "files", "message", "confirmed"]) ||
-        !UUID.test(input.id) ||
-        input.confirmed !== true ||
-        !validMessage(input.message) ||
-        !Array.isArray(input.files) ||
-        !input.files.length ||
-        input.files.length > 1000 ||
-        new Set(input.files).size !== input.files.length ||
-        !input.files.every(safePath)
-      )
-        throw failure("请确认有效说明与所选文件");
-      const existing = await journal.get(input.id);
-      if (existing) return api.query({ id: input.id });
-      const p = previews.get(input.id);
-      if (!p || Date.parse(p.expires) <= new Date(clock()).getTime())
-        throw failure("预览已过期，请重新预览", 409);
-      if (locks.has(p.projectId))
-        throw failure("此项目已有存档操作在进行", 409);
-      locks.add(p.projectId);
-      const heldLocks = [];
-      try {
-        const lockDir = join(repository.directory, "savepoint-locks");
-        try {
-          await mkdir(lockDir, { mode: 0o700 });
-        } catch (e) {
-          if (e.code !== "EEXIST") throw e;
-        }
-        const s = await lstat(lockDir);
-        if (!s.isDirectory() || s.isSymbolicLink() || s.mode & 0o077)
-          throw failure("存档锁目录无效", 503);
-        // Both the registered project and its canonical directory are exclusive.
-        // Stable ordering also covers aliases registered as different projects.
-        const lockNames = ["project-" + digest(p.projectId), "root-" + digest(p.root)].sort();
-        for (const name of lockNames) {
-          const path = join(lockDir, name + ".lock");
-          try {
-            const handle = await open(path, "wx", 0o600);
-            const held = { path, handle };
-            heldLocks.push(held);
-            held.info = await handle.stat();
-          } catch (e) {
-            if (e.code === "EEXIST")
-              throw failure("此项目存在另一个存档锁，请先核对运行状态", 409);
-            throw e;
-          }
-        }
-        const check = async () => {
-          const ctx = await context(p, true);
-          if (ctx.state.revision !== p.revision || ctx.dir.stamp !== p.dir)
-            throw failure("项目登记或身份已变化，请重新预览", 409);
-          return ctx;
-        };
-        await check();
-        if (await blocked(p.projectId))
-          throw failure("上次结果未知，先查询结果", 409);
-        const g = await inspectGit(p.root, run);
-        if (g.fingerprint !== p.g.fingerprint || g.reason)
-          throw failure("工作区或Git状态已变化，请重新预览", 409);
-        if (g.files.some((f) => f.generated && !input.files.includes(f.path)))
-          throw failure("开启存档须包含新建的默认忽略规则");
-        const selected = input.files.map((path) =>
-          g.files.find((f) => f.path === path),
-        );
-        if (selected.some((f) => !f || f.blocked))
-          throw failure("所选文件不在安全预览范围内", 409);
-        // First commits cannot retain unrelated staged entries: make that unsupported case explicit.
-        if (
-          !g.head &&
-          g.staged &&
-          g.staged
-            .split("\0")
-            .filter(Boolean)
-            .some((x) => !input.files.includes(x.split("\t").at(-1)))
-        )
-          throw failure("首提交含未选的暂存项，请先交给Agent整理", 409);
-        const tree = [];
-        for (const f of selected) {
-          const live = f.generated
-            ? {
-                fingerprint: f.fingerprint,
-                content: Buffer.from(DEFAULT_IGNORE),
-                mode: "100644",
-              }
-            : await candidateFile(p.root, f.path);
-          if (live.fingerprint !== f.fingerprint || live.blocked)
-            throw failure("所选文件已变化，请重新预览", 409);
-          tree.push({
-            path: f.path,
-            hash: live.deleted
-              ? null
-              : (
-                  await run(
-                    p.root,
-                    ["hash-object", "--path=" + f.path, "--stdin"],
-                    { input: live.content },
-                  )
-                ).trim(),
-            mode: live.deleted ? null : live.mode,
-          });
-        }
-        const record = {
-          schema: 1,
-          id: p.id,
-          projectId: p.projectId,
-          root: p.root,
-          at: clockValue(clock),
-          mode: p.mode,
-          parent: g.head || null,
-          message: input.message.trim(),
-          files: input.files,
-          tree,
-          identity: p.dir,
-          revision: p.revision,
-          outsideIndex:
-            g.staged
-              ?.split("\0")
-              .filter(Boolean)
-              .filter((x) => !input.files.includes(x.split("\t").at(-1))) || [],
-        };
-        if (Buffer.byteLength(JSON.stringify(record)) > 240 * 1024)
-          throw failure(
-            "所选清单超出安全留痕上限，请缩小所选文件后重新预览",
-            409,
-          );
-        await journal.prepare(record);
-        await check();
-        const guard = async (expected) => {
-          await check();
-          if (Date.parse(p.expires) <= new Date(clock()).getTime())
-            throw failure("预览已过期", 409);
-          const live = await inspectGit(p.root, run);
-          if (
-            live.reason ||
-            live.head !== expected.head ||
-            live.index !== expected.index ||
-            live.stamp !== expected.stamp ||
-            live.state !== expected.state ||
-            live.symbolicRef !== expected.symbolicRef
-          )
-            throw failure("写前Git状态已变化，结果待查询", 409);
-          for (const f of selected) {
-            const current = await candidateFile(p.root, f.path);
-            if (f.generated && expected.state === "nogit") {
-              if (!current.deleted) throw failure("忽略文件已出现", 409);
-            } else if (
-              f.generated
-                ? current.content?.toString() !== DEFAULT_IGNORE
-                : current.fingerprint !== f.fingerprint
-            )
-              throw failure("写前文件已变化", 409);
-          }
-          const final = await repositorySafety(p.root, run);
-          if (
-            final.reason ||
-            final.head !== expected.head ||
-            final.index !== expected.index ||
-            final.stamp !== expected.stamp ||
-            final.state !== expected.state ||
-            final.symbolicRef !== expected.symbolicRef
-          )
-            throw failure("最终写前Git状态已变化，结果待查询", 409);
-          await check();
-          if (Date.parse(p.expires) <= new Date(clock()).getTime())
-            throw failure("预览已过期", 409);
-        };
-        let expected = g;
-        if (p.mode === "init") {
-          await guard(expected);
-          await run(p.root, ["init", "--template=", "--initial-branch=main"]);
-          await check();
-          expected = await inspectGit(p.root, run);
-          try {
-            await lstat(join(p.root, ".gitignore"));
-          } catch (e) {
-            if (e.code !== "ENOENT") throw e;
-            await check();
-            if (Date.parse(p.expires) <= new Date(clock()).getTime())
-              throw failure("预览已过期", 409);
-            await writeFile(join(p.root, ".gitignore"), DEFAULT_IGNORE, {
-              flag: "wx",
-              mode: 0o644,
-            });
-          }
-          expected = await inspectGit(p.root, run);
-        }
-        for (const f of selected) {
-          const live = await candidateFile(p.root, f.path);
-          if (
-            (f.generated
-              ? live.content?.toString() !== DEFAULT_IGNORE
-              : live.fingerprint !== f.fingerprint) ||
-            live.blocked
-          )
-            throw failure("写前文件变化，结果待查询", 409);
-        }
-        await check();
-        await guard(expected);
-        await run(p.root, ["add", "-A", "--", ...input.files]);
-        await check();
-        expected = await inspectGit(p.root, run);
-        const stagedRows = expected.staged.split("\0").filter(Boolean),
-          stagedMap = new Map(
-            stagedRows.map((x) => {
-              const [meta, path] = x.split("\t");
-              return [
-                path,
-                { hash: meta.split(" ")[1], mode: meta.split(" ")[0] },
-              ];
-            }),
-          );
-        if (
-          (expected.head || null) !== (g.head || null) ||
-          JSON.stringify(
-            stagedRows.filter(
-              (x) => !input.files.includes(x.split("\t").at(-1)),
-            ),
-          ) !== JSON.stringify(record.outsideIndex) ||
-          !record.tree.every(
-            (t) =>
-              (stagedMap.get(t.path)?.hash || null) === t.hash &&
-              (!t.hash || stagedMap.get(t.path)?.mode === t.mode),
-          )
-        )
-          throw failure("暂存回读与预览不一致，结果待查询", 409);
-        for (const f of selected) {
-          const live = await candidateFile(p.root, f.path);
-          if (
-            f.generated
-              ? live.content?.toString() !== DEFAULT_IGNORE
-              : live.fingerprint !== f.fingerprint
-          )
-            throw failure("提交前文件变化，结果待查询", 409);
-        }
-        await guard(expected);
-        await run(p.root, [
-          "commit",
-          "--only",
-          "--no-gpg-sign",
-          "-m",
-          record.message,
-          "--",
-          ...input.files,
-        ]);
-        await afterCommit();
-        return { ...await api.query({ id: p.id }), newlyStarted: true };
-      } catch (e) {
-        if (await journal.get(input.id).catch(() => null))
-          return {
-            id: input.id,
-            state: "unknown",
-            newlyStarted: true,
-            reason:
-              "执行结果尚未确认；保留当前目录状态，先查询结果，不重复创建",
-          };
-        throw e;
-      } finally {
-        locks.delete(p.projectId);
-        for (const held of heldLocks.reverse()) {
-          await held.handle.close();
-          if (held.info) try {
-            const s = await lstat(held.path);
-            if (s.ino === held.info.ino && s.dev === held.info.dev) await unlink(held.path);
-          } catch {}
-        }
-      }
     },
     async query(input) {
       if (!exact(input, ["id"]) || !UUID.test(input.id))

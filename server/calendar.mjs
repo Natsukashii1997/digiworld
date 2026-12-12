@@ -1,6 +1,6 @@
 // 日历与 todo（路线 v3 5.2；产品定义 v1.2 §4.8、v1.1 §4.5；基线 D13、D38、Q31）。
-// 权威数据在 macOS 日历与提醒事项；工作台只通过本机小助手（calendar-helper.swift，EventKit）读写，
-// 只在“工作台”日历 / 提醒事项列表中新建与修改；规划块删除须确认与回读。
+// 权威数据在 macOS 日历与提醒事项；工作台只通过本机小助手（calendar-helper.swift，EventKit）只读：
+// 看权限、读一周日程与提醒事项、核对规划块是否还在。建、改、删已于 2026-11-20 下线（回 410），服务端实现随 #170 删除。
 // 非 macOS、助手不可运行、未授权时如实返回“不可用 / 未授权”，不做替代存储。
 // 注意：EventKit 部分在云端（Linux）无法验证，需本机 macOS 实测；测试注入桩 run。
 import { execFile } from "node:child_process";
@@ -136,21 +136,6 @@ export function parseHelperOutput(stdout) {
   return result;
 }
 
-// 回读核对：逐字段比较写入值与回读值；时间按时刻比较。
-export function reconcile(requested, readback) {
-  const differences = [];
-  for (const [key, want] of Object.entries(requested)) {
-    const got = readback?.[key];
-    const same = ["start", "end", "due"].includes(key)
-      ? (want ?? null) === null
-        ? (got ?? null) === null
-        : got != null && Date.parse(want) === Date.parse(got)
-      : want === got;
-    if (!same) differences.push(key);
-  }
-  return { matches: differences.length === 0, differences };
-}
-
 // ---- 本机小助手：子进程调用 ----
 async function runSwift(command, input, { timeoutMs }) {
   const bundled = existsSync(HELPER_BUNDLE);
@@ -191,45 +176,14 @@ export function createCalendarHelper({
 }
 
 // ---- 输入校验 ----
-function title(value) {
-  if (typeof value !== "string" || !value.trim()) throw fail("请写一句话");
-  const t = value.trim();
-  if (t.length > 200) throw fail("一句话不超过 200 字");
-  return t;
-}
 function when(value, label) {
   if (!isIso(value)) throw fail(`${label}无效`);
   return new Date(value).toISOString();
 }
-function span(input, { editing = false } = {}) {
-  const start = when(input?.start, "开始时间"), end = when(input?.end, "结束时间");
-  const a = new Date(start), b = new Date(end), ms = b - a;
-  if (ms <= 0) throw fail("结束时间需要晚于开始时间");
-  const explicit = Object.hasOwn(input, "allDay");
-  if (explicit && typeof input.allDay !== "boolean") throw fail("全天状态无效");
-  if (input.allDay === true) {
-    const midnight = (d) => !d.getHours() && !d.getMinutes() && !d.getSeconds() && !d.getMilliseconds();
-    const civilDay = (d) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000;
-    const days = civilDay(b) - civilDay(a);
-    if (!midnight(a) || !midnight(b) || days < 1 || days > 42)
-      throw fail("全天事件须使用本机日期边界，跨度为 1–42 天");
-  } else if (ms > (editing ? 42 : 1) * 86400000) {
-    throw fail(editing ? "规划块不超过 42 天" : "规划块不超过 24 小时");
-  }
-  return { start, end, ...(explicit ? { allDay: input.allDay } : {}) };
-}
-function version(input) {
+function blockId(input) {
   if (typeof input?.id !== "string" || !input.id || input.id.length > 512) throw fail("条目标识无效");
-  if (!(input.expectedModified === null || isIso(input.expectedModified)))
-    throw fail("缺少回读版本，请刷新后再改");
-  return { id: input.id, expectedModified: input.expectedModified };
+  return input.id;
 }
-function notes(input) {
-  if (!Object.hasOwn(input || {}, "notes")) return {};
-  if (!text(input.notes, 2000) || input.notes.includes("\0")) throw fail("备注不能超过 2000 字或包含空字符");
-  return { notes: input.notes.replace(/\r\n/g, "\n") };
-}
-
 const ACCESS_TEXT = {
   notDetermined: "尚未授权，需要你在页面上点击授权",
   denied: "已被拒绝，请在“系统设置 → 隐私与安全性”中允许",
@@ -245,7 +199,7 @@ export function createCalendar({ helper = createCalendarHelper() } = {}) {
     available: false,
     reason: error.unsupported ? error.message : `本机小助手不可用：${error.message}`,
   });
-  // 写入前确认平台与权限；这一步失败时写入尚未发出。
+  // 核对前确认平台与权限；这一步失败时还没有向日历发出查询。
   async function ready(kind) {
     let result;
     try {
@@ -256,40 +210,6 @@ export function createCalendar({ helper = createCalendarHelper() } = {}) {
     if (result.access?.[kind] !== "authorized")
       throw fail(accessReason(kind, result.access?.[kind]), 409, { operationNotStarted: true });
   }
-  // 发出写入：此后助手失败即结果未知，必须刷新核对，不能假设成功或失败。
-  async function write(command, input, kind, { unknownOnFailed = false } = {}) {
-    await ready(kind);
-    let result;
-    try {
-      result = await helper.call(command, input);
-    } catch (error) {
-      throw fail(
-        `写入结果未知：${error.message}。请刷新后核对${kind === "calendar" ? "日历" : "提醒事项"}，再决定是否重做`,
-        503,
-        { unknownResult: true },
-      );
-    }
-    if (result.ok) return result;
-    if (result.error === "conflict") return result;
-    if (result.error === "failed" && unknownOnFailed)
-      throw fail("删除结果未知：小助手未能完成独立回读。请先核对该规划块，再决定是否重做", 503, { unknownResult: true });
-    const label = kind === "calendar" ? "日历" : "提醒事项";
-    const messages = {
-      denied: accessReason(kind, result.access?.[kind] || "denied"),
-      not_found: `${label}里已找不到这条，请刷新`,
-      readonly: "只能修改“工作台”日历里的条目，其他日历只读",
-      invalid: `${label}拒绝了这次写入：${result.message || "内容无效"}`,
-      failed: `${label}写入失败：${result.message || "原因未知"}，请刷新核对`,
-    };
-    throw fail(messages[result.error], result.error === "failed" ? 502 : 409);
-  }
-  const confirmed = (check, label) =>
-    check.matches
-      ? `已写入“工作台”${label}，回读核对一致`
-      : `回读与写入不一致（${check.differences.join("、")}），已以回读为准`;
-  const conflicted = (label) =>
-    `${label}应用里已修改过这条，你的修改没有写入；已以回读为准显示最新内容`;
-
   return {
     async status() {
       if (!helper.platform.supported) return unsupported();
@@ -354,62 +274,14 @@ export function createCalendar({ helper = createCalendarHelper() } = {}) {
         return unavailable(error);
       }
     },
-    async createBlock(input) {
-      const want = { title: title(input?.title), ...span(input), ...notes(input) };
-      const result = await write("create-event", want, "calendar");
-      const check = reconcile(want, result.event);
-      return { block: result.event, check, message: confirmed(check, "日历") };
-    },
-    async updateBlock(input) {
-      const target = version(input);
-      const want = { title: title(input?.title), ...span(input, { editing: true }), ...notes(input) };
-      const result = await write("update-event", { id: target.id, ...want, expectedModified: target.expectedModified }, "calendar");
-      if (!result.ok)
-        return { conflict: true, block: result.current, message: conflicted("日历") };
-      const check = reconcile(want, result.event);
-      return { conflict: false, block: result.event, check, message: confirmed(check, "日历") };
-    },
     async checkBlock(input) {
-      const { id } = version({ id: input?.id, expectedModified: null });
+      const id = blockId(input);
       await ready("calendar");
       let result;
       try { result = await helper.call("lookup-event", { id }); }
       catch (error) { throw fail(`无法核对规划块：${error.message}`, 503); }
       if (!result.ok || typeof result.found !== "boolean") throw fail("规划块核对结果未知，请在系统日历中检查", 503);
       return { state: result.found ? "present" : "absent", block: result.event || null };
-    },
-    async deleteBlock(input) {
-      if (input?.confirmed !== true) throw fail("删除前需要二次确认");
-      const target = version(input);
-      if (target.expectedModified === null) throw fail("缺少可核对的日历版本，请刷新后再删除");
-      const result = await write("delete-event", { ...target, confirmed: true }, "calendar", { unknownOnFailed: true });
-      if (!result.ok) return { conflict: true, block: result.current || null, message: conflicted("日历") };
-      if (result.deleted !== true || result.verified !== true)
-        throw fail("删除结果未知：尚未取得独立回读", 503, { unknownResult: true });
-      return { conflict: false, deleted: true, verified: true, message: "已删除“工作台”规划块，独立回读确认不存在" };
-    },
-    async createTodo(input) {
-      const want = { title: title(input?.title) };
-      if (input?.due !== undefined && input.due !== null) want.due = when(input.due, "提醒时间");
-      const result = await write("create-reminder", want, "reminders");
-      const check = reconcile({ ...want, due: want.due ?? null }, result.reminder);
-      return { reminder: result.reminder, check, message: confirmed(check, "提醒事项列表") };
-    },
-    async updateTodo(input) {
-      const target = version(input);
-      const want = {};
-      if (input.title !== undefined) want.title = title(input.title);
-      if (input.completed !== undefined) {
-        if (typeof input.completed !== "boolean") throw fail("完成状态无效");
-        want.completed = input.completed;
-      }
-      if (input.due !== undefined) want.due = input.due === null ? null : when(input.due, "提醒时间");
-      if (!Object.keys(want).length) throw fail("没有要修改的内容");
-      const result = await write("update-reminder", { id: target.id, ...want, expectedModified: target.expectedModified }, "reminders");
-      if (!result.ok)
-        return { conflict: true, reminder: result.current, message: conflicted("提醒事项") };
-      const check = reconcile(want, result.reminder);
-      return { conflict: false, reminder: result.reminder, check, message: confirmed(check, "提醒事项列表") };
     },
   };
 }

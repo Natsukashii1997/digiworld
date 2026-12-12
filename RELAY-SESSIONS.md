@@ -1,5 +1,7 @@
 # 上下文接力 · 本机会话读取契约（UI v16 智能体群）
 
+> 部分下线：接力包（prepare）与离页清理（clear）2026-11-20 封口回 410（#111），实现 2026-12-12 删除（#170）。留下 list、history、validate、open：找会话、读可读历史、核对会话身份、打开已检测的应用（项目页「打开 Agent」在用）。接力口令的文本拼装 `src/relay-prompt.js` 未动。下文 prepare、clear 部分是历史契约，只供追溯。
+
 | 项 | 内容 |
 |---|---|
 | 制定 | Claude，2026-10-05；依据用户确认的 [智能体群页面简报](docs/design/ui-v16/briefs/01-agents.md) 与视觉稿 |

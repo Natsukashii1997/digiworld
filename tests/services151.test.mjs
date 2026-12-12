@@ -5,8 +5,6 @@ import fs from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { randomUUID,createHash } from "node:crypto";
-import { createCalendar,createCalendarHelper } from "../server/calendar.mjs";
-import { createStubHelper } from "./calendar-fixture.mjs";
 import { createProjectActivity } from "../server/project-activity.mjs";
 import { createKnowledgeTrends,buildKnowledgeTrend } from "../server/knowledge-trends.mjs";
 import { measureDataDirectory,createStorageStatus } from "../server/storage-status.mjs";
@@ -16,63 +14,12 @@ import { validateBackupRecord } from "../server/backup-records.mjs";
 
 const iso = (day,hour=0) => new Date(2026,9,day,hour).toISOString();
 const now = new Date(2026,9,4,18).getTime();
-const service = (run) => createCalendar({helper:createCalendarHelper({platform:"darwin",run})});
 async function temporary(run) {
   const original = await fs.mkdtemp(join(tmpdir(),"wb-s151-synthetic-"));
   const directory = await fs.realpath(original);
   try { return await run(directory); }
   finally { await fs.rm(directory,{recursive:true,force:true}); }
 }
-
-test("全天创建/跨日修改保留回读、版本冲突与旧 timed payload", async () => {
-  const stub = createStubHelper();
-  const cal = service(stub.run);
-  await cal.createBlock({title:"普通",start:iso(4,10),end:iso(4,11)});
-  assert.deepEqual(stub.writes()[0].input,{title:"普通",start:iso(4,10),end:iso(4,11)});
-  await assert.rejects(cal.createBlock({title:"旧上限",start:iso(4),end:iso(5,1)}),e=>e.status===400);
-  const created = await cal.createBlock({title:"全天合成",start:iso(4),end:iso(7),allDay:true});
-  assert.equal(created.check.matches,true);
-  assert.equal(created.block.allDay,true);
-  assert.equal(stub.writes().at(-1).input.allDay,true);
-  const changed = await cal.updateBlock({id:created.block.id,expectedModified:created.block.modified,
-    title:"跨日合成",start:iso(4,20),end:iso(6,8),allDay:false});
-  assert.equal(changed.check.matches,true);
-  assert.equal(changed.block.allDay,false);
-  assert.equal(changed.block.end,iso(6,8));
-  stub.external.editEvent(created.block.id,{title:"外部合成修改"});
-  const conflict = await cal.updateBlock({id:created.block.id,expectedModified:changed.block.modified,
-    title:"不应写入",start:iso(4),end:iso(5),allDay:true});
-  assert.equal(conflict.conflict,true);
-  assert.equal(conflict.block.title,"外部合成修改");
-  assert.equal(stub.store.events.find(e=>e.id===created.block.id).allDay,false);
-});
-
-test("全天边界/flag严格校验，回读 flag 漂移和写入未知不假定成功", async () => {
-  const stub = createStubHelper(); const cal = service(stub.run);
-  for (const input of [
-    {title:"非午夜",start:iso(4,1),end:iso(5),allDay:true},
-    {title:"非布尔",start:iso(4),end:iso(5),allDay:"true"},
-    {title:"超上限",start:iso(4),end:new Date(2026,10,20).toISOString(),allDay:true},
-  ]) await assert.rejects(cal.createBlock(input),e=>e.status===400);
-  assert.equal(stub.writes().length,0);
-  const drift = service(async (command,input) => {
-    const output = await stub.run(command,input);
-    if (command === "create-event") {
-      const value = JSON.parse(output.stdout); value.event.allDay = false;
-      return {stdout:JSON.stringify(value)};
-    }
-    return output;
-  });
-  const result = await drift.createBlock({title:"flag漂移",start:iso(4),end:iso(5),allDay:true});
-  assert.equal(result.check.matches,false);
-  assert.deepEqual(result.check.differences,["allDay"]);
-  const unknown = service(async (command,input) => {
-    if (command === "create-event") throw Object.assign(new Error("synthetic timeout"),{killed:true});
-    return stub.run(command,input);
-  });
-  await assert.rejects(unknown.createBlock({title:"未知",start:iso(4),end:iso(5),allDay:true}),
-    e=>e.unknownResult===true && /未知/.test(e.message));
-});
 
 test("项目活动只取全部登记项目的 Git 时刻与 CURRENT 元数据，错误不等于零", async () => temporary(async directory => {
   const current = join(directory,"CURRENT.md");

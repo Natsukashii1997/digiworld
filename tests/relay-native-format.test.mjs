@@ -33,13 +33,13 @@ test('引用前缀、回滚、未知格式和分页缺页仍拒绝',()=>{
   rows().map((r,i)=>({...r,ordinal:i+1})),
  ])assert.throws(()=>parseRelayJsonl(encode(bad),'codex'),/暂不支持|记录.*完整|顺序/);
 });
-test('搜索与prepare读取链同样保留最新决定且不匹配启动规则',async()=>{
+test('搜索与可读历史读取链同样保留最新决定且不匹配启动规则',async()=>{
  const home=await fs.realpath(await fs.mkdtemp(join(tmpdir(),'wb539-relay-')));try{
   const dir=join(home,'.codex/sessions');await fs.mkdir(dir,{recursive:true});await fs.writeFile(join(dir,'rollout-native.jsonl'),encode(rows()));
   const s=createRelaySessions({home,clock:()=>new Date('2026-10-16T08:38:00Z')});const pageId='native539-page-001';
   const found=await s.list({pageId,query:'排除便签539'});assert.equal(found.sessions.length,1,JSON.stringify(found));assert.equal(found.skipped,0);
-  const p=await s.prepare({pageId,id:found.sessions[0].id,format:'work',depth:'extended'});
-  assert.match(p.prompt,/排除便签539/);assert.doesNotMatch(p.prompt,/不得转交/);
+  const p=await s.history({pageId,id:found.sessions[0].id});
+  assert.match(p.content,/排除便签539/);assert.doesNotMatch(p.content,/不得转交/);
   assert.equal((await s.list({pageId,query:'启动规则'})).sessions.length,0);
  }finally{await fs.rm(home,{recursive:true,force:true});}
 });
