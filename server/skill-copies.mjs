@@ -26,36 +26,16 @@ function shape(input, fields) {
     Object.keys(input).some((key) => !fields.includes(key))
   )
     throw failure("副本请求字段无效");
-  for (const field of fields) {
-    const v = input[field];
-    if (
-      field === "revision"
-        ? !Number.isSafeInteger(v) || v < 0
-        : typeof v !== "string" || !/^[a-zA-Z0-9_-]{1,100}$/.test(v)
-    )
+  for (const field of fields)
+    if (typeof input[field] !== "string" || !/^[a-zA-Z0-9_-]{1,100}$/.test(input[field]))
       throw failure("副本身份或主库版本无效");
-  }
 }
 
 // A relationship is a fixed-version pointer, never an install or activation claim.
+// 副本关联只剩查找候选与核对旧关联。预览、关联、解除从 2026-11-20 起回 410，实现随 #167 删除；
+// 主库里已有的 skillCopies 照旧能读、能校验、能核对。查找返回的令牌原来给预览用，现在只是原样保留的返回字段。
 export function createSkillCopies(repository, adapters, clock = Date.now) {
-  const scans = new Map(),
-    previews = new Map();
   const at = () => new Date(clock()).toISOString();
-  function put(map, value) {
-    for (const [key, item] of map) if (item.expires <= clock()) map.delete(key);
-    if (map.size >= 20) map.delete(map.keys().next().value);
-    const token = randomUUID(),
-      expires = clock() + 300000;
-    map.set(token, { ...value, expires });
-    return { token, expiresAt: new Date(expires).toISOString() };
-  }
-  function get(map, token, expected) {
-    const value = map.get(token);
-    if (!value || value.expires <= clock() || (expected && expected !== value))
-      throw failure("副本预览已过期，请重新查找并预览", 409);
-    return value;
-  }
   function selection(state, input) {
     const target = state?.connections?.agentTargets?.find(
       (t) => t.id === input.targetId,
@@ -107,12 +87,6 @@ export function createSkillCopies(repository, adapters, clock = Date.now) {
       throw failure("目标目录身份已变化，请重新预览", 409);
     return current;
   }
-  function currentSelection(state, p) {
-    const value = selection(state, p);
-    if (signature(value.target) !== p.targetSignature)
-      throw failure("目标绑定已变化，请重新查找", 409);
-    return value;
-  }
   return {
     async discover(input) {
       shape(input, ["assetId", "versionId", "targetId"]);
@@ -121,143 +95,13 @@ export function createSkillCopies(repository, adapters, clock = Date.now) {
         targetScope = await scope(target);
       const result = await discoverSkills(targetScope.roots);
       await verifiedScope(target, targetScope);
-      const token = put(scans, {
-        ...input,
-        targetSignature: signature(target),
-        scope: targetScope,
-        items: result.items,
-        revision: state.revision,
-      });
-      return { ...result, ...token, revision: state.revision, at: at() };
-    },
-    async preview(input) {
-      shape(input, ["token", "candidateId"]);
-      const scan = get(scans, input.token),
-        state = await repository.read();
-      const selected = currentSelection(state, scan),
-        candidate = scan.items.find(
-          (i) => i.id === input.candidateId && i.status === "candidate",
-        );
-      if (!candidate) throw failure("请选择本次扫描的可用候选", 409);
-      if (state.revision !== scan.revision)
-        throw failure("主库已变化，请重新查找", 409);
-      const targetScope = await verifiedScope(selected.target, scan.scope);
-      const pkg = await readLocalSkill(targetScope.roots, candidate.path);
-      await verifiedScope(selected.target, targetScope);
-      get(scans, input.token, scan);
-      const existing = (state.connections.skillCopies || []).find(
-        (c) => c.targetId === scan.targetId && c.location === pkg.location,
-      );
-      const existingAsset =
-        existing && state.assets.find((a) => a.id === existing.assetId);
-      const existingCopy = existing
-        ? {
-            id: existing.id,
-            assetId: existing.assetId,
-            assetName: existingAsset?.versions.at(-1).title || "不可用资产",
-            versionId: existing.versionId,
-            versionNumber:
-              existingAsset?.versions.findIndex(
-                (v) => v.id === existing.versionId,
-              ) + 1 || null,
-          }
-        : null;
-      const value = {
-        assetId: scan.assetId,
-        versionId: scan.versionId,
-        targetId: scan.targetId,
-        targetSignature: scan.targetSignature,
-        scope: targetScope,
-        root: candidate.root,
-        path: candidate.path,
-        location: pkg.location,
-        identity: pkg.identity,
-        fingerprint: pkg.fingerprint,
-        revision: state.revision,
-      };
-      const token = put(previews, value);
       return {
-        ...token,
+        ...result,
+        token: randomUUID(),
+        expiresAt: new Date(clock() + 300000).toISOString(),
         revision: state.revision,
-        targetId: scan.targetId,
-        targetLabel: selected.target.label,
-        assetId: scan.assetId,
-        versionId: scan.versionId,
-        versionNumber: selected.versionNumber,
-        root: candidate.root,
-        location: pkg.location,
-        fingerprint: pkg.fingerprint,
-        comparison: compareSkillCopy((await materializeSkillVersion(selected.version,{readMedia:adapters.readReverseMedia||skillMediaReader(repository)})).files, pkg.files),
-        existingCopy,
+        at: at(),
       };
-    },
-    async bind(input) {
-      shape(input, ["token", "revision"]);
-      const p = get(previews, input.token),
-        state = await repository.read();
-      if (p.committed) {
-        const existing = state.connections?.skillCopies?.find(
-          (c) => c.id === p.committed.id,
-        );
-        if (
-          existing &&
-          JSON.stringify(existing) === JSON.stringify(p.committed)
-        )
-          return state;
-        throw failure("该关联确认后已被修改或解除，请重新预览", 409);
-      }
-      if (input.revision !== p.revision || state.revision !== p.revision)
-        throw failure("主库已变化，请重新查找并预览", 409);
-      const { target } = currentSelection(state, p);
-      await verifiedScope(target, p.scope);
-      const saved = await repository.updateConnections(
-        async (c) => {
-          get(previews, input.token, p);
-          const currentTarget = c.agentTargets?.find(
-            (t) => t.id === p.targetId,
-          );
-          if (!currentTarget || signature(currentTarget) !== p.targetSignature)
-            throw failure("管理目标已变化，请重新预览", 409);
-          await verifiedScope(currentTarget, p.scope);
-          const pkg = await readLocalSkill(p.scope.roots, p.path);
-          if (
-            pkg.location !== p.location ||
-            pkg.identity !== p.identity ||
-            pkg.fingerprint !== p.fingerprint
-          )
-            throw failure("副本内容或目录身份已变化，请重新预览", 409);
-          await verifiedScope(currentTarget, p.scope);
-          get(previews, input.token, p);
-          const copies = c.skillCopies || [],
-            old = copies.find(
-              (v) => v.targetId === p.targetId && v.location === p.location,
-            );
-          const copy = {
-            schema: 1,
-            id: old?.id || `copy-${randomUUID()}`,
-            assetId: p.assetId,
-            versionId: p.versionId,
-            targetId: p.targetId,
-            targetSignature: p.targetSignature,
-            scopeSignature: p.scope.signature,
-            root: p.root,
-            location: p.location,
-            boundFingerprint: p.fingerprint,
-            boundAt: at(),
-          };
-          return {
-            ...c,
-            skillCopies: old
-              ? copies.map((v) => (v.id === old.id ? copy : v))
-              : [...copies, copy],
-          };
-        },
-        { expectedRevision: input.revision },
-      );
-      p.committed = saved.connections.skillCopies.find(
-        (c) => c.targetId === p.targetId && c.location === p.location,
-      );
-      return saved;
     },
     async check(input) {
       shape(input, ["id"]);
@@ -320,20 +164,6 @@ export function createSkillCopies(repository, adapters, clock = Date.now) {
           error.message || "副本核对失败",
         );
       }
-    },
-    async remove(input) {
-      shape(input, ["id", "revision"]);
-      return repository.updateConnections(
-        (c) => {
-          if (!c?.skillCopies?.some((v) => v.id === input.id))
-            throw failure("关联已不存在，请刷新后重试", 409);
-          return {
-            ...c,
-            skillCopies: c.skillCopies.filter((v) => v.id !== input.id),
-          };
-        },
-        { expectedRevision: input.revision },
-      );
     },
   };
 }

@@ -64,7 +64,8 @@ try {
   assert.equal(uiScans, 0);
   console.log("PASS 资产仓库无本机 Skill 扫描或收录入口；打开页面不扫描目录");
 
-  // 使用合成目录建立一份历史来源资产；来源接口的读写边界由 skill-sources.test.mjs 验证。
+  // 使用合成目录建立一份历史来源资产。注意：收录接口 2026-11-20 起回 410（实现随 #167 删除），这段准备步骤已走不通，
+  // 本脚本在 #148 起的页面回归基线里就是 FAIL；留下的扫描与来源核对由 agent-skill-records.test.mjs 覆盖。
   const scan = await post("skill-sources/discover", { roots: [root] });
   assert.equal(scan.items.length, 1);
   const preview = await post("skill-sources/preview", { candidateId: scan.items[0].id });

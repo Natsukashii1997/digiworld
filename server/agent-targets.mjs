@@ -1,22 +1,18 @@
 import { randomUUID } from "node:crypto";
 import { failure } from "./repository.mjs";
 
-function shape(input, required, optional = []) {
+function shape(input, required) {
   if (
     !input ||
     typeof input !== "object" ||
     Array.isArray(input) ||
-    Object.keys(input).some((k) => ![...required, ...optional].includes(k)) ||
+    Object.keys(input).some((k) => !required.includes(k)) ||
     required.some((k) => !Object.hasOwn(input, k))
   )
     throw failure("目标请求字段无效");
-  for (const key of [...required, ...optional]) {
-    if (!Object.hasOwn(input, key)) continue;
+  for (const key of required) {
     const value = input[key];
-    if (key === "revision") {
-      if (!Number.isSafeInteger(value) || value < 0)
-        throw failure("缺少有效的主库版本，请刷新后重试");
-    } else if (
+    if (
       typeof value !== "string" ||
       !value.trim() ||
       value.length > 100 ||
@@ -26,8 +22,9 @@ function shape(input, required, optional = []) {
   }
 }
 
+// 管理目标：只列出可选的程序、Home 和已登记目标的当前状态。保存、解除从 2026-11-20 起回 410，实现随 #167 删除；
+// 主库里已登记的 agentTargets 照旧能读、能校验、随备份导出。返回的令牌原来给保存用，现在只是原样保留的返回字段。
 export function createAgentTargets(repository, adapters, clock = Date.now) {
-  const previews = new Map();
   async function inspect(agentId) {
     const [discovered, inventory] = await Promise.all([
       adapters.detectAgents(),
@@ -56,11 +53,7 @@ export function createAgentTargets(repository, adapters, clock = Date.now) {
       const result = await inspect(agentId);
       const state = await repository.read();
       const at = new Date(clock()).toISOString();
-      for (const [key, p] of previews)
-        if (p.expires <= clock()) previews.delete(key);
-      if (previews.size >= 20) previews.delete(previews.keys().next().value);
       const token = randomUUID();
-      previews.set(token, { ...result, agentId, expires: clock() + 300000 });
       const targets = (state?.connections?.agentTargets || [])
         .filter((t) => t.agentId === agentId)
         .map((t) => {
@@ -89,117 +82,6 @@ export function createAgentTargets(repository, adapters, clock = Date.now) {
         revision: state?.revision,
         targets,
       };
-    },
-    async save(input) {
-      shape(
-        input,
-        ["token", "label", "programId", "homeId", "revision"],
-        ["id"],
-      );
-      const preview = previews.get(input.token);
-      if (!preview || preview.expires <= clock())
-        throw failure("目标选项已过期，请刷新后重新确认", 409);
-      const program = preview.programs.find(
-        (p) => p.id === input.programId && p.status === "present",
-      );
-      const home = preview.homes.find(
-        (h) => h.id === input.homeId && h.status === "present",
-      );
-      if (preview.errors.length || !program || !home)
-        throw failure("所选程序或目录不可用，请刷新后重新选择", 409);
-      const current = await inspect(preview.agentId);
-      if (
-        current.errors.length ||
-        !current.programs.some(
-          (p) =>
-            p.id === program.id &&
-            p.path === program.path &&
-            p.kind === program.kind &&
-            p.identity === program.identity &&
-            p.status === "present",
-        ) ||
-        !current.homes.some(
-          (h) =>
-            h.id === home.id &&
-            h.path === home.path &&
-            h.identity === home.identity &&
-            h.status === "present",
-        )
-      )
-        throw failure("程序或目录已变化，请刷新后重新确认", 409);
-      return repository.updateConnections(
-        (c) => {
-          if (
-            previews.get(input.token) !== preview ||
-            preview.expires <= clock()
-          )
-            throw failure("目标选项已过期，请刷新后重新确认", 409);
-          if (!c) throw failure("请先检测本机 Agent", 409);
-          const targets = c.agentTargets || [];
-          const old = input.id
-            ? targets.find(
-                (t) => t.id === input.id && t.agentId === preview.agentId,
-              )
-            : null;
-          if (input.id && !old)
-            throw failure("目标已不存在，请刷新后重试", 409);
-          const duplicate = targets.find(
-            (t) =>
-              t.agentId === preview.agentId &&
-              t.program.path === program.path &&
-              t.program.kind === program.kind &&
-              t.home.path === home.path &&
-              t.id !== old?.id,
-          );
-          if (duplicate) {
-            if (!input.id && duplicate.label === input.label.trim()) return c;
-            throw failure(
-              "该程序与目录已绑定为另一个目标，请编辑已有目标",
-              409,
-            );
-          }
-          const at = new Date(clock()).toISOString();
-          const bindingChanged =
-            !old ||
-            old.program.path !== program.path ||
-            old.program.kind !== program.kind ||
-            old.home.id !== home.id ||
-            old.home.path !== home.path;
-          const bindingId = bindingChanged ? randomUUID() : old.bindingId;
-          const target = {
-            schema: 1,
-            id: old?.id || `target-${randomUUID()}`,
-            ...(bindingId === undefined ? {} : { bindingId }),
-            agentId: preview.agentId,
-            label: input.label.trim(),
-            program: { path: program.path, kind: program.kind },
-            home: { id: home.id, path: home.path, label: home.label },
-            createdAt: old?.createdAt || at,
-            updatedAt: at,
-          };
-          return {
-            ...c,
-            agentTargets: old
-              ? targets.map((t) => (t.id === old.id ? target : t))
-              : [...targets, target],
-          };
-        },
-        { expectedRevision: input.revision },
-      );
-    },
-    async remove(input) {
-      shape(input, ["id", "revision"]);
-      return repository.updateConnections(
-        (c) => {
-          if (!c?.agentTargets?.some((t) => t.id === input.id))
-            throw failure("目标已不存在，请刷新后重试", 409);
-          return {
-            ...c,
-            agentTargets: c.agentTargets.filter((t) => t.id !== input.id),
-          };
-        },
-        { expectedRevision: input.revision },
-      );
     },
   };
 }
