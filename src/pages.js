@@ -110,12 +110,6 @@ export const NAV = [
   {items: ["settings"], end: true},
 ];
 export const GROUPS = ["今日", "资产", "目标", "生活", "系统"];
-export const ZONES = [
- {id:"today",label:"今日",groups:["今日"]},
- {id:"work",label:"工作区",en:"WORK",groups:["资产","目标"]},
- {id:"life",label:"生活区",en:"LIFE",groups:["生活"]},
- {id:"system",label:"系统",en:"SYSTEM",groups:["系统"]},
-];
 // 焚决仍属于资产仓库；撤下的独立页面与未知地址一律回世界总览。
 export function resolveRoute(id) {
  if (id === "scrolls") return {route:"assets",anchor:null,filter:"Prompt"}; // #93 焚决页签已去掉，旧链接落到 Prompt

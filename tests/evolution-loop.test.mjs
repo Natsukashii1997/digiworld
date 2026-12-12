@@ -16,7 +16,6 @@ import {
 } from "../src/evolution.js";
 import { validateState, validateHistory } from "../server/schema.mjs";
 import { mergeBackup } from "../server/merge.mjs";
-import { pendingItems } from "../src/pending.js";
 
 // 带 ID 的合成主库：seed 的资产缺 id，这里补齐，与主库结构一致。
 function state() {
@@ -294,18 +293,3 @@ test("备份合并：候选按 ID 并集；同 ID 内容不同整次拒绝；旧
   assert.throws(() => mergeBackup(adopted, returned), (e) => e.status === 409);
 });
 
-test("待处理：待比较的候选进入顶栏待处理，决定后消失", () => {
-  const s0 = state();
-  const a = prompt(s0);
-  const s = addCandidate(s0, a.id, { content: "候选", changeNote: "说明" }, { id: "c1", at: "2026-09-30T01:00:00.000Z" });
-  const item = pendingItems(s).find((i) => i.id === "candidate-c1");
-  assert.ok(item);
-  assert.equal(item.assetId, a.id);
-  assert.match(item.title, new RegExp(current(a).title));
-  assert.match(item.title, /改版候选/);
-  const done = returnCandidate(s, "c1", "", { at: "2026-09-30T02:00:00.000Z" });
-  assert.equal(pendingItems(done).some((i) => i.id === "candidate-c1"), false);
-  // 归档资产的候选不列出。
-  const archived = { ...s, assets: s.assets.map((x) => (x.id === a.id ? { ...x, archived: true } : x)) };
-  assert.equal(pendingItems(archived).some((i) => i.id === "candidate-c1"), false);
-});

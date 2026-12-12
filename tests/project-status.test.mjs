@@ -18,7 +18,6 @@ import {
 } from "../server/project-status.mjs";
 import { validateState } from "../server/schema.mjs";
 import { mergeBackup } from "../server/merge.mjs";
-import { pendingItems } from "../src/pending.js";
 import { seed } from "../src/store.js";
 import {
   CURRENT_SAMPLE,
@@ -302,40 +301,6 @@ test("合并备份：active 与其他项目连接字段一样，不从备份导�
 
 // ---------- 待处理汇总 ----------
 
-test("待处理：体检问题与停滞各进一条，只汇总与跳转；读取失败单列", () => {
-  const status = {
-    loaded: true,
-    error: "",
-    items: [
-      {
-        projectId: "p1",
-        name: "泄露项目",
-        activity: { state: "active" },
-        safety: { issues: [{ id: "sensitive", text: "Git 跟踪了 2 个敏感文件" }, { id: "public", text: "远程仓库是公开的" }] },
-      },
-      {
-        projectId: "p2",
-        name: "无协议项目",
-        activity: { state: "stalled", idleDays: 30 },
-        safety: { issues: [] },
-      },
-      { projectId: "p3", name: "未知", activity: { state: "unknown" }, safety: { issues: [] } },
-    ],
-  };
-  const items = pendingItems(seed(), undefined, status);
-  const byId = Object.fromEntries(items.map((i) => [i.id, i]));
-  assert.deepEqual(Object.keys(byId).sort(), ["project-safety-p1", "project-stall-p2"]);
-  assert.equal(byId["project-safety-p1"].kind, "项目");
-  assert.equal(byId["project-safety-p1"].to, "projects");
-  assert.match(byId["project-safety-p1"].title, /泄露项目.*2 项/);
-  assert.match(byId["project-safety-p1"].detail, /敏感文件.*公开/);
-  assert.match(byId["project-stall-p2"].title, /无协议项目.*30 天/);
-  assert.deepEqual(
-    pendingItems(seed(), undefined, { loaded: true, error: "服务中断", items: [] }).map((i) => i.id),
-    ["project-status-error"],
-  );
-  assert.deepEqual(pendingItems(seed()), []);
-});
 
 // ---------- HTTP：标记、阈值、只读状态与体检 ----------
 

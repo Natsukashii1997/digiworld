@@ -9,7 +9,6 @@ import {
 } from "../server/agent-contents.mjs";
 import { readLocalSkill, skillFingerprint } from "../server/skill-files.mjs";
 import { current } from "../src/store.js";
-import { pendingItems } from "../src/pending.js";
 import { startServer } from "../server/http.mjs";
 import { parse, stringify } from "../src/serialization.js";
 import { contentsFixture, contentsState } from "./agent-contents-fixture.mjs";
@@ -198,25 +197,6 @@ test("单项开关只给预览：说明将移动哪条链接或目录，并标�
     assert.equal(await fixture.snapshot(), before, "合成目录必须逐字节不变");
   }));
 
-test("待处理只汇总已体检的问题并跳到智能体群；未体检或无问题不产生线索", () => {
-  const state = { assets: [], notes: [], connections: {} };
-  assert.deepEqual(pendingItems(state, undefined, undefined, {}), []);
-  const items = pendingItems(state, undefined, undefined, {
-    "claude-code": {
-      name: "Claude Code",
-      health: { brokenLinks: 233, drift: 0, unreadable: 1 },
-    },
-    codex: { name: "Codex", health: { brokenLinks: 0, drift: 0, unreadable: 0 } },
-  });
-  assert.equal(items.length, 1);
-  assert.equal(items[0].id, "agent-health-claude-code");
-  assert.equal(items[0].to, "agents");
-  assert.equal(items[0].kind, "智能体");
-  assert.match(items[0].title, /Claude Code/);
-  assert.match(items[0].title, /233 条失效链接/);
-  assert.match(items[0].title, /1 项无法读取/);
-  assert.doesNotMatch(items[0].title, /不一致/);
-});
 
 test("HTTP：/api/agent-contents 只接受支持的 agentId，返回带仓库比对的清单", () =>
   withFixture(async (fixture) => {

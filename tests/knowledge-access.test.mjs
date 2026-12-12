@@ -15,7 +15,6 @@ import {
 } from "../server/knowledge-access-policy.mjs";
 import { handleMcp, startProfileMcp } from "../server/profile-mcp.mjs";
 import { seed } from "../src/store.js";
-import { pendingItems } from "../src/pending.js";
 const hash = (s) => createHash("sha256").update(s).digest("hex");
 const reject = (p, status) => assert.rejects(p, (e) => e.status === status);
 
@@ -34,9 +33,6 @@ test("知识根目录稳定身份变化进入专用待处理，撤权并在本�
   assert.equal(health.beforeIdentity, previous.identity);
   assert.equal(state.connections.knowledgeSources.find((s) => s.id === f.one.id).agentSharing, false);
   assert.equal(state.knowledgeZones.profileSharing, false);
-  const pending = pendingItems(state).find((item) => item.id === `knowledge-source-reconfirm-${f.one.id}`);
-  assert.equal(pending.triage, "等你确认");
-  assert.equal(pending.sourceId, f.one.id);
   await assert.rejects(f.policy(f.one, true), /需重新确认/);
   const confirmed = await f.connections.reconfirm({ sourceId:f.one.id, confirmed:true, expectedRevision:state.revision });
   state = await f.repo.read();
@@ -44,7 +40,6 @@ test("知识根目录稳定身份变化进入专用待处理，撤权并在本�
   assert.equal(receipt.status, "confirmed");
   assert.equal(receipt.afterIdentity, confirmed.connections.knowledgeSources.find((s) => s.id === f.one.id).identity);
   assert.ok(receipt.confirmedAt);
-  assert.equal(pendingItems(state).some((item) => item.id === pending.id), false);
   assert.equal((await f.connections.scan({ sourceId:f.one.id })).status, "complete");
 });
 

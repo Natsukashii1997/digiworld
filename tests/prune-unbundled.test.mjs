@@ -20,7 +20,6 @@ test("少掉的语句：只有写法上确定没有副作用的才算纯", () =>
     "function f() { return missingGlobal; }", // 函数体不执行，里面读什么都不算
     "const a = 1;",
     'const a = [1, "x", { k: () => sideEffect(), m() {} }];',
-    "function make() {}\nconst a = /* @__PURE__ */ make(1);",
     "class A { m() {} static x = 1; }",
     "const b = 1;\nconst a = b;", // b 是产物里声明过的名字
     "const b = 1;\nconst a = typeof b === 'undefined' ? 1 : 2;",
@@ -195,4 +194,223 @@ test("核对器：表达式语句和初始化时碰宿主全局的声明换了�
   assert.equal(result.ok, false);
   assert.equal(check(before, after, { acceptMoved: result.moved.map((m) => m.id) }).ok, false);
   assert.equal(check(`${HEAD}const w = window.innerWidth;\nconst t = document.title;\n`, `${HEAD}const t = document.title;\nconst w = window.innerWidth;\n`).ok, false);
+});
+
+test("少掉的语句：字面量之间的运算只认不会抛错、不会调原型方法的（#149，DW147-P2-08）", () => {
+  for (const code of ["const a = 1 + 2;", "const a = -1;", "const a = 'x' + 1 === 'x1';", "const a = `x${1}`;", "const a = 1n;", "const a = /a/;", "const a = { [1]: 2 };"]) assert.equal(pure(code), true, code);
+  for (const code of [
+    "const a = 1n / 0n;", // RangeError
+    "const a = +1n;", // TypeError
+    "const a = 1n + 1;", // TypeError：BigInt 和数字混算
+    "const a = -1n;", // 不抛错，但 BigInt 参与的运算一律不认
+    "const a = 'k' in 'text';", // 右边不是对象：TypeError
+    "const a = 1 instanceof 2;", // TypeError
+    "const a = /a/ + 1;", // 正则转字符串要调 RegExp.prototype 上的方法，可能被改过
+    "const a = `${/a/}`;",
+    "const a = { [/a/]: 1 };", // 计算属性名同样要转字符串
+  ]) assert.equal(pure(code), false, code);
+  // 核对器整体：少了会抛错的字面量运算，不放行
+  assert.equal(check(`${HEAD}const boom = 1n / 0n;\n`, HEAD).ok, false);
+});
+
+// 按模块拼模拟产物：files 是 [模块路径, 代码]（模块先后就是这里的次序），产物按 beforeOrder / afterOrder 把各模块代码连起来；
+// unknown 里的模块不交给核对器，它里面的语句只能靠前后相邻的模块去猜。
+// renamed：{ 模块路径: 模块里的写法 }，模块在、但打包器把局部名字改了，原文对不上，同样认不出（更接近真实产物）。
+function checkOrder(files, beforeOrder, afterOrder, { acceptRemoved = [], acceptMoved = [], unknown = [], renamed = {} } = {}) {
+  const count = (list) => { const m = new Map(); for (const id of list) m.set(id, (m.get(id) || 0) + 1); return m; };
+  const code = new Map(files);
+  const modules = new Map(files.filter(([f]) => !unknown.includes(f) || f in renamed).map(([f, c]) => [path.join(process.cwd(), f), f in renamed ? renamed[f] : c]));
+  const join = (order) => order.map((f) => code.get(f)).join("\n");
+  return verify(bundle(join(beforeOrder)), bundle(join(afterOrder)), modules, modules, { quiet: true, acceptRemoved: count(acceptRemoved), acceptMoved: count(acceptMoved), notClass: new Set() });
+}
+const SWAP = [
+  ["src/head.js", HEAD],
+  ["src/x.js", "const cache$2 = new Map();"],
+  ["src/z.js", "const ready = registerAll();"],
+  ["src/y.js", "const cache$3 = new Map();"],
+  ["src/tail.js", "const done = registerAll(1);"],
+];
+
+test("核对器：两个模块里长得一样的语句互换位置，要认成换了（#149，DW147-P2-07 A）", () => {
+  // cache$2、cache$3 抹掉后缀后一样；互换后各自越过了 z.js 的 registerAll()
+  const before = ["src/head.js", "src/x.js", "src/z.js", "src/y.js", "src/tail.js"], after = ["src/head.js", "src/y.js", "src/z.js", "src/x.js", "src/tail.js"];
+  const swapped = checkOrder(SWAP, before, after);
+  assert.equal(swapped.ok, false);
+  assert.ok(swapped.moved.length >= 1);
+  assert.equal(checkOrder(SWAP, before, after, { acceptMoved: swapped.moved.map((m) => m.id) }).ok, true);
+  assert.equal(checkOrder(SWAP, before, before).ok, true);
+  // 认不出模块的重复语句：分不清谁是谁，按换了处理，光有指纹不放行，要写成 指纹@模块路径
+  const blind = { unknown: ["src/x.js", "src/y.js"] };
+  const unknownSwap = checkOrder(SWAP, before, after, blind);
+  assert.equal(unknownSwap.ok, false);
+  assert.ok(unknownSwap.moved.length >= 1);
+  assert.equal(checkOrder(SWAP, before, after, { ...blind, acceptMoved: unknownSwap.moved.map((m) => m.id) }).ok, false);
+  assert.equal(checkOrder(SWAP, before, before, blind).ok, false);
+});
+
+test("核对器：换了先后的语句越过了认不出模块的语句，不能只凭指纹确认（#149，DW147-P2-07 B）", () => {
+  const files = [
+    ["src/head.js", HEAD],
+    ["src/u.js", "const ready = registerAll();"], // 夹在两个不同模块之间、又没有字符串可认：认不出模块
+    ["src/s.js", "const snapshot = registry.snapshot;"],
+    ["src/tail.js", "const done = registerAll(1);"],
+  ];
+  const before = ["src/head.js", "src/u.js", "src/s.js", "src/tail.js"], after = ["src/head.js", "src/s.js", "src/u.js", "src/tail.js"];
+  // u.js 在产物里，但打包器改了局部名字，原文对不上（DW149-P2-01 后改成这样：确认路径要能在模块里核到）
+  const blind = { unknown: ["src/u.js"], renamed: { "src/u.js": "const ready$9 = registerAll();" } };
+  const swapped = checkOrder(files, before, after, blind);
+  assert.equal(swapped.ok, false);
+  const moved = swapped.moved.find((m) => m.module === "src/s.js");
+  assert.ok(moved, "registry.snapshot 那条换了先后");
+  assert.deepEqual(moved.crossed.map((x) => x.module), ["（认不出模块）"]);
+  assert.equal(checkOrder(files, before, after, { ...blind, acceptMoved: [moved.id] }).ok, false);
+  // 人把越过的那条认出模块后写成 指纹@本条模块+越过的模块 才放行；个数不对、模块不在产物里、写错模块都不行
+  assert.equal(checkOrder(files, before, after, { ...blind, acceptMoved: [`${moved.id}@src/s.js+src/u.js`] }).ok, true);
+  assert.equal(checkOrder(files, before, after, { ...blind, acceptMoved: [`${moved.id}@src/s.js+src/tail.js`] }).ok, false);
+  assert.equal(checkOrder(files, before, after, { ...blind, acceptMoved: [`${moved.id}@src/s.js`] }).ok, false);
+  assert.equal(checkOrder(files, before, after, { ...blind, acceptMoved: [`${moved.id}@src/s.js+src/nowhere.js`] }).ok, false);
+});
+
+test("核对器：确认时写的模块路径里带 @（第三方包的作用域名）也认得（#149）", () => {
+  const files = [
+    ["node_modules/@scope/pkg/index.js", HEAD],
+    ["src/u.js", "handle(2);"], // 表达式语句：去掉分号后也不在别的模块里
+    ["src/tail.js", "const done = registerAll(1);"],
+  ];
+  const before = ["node_modules/@scope/pkg/index.js", "src/u.js", "src/tail.js"], after = ["node_modules/@scope/pkg/index.js", "src/tail.js"];
+  const blind = { unknown: ["src/u.js"], renamed: { "src/u.js": "handle$1(2);" } };
+  const result = checkOrder(files, before, after, blind);
+  assert.equal(result.ok, false);
+  assert.equal(result.removed[0].module, "（认不出模块）");
+  // 写成第三方包的路径能解析（第一个 @ 之后才是路径），但那个包里没有这条语句：不放行（DW149-P2-01）；写真实来源才放行
+  assert.equal(checkOrder(files, before, after, { ...blind, acceptRemoved: [`${result.removed[0].id}@node_modules/@scope/pkg/index.js`] }).ok, false);
+  assert.equal(checkOrder(files, before, after, { ...blind, acceptRemoved: [`${result.removed[0].id}@src/u.js`] }).ok, true);
+});
+
+test("少掉的语句：打包器标了 PURE 的调用也算看不出；加载时读还没声明到的 let / const 也算看不出（#149，DW149-P1-01）", () => {
+  for (const code of [
+    'const registry = { get initialize() { throw new Error("初始化副作用"); } };\nconst unused = /* @__PURE__ */ registry.initialize();', // 读被调属性触发 getter
+    "const target = {};\nconst unused = /* @__PURE__ */ target.make();", // 可能是 Proxy
+    "function make() { sideEffect(); }\nconst a = /* @__PURE__ */ make(1);", // 局部函数：调用就执行函数体
+    "const a = /* @__PURE__ */ (() => 1)();",
+    "class Thing {}\nconst made = /* @__PURE__ */ new Thing();",
+  ]) assert.equal(pure(code), false, code);
+  // 暂时性死区：读的时候 b 还没初始化，抛 ReferenceError
+  for (const code of ["const a = typeof b;\nconst b = 1;", "let x = y;\nlet y = 1;", "const a = [b];\nconst b = 1;", "const a = b;\nclass b {}"])
+    assert.equal(canonicalStatements(code)[0].pure, false, code);
+  // 先声明后读、函数里读（不在加载时执行）照旧算纯
+  for (const code of ["const b = 1;\nconst a = typeof b;", "const g = () => b;\nconst b = 1;", "function f() { return b; }\nconst b = 1;", "var c = d;\nvar d = 1;"])
+    assert.equal(canonicalStatements(code)[0].pure, true, code);
+  assert.equal(check(`${HEAD}const early = typeof late;\nconst late = 1;\n`, `${HEAD}const late = 1;\n`).ok, false);
+});
+
+test("核对器：人工确认写的模块路径要对得上这条语句的真实来源（#149，DW149-P2-01）", () => {
+  // u.js 在产物里，但局部名字被改了，原文对不上，认不出模块；确认时写的路径要能在那个模块里找到同样结构的语句
+  const files = [
+    ["src/head.js", HEAD],
+    ["src/u.js", "const ready = registerAll();"],
+    ["src/s.js", "const snapshot = registry.snapshot;"],
+    ["src/tail.js", "const done = registerAll(1);"],
+  ];
+  const before = ["src/head.js", "src/u.js", "src/s.js", "src/tail.js"], after = ["src/head.js", "src/s.js", "src/u.js", "src/tail.js"];
+  const blind = { unknown: ["src/u.js"], renamed: { "src/u.js": "const ready$9 = registerAll();" } };
+  const swapped = checkOrder(files, before, after, blind);
+  const moved = swapped.moved.find((m) => m.module === "src/s.js");
+  assert.deepEqual(moved.crossed.map((x) => x.module), ["（认不出模块）"]);
+  const accept = (token) => checkOrder(files, before, after, { ...blind, acceptMoved: [`${moved.id}@${token}`] }).ok;
+  assert.equal(accept("src/s.js+src/u.js"), true);
+  assert.equal(accept("src/s.js+src/tail.js"), false, "实际越过的是 u.js，写 tail.js 不行");
+  assert.equal(accept("src/s.js+src/head.js"), false);
+  assert.equal(accept("src/tail.js+src/u.js"), false, "本条模块认得出时只认它自己");
+  assert.equal(accept("src/s.js+src/u.js+src/u.js"), false, "个数要对上");
+  // 少掉的语句认不出模块：写的路径同样要核
+  const goneBefore = ["src/head.js", "src/u.js", "src/tail.js"], goneAfter = ["src/head.js", "src/tail.js"];
+  const gone = checkOrder(files, goneBefore, goneAfter, blind);
+  assert.equal(gone.removed[0].module, "（认不出模块）");
+  const acceptGone = (token) => checkOrder(files, goneBefore, goneAfter, { ...blind, acceptRemoved: [`${gone.removed[0].id}@${token}`] }).ok;
+  assert.equal(acceptGone("src/u.js"), true);
+  assert.equal(acceptGone("src/tail.js"), false);
+  assert.equal(acceptGone("src/head.js"), false);
+});
+
+test("核对器：确认路径里的 @、+ 和重复路径（#149，DW149-P2-01）", () => {
+  // 第三方包作用域名里的 @：第一个 @ 之后才是路径
+  const scoped = [
+    ["src/head.js", HEAD],
+    ["node_modules/@scope/pkg/u.js", "handle(2);"],
+    ["src/tail.js", "const done = registerAll(1);"],
+  ];
+  const sBefore = ["src/head.js", "node_modules/@scope/pkg/u.js", "src/tail.js"], sAfter = ["src/head.js", "src/tail.js"];
+  const sBlind = { unknown: ["node_modules/@scope/pkg/u.js"], renamed: { "node_modules/@scope/pkg/u.js": "handle$1(2);" } };
+  const sGone = checkOrder(scoped, sBefore, sAfter, sBlind);
+  const sAccept = (token) => checkOrder(scoped, sBefore, sAfter, { ...sBlind, acceptRemoved: [`${sGone.removed[0].id}@${token}`] }).ok;
+  assert.equal(sAccept("node_modules/@scope/pkg/u.js"), true);
+  assert.equal(sAccept("src/head.js"), false);
+  // 路径里的 +：写成 %2B，原样写会被当成分隔符
+  const plus = [
+    ["src/head.js", HEAD],
+    ["src/a+b.js", "handle(3);"],
+    ["src/tail.js", "const done = registerAll(1);"],
+  ];
+  const pBefore = ["src/head.js", "src/a+b.js", "src/tail.js"], pAfter = ["src/head.js", "src/tail.js"];
+  const pBlind = { unknown: ["src/a+b.js"], renamed: { "src/a+b.js": "handle$2(3);" } };
+  const pGone = checkOrder(plus, pBefore, pAfter, pBlind);
+  const pAccept = (token) => checkOrder(plus, pBefore, pAfter, { ...pBlind, acceptRemoved: [`${pGone.removed[0].id}@${token}`] }).ok;
+  assert.equal(pAccept("src/a%2Bb.js"), true);
+  assert.equal(pAccept("src/a+b.js"), false);
+  // 越过两条认不出的语句：逐条核，同一个模块可以写两次，但每条都要对得上
+  const two = [
+    ["src/head.js", HEAD],
+    ["src/u.js", "const ready = registerAll();\nconst again = registerAll();"],
+    ["src/s.js", "const snapshot = registry.snapshot;"],
+    ["src/tail.js", "const done = registerAll(1);"],
+  ];
+  const tBefore = ["src/head.js", "src/u.js", "src/s.js", "src/tail.js"], tAfter = ["src/head.js", "src/s.js", "src/u.js", "src/tail.js"];
+  const tBlind = { unknown: ["src/u.js"], renamed: { "src/u.js": "const ready$9 = registerAll();\nconst again$9 = registerAll();" } };
+  const tSwap = checkOrder(two, tBefore, tAfter, tBlind);
+  const tMoved = tSwap.moved.find((m) => m.module === "src/s.js");
+  assert.equal(tMoved.crossed.length, 2);
+  const tAccept = (token) => checkOrder(two, tBefore, tAfter, { ...tBlind, acceptMoved: [`${tMoved.id}@${token}`] }).ok;
+  assert.equal(tAccept("src/s.js+src/u.js+src/u.js"), true);
+  assert.equal(tAccept("src/s.js+src/u.js+src/tail.js"), false);
+  assert.equal(tAccept("src/s.js+src/u.js"), false);
+});
+
+test("核对器：确认路径核来源时只抹打包器改的名字，函数名、属性名、全局名照旧比（#149，DW149-P2-01 第 2 轮）", () => {
+  const head = ["src/head.js", HEAD];
+  const tail = ["src/tail.js", "const done = registerAll(1);"];
+  // 少掉的语句来自 u.js（认不出模块），确认时写的是 wrong.js：wrong.js 里只有「结构相同、名字不同」的语句，不放行
+  const cases = [
+    // wrong.js 的名字带 $1：和 u.js 同名、被打包器加了后缀，抹掉后缀后只差在函数名 / 属性名上
+    ["const ready = registerAll();", "const ready$9 = registerAll();", "const ready$1 = unregisterAll();"],
+    ["const snap = registry.snapshot;", "const snap$9 = registry.snapshot;", "const snap$1 = registry.currentState;"],
+    ["const flags = { enabled: true };", "const flags$9 = { enabled: true };", "const flags$1 = { disabled: true };"],
+  ];
+  for (const [code, renamedCode, wrongCode] of cases) {
+    const files = [head, ["src/u.js", code], ["src/wrong.js", wrongCode], tail];
+    const before = ["src/head.js", "src/u.js", "src/wrong.js", "src/tail.js"], after = ["src/head.js", "src/wrong.js", "src/tail.js"];
+    const blind = { unknown: ["src/u.js"], renamed: { "src/u.js": renamedCode } };
+    const gone = checkOrder(files, before, after, blind);
+    const target = gone.removed.find((r) => r.module === "（认不出模块）");
+    if (!target) { assert.ok(gone.ok, `${code} 是纯声明，不需要确认`); continue; }
+    const accept = (token) => checkOrder(files, before, after, { ...blind, acceptRemoved: [`${target.id}@${token}`] }).ok;
+    assert.equal(accept("src/wrong.js"), false, `${code} 不能用 ${wrongCode} 确认`);
+    assert.equal(accept("src/u.js"), true, `${code} 只是局部名字被改，用真实来源确认`);
+  }
+});
+
+test("暂时性死区：类静态字段在定义时求值算加载时读取，函数默认参数不算（#149，DW149-P2-01 第 2 轮建议）", () => {
+  assert.equal(canonicalStatements("class A { static x = b; }\nconst b = 1;")[0].pure, false);
+  assert.equal(canonicalStatements("function f(x = b) { return x; }\nconst b = 1;")[0].pure, true);
+  assert.equal(canonicalStatements("const g = (x = b) => x;\nconst b = 1;")[0].pure, true);
+});
+
+test("核对器：确认路径核来源时不计排版差别（模块代码是源码排版，产物重新排过）（#149，DW149-P2-01 第 2 轮）", () => {
+  const files = [["src/head.js", HEAD], ["src/u.js", "const ready = registerAll('x');"], ["src/tail.js", "const done = registerAll(1);"]];
+  const before = ["src/head.js", "src/u.js", "src/tail.js"], after = ["src/head.js", "src/tail.js"];
+  const blind = { unknown: ["src/u.js"], renamed: { "src/u.js": "const ready$9=registerAll('x');" } };
+  const gone = checkOrder(files, before, after, blind);
+  const target = gone.removed.find((r) => r.module === "（认不出模块）");
+  assert.ok(target);
+  assert.equal(checkOrder(files, before, after, { ...blind, acceptRemoved: [`${target.id}@src/u.js`] }).ok, true);
 });

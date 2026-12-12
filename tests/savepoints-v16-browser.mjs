@@ -3,7 +3,6 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium } from "playwright";
 import { fixture189, routes189 } from "./savepoints-v16-fixture.mjs";
-import {pendingItems} from "../src/pending.js";
 import { geometry, axe, motion } from "./ui-v14-checks.mjs";
 const out = process.env.GUIJI_TEST_RESULTS || "test-results/savepoints189";
 await mkdir(out, { recursive: true });
@@ -60,8 +59,7 @@ try {
     const {context,page:p}=await pageFor(thresholdApp);
     assert(await p.locator('.sp-pending.warn').count(),'四天应为黄');
     assert(await p.locator('.sp-tab[aria-selected=true] .sp-dot.warn').count(),'页签同步黄阈值');
-    const state=await thresholdApp.repository.read();assert(!pendingItems(state,undefined,undefined,undefined,undefined,undefined,{now:Date.parse("2026-10-05T05:20:00Z")}).some(x=>x.id==='project-unsaved-save-project-0'),'四天未超过红5不进待处理');
-    assert(pendingItems(state,undefined,undefined,undefined,undefined,undefined,{now:Date.parse("2026-10-07T05:20:00Z")}).some(x=>x.id==='project-unsaved-save-project-0'),'六天超过红5进待处理');await context.close();
+    await context.close();
   } finally {await closeApp(thresholdApp);}
   for (const mode of ["main", "commit", "nogit", "cloud", "empty"]) {
     const app = await fixture189(mode);

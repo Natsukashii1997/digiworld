@@ -6,7 +6,6 @@
 // 以后要按页面拆包时重新看这份清单：这里的样式都跟着入口一起加载，拆出去的页面样式要从这里拿走。
 import "./scan-motion.css";
 import "./skill-self.css";
-import "./collab.css";
 import "./project-status.css";
 import "./assets-detail.css";
 import "./assets-quick-copy.css";

@@ -4,7 +4,6 @@ import {mkdtemp,rm,writeFile,mkdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createAiHot,sanitizeItem} from '../server/aihot.mjs';
-import {aihotItemDate,aihotRangeText} from '../src/aihot.js';
 
 test('精选使用近7天、10条上限，保留来源顺序；不足不补齐，失败保留原缓存',async()=>{
  const directory=await mkdtemp(join(tmpdir(),'aihot-latest-'));
@@ -26,18 +25,17 @@ test('精选使用近7天、10条上限，保留来源顺序；不足不补齐�
   assert.equal(result.cache.sections.selected.window,'7d');
   assert.deepEqual(result.cache.sections.selected.items.map(i=>i.title),Array.from({length:10},(_,i)=>`来源顺序 ${12-i}`));
   assert.equal(calls[0],'/api/v1/items?mode=selected&window=7d&limit=10');
-  assert.equal(aihotRangeText(result.cache),'近7天');
   assert.equal((await service.status()).cache.sections.selected.window,'7d','scope persists through readback');
   count=3;result=await service.refresh();
   assert.equal(result.cache.sections.selected.items.length,3);
-  assert.match(aihotRangeText(result.cache),/仅有 3 条/);
+  assert.equal(result.cache.sections.selected.window,'7d','不足 10 条仍标明是近7天的结果（原经前端文案「仅有 3 条」检查）');
   const kept=result.cache.sections.selected;
   fail=true;result=await service.refresh();
   assert.equal(result.cache.status,'failed');
   assert.deepEqual(result.cache.sections.selected,kept,'failed refresh retains both records and their range');
   fail=false;count=0;result=await service.refresh();
   assert.equal(result.cache.sections.selected.items.length,0);
-  assert.match(aihotRangeText(result.cache),/仅有 0 条/);
+  assert.equal(result.cache.sections.selected.window,'7d','零条结果仍标明是近7天的结果（原经前端文案「仅有 0 条」检查）');
  }finally{service.close();await rm(directory,{recursive:true,force:true});}
 });
 
@@ -49,23 +47,15 @@ test('旧缓存未记录范围时不冒充新7天结果',async()=>{
   await writeFile(join(directory,'aihot/cache.json'),JSON.stringify({schema:1,status:'ok',sections:{selected:{items:[{title:'旧精选'}]}}}));
   const {cache}=await service.status();
   assert.equal(cache.sections.selected.items.length,1);
-  assert.match(aihotRangeText(cache),/上次缓存.*刷新后/);
+  // 范围由服务端缓存的 window 字段说明；旧缓存没记录就不能补成 7d（原来经前端文案「上次缓存…刷新后」间接检查，前端展示函数已删，改为直接查字段）
+  assert.equal('window' in cache.sections.selected,false);
  }finally{service.close();await rm(directory,{recursive:true,force:true});}
 });
 
-test('逐条日期使用北京时间，优先原文日期并带年月日',()=>{
- const result=aihotItemDate({publishedAt:'2026-12-31T18:25:00Z',discoveredAt:'2027-01-02T01:00:00Z'});
- assert.equal(result.value,'2026-12-31T18:25:00Z');
- assert.match(result.text,/2027\/01\/01 02:25/);
- assert.doesNotMatch(result.text,/收录/);
-});
-
-test('没有原文日期时保留并明确展示收录日期；未知日期不编造',()=>{
+test('没有原文日期时保留收录日期；未知日期不编造',()=>{
  const item=sanitizeItem({title:'缺原文时间',publishedAt:null,discoveredAt:'2026-10-18T18:05:00Z',extra:'discard'});
  assert.equal(item.publishedAt,'');
  assert.equal(item.discoveredAt,'2026-10-18T18:05:00.000Z');
  assert.equal('extra' in item,false);
- assert.match(aihotItemDate(item).text,/收录于 2026\/10\/19 02:05/);
- assert.deepEqual(aihotItemDate({publishedAt:'bad',discoveredAt:'bad'}),{value:'',text:'日期未知'});
  assert.equal('discoveredAt' in sanitizeItem({title:'日期坏值',discoveredAt:'bad'}),false);
 });

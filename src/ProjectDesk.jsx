@@ -2,11 +2,10 @@
 // 写入走项目桌专用接口与公共写入能力（先查询、不自动重放）；「继续」口令里只带还没交代的收件。
 import React, { useRef, useState } from "react";
 import { X } from "lucide-react";
-import { Button, Dialog } from "./components.jsx";
+import { Button } from "./components.jsx";
 import { request } from "./api.js";
 import { settleAttempt } from "./write-attempt.js";
 import { relayOf } from "./capture-routes.js";
-import { typeLabel } from "./components.jsx";
 
 const day = (value) => {
   const d = new Date(value);
@@ -48,7 +47,7 @@ export async function deskWrite(path, body, reached, adoptState) {
 const label = (item) => (item.missing ? "原条目已删除" : item.unknown ? "收藏未读到" : item.title);
 const NOT_DONE = { absent: "没有查到这次修改，可以再点一次；会先核对，不会重复写。", conflict: "已在别处变化，请刷新后核对。", unconfirmed: "结果暂时无法核实，请稍后再看。", unknown: "结果暂时无法核实，请稍后再看。" };
 
-export function SlotDesk({ rows, projectId, projectName, adoptState, notify, onLoadout }) {
+export function SlotDesk({ rows, projectId, projectName, adoptState, notify }) {
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   const shown = rows.inbox.slice(0, 3), pending = rows.inbox.filter((i) => !i.relayed && !i.missing).length;
@@ -88,7 +87,6 @@ export function SlotDesk({ rows, projectId, projectName, adoptState, notify, onL
               {item.title}{!item.missing && <b>v{item.number}</b>}{item.newer && <i>有新版</i>}
             </span>
           )) : <span className="pj-desk-empty">未选</span>}
-          <button type="button" className="text-btn" onClick={onLoadout}>调整装备</button>
         </div>
       </section>
     </div>
@@ -147,53 +145,3 @@ export function ManualNext({ projectId, projectName, next, adoptState, notify })
   );
 }
 
-export function LoadoutDialog({ state, projectId, projectName, adoptState, notify, onClose }) {
-  const [query, setQuery] = useState(""), [busy, setBusy] = useState(""), [status, setStatus] = useState("");
-  const lock = useRef(false);
-  const entry = (state.projectDesk || []).find((e) => e.projectId === projectId);
-  const equipped = new Map((entry?.loadout || []).map((i) => [i.assetId, i.versionId]));
-  const words = query.trim().toLowerCase();
-  const assets = state.assets.filter((a) => !a.archived && (!words || a.versions.at(-1).title.toLowerCase().includes(words)))
-    .sort((a, b) => Number(equipped.has(b.id)) - Number(equipped.has(a.id)) || a.versions.at(-1).title.localeCompare(b.versions.at(-1).title, "zh"));
-  async function act(asset, versionId) {
-    if (lock.current) return;
-    lock.current = true; setBusy(asset.id); setStatus("");
-    try {
-      const outcome = versionId
-        ? await deskWrite("/project-desk/equip", { projectId, assetId: asset.id, versionId }, (e) => e?.loadout.some((i) => i.assetId === asset.id && i.versionId === versionId), adoptState)
-        : await deskWrite("/project-desk/unequip", { projectId, assetId: asset.id }, (e) => !e?.loadout.some((i) => i.assetId === asset.id), adoptState);
-      if (outcome === "done") notify(versionId ? `已装备「${asset.versions.at(-1).title}」` : "已卸下");
-      else setStatus(NOT_DONE[outcome]);
-    } finally { lock.current = false; setBusy(""); }
-  }
-  return (
-    <Dialog title={`调整装备 · ${projectName}`} onClose={() => { if (!lock.current) onClose(); }}>
-      <div className="pj-loadout">
-        <p className="body-copy">装备会以固定版本写进「继续」口令；资产之后再改，口令仍用这里选定的版本，直到你换版本。</p>
-        <label className="pj-loadout-search">
-          搜索资产
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="按名称搜索" />
-        </label>
-        <ul>
-          {assets.map((asset) => {
-            const pinned = equipped.get(asset.id), index = pinned ? asset.versions.findIndex((v) => v.id === pinned) : -1;
-            const latest = asset.versions.at(-1), name = latest.title;
-            return (
-              <li key={asset.id}>
-                <span className="pj-loadout-name"><b>{name}</b><small>{typeLabel[asset.type] || asset.type} · 当前 v{asset.versions.length}{pinned ? ` · 已装备 v${index + 1}` : ""}</small></span>
-                <span className="pj-loadout-act">
-                  {pinned && pinned !== latest.id && <Button secondary disabled={!!busy} onClick={() => act(asset, latest.id)}>换到 v{asset.versions.length}</Button>}
-                  {pinned
-                    ? <Button secondary disabled={!!busy} onClick={() => act(asset, null)}>卸下</Button>
-                    : <Button secondary disabled={!!busy} onClick={() => act(asset, latest.id)}>装备 v{asset.versions.length}</Button>}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-        {!assets.length && <p className="pj-desk-empty">没有匹配的资产。</p>}
-        {status && <p className="hatch-status" role="status">{status}</p>}
-      </div>
-    </Dialog>
-  );
-}
