@@ -188,6 +188,16 @@ test("用户闸门须明确确认；Agent通过不等于闸门", () => {
   const r = project({}, [event({ phase: 1, status: "passed" })])[0];
   assert.equal(r.stations[0].event.gate, false);
 });
+// 原用例经待处理收件箱（已删）间接检查；这里直接查协议输出：写入者冲突进主线，等确认进支线。
+test("写入者冲突进主线提醒，等用户确认进支线提醒", () => {
+  const r = project({
+    phase: 7,
+    writer: "Codex/Claude",
+    next: "等用户确认",
+  })[0];
+  assert.ok(r.alerts.some((a) => a.kind === "conflict" && a.label === "写入者冲突" && a.main === true));
+  assert.ok(r.alerts.some((a) => a.kind === "waiting" && a.main === false));
+});
 test("口令保留原权限规则并附当前事项方法，不含凭据", () => {
   const text = runPrompt(
     {

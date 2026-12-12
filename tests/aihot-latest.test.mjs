@@ -37,7 +37,7 @@ test('精选使用近7天、10条上限，保留来源顺序；不足不补齐�
  }finally{service.close();await rm(directory,{recursive:true,force:true});}
 });
 
-test('旧缓存未记录范围时照样读出，读取不联网',async()=>{
+test('旧缓存未记录范围时不冒充新7天结果',async()=>{
  const directory=await mkdtemp(join(tmpdir(),'aihot-legacy-'));
  const service=createAiHot({directory,fetch:async()=>{throw Error('read must not fetch');}});
  try{
@@ -45,7 +45,15 @@ test('旧缓存未记录范围时照样读出，读取不联网',async()=>{
   await writeFile(join(directory,'aihot/cache.json'),JSON.stringify({schema:1,status:'ok',sections:{selected:{items:[{title:'旧精选'}]}}}));
   const {cache}=await service.status();
   assert.equal(cache.sections.selected.items.length,1);
+  // 范围由服务端缓存的 window 字段说明；旧缓存没记录就不能补成 7d（原来经前端文案「上次缓存…刷新后」间接检查，前端展示函数已删，改为直接查字段）
+  assert.equal('window' in cache.sections.selected,false);
  }finally{service.close();await rm(directory,{recursive:true,force:true});}
 });
 
-
+test('没有原文日期时保留收录日期；未知日期不编造',()=>{
+ const item=sanitizeItem({title:'缺原文时间',publishedAt:null,discoveredAt:'2026-10-18T18:05:00Z',extra:'discard'});
+ assert.equal(item.publishedAt,'');
+ assert.equal(item.discoveredAt,'2026-10-18T18:05:00.000Z');
+ assert.equal('extra' in item,false);
+ assert.equal('discoveredAt' in sanitizeItem({title:'日期坏值',discoveredAt:'bad'}),false);
+});

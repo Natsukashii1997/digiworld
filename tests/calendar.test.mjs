@@ -181,3 +181,10 @@ test("本机小助手脚本存在，使用 EventKit，含服务端用到的只�
   assert.match(source, /需本机验证/);
 });
 
+
+test("首页日期用的 ymd：本地日期补零成 年-月-日", async () => {
+  // 原来经「日历页纯函数」用例（#149 随已删的日历页函数删除）间接检查；首页 HomeV16 仍用它，这里直接测。
+  const { ymd } = await import("../src/calendar.js");
+  assert.equal(ymd(new Date(2026, 8, 28)), "2026-09-28");
+  assert.equal(ymd(new Date(2026, 0, 5, 23, 59)), "2026-01-05");
+});
