@@ -419,7 +419,8 @@ export function ProjectsSpace({ state, navigate, adoptState, notify, ruleInstall
   const [open, setOpen] = useState(false), [receipt, setReceipt] = useState(""), [pinBusy, setPinBusy] = useState(false);
   const [detail, setDetail] = useState(false), [launch, setLaunch] = useState(false), [syncBusy, setSyncBusy] = useState(false);
   const [collection, setCollection] = useState({ notes: [], state: "loading" }), [agent, setAgent] = useState("claude"), [openApp, setOpenApp] = useState(true);
-  const screen = useRef(null), live = useRef(true), full = useRef(false);
+  const screen = useRef(null), live = useRef(true), full = useRef(false), loads = useRef(0);
+  const [shownAt, setShownAt] = useState(null);
   // 页签（#79）：「项目总览」就是原来这页，内容一点不动；「项目关系」第一次切过去才读接口。
   const [page, setPage] = useState("overview"), overview = page === "overview";
   const rel = useRelations(page === "relations");
@@ -427,6 +428,7 @@ export function ProjectsSpace({ state, navigate, adoptState, notify, ruleInstall
 
   const load = useCallback(async (refresh = false) => {
     setLoading(true);
+    const serial = ++loads.current;
     try {
       // 第一次进来先只读名册把卡带画出来，完整读数到了再替换。
       if (!full.current && !refresh)
@@ -435,7 +437,14 @@ export function ProjectsSpace({ state, navigate, adoptState, notify, ruleInstall
       if (!live.current) return null;
       full.current = true;
       setData(value);
+      setShownAt(value.at);
       setError("");
+      // GitHub 读数过期时服务端先回上次的（#174）：后台查完再读一次悄悄换上，计数不重播；期间又读过就不覆盖。
+      if (value.refreshing)
+        void request("/projects-space?latest=1").then(
+          (v) => { if (live.current && serial === loads.current) { setData(v); setError(""); } },
+          (e) => { if (live.current && serial === loads.current) setError(e.message); },
+        );
       return value;
     } catch (e) {
       if (live.current) setError(e.message);
@@ -590,9 +599,9 @@ export function ProjectsSpace({ state, navigate, adoptState, notify, ruleInstall
       <header className="bar">
         <h1>项目空间<span className="en">PROJECTS</span></h1>
         {overview ? <div className="counts">
-          <span className="cnt"><span className="lcd"><Count value={(totals?.projects ?? 0)} run={data?.at} px={3} /></span><small>项目</small></span>
-          <span className="cnt"><span className="lcd cyan">{totals ? <><Count value={(totals.issues)} run={data?.at} px={3} />{totals.issuesTruncated && <LcdText text="+" px={3} label={null} className="more" />}</> : <b className="dash">—</b>}</span><small>{issuesCaption(totals)}</small></span>
-          <span className="cnt"><span className="lcd violet">{totals?.skillCalls != null ? <Count value={(totals.skillCalls)} run={data?.at} px={3} /> : <b className="dash">—</b>}</span><small>近 30 天技能调用</small></span>
+          <span className="cnt"><span className="lcd"><Count value={(totals?.projects ?? 0)} run={shownAt} px={3} /></span><small>项目</small></span>
+          <span className="cnt"><span className="lcd cyan">{totals ? <><Count value={(totals.issues)} run={shownAt} px={3} />{totals.issuesTruncated && <LcdText text="+" px={3} label={null} className="more" />}</> : <b className="dash">—</b>}</span><small>{issuesCaption(totals)}</small></span>
+          <span className="cnt"><span className="lcd violet">{totals?.skillCalls != null ? <Count value={(totals.skillCalls)} run={shownAt} px={3} /> : <b className="dash">—</b>}</span><small>近 30 天技能调用</small></span>
         </div> : <RelationStats data={rel.data} />}
         <span className="grow" />
         {overview && <button type="button" className="btn" title="按数字分身名册更新本机登记：新项目补登记，已有登记和置顶保留" disabled={!data || syncBusy || loading} onClick={syncRoster}>{syncBusy ? "刷新中…" : "按名册刷新"}</button>}

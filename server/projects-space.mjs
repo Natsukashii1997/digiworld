@@ -142,12 +142,12 @@ export function createProjectsSpace(repository, {
     };
   }
 
-  async function githubFacts(repoKey, refresh) {
+  async function githubFacts(repoKey, refresh, quick = false) {
     if (!repoKey) return { state: "none", message: "没有 GitHub 远端" };
     if (!github) return { state: "error", message: "GitHub 读取未接入" };
     let panel;
     try {
-      panel = await github.forProject({ repoKey }, { refresh });
+      panel = await github.forProject({ repoKey }, quick ? { refresh, stale: true } : { refresh });
     } catch {
       return { state: "error", repoKey, message: "GitHub 读取失败" };
     }
@@ -160,10 +160,11 @@ export function createProjectsSpace(repository, {
       state: issues && prs !== null ? "ok" : "error", repoKey, issues, prs, prsMore, raw: panel.issues,
       ...(issues && prs !== null ? {} : { message: "GitHub 部分读取失败" }),
       fetchedAt: panel.fetchedAt,
+      ...(panel.stale ? { stale: true } : {}),
     };
   }
 
-  async function inspectEntry(entry, no, connections, days, refresh, usage) {
+  async function inspectEntry(entry, no, connections, days, refresh, usage, quick) {
     const dir = await directoryState(entry.path);
     const match = matchProject(entry, connections?.projects, dir.real);
     const item = {
@@ -181,7 +182,7 @@ export function createProjectsSpace(repository, {
       readCard(entry.card).catch(() => ({ state: "error", message: "项目卡读不到" })),
       // 远端以名册为准（常浩 2026-11-30 定，#132 审查 DWP133-P2-01）：只读名册 github 登记的仓库。名册没填的（如 Hermes 本体，
       // origin 是官方上游）不读；本机 origin 和名册不一致时也不跟着本机走。本机 repoKey 照旧留给项目上下文核对远端身份用。
-      githubFacts(entry.github || "", refresh),
+      githubFacts(entry.github || "", refresh, quick),
     ]);
     let git = { state: "unknown" }, current = null, file = null;
     if (item.dir === "ok") {
@@ -234,9 +235,12 @@ export function createProjectsSpace(repository, {
 
   const api = {
     async inspect(input = {}) {
-      exactKeys(input, ["refresh", "roster"]);
+      exactKeys(input, ["refresh", "roster", "quick"]);
       if (input.refresh !== undefined && typeof input.refresh !== "boolean") throw failure("刷新参数必须是布尔值");
       if (input.roster !== undefined && input.roster !== true) throw failure("名册参数只能是 true");
+      // quick（#174，页面默认这样读）：GitHub 读数过期时先用上次的，后台重查，回包标 refreshing；页面再带 latest 读一次换上新的。
+      if (input.quick !== undefined && input.quick !== true) throw failure("快速读取参数只能是 true");
+      if (input.quick && input.refresh) throw failure("快速读取和刷新不能同时要");
       const now = new Date(clock());
       const days = Array.from({ length: 30 }, (_, i) => localDateKey(localDay(now, i - 29)));
       const roster = await readRoster(rosterPath);
@@ -254,7 +258,7 @@ export function createProjectsSpace(repository, {
       }
       const usage = await skillUsageFacts(input.refresh === true);
       const items = await Promise.all(
-        roster.projects.map((p, i) => inspectEntry(p, i + 1, state?.connections, days, input.refresh === true, usage)),
+        roster.projects.map((p, i) => inspectEntry(p, i + 1, state?.connections, days, input.refresh === true, usage, input.quick === true)),
       );
       items.sort((a, b) => order(a) - order(b));
       return {
@@ -267,6 +271,7 @@ export function createProjectsSpace(repository, {
           skillCalls: usage.state === "ok" ? items.reduce((n, i) => n + (i.skills?.calls || 0), 0) : null,
         },
         skillUsage: { state: usage.state, ...(usage.at ? { at: usage.at } : {}), ...(usage.scanning ? { scanning: true } : {}) },
+        ...(items.some((i) => i.github?.stale) ? { refreshing: true } : {}),
         items,
       };
     },

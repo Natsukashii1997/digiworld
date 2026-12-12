@@ -652,7 +652,8 @@ export async function startServer({
             await projectStatus[statusAction](await body(request)),
           );
         if (url.pathname === "/api/projects-space" && request.method === "GET")
-          return send(response, 200, await projectsSpace.inspect(url.searchParams.get("refresh") === "1" ? { refresh: true } : url.searchParams.get("roster") === "1" ? { roster: true } : {}));
+          // 不带参数是页面默认的快速读取（GitHub 过期先回上次的）；latest=1 等 GitHub 查完再回（#174）。
+          return send(response, 200, await projectsSpace.inspect(url.searchParams.get("refresh") === "1" ? { refresh: true } : url.searchParams.get("roster") === "1" ? { roster: true } : url.searchParams.get("latest") === "1" ? {} : { quick: true }));
         if (url.pathname === "/api/projects-space/relations" && request.method === "GET")
           return send(response, 200, await projectsSpace.relations(url.searchParams.get("refresh") === "1" ? { refresh: true } : {}));
         if (url.pathname === "/api/projects-space/skill-usage" && request.method === "GET")

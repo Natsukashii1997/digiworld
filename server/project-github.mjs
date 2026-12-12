@@ -346,24 +346,29 @@ export function createProjectGithub(
     cache.set(repoKey, { at, result, lastSuccessAt });
     return cache.get(repoKey);
   }
-  async function forProject(project, { refresh = false } = {}) {
+  // stale：缓存过期时先回上次的结果（标 stale），后台照常重查；没有缓存或点了刷新时照旧等查完（#174）。
+  async function forProject(project, { refresh = false, stale = false } = {}) {
     const repoKey = project?.repoKey || "";
     if (!repoKey) return { state: "none", message: "没有 GitHub 远程" };
     let entry = cache.get(repoKey);
-    let cached = true;
+    let cached = true, old = false;
     if (refresh || !entry || clock() - entry.at >= ttlMs) {
       if (!inflight.has(repoKey))
         inflight.set(
           repoKey,
           query(repoKey).finally(() => inflight.delete(repoKey)),
         );
-      entry = await inflight.get(repoKey);
-      cached = false;
+      if (stale && entry && !refresh) old = true;
+      else {
+        entry = await inflight.get(repoKey);
+        cached = false;
+      }
     }
     return {
       ...entry.result,
       fetchedAt: new Date(entry.at).toISOString(),
       cached,
+      ...(old ? { stale: true } : {}),
       ...(entry.result.state !== "ok" && entry.lastSuccessAt
         ? { lastSuccessAt: entry.lastSuccessAt }
         : {}),
