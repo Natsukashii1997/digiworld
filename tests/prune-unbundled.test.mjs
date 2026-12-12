@@ -375,3 +375,42 @@ test("核对器：确认路径里的 @、+ 和重复路径（#149，DW149-P2-01�
   assert.equal(tAccept("src/s.js+src/u.js+src/tail.js"), false);
   assert.equal(tAccept("src/s.js+src/u.js"), false);
 });
+
+test("核对器：确认路径核来源时只抹打包器改的名字，函数名、属性名、全局名照旧比（#149，DW149-P2-01 第 2 轮）", () => {
+  const head = ["src/head.js", HEAD];
+  const tail = ["src/tail.js", "const done = registerAll(1);"];
+  // 少掉的语句来自 u.js（认不出模块），确认时写的是 wrong.js：wrong.js 里只有「结构相同、名字不同」的语句，不放行
+  const cases = [
+    // wrong.js 的名字带 $1：和 u.js 同名、被打包器加了后缀，抹掉后缀后只差在函数名 / 属性名上
+    ["const ready = registerAll();", "const ready$9 = registerAll();", "const ready$1 = unregisterAll();"],
+    ["const snap = registry.snapshot;", "const snap$9 = registry.snapshot;", "const snap$1 = registry.currentState;"],
+    ["const flags = { enabled: true };", "const flags$9 = { enabled: true };", "const flags$1 = { disabled: true };"],
+  ];
+  for (const [code, renamedCode, wrongCode] of cases) {
+    const files = [head, ["src/u.js", code], ["src/wrong.js", wrongCode], tail];
+    const before = ["src/head.js", "src/u.js", "src/wrong.js", "src/tail.js"], after = ["src/head.js", "src/wrong.js", "src/tail.js"];
+    const blind = { unknown: ["src/u.js"], renamed: { "src/u.js": renamedCode } };
+    const gone = checkOrder(files, before, after, blind);
+    const target = gone.removed.find((r) => r.module === "（认不出模块）");
+    if (!target) { assert.ok(gone.ok, `${code} 是纯声明，不需要确认`); continue; }
+    const accept = (token) => checkOrder(files, before, after, { ...blind, acceptRemoved: [`${target.id}@${token}`] }).ok;
+    assert.equal(accept("src/wrong.js"), false, `${code} 不能用 ${wrongCode} 确认`);
+    assert.equal(accept("src/u.js"), true, `${code} 只是局部名字被改，用真实来源确认`);
+  }
+});
+
+test("暂时性死区：类静态字段在定义时求值算加载时读取，函数默认参数不算（#149，DW149-P2-01 第 2 轮建议）", () => {
+  assert.equal(canonicalStatements("class A { static x = b; }\nconst b = 1;")[0].pure, false);
+  assert.equal(canonicalStatements("function f(x = b) { return x; }\nconst b = 1;")[0].pure, true);
+  assert.equal(canonicalStatements("const g = (x = b) => x;\nconst b = 1;")[0].pure, true);
+});
+
+test("核对器：确认路径核来源时不计排版差别（模块代码是源码排版，产物重新排过）（#149，DW149-P2-01 第 2 轮）", () => {
+  const files = [["src/head.js", HEAD], ["src/u.js", "const ready = registerAll('x');"], ["src/tail.js", "const done = registerAll(1);"]];
+  const before = ["src/head.js", "src/u.js", "src/tail.js"], after = ["src/head.js", "src/tail.js"];
+  const blind = { unknown: ["src/u.js"], renamed: { "src/u.js": "const ready$9=registerAll('x');" } };
+  const gone = checkOrder(files, before, after, blind);
+  const target = gone.removed.find((r) => r.module === "（认不出模块）");
+  assert.ok(target);
+  assert.equal(checkOrder(files, before, after, { ...blind, acceptRemoved: [`${target.id}@src/u.js`] }).ok, true);
+});

@@ -22,7 +22,7 @@
 //           人把这条语句和它越过的语句逐条看过后，用 --accept-moved 传指纹才放行。
 //           指纹绑着语句所在的模块（换先后的还绑着它越过的语句），同一条出现几次就要传几次；认不出模块的要写成 指纹@模块路径；
 //           换了先后的语句越过的语句里有认不出模块的，要写成 指纹@本条模块+越过的认不出的那条所在模块+……（核对会打印该怎么写）。
-//           写进来的模块路径要核得上：那个模块的代码里要有结构相同的顶层语句（名字不算），不然不放行；路径里的 + 写成 %2B、% 写成 %25。
+//           写进来的模块路径要核得上：那个模块的代码里要有同一条顶层语句（只抹打包器改的名字），不然不放行；路径里的 + 写成 %2B、% 写成 %25。
 //           打包器标了 @__PURE__ 的调用不算纯；加载时读还没声明到的 let / const（暂时性死区）也不算纯。
 //           两个模块里抹掉改名后长得一样的语句按「模块 + 写法」分身份；认不出模块的重复语句分不清谁是谁，按换了处理。
 //           核对逻辑的测试在 tests/prune-unbundled.test.mjs。
@@ -557,7 +557,9 @@ function touchesHostAtLoad(node) {
 //   语句内部声明的局部名字（参数、局部变量、内层函数名）：按出现次序换成 _l0、_l1……打包器会因为别处少了代码而给它们换后缀（crest2 → crest），
 //     但这只是换名，语句的意思不变；
 //   顶层声明的名字：去掉 $数字 后缀（foo$1 → foo）。
-function canonicalStatements(text) {
+// stripFree：没有在这段代码里声明的名字也去掉 $数字 后缀。核对确认路径时，模块自己的代码里引用别的模块导出的名字是自由名字，
+// 打包后成了产物顶层的名字（会被去后缀），两边要按同一规则才比得上。
+function canonicalStatements(text, { stripFree = false } = {}) {
   const file = parse(text, { sourceType: "module" });
   const body = file.program.body;
   const indexOf = (pos) => { let lo = 0, hi = body.length - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (body[mid].start <= pos) lo = mid; else hi = mid - 1; } return lo; };
@@ -579,7 +581,7 @@ function canonicalStatements(text) {
         if (!seen.has(binding)) seen.set(binding, seen.size);
         next = `_l${seen.get(binding)}`;
       } else if (binding) next = name.replace(/\$\d+$/, ""); // 只有确认是顶层声明的名字才去 $数字；没有声明的自由名字（全局）原样不动
-      else next = name;
+      else next = stripFree ? name.replace(/\$\d+$/, "") : name;
       // 简写属性里的名字既是属性名又是值或绑定：{ a }（对象）、const { a } = x、({ a = 1 }) => …（解构）。
       // 一律写成「属性名: 新名」，属性名原样保留，只换绑定的名字；不然读不同属性的两段解构会被归成一样。
       const prop = p.parent.type === "ObjectProperty" ? p.parent : p.parent.type === "AssignmentPattern" && p.parent.left === p.node && p.parentPath.parent.type === "ObjectProperty" ? p.parentPath.parent : null;
@@ -615,38 +617,17 @@ function requiredNames(selector) {
 // 如果前后相邻的语句来自同一个模块，就归到那个模块；第三方包统一写成 node_modules/ 开头，免得指纹跟着安装位置变。
 const UNKNOWN_MODULE = "（认不出模块）";
 const moduleLabel = (f) => (f.includes("/node_modules/") ? `node_modules/${f.split("/node_modules/").pop()}` : rel(f));
-// 语句的结构：节点种类、运算符、字面量的值，名字一律抹成 I（打包器会给局部名字和顶层名字改名）。
-// 人工确认时写的模块路径，要在那个模块的代码里找到同样结构的顶层语句才算对得上（#149，DW149-P2-01）。
-function shapeOf(node) {
-  const parts = [];
-  const skip = new Set(["loc", "start", "end", "extra", "range", "leadingComments", "trailingComments", "innerComments", "type"]);
-  const visit = (n) => {
-    if (!n || typeof n.type !== "string") return;
-    if (n.type === "Identifier") { parts.push("I"); return; }
-    parts.push(n.type);
-    for (const key of Object.keys(n)) {
-      if (skip.has(key)) continue;
-      const v = n[key];
-      if (Array.isArray(v)) { parts.push("["); v.forEach(visit); parts.push("]"); }
-      else if (v && typeof v.type === "string") visit(v);
-      else if (v !== null && typeof v === "object") parts.push(`${key}=${JSON.stringify(v)}`);
-      else if (v !== undefined && v !== null) parts.push(`${key}=${JSON.stringify(v)}`);
-    }
-  };
-  visit(node);
-  return parts.join(" ");
-}
-// 一个模块（摇树后的代码）里所有顶层语句的结构；export 包着的声明按声明本身算，import 不算。解析不了的模块当作没有语句。
-function moduleShapes(code) {
-  let body;
-  try { body = parse(code, { sourceType: "module" }).program.body; } catch { return new Set(); }
-  const out = new Set();
-  for (const n of body) {
-    if (n.type === "ImportDeclaration") continue;
-    const inner = (n.type === "ExportNamedDeclaration" || n.type === "ExportDefaultDeclaration") && n.declaration && /Declaration$/.test(n.declaration.type) ? n.declaration : n;
-    out.add(shapeOf(inner));
-  }
-  return out;
+// 人工确认时写的模块路径，要在那个模块的代码里找到同一条顶层语句才算对得上（#149，DW149-P2-01）。
+// 比的是规范写法（见 canonicalStatements）：只抹打包器会改的——局部名字按绑定统一编号、顶层名字和别的模块导出的名字去掉 $数字 后缀；
+// 函数名、属性名、全局名、字面量照旧比，所以 registerAll() 和 unregisterAll()、{ enabled } 和 { disabled } 对不上。
+// 打包器加的 PURE 注释、排版（空白、引号）不算差别：模块代码保留源码排版，产物是重新排过的；抹平规则和 tagModules 相同。
+const looseCanon = (canon) => canon.replace(/\/\*\s*[@#]__PURE__\s*\*\//g, "").replace(/\s+/g, "").replace(/'/g, '"');
+// 一个模块（打包时渲染出的代码）里所有顶层语句的规范写法；export 前缀去掉，import 不算。解析不了的模块当作没有语句。
+function moduleCanons(code) {
+  let list;
+  try { list = canonicalStatements(code, { stripFree: true }); } catch { return new Set(); }
+  return new Set(list.filter((s) => s.node.type !== "ImportDeclaration")
+    .map((s) => looseCanon(s.node.type.startsWith("Export") && s.node.declaration ? s.canon.slice(s.node.declaration.start - s.node.start) : s.canon)));
 }
 // 确认写法里的模块路径：+ 是分隔符，路径本身带 + 的写成 %2B，带 % 的写成 %25。
 const encodePath = (p) => p.replace(/%/g, "%25").replace(/\+/g, "%2B");
@@ -699,7 +680,7 @@ function verify(before, after, modulesBefore = new Map(), modulesAfter = modules
   //   换了先后的语句越过的语句里有认不出模块的：写成「指纹@本条模块+越过的第 1 条认不出的所在模块+……」，个数要对上（按打印的次序）。
   // 第一个 @ 之后才是路径（第三方包的作用域名里也有 @）；路径里的 + 写成 %2B、% 写成 %25。
   // 写进来的每个路径都要核：本条模块认得出时只认它自己；认不出的，那个模块（改前产物的少掉语句按改前，换先后的按改后）
-  // 的代码里要有同样结构的顶层语句（#149，DW149-P2-01）。只核得了「那个模块里有这样一条」，同一模块里结构相同的语句分不清。
+  // 的代码里要有规范写法相同的顶层语句（#149，DW149-P2-01）。只核得了「那个模块里有这样一条」：别的模块里也有一字不差的同一条时（如 const cache = new Map()），写成那个模块也会放行，同文的语句本来就分不清。
   const shapeCache = new Map();
   const codeByLabel = (modules) => new Map([...modules].map(([f, code]) => [moduleLabel(f), code]));
   const sides = { before: codeByLabel(modulesBefore), after: codeByLabel(modulesAfter) };
@@ -707,8 +688,8 @@ function verify(before, after, modulesBefore = new Map(), modulesAfter = modules
     const code = sides[side].get(label);
     if (typeof code !== "string") return false;
     const key = `${side}\u0000${label}`;
-    if (!shapeCache.has(key)) shapeCache.set(key, moduleShapes(code));
-    return shapeCache.get(key).has(shapeOf(stmt.node));
+    if (!shapeCache.has(key)) shapeCache.set(key, moduleCanons(code));
+    return shapeCache.get(key).has(looseCanon(stmt.canon));
   };
   const take = (budget, s, id, crossed = [], side = "before") => {
     const blind = crossed.filter((x) => x.module === UNKNOWN_MODULE);
