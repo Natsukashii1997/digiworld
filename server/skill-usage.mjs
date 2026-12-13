@@ -218,17 +218,17 @@ export function createSkillUsage({
   // 把一个会话文件的进度推到最新。owner 给 Codex 用：判断第一行里的会话目录能不能归到名册项目。
   async function sync(file, kind, owner) {
     let st = progress.get(file.path);
-    // 上次因为归不到名册项目停在第一行的 Codex 会话，名册改了能归上时要接着读，哪怕文件没变。
-    const resume = kind === "codex" && st?.stopped && !!(await owner(st.cwd));
-    // 归不到名册项目的 Codex 会话不读（汇总时也不算）；能归上时再核对、接着读。
-    if (st && kind === "codex" && st.cwdKnown && !resume && !(await owner(st.cwd))) return st;
     const handle = await filesystem.open(file.path, "r");
     try {
       // 先核对再决定沿用（#174 审查 DW174-P1-01）：换了文件（设备号、inode 不同）、变短、开头或读到处之前那段变了，
-      // 都整份重读；大小和修改时间都没变、核对也对上，才原样沿用上次的进度。
+      // 都整份重读；任何沿用（包括下面归不到项目的 Codex 会话）都在核对之后（第 2 轮：之前 Codex 不归属的跳过在核对前面）。
       if (st && (file.dev !== st.dev || file.ino !== st.ino || file.size < st.offset
         || (await readProbe(handle, 0, st.head.length)) !== st.head
         || (await readProbe(handle, st.offset - st.probe.length, st.probe.length)) !== st.probe)) st = null;
+      // 上次因为归不到名册项目停在第一行的 Codex 会话，名册改了能归上时要接着读，哪怕文件没变。
+      const resume = kind === "codex" && st?.stopped && !!(await owner(st.cwd));
+      // 归不到名册项目的 Codex 会话不往下读（汇总时也不算）。
+      if (st && kind === "codex" && st.cwdKnown && !resume && !(await owner(st.cwd))) return st;
       if (st && st.size === file.size && st.mtimeMs === file.mtimeMs && !resume) return st;
       if (!st) st = { offset: 0, head: "", probe: "", events: new Map(), cwdKnown: false, cwd: undefined, stopped: false, dev: file.dev, ino: file.ino };
       let tail = "";

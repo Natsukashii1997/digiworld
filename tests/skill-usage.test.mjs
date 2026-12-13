@@ -417,3 +417,37 @@ test("增量：同一路径换成另一个文件（大小、修改时间都一�
   assert.deepEqual(r.projects, await x.fresh());
   assert.equal(r.projects["work-desk"].skills.some((s) => s.name === "tdd"), false);
 });
+
+test("增量：停在第一行的 Codex 会话（归不到名册项目），同一路径换成能归上的会话，重新判断归属并统计（DW174-P1-01 第 2 轮）", async (t) => {
+  const x = await incrementalFixture(t);
+  const other = join(x.f.codexRoot, "2026/10/28", "rollout-other.jsonl");
+  const meta = (cwd) => JSON.stringify({ timestamp: x.iso(1), type: "session_meta", payload: { cwd } }) + "\n";
+  const ask = (skill) => JSON.stringify({ timestamp: x.iso(1), type: "event_msg", payload: { type: "user_message", message: "用 $" + skill } }) + "\n";
+  const when = new Date(Math.floor((NOW - DAY) / 1000) * 1000);
+  // 第一行的会话目录不在名册里：只读第一行就停
+  const outside = meta("/somewhere/else") + ask("tdd");
+  await writeFile(other, outside);
+  await utimes(other, when, when);
+  const first = await x.usage.refresh();
+  assert.equal(first.projects["work-desk"].codex.some((c) => c.name === "tdd"), false);
+  // ① 换成另一个文件（inode 不同），第一行归到 work-desk；用空格补齐，大小和修改时间都和原文件一样
+  const inside = meta(x.f.nm) + ask("tdd");
+  const pad = Buffer.byteLength(outside) - Buffer.byteLength(inside);
+  const next = other + ".new";
+  await writeFile(next, pad >= 0 ? inside + " ".repeat(pad) : inside);
+  await utimes(next, when, when);
+  await fs.rename(next, other);
+  const swapped = await x.usage.refresh();
+  assert.deepEqual(swapped.projects, await x.fresh());
+  assert.deepEqual(swapped.projects["work-desk"].codex, [{ name: "tdd", n: 1, last: "2026-10-28" }]);
+  // ② 同一个文件就地改写（inode 不变）：第一行换回名册外的目录，统计随之去掉
+  await writeFile(other, outside);
+  const back = await x.usage.refresh();
+  assert.deepEqual(back.projects, await x.fresh());
+  assert.equal(back.projects["work-desk"].codex.some((c) => c.name === "tdd"), false);
+  // ③ 再就地改写成归到 work-desk 的会话：之前停在第一行，现在要重新判断归属
+  await writeFile(other, meta(x.f.nm) + ask("grill-me") + ask("tdd"));
+  const again = await x.usage.refresh();
+  assert.deepEqual(again.projects, await x.fresh());
+  assert.deepEqual(again.projects["work-desk"].codex.map((c) => c.name).sort(), ["grill-me", "tdd"]);
+});
