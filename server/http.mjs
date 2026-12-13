@@ -419,6 +419,8 @@ export async function startServer({
           const getAnalysis=path.match(/^\/notes\/((?:[a-f0-9]{24}|douyin-\d{15,25}))\/get-analysis\/retry$/);
           if(method==='POST' && getAnalysis)return send(response,200,await collection.retryGet(getAnalysis[1],await body(request)));
           if (method==='GET' && path==='/notes') return send(response,200,await collection.notes());
+          // 外壳算侧栏待孵化数只要编号和归档表（#174）：不必每次换页拉整份列表。
+          if (method==='GET' && path==='/notes/meta') return send(response,200,await collection.meta());
           if (method==='GET' && path==='/notes/version') return send(response,200,{revision:String((await collection.read()).revision)});
           if (method==='GET' && path==='/health') return send(response,200,await collection.health());
           if (method==='GET' && path==='/desk-workspace') return send(response,200,await collection.desk());
@@ -652,7 +654,8 @@ export async function startServer({
             await projectStatus[statusAction](await body(request)),
           );
         if (url.pathname === "/api/projects-space" && request.method === "GET")
-          return send(response, 200, await projectsSpace.inspect(url.searchParams.get("refresh") === "1" ? { refresh: true } : url.searchParams.get("roster") === "1" ? { roster: true } : {}));
+          // 不带参数是页面默认的快速读取（GitHub 过期先回上次的）；latest=1 等 GitHub 查完再回（#174）。
+          return send(response, 200, await projectsSpace.inspect(url.searchParams.get("refresh") === "1" ? { refresh: true } : url.searchParams.get("roster") === "1" ? { roster: true } : url.searchParams.get("latest") === "1" ? {} : { quick: true }));
         if (url.pathname === "/api/projects-space/relations" && request.method === "GET")
           return send(response, 200, await projectsSpace.relations(url.searchParams.get("refresh") === "1" ? { refresh: true } : {}));
         if (url.pathname === "/api/projects-space/skill-usage" && request.method === "GET")
