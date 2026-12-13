@@ -424,19 +424,26 @@ test("增量：停在第一行的 Codex 会话（归不到名册项目），同�
   const meta = (cwd) => JSON.stringify({ timestamp: x.iso(1), type: "session_meta", payload: { cwd } }) + "\n";
   const ask = (skill) => JSON.stringify({ timestamp: x.iso(1), type: "event_msg", payload: { type: "user_message", message: "用 $" + skill } }) + "\n";
   const when = new Date(Math.floor((NOW - DAY) / 1000) * 1000);
+  // 两份内容末尾用空格补到一样长（空格那半行解析不了，不计数），换文件时大小和修改时间都不变
+  const rawOutside = meta("/somewhere/else") + ask("tdd"), rawInside = meta(x.f.nm) + ask("tdd");
+  const width = Math.max(Buffer.byteLength(rawOutside), Buffer.byteLength(rawInside));
+  const fill = (text) => text + " ".repeat(width - Buffer.byteLength(text));
+  const outside = fill(rawOutside), inside = fill(rawInside);
   // 第一行的会话目录不在名册里：只读第一行就停
-  const outside = meta("/somewhere/else") + ask("tdd");
   await writeFile(other, outside);
   await utimes(other, when, when);
+  const before = await fs.stat(other);
   const first = await x.usage.refresh();
   assert.equal(first.projects["work-desk"].codex.some((c) => c.name === "tdd"), false);
-  // ① 换成另一个文件（inode 不同），第一行归到 work-desk；用空格补齐，大小和修改时间都和原文件一样
-  const inside = meta(x.f.nm) + ask("tdd");
-  const pad = Buffer.byteLength(outside) - Buffer.byteLength(inside);
+  // ① 换成另一个文件（inode 不同），第一行归到 work-desk
   const next = other + ".new";
-  await writeFile(next, pad >= 0 ? inside + " ".repeat(pad) : inside);
+  await writeFile(next, inside);
   await utimes(next, when, when);
   await fs.rename(next, other);
+  const after = await fs.stat(other);
+  assert.equal(after.size, before.size, "大小不变");
+  assert.equal(after.mtimeMs, before.mtimeMs, "修改时间不变");
+  assert.notEqual(after.ino, before.ino, "换了文件");
   const swapped = await x.usage.refresh();
   assert.deepEqual(swapped.projects, await x.fresh());
   assert.deepEqual(swapped.projects["work-desk"].codex, [{ name: "tdd", n: 1, last: "2026-10-28" }]);
