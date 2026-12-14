@@ -57,13 +57,14 @@ final class BallView:NSView {
         if moved {owner.snapBall()}else{owner.toggle()}
     }
 }
-struct Preferences:Codable {var positions:[String:BallPosition]=[:];var lastDisplayUUID:String?;var noteWindows:[String:NoteWindowPreference]?}
+struct Preferences:Codable {var positions:[String:BallPosition]=[:];var lastDisplayUUID:String?;var noteWindows:[String:NoteWindowPreference]?;var panel:PanelPosition?}
 final class FloatingApp:NSObject,NSApplicationDelegate,WKNavigationDelegate,WKUIDelegate,WKScriptMessageHandlerWithReply {
     let baseURL:URL,stateURL:URL,vault:RecoveryVault
     var noteWindows:[String:NoteWindow]=[:],barPhase="saved",terminating=false
     var pendingNoteWindows=Set<String>()
     var preferences=Preferences(),ball:BallPanel!,panel:NotesPanel!,web:WKWebView!,ballView:BallView!,guide:NSPanel!,status:NSStatusItem!
-    var pinned=false,composing=false,remoteLoaded=false,closing=false,quitPending=false,outsideIntent=false
+    var pinned=false,composing=false,remoteLoaded=false,closing=false,quitPending=false,outsideIntent=false,placingPanel=false
+    var panelSave:Timer?
     var previousApp:NSRunningApplication?
     var diagnosticEvents:[[String:Any]]=[]
     var monitors:[Any]=[],observers:[NSObjectProtocol]=[],animation:Timer?
@@ -90,6 +91,7 @@ final class FloatingApp:NSObject,NSApplicationDelegate,WKNavigationDelegate,WKUI
         if let global=NSEvent.addGlobalMonitorForEvents(matching:[.leftMouseDown,.rightMouseDown,.otherMouseDown],handler:{[weak self] event in self?.outsideClick(event:event)}){monitors.append(global)}
         if let local=NSEvent.addLocalMonitorForEvents(matching:[.leftMouseDown,.rightMouseDown,.otherMouseDown],handler:{[weak self] event in self?.outsideClick(event:event);return event}){monitors.append(local)}
         observers.append(NotificationCenter.default.addObserver(forName:NSApplication.didChangeScreenParametersNotification,object:nil,queue:.main){[weak self] _ in self?.restoreBall()})
+        observers.append(NotificationCenter.default.addObserver(forName:NSWindow.didMoveNotification,object:panel,queue:.main){[weak self] _ in self?.panelMoved()})
         animation=Timer.scheduledTimer(withTimeInterval:0.1,repeats:true){[weak self] _ in guard let self else{return};if ["saving","unknown"].contains(self.ballView.phase) && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion{self.ballView.arc-=36;self.ballView.needsDisplay=true}}
     }
     func screenKey(_ screen:NSScreen)->String {guard let number=screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber,let uuid=CGDisplayCreateUUIDFromDisplayID(CGDirectDisplayID(number.uint32Value))?.takeRetainedValue() else{return "primary"};return CFUUIDCreateString(nil,uuid) as String}
@@ -98,7 +100,16 @@ final class FloatingApp:NSObject,NSApplicationDelegate,WKNavigationDelegate,WKUI
     func snapBall(){let screen=currentScreen(),position=Geometry.position(ball.frame,in:screen.visibleFrame);preferences.positions[screenKey(screen)]=position;preferences.lastDisplayUUID=screenKey(screen);ball.setFrame(Geometry.ball(position,in:screen.visibleFrame),display:true);savePreferences();if panel.isVisible{placePanel()}}
     func showGuide(at point:NSPoint){guard let screen=NSScreen.screens.first(where:{$0.frame.contains(point)}) else{return};let f=screen.visibleFrame,left=abs(point.x-f.minX)<48,right=abs(point.x-f.maxX)<48;if left||right{guide.setFrame(NSRect(x:left ? f.minX+2:f.maxX-5,y:f.minY+12,width:3,height:f.height-24),display:true);guide.orderFrontRegardless()}else{hideGuide()}}
     func hideGuide(){guide.orderOut(nil)}
-    func placePanel(){panel.setFrame(Geometry.panel(ball:ball.frame,screen:currentScreen().visibleFrame),display:true)}
+    // 用户 2026-12-14：便签栏要能拖动。拖过就按拖到的位置打开，不再每次拽回悬浮球旁；原来那块屏幕不在了才回到球旁。
+    func placePanel(){placingPanel=true;defer{placingPanel=false}
+        if let saved=preferences.panel,let screen=NSScreen.screens.first(where:{screenKey($0)==saved.display}){panel.setFrame(Geometry.panel(saved:saved,screen:screen.visibleFrame),display:true)}
+        else{panel.setFrame(Geometry.panel(ball:ball.frame,screen:currentScreen().visibleFrame),display:true)}
+    }
+    func panelMoved(){guard !placingPanel,panel.isVisible,let screen=NSScreen.screens.first(where:{$0.frame.contains(panel.frame.center)}) ?? panel.screen else{return}
+        preferences.panel=PanelPosition(display:screenKey(screen),left:Double(panel.frame.minX),top:Double(panel.frame.maxY))
+        panelSave?.invalidate();panelSave=Timer.scheduledTimer(withTimeInterval:0.4,repeats:false){[weak self] _ in self?.savePreferences()}
+    }
+    @objc func resetPanelPosition(){preferences.panel=nil;panelSave?.invalidate();savePreferences();if panel.isVisible{placePanel()}}
     @objc func toggle(){trace("toggle");if panel.isVisible{requestCollapse()}else{let front=NSWorkspace.shared.frontmostApplication;if front?.processIdentifier != ProcessInfo.processInfo.processIdentifier{previousApp=front};placePanel();NSApp.activate(ignoringOtherApps:true);panel.makeKeyAndOrderFront(nil);panel.makeFirstResponder(web);ballView.expanded=true;ballView.needsDisplay=true;web.evaluateJavaScript("window.floatingNotesHost?.focus()",completionHandler:nil)}}
     func outsideClick(event:NSEvent){let time=event.timestamp,point=event.window?.convertPoint(toScreen:event.locationInWindow) ?? event.locationInWindow;DispatchQueue.main.asyncAfter(deadline:.now()+0.15){[weak self] in self?.settledOutsideClick(time:time,point:point)}}
     func settledOutsideClick(time:TimeInterval,point:NSPoint){trace("outside",point:point);guard panel.isVisible,!pinned,!closing,!panel.isKeyWindow else{return};if panel.frame.contains(point)||ball.frame.contains(point){return};let spell=NSSpellChecker.shared;if (spell.spellingPanel.isVisible&&spell.spellingPanel.frame.contains(point)) || (spell.substitutionsPanel.isVisible&&spell.substitutionsPanel.frame.contains(point)){return};if composing || (panel.firstResponder as? NSTextInputClient)?.hasMarkedText()==true {outsideIntent=true;return};requestCollapse(automatic:true)}
@@ -200,13 +211,13 @@ final class FloatingApp:NSObject,NSApplicationDelegate,WKNavigationDelegate,WKUI
     }
     func buildMainMenu(){
         let main=NSMenu(),appItem=NSMenuItem(),appMenu=NSMenu(title:"随手记"),editItem=NSMenuItem(),edit=NSMenu(title:"编辑")
-        appItem.submenu=appMenu;main.addItem(appItem);let showItem=NSMenuItem(title:"显示便签栏",action:#selector(showNotes),keyEquivalent:"");showItem.target=self;appMenu.addItem(showItem);appMenu.addItem(.separator());let quitItem=NSMenuItem(title:"退出随手记",action:#selector(quit),keyEquivalent:"q");quitItem.target=self;appMenu.addItem(quitItem)
+        appItem.submenu=appMenu;main.addItem(appItem);let showItem=NSMenuItem(title:"显示便签栏",action:#selector(showNotes),keyEquivalent:"");showItem.target=self;appMenu.addItem(showItem);let resetItem=NSMenuItem(title:"便签栏回到悬浮球旁",action:#selector(resetPanelPosition),keyEquivalent:"");resetItem.target=self;appMenu.addItem(resetItem);appMenu.addItem(.separator());let quitItem=NSMenuItem(title:"退出随手记",action:#selector(quit),keyEquivalent:"q");quitItem.target=self;appMenu.addItem(quitItem)
         editItem.submenu=edit;main.addItem(editItem)
         for (title,action,key,shift) in [("撤销","undo:","z",false),("重做","redo:","z",true),("剪切","cut:","x",false),("复制","copy:","c",false),("粘贴","paste:","v",false),("全选","selectAll:","a",false)]{let item=NSMenuItem(title:title,action:NSSelectorFromString(action),keyEquivalent:key);item.keyEquivalentModifierMask=shift ? [.command,.shift]:[.command];edit.addItem(item)}
         NSApp.mainMenu=main
     }
     @objc func showNotes(){if !panel.isVisible{toggle()}else{NSApp.activate(ignoringOtherApps:true);panel.makeKeyAndOrderFront(nil)}}
-    func buildMenu(){status=NSStatusBar.system.statusItem(withLength:NSStatusItem.squareLength);status.button?.image=NSImage(systemSymbolName:"note.text",accessibilityDescription:"随手记");let menu=NSMenu();menu.addItem(withTitle:"显示/收起便签",action:#selector(toggle),keyEquivalent:"").target=self;menu.addItem(.separator());menu.addItem(withTitle:"退出随手记",action:#selector(quit),keyEquivalent:"").target=self;status.menu=menu}
+    func buildMenu(){status=NSStatusBar.system.statusItem(withLength:NSStatusItem.squareLength);status.button?.image=NSImage(systemSymbolName:"note.text",accessibilityDescription:"随手记");let menu=NSMenu();menu.addItem(withTitle:"显示/收起便签",action:#selector(toggle),keyEquivalent:"").target=self;menu.addItem(withTitle:"便签栏回到悬浮球旁",action:#selector(resetPanelPosition),keyEquivalent:"").target=self;menu.addItem(.separator());menu.addItem(withTitle:"退出随手记",action:#selector(quit),keyEquivalent:"").target=self;status.menu=menu}
     @objc func quit(){NSApp.terminate(nil)}
     func trace(_ event:String,point:NSPoint?=nil){
         guard CommandLine.arguments.contains("--diagnostics"),panel?.isVisible==true || event=="toggle" else{return}
