@@ -64,7 +64,7 @@ final class FloatingApp:NSObject,NSApplicationDelegate,WKNavigationDelegate,WKUI
     var pendingNoteWindows=Set<String>()
     var preferences=Preferences(),ball:BallPanel!,panel:NotesPanel!,web:WKWebView!,ballView:BallView!,guide:NSPanel!,status:NSStatusItem!
     var pinned=false,composing=false,remoteLoaded=false,closing=false,quitPending=false,outsideIntent=false,placingPanel=false
-    var panelSave:Timer?
+    var panelSave:Timer?,placedFrame=NSRect.zero,placedScreens=Set<String>(),screenChangeUntil=Date.distantPast
     var previousApp:NSRunningApplication?
     var diagnosticEvents:[[String:Any]]=[]
     var monitors:[Any]=[],observers:[NSObjectProtocol]=[],animation:Timer?
@@ -90,8 +90,11 @@ final class FloatingApp:NSObject,NSApplicationDelegate,WKNavigationDelegate,WKUI
         for id in Set(remembered.filter{$0.value.open}.map{$0.key}+pending){noteWindows[id]=NoteWindow(id:id,owner:self,preference:remembered[id],visible:remembered[id]?.open ?? false)}
         if let global=NSEvent.addGlobalMonitorForEvents(matching:[.leftMouseDown,.rightMouseDown,.otherMouseDown],handler:{[weak self] event in self?.outsideClick(event:event)}){monitors.append(global)}
         if let local=NSEvent.addLocalMonitorForEvents(matching:[.leftMouseDown,.rightMouseDown,.otherMouseDown],handler:{[weak self] event in self?.outsideClick(event:event);return event}){monitors.append(local)}
+        // 换屏时系统可能自己挪窗：先同步记下换屏时刻（queue:nil 在发通知的主线程立即执行），这段时间的移动不当成用户拖动。
+        observers.append(NotificationCenter.default.addObserver(forName:NSApplication.didChangeScreenParametersNotification,object:nil,queue:nil){[weak self] _ in self?.screenChangeUntil=Date().addingTimeInterval(2)})
         observers.append(NotificationCenter.default.addObserver(forName:NSApplication.didChangeScreenParametersNotification,object:nil,queue:.main){[weak self] _ in self?.restoreBall()})
-        observers.append(NotificationCenter.default.addObserver(forName:NSWindow.didMoveNotification,object:panel,queue:.main){[weak self] _ in self?.panelMoved()})
+        // queue:nil 让 setFrame 引发的移动通知在 placePanel 内同步处理，placingPanel 才挡得住程序摆放。
+        observers.append(NotificationCenter.default.addObserver(forName:NSWindow.didMoveNotification,object:panel,queue:nil){[weak self] _ in self?.panelMoved()})
         animation=Timer.scheduledTimer(withTimeInterval:0.1,repeats:true){[weak self] _ in guard let self else{return};if ["saving","unknown"].contains(self.ballView.phase) && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion{self.ballView.arc-=36;self.ballView.needsDisplay=true}}
     }
     func screenKey(_ screen:NSScreen)->String {guard let number=screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber,let uuid=CGDisplayCreateUUIDFromDisplayID(CGDirectDisplayID(number.uint32Value))?.takeRetainedValue() else{return "primary"};return CFUUIDCreateString(nil,uuid) as String}
@@ -104,8 +107,11 @@ final class FloatingApp:NSObject,NSApplicationDelegate,WKNavigationDelegate,WKUI
     func placePanel(){placingPanel=true;defer{placingPanel=false}
         if let saved=preferences.panel,let screen=NSScreen.screens.first(where:{screenKey($0)==saved.display}){panel.setFrame(Geometry.panel(saved:saved,screen:screen.visibleFrame),display:true)}
         else{panel.setFrame(Geometry.panel(ball:ball.frame,screen:currentScreen().visibleFrame),display:true)}
+        placedFrame=panel.frame;placedScreens=Set(NSScreen.screens.map(screenKey))
     }
-    func panelMoved(){guard !placingPanel,panel.isVisible,let screen=NSScreen.screens.first(where:{$0.frame.contains(panel.frame.center)}) ?? panel.screen else{return}
+    // 只记用户移动：程序摆放中、窗口仍在程序摆的位置、换屏 2 秒内、屏幕组合和上次摆放时不同，都不记。
+    func panelMoved(){trace(placingPanel ? "panelMoveDuringPlace":"panelMove")
+        guard !placingPanel,panel.isVisible,panel.frame != placedFrame,Date()>=screenChangeUntil,Set(NSScreen.screens.map(screenKey))==placedScreens,let screen=NSScreen.screens.first(where:{$0.frame.contains(panel.frame.center)}) ?? panel.screen else{return}
         preferences.panel=PanelPosition(display:screenKey(screen),left:Double(panel.frame.minX),top:Double(panel.frame.maxY))
         panelSave?.invalidate();panelSave=Timer.scheduledTimer(withTimeInterval:0.4,repeats:false){[weak self] _ in self?.savePreferences()}
     }
