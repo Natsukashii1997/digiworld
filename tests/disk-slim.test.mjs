@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile, rm, chmod } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { diskSlimReading, readDiskSlim, STALE_SECONDS } from "../server/disk-slim.mjs";
@@ -57,6 +57,25 @@ test("按 home 读状态文件与安装位置；没配置 home 时不读本机",
     assert.equal(off.source, "未配置");
     assert.equal(off.state, "missing");
   } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test("可用比总量还大算读不懂；文件在但读不出来报读不了，不报没有文件", async () => {
+  const now = at("2026-11-06T06:30:00Z");
+  assert.equal(diskSlimReading({ installed: true, text: FILE.replace("494332366848", "30000000000"), now }).state, "unreadable");
+  assert.equal(diskSlimReading({ installed: true, text: null, now, readFailed: true }).state, "unreadable");
+  const home = await mkdtemp(join(tmpdir(), "disk-slim-"));
+  const file = join(home, "Library/Application Support/disk-slim/status.json");
+  try {
+    await mkdir(join(home, "Library/Application Support/disk-slim"), { recursive: true });
+    await writeFile(file, FILE);
+    await chmod(file, 0o000);
+    const denied = await readDiskSlim({ home, systemApps: join(home, "System"), now });
+    // 以 root 跑时权限挡不住，读到的就是正常文件。
+    assert.equal(denied.state, process.getuid?.() === 0 ? "fresh" : "unreadable");
+  } finally {
+    await chmod(file, 0o600).catch(() => {});
     await rm(home, { recursive: true, force: true });
   }
 });

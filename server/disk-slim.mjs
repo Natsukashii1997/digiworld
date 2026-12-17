@@ -17,8 +17,10 @@ export function diskSlimPaths(home, systemApps = "/Applications") {
 }
 
 // 纯函数：按读到的文本和当前时间给出页面要的读数。读不到、坏的、过期的都如实标出，不冒充正常。
-export function diskSlimReading({ installed, text, now }) {
+// readFailed：文件在但读不出来（如权限不足），和「没有文件」分开报。
+export function diskSlimReading({ installed, text, now, readFailed = false }) {
   const result = { installed, state: "missing", availableBytes: null, totalBytes: null, level: null, updatedAt: null, panelOpen: false };
+  if (readFailed) return { ...result, state: "unreadable" };
   if (text == null) return result;
   let file;
   try { file = JSON.parse(text); } catch { return { ...result, state: "unreadable" }; }
@@ -26,13 +28,16 @@ export function diskSlimReading({ installed, text, now }) {
   const updated = Date.parse(file.updatedAt);
   if (!Number.isFinite(updated)) return { ...result, state: "unreadable" };
   const age = Math.floor((now - updated) / 1000);
-  const valid = LEVELS.includes(file.level) && Number.isSafeInteger(file.availableBytes) && file.availableBytes >= 0;
+  const total = Number.isSafeInteger(file.totalBytes) && file.totalBytes > 0 ? file.totalBytes : null;
+  // 可用比总量还大说明文件写坏了，不当正常读数展示。
+  const valid = LEVELS.includes(file.level) && Number.isSafeInteger(file.availableBytes) && file.availableBytes >= 0
+    && (total == null || file.availableBytes <= total);
   if (!valid) return { ...result, state: "unreadable", updatedAt: new Date(updated).toISOString() };
   const reading = {
     ...result,
     updatedAt: new Date(updated).toISOString(),
     availableBytes: file.availableBytes,
-    totalBytes: Number.isSafeInteger(file.totalBytes) && file.totalBytes > 0 ? file.totalBytes : null,
+    totalBytes: total,
     level: file.level,
     panelOpen: file.panelOpen === true,
   };
@@ -50,7 +55,7 @@ export async function readDiskSlim({ home, now = Date.now(), systemApps } = {}) 
   if (!home) return { at, ...diskSlimReading({ installed: false, text: null, now }), source: "未配置" };
   const paths = diskSlimPaths(home, systemApps);
   const installed = (await Promise.all(paths.apps.map(exists))).some(Boolean);
-  let text = null;
-  try { text = await readFile(paths.status, "utf8"); } catch { text = null; }
-  return { at, ...diskSlimReading({ installed, text, now }), source: "~/Library/Application Support/disk-slim/status.json" };
+  let text = null, readFailed = false;
+  try { text = await readFile(paths.status, "utf8"); } catch (error) { readFailed = error?.code !== "ENOENT"; }
+  return { at, ...diskSlimReading({ installed, text, now, readFailed }), source: "~/Library/Application Support/disk-slim/status.json" };
 }

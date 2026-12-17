@@ -216,7 +216,7 @@ export function HomeV16({
         cardRefs={cardRefs} setActive={setActivePort} count={assetTotal(state)} unit="份"
         today={assetUsesToday(state, clockNow)} todayLabel="今天复制次数">
         <AssetsScreen state={state} adoptState={adoptState} notify={notify}
-          onOpen={id => { if (navigate(assetsRoute, { filter: "all" })) select?.(id); }} />
+          onOpen={id => openHomeAsset({ tools, asset: state.assets.find(a => a.id === id), navigate, select })} />
       </Module>
     </div>
     <div className="hx-core">
@@ -276,6 +276,16 @@ export function HomeV16({
       </Module>}
     </div>
   </div>;
+}
+
+// 第 2 块点开一份资产。驾驶舱：去资产仓库再打开详情。工具集下资产仓库隐藏：Prompt 去提示词页打开；
+// 其他类型（Design、Skill 等）不跳进提示词页，详情抽屉直接盖在首页上（与搜索结果的处理一致）。
+export function openHomeAsset({ tools, asset, navigate, select }) {
+  if (!asset) return false;
+  if (tools && asset.type !== "Prompt") { select?.(asset.id); return true; }
+  if (!navigate(tools ? "prompts" : "assets", { filter: "all" })) return false;
+  select?.(asset.id);
+  return true;
 }
 
 // 第 4 块：同一个模块外框、编号和位置，内容换成磁盘瘦身的剩余空间与入口。

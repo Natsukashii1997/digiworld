@@ -18,17 +18,27 @@ export function diskSlimLink(rect, view = window) {
   return `diskslim://panel/toggle?x=${x.toFixed(1)}&y=${y.toFixed(1)}&w=${clamp(rect.width).toFixed(1)}&h=${clamp(rect.height).toFixed(1)}`;
 }
 
+// 只认最后发出的那次读取：定时刷新和回到前台的读取重叠时，先发后到的旧结果不覆盖新的。
+export function latestOnly() {
+  let last = 0;
+  return { begin: () => ++last, isLatest: token => token === last };
+}
+
 // 读状态：进页面读一次，窗口回到前台再读；之后每分钟读一次（磁盘瘦身至少每 5 分钟重写一次文件）。
 export function useDiskSlim() {
   const [read, setRead] = useState({ data: null, error: "", busy: true });
   const live = useRef(true);
+  const order = useRef(null);
+  if (!order.current) order.current = latestOnly();
   const load = useCallback(async () => {
+    const token = order.current.begin();
+    const current = () => live.current && order.current.isLatest(token);
     setRead(prev => ({ ...prev, busy: true }));
     try {
       const data = await request("/disk-slim");
-      if (live.current) setRead({ data, error: "", busy: false });
+      if (current()) setRead({ data, error: "", busy: false });
     } catch (error) {
-      if (live.current) setRead(prev => ({ ...prev, error: error.message || "读取失败", busy: false }));
+      if (current()) setRead(prev => ({ ...prev, error: error.message || "读取失败", busy: false }));
     }
   }, []);
   useEffect(() => {
