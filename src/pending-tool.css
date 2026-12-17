@@ -1,0 +1,9 @@
+/* 待定新工具的占位页（issue 181）。颜色、字号、圆角只用 tokens.css 里的令牌；只做电脑版，不加窄屏断点。 */
+.pt-card { display:grid; gap:var(--s-3); max-width:720px; padding:var(--s-5); border:1px dashed var(--line-3); border-radius:var(--r-l); background:var(--panel); }
+.pt-status { display:flex; align-items:center; gap:var(--s-2); margin:0; color:var(--text); font-size:var(--fs-title); font-weight:600; }
+.pt-flag { flex:none; padding:1px 6px; border:1px dashed var(--line-3); border-radius:var(--r-badge); color:var(--muted); font-size:var(--fs-label); font-weight:500; line-height:1.5; }
+.pt-line { margin:0; color:var(--text-2); font-size:var(--fs-caption); line-height:1.6; }
+.pt-list { display:grid; grid-template-columns:max-content 1fr; gap:var(--s-2) var(--s-4); margin:0; padding-top:var(--s-3); border-top:1px solid var(--line); font-size:var(--fs-small); line-height:1.6; }
+.pt-list dt { color:var(--muted); }
+.pt-list dd { margin:0; color:var(--text-2); }
+.pt-muted { color:var(--muted); }

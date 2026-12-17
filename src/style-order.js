@@ -41,6 +41,7 @@ import "./notes-v16.css";
 import "./notes-types.css";
 import "./cockpit.css";
 import "./disk-slim.css";
+import "./pending-tool.css";
 import "./floating-notes.css";
 import "./tokens.css";
 import "./styles.css";

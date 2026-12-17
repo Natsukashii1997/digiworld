@@ -171,7 +171,7 @@ export function FilterTabs({ label, items, value, onChange, disabled = false, cl
 export function Badge({ children, tone = "" }) {
   return <span className={`badge ${tone}`}>{children}</span>;
 }
-const MATURITY_TONE = { ready: "ok", partial: "info", draft: "warn", planned: "idle" };
+const MATURITY_TONE = { ready: "ok", partial: "info", draft: "warn", planned: "idle", pending: "idle" };
 export function Maturity({ level }) {
   if (!level) return null;
   return <StatusBadge tone={MATURITY_TONE[level]} className={`maturity ${level}`}>{MATURITY[level]}</StatusBadge>;
