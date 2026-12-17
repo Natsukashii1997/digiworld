@@ -191,7 +191,6 @@ export const ASSET_TABS = [
   ["Design", "Design"],
   ["Skill", "Skill"],
 ];
-const TAB_IDS = ASSET_TABS.map(([id]) => id);
 
 const TYPE_COLOR = { Design: "var(--pink)", Skill: "var(--orange)", Workflow: "var(--violet)", Rule: "var(--lcd)", MCP: "var(--violet)" };
 function cardBody(asset, version) {
@@ -377,6 +376,9 @@ export function Assets({
   select,
   onFilter,
   onSkillCount,
+  // 小工具合集（12-17）：「提示词」页复用本组件，只给 Prompt 一个页签，页头用 prompts 的文案。
+  tabs = ASSET_TABS,
+  page = "assets",
 }) {
   const [search, setSearch] = useState(""),
     [sort, setSort] = useState("recent"),
@@ -385,7 +387,8 @@ export function Assets({
     [helpOpen, setHelpOpen] = useState(false);
   const [deleting, setDeleting] = useState(""),
     [blockedDelete, setBlockedDelete] = useState(null);
-  const tab = TAB_IDS.includes(filter) ? filter : "Prompt";
+  const tabIds = tabs.map(([id]) => id);
+  const tab = tabIds.includes(filter) ? filter : "Prompt";
   const words = terms(search);
   const categories = categoriesOf(state);
   const assets = state.assets.filter((a) => !a.archived);
@@ -396,7 +399,7 @@ export function Assets({
     return m;
   }, [state.assetActivity]);
   // Skill 页数据来自 my-skills（只读）；打开资产仓库时读一次，点「刷新」现读。
-  const skillsRead = useCockpit("/my-skills");
+  const skillsRead = useCockpit(tabIds.includes("Skill") ? "/my-skills" : null);
   const skillItems = skillsRead.data?.available ? skillsRead.data.items : [];
   const skillMeta = state.skillMeta || {};
   useEffect(() => { if (skillsRead.data) onSkillCount?.(skillItems.length); }, [skillsRead.data]);
@@ -498,7 +501,7 @@ export function Assets({
   return (
     <>
       <PageHeading
-        page="assets"
+        page={page}
         help={<button type="button" className="page-help" aria-label="这页怎么用" onClick={() => setHelpOpen(true)}>?</button>}
         action={
           <div className="asset-heading-actions">
@@ -521,12 +524,12 @@ export function Assets({
         }
       />
       <div className="asset-toolbar">
-        <FilterTabs
+        {tabs.length > 1 ? <FilterTabs
           label="资产类型"
-          items={ASSET_TABS.map(([id, label]) => ({ id, label, count: id === "Skill" ? skillItems.length : assets.filter((a) => a.type === id).length }))}
+          items={tabs.map(([id, label]) => ({ id, label, count: id === "Skill" ? skillItems.length : assets.filter((a) => a.type === id).length }))}
           value={tab}
           onChange={(id) => { setCat("all"); setDesignKind("all"); onFilter(id); }}
-        />
+        /> : <span />}
         <div className="toolbar-right">
           <select aria-label="排序方式" value={sort} onChange={(e) => setSort(e.target.value)}>
             <option value="recent">最近更新</option>
@@ -596,11 +599,12 @@ export function Assets({
         </Empty>
       )}
       {helpOpen && (
-        <Dialog recoverFocus title="资产仓库 · 这页怎么用" onClose={() => setHelpOpen(false)}>
-          <p>资产仓库分 Prompt、Design、Skill 三页。Prompt 与 Skill 共用一套分类筛选；没选过分类的按内容自动归组，在卡片右下角选一个分类就固定下来。</p>
+        <Dialog recoverFocus title={(tabs.length > 1 ? "资产仓库" : "提示词") + " · 这页怎么用"} onClose={() => setHelpOpen(false)}>
+          {tabs.length > 1 ? <p>资产仓库分 Prompt、Design、Skill 三页。Prompt 与 Skill 共用一套分类筛选；没选过分类的按内容自动归组，在卡片右下角选一个分类就固定下来。</p>
+            : <p>这里只放 Prompt。分类筛选：没选过分类的按内容自动归组，在卡片右下角选一个分类就固定下来。</p>}
           <p>左上角的小标识按数据自动点亮：NEW 入库 7 天内，HOT 近 30 天复制 ≥ 5 次，UPD 7 天内改过，IDLE 入库超过 30 天一次没用过。</p>
-          <p>Design 页有两种形式：设计 Prompt 复制时原样给出正文；设计 Skill 只登记 skill 名和 GitHub 地址，复制时生成固定调用指令（先查有没有装，没装就从 GitHub 装，装好就按你的需求调用）。卡片上的图是效果图，下面的小字是风格说明。</p>
-          <p>Skill 页只读展示 my-skills 登记的 skill（以 links.tsv 为准），在 my-skills 新登记一个，下次打开或点「刷新」就多一颗蛋。「复制调用名」复制 /名称，粘贴给 Claude Code；在 Codex 里改用 $名称。次数来自 agent-kit 的调用记录，只记 Claude 端（11-07 起）；NEW 是首次登记 7 天内，UPD 是 7 天内有提交，IDLE 等调用记录攒满 30 天后才判断。</p>
+          {tabs.length > 1 && <><p>Design 页有两种形式：设计 Prompt 复制时原样给出正文；设计 Skill 只登记 skill 名和 GitHub 地址，复制时生成固定调用指令（先查有没有装，没装就从 GitHub 装，装好就按你的需求调用）。卡片上的图是效果图，下面的小字是风格说明。</p>
+          <p>Skill 页只读展示 my-skills 登记的 skill（以 links.tsv 为准），在 my-skills 新登记一个，下次打开或点「刷新」就多一颗蛋。「复制调用名」复制 /名称，粘贴给 Claude Code；在 Codex 里改用 $名称。次数来自 agent-kit 的调用记录，只记 Claude 端（11-07 起）；NEW 是首次登记 7 天内，UPD 是 7 天内有提交，IDLE 等调用记录攒满 30 天后才判断。</p></>}
           <p>复制后的实际采用与运行结果，以接收方回执和项目协议为准。</p>
         </Dialog>
       )}

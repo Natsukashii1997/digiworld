@@ -53,7 +53,8 @@ import { Collection } from "./Collection.jsx";
 import { NotesV16 } from "./NotesV16.jsx";
 import { captureRouteIndex } from "./capture-routes.js";
 import { scrollsOf } from "./scrolls.js";
-import { PAGES, NAV, page as pageOf, resolveRoute } from "./pages.js";
+import { NAV, page as pageOf, resolveRoute, isHidden, visiblePages, toolset } from "./pages.js";
+import { DiskSlimPage } from "./DiskSlim.jsx";
 import { AgentsPage } from "./AgentsPage.jsx";
 import { RulesPage } from "./RulesPage.jsx";
 import {
@@ -67,6 +68,8 @@ import {
 } from "./pixel.jsx";
 
 const ICONS = { home: Sun, ...PAGE_ICONS, rules: Scale };
+// 小工具合集（12-17）：「提示词」页只放 Prompt 一个页签。
+const PROMPT_TABS = ASSET_TABS.filter(([id]) => id === "Prompt");
 const ASSET_TAB_IDS = ASSET_TABS.map(([id]) => id);
 // 旧板块地址归一到首页；焚决旧链接（#scrolls）落到资产仓库 Prompt 页（#93）。
 function initialTarget() {
@@ -200,7 +203,8 @@ export default function App() {
   useEffect(() => {
     if (ready) refreshRuleInstalls();
   }, [ready, refreshRuleInstalls]);
-  useEffect(()=>{if(ready)void refreshProjectStatus();},[ready,activeKey,route==='projects',refreshProjectStatus]);
+  // 项目空间在工具集里隐藏（12-17）：首页不再显示项目状态，只在直接打开 #projects 时才读。
+  useEffect(()=>{if(ready&&(!isHidden('projects')||route==='projects'))void refreshProjectStatus();},[ready,activeKey,route==='projects',refreshProjectStatus]);
   useEffect(()=>{
     const focus=()=>{if(ready&&document.visibilityState==='visible'&&currentRoute.current==='projects')void refreshProjectStatus();};
     window.addEventListener('focus',focus);document.addEventListener('visibilitychange',focus);return()=>{window.removeEventListener('focus',focus);document.removeEventListener('visibilitychange',focus);};
@@ -318,14 +322,16 @@ export default function App() {
     if(kind==='scroll') {
       const scroll=(latest.scrolls||[]).find(s=>s.id===parentId&&!s.deletedAt);
       if(!scroll || (id && !scroll.entries.some(e=>e.id===id&&!e.deletedAt)))throw Error('这条焚决已删除或不可用，请重新搜索。');
-      route='assets';detail={scrollId:parentId,entryId:id};
+      route=resolveRoute('scrolls').route;detail={scrollId:parentId,entryId:id};
     } else if(kind==='reverse') {
       const record=(latest.reverseRecords||[]).find(r=>r.id===id&&!r.deletedAt);
       if(!record || !buildReplicaPack(record))throw Error('当前任务包已删除或变更，请重新搜索。');
       route='references';detail={reverseId:id};
     } else if(kind==='asset') {
-      if(!latest.assets.some(a=>a.id===id&&!a.archived))throw Error('这项资产已删除或归档，请重新搜索。');
-      route='assets';
+      const found=latest.assets.find(a=>a.id===id&&!a.archived);
+      if(!found)throw Error('这项资产已删除或归档，请重新搜索。');
+      // 资产仓库隐藏时，Prompt 在「提示词」页打开；其他类型的详情抽屉盖在当前页上。
+      route=isHidden('assets')?(found.type==='Prompt'?'prompts':currentRoute.current):'assets';
     } else if(kind==='note') {
       if(!latest.notes.some(n=>n.id===id))throw Error('这条随手记已删除，请重新搜索。');
       route='notes';detail={noteId:id};
@@ -363,7 +369,7 @@ export default function App() {
       </div>
     );
   const partner = partnerOf(state);
-  const currentPage = PAGES.find((p) => p.id === route);
+  const currentPage = pageOf(route);
   return (
     <div className="app-shell">
       {veil && <div className="boot-veil" aria-hidden="true" />}
@@ -413,7 +419,9 @@ export default function App() {
                     const count =
                       id === "assets"
                         ? state.assets.filter((a) => !a.archived && ASSET_TAB_IDS.includes(a.type) && a.type !== "Skill").length + skillCount
-                        : pending || null;
+                        : id === "prompts"
+                          ? state.assets.filter((a) => !a.archived && a.type === "Prompt").length
+                          : pending || null;
                     return (
                       <React.Fragment key={id}>
                       <button
@@ -510,7 +518,7 @@ export default function App() {
         <main
           id="main-content"
           tabIndex={-1}
-          className={`main-content page-${route}${["home","references","notes"].includes(route) ? " v14 v16" : " v14"}`}
+          className={`main-content page-${route}${route === "prompts" ? " page-assets" : ""}${["home","references","notes"].includes(route) ? " v14 v16" : " v14"}`}
           key={route}
           ref={mainRef}
         >
@@ -538,6 +546,18 @@ export default function App() {
           {route === "settings" && <Settings {...common} navigate={navigate} />}
           {route === "agents" && <AgentsPage />}
           {route === "rules" && <RulesPage />}
+          {route === "prompts" && (
+            <Assets
+              {...common}
+              filter="Prompt"
+              tabs={PROMPT_TABS}
+              page="prompts"
+              onFilter={() => {}}
+              openCreate={setCreate}
+              select={setSelected}
+            />
+          )}
+          {route === "diskslim" && <DiskSlimPage />}
           {route === "learning" && <Collection {...common} navigate={navigate} onHatchAsset={hatchAsset} collectionArchived={collectionMeta.archived} onCollectionNotes={adoptCollectionNotes} noteJump={target.collectionNoteId ? {id:target.collectionNoteId,key:target.agentJumpKey} : null} />}
         </main>
       </div>
@@ -758,17 +778,20 @@ function SearchPalette({ state, onClose, navigate, openResult }) {
     catch(error){if(!controller.signal.aborted)setOpenError(error.message);}
     finally{clearTimeout(timeout);if(!controller.signal.aborted){openRequest.current=null;setOpening(false);}}
   }
-  const pages = PAGES.filter((r) =>
+  const tools = toolset();
+  const pages = visiblePages().filter((r) =>
     terms(query).every((w) =>
       [r.label, r.title, r.eyebrow].join(" ").toLowerCase().includes(w),
     ),
   );
-  const assets = found
+  // 小工具合集（12-17）：隐藏页面的内容不进搜索；资产只搜 Prompt（提示词页），Design、Skill 等随资产仓库一起隐藏。
+  const assets = (found
     ? found.assets
-    : snapshot.assets.filter((a) => !a.archived).map((asset) => ({ asset }));
-  const groups = [
+    : snapshot.assets.filter((a) => !a.archived).map((asset) => ({ asset })))
+    .filter(({ asset }) => !tools || asset.type === "Prompt");
+  const allGroups = [
     [
-      "资产",
+      tools ? "提示词" : "资产",
       assets,
       ({ asset, where, snippet }) => (
         <button key={asset.id} disabled={opening} onClick={() => open("asset",asset.id)}>
@@ -835,6 +858,7 @@ function SearchPalette({ state, onClose, navigate, openResult }) {
       </button>
     )],
   ];
+  const groups = tools ? allGroups.filter(([title]) => ["提示词", "随手记", "收藏"].includes(title)) : allGroups;
   const empty = !pages.length && groups.every(([, items]) => !items.length);
   return (
     <Dialog title="搜索工作台" onClose={onClose}>
@@ -845,7 +869,7 @@ function SearchPalette({ state, onClose, navigate, openResult }) {
           maxLength={300}
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="搜索资产、随手记、收藏、焚决、逆向任务包与项目…"
+          placeholder={tools ? "搜索随手记、收藏与提示词…" : "搜索资产、随手记、收藏、焚决、逆向任务包与项目…"}
           aria-label="全局搜索"
         />
         <kbd>ESC</kbd>
@@ -896,7 +920,9 @@ function SearchPalette({ state, onClose, navigate, openResult }) {
       <div className="search-scope" role="note" aria-label="搜索范围">
         <div>
           <span>
-            搜索本地资产当前版本、随手记、收藏、焚决、当前逆向任务包、参考和当前项目。只读已保存内容；不查历史版本、回收内容、私人会话或知识库正文。
+            {tools
+              ? "搜索随手记、收藏和提示词的当前内容。只读已保存内容；不查历史版本、回收内容、私人会话或知识库正文。"
+              : "搜索本地资产当前版本、随手记、收藏、焚决、当前逆向任务包、参考和当前项目。只读已保存内容；不查历史版本、回收内容、私人会话或知识库正文。"}
           </span>
 
         </div>

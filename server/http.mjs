@@ -82,6 +82,7 @@ import { stat } from "node:fs/promises";
 import { readCockpitAgents } from "./cockpit-agents.mjs";
 import { readCockpitRules } from "./cockpit-rules.mjs";
 import { readMySkills } from "./my-skills.mjs";
+import { readDiskSlim } from "./disk-slim.mjs";
 import { cachedRead } from "./cockpit-read.mjs";
 import { retiredWrite, RETIRED_SKILL_WRITE } from "./retired-writes.mjs";
 const exec = promisify(execFile);
@@ -944,6 +945,11 @@ export async function startServer({
             ? readMySkills(adapters.mySkills)
             : Promise.resolve({ at: new Date().toISOString(), available: false, items: [], usageSince: null, sources: { registry: "未配置", usage: "未配置" }, error: "本服务未配置 my-skills 读取" }));
           return send(response, 200, await adapters.mySkillsRead({ refresh: url.searchParams.get("refresh") === "1" }));
+        }
+        // 磁盘清理（小工具合集，2026-12-17）：只读磁盘瘦身的状态文件，每次现读（文件很小）。
+        // 只有正式入口（server/index.mjs）传 discovery.diskSlim.home；测试里直接起的服务默认不读本机，页面显示「未配置」。
+        if (url.pathname === "/api/disk-slim" && request.method === "GET") {
+          return send(response, 200, await readDiskSlim({ home: adapters.diskSlim?.home, now: clock ? clock() : Date.now() }));
         }
         throw failure("接口不存在", 404);
       }
