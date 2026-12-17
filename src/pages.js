@@ -1,7 +1,14 @@
-// 页面注册表；导航、页头和搜索共用此顺序，编号按此顺序连续排。
+// 页面注册表；导航、页头和搜索共用此顺序，编号按此顺序连续排（提示词、磁盘清理 12-17 加在末尾；工具集下的编号见 TOOLSET_CODES）。
 // 常浩 2026-11-07（信息驾驶舱 v2.0，#74）：侧栏分「体系·只读」（世界总览、项目空间、Agent、规则）与
 // 「我的素材·可写」（资产仓库、个人收藏、随手记、逆向工程）两组，设置沉底；自建 Skill 页还没设计，暂不进侧栏。
 // Agent、规则两页的 group 记为「系统」只为兼容旧分组元数据（GROUPS / LAYERS 不再驱动侧栏）。
+//
+// 常浩 2026-12-17 改定位为「小工具合集」：「先从数码世界开始，只保留最新定位的结构，变成工具集的概念，
+// 该藏起来的藏起来，该接进来的接进来。注意不要直接删除」。台面上只留随手记、个人收藏、提示词、磁盘清理和设置；
+// 其余页面的代码、接口和数据都保留（以后可能迁往 Personal AI OS），只是不进导航、首页和搜索。
+// 恢复办法：把 LAYOUT 改成 "cockpit"，导航、首页、搜索回到 12-17 之前的信息驾驶舱；
+// 只想放回某一页，把它的 id 从 TOOLSET_HIDDEN 里删掉，再加进 TOOLSET_NAV。
+export const LAYOUT = "toolset";
 export const MATURITY = {ready: "可用", partial: "部分可用", draft: "草稿", planned: "规划中"};
 export const PAGES = [
   {
@@ -101,22 +108,71 @@ export const PAGES = [
     "maturity": "partial",
     "lead": "所有设置与授权都在这里；开启前先预览。",
     "stage": "数据 · 模型"
+  },
+  {
+    "id": "prompts",
+    "group": "资产",
+    "code": "09",
+    "label": "提示词",
+    "title": "提示词",
+    "eyebrow": "PROMPTS",
+    "maturity": "ready",
+    "lead": "常用的 Prompt 收在这里，复制后交给任意 Agent。",
+    "stage": "收集 · 迭代 · 复制",
+    "partOf": "assets"
+  },
+  {
+    "id": "diskslim",
+    "group": "生活",
+    "code": "10",
+    "label": "磁盘清理",
+    "title": "磁盘清理",
+    "eyebrow": "DISK SLIM",
+    "maturity": "ready",
+    "lead": "看剩余空间，打开磁盘瘦身去清理。",
+    "stage": "只读状态 · 入口"
   }
 ];
-export const page = id => PAGES.find(p => p.id === id);
-export const NAV = [
+// 信息驾驶舱（2026-11-07 至 12-17）的侧栏；LAYOUT 为 "cockpit" 时使用。
+export const NAV_COCKPIT = [
   {heading: "体系·只读", items: ["home", "projects", "agents", "rules"]},
   {heading: "我的素材·可写", items: ["assets", "learning", "notes", "references"]},
   {items: ["settings"], end: true},
 ];
+// 小工具合集（12-17）：四个工具按常浩给的顺序，设置沉底；世界总览（首页）由左上角标志进入，不占导航。
+export const TOOLSET_NAV = [
+  {heading: "小工具", items: ["notes", "learning", "prompts", "diskslim"]},
+  {items: ["settings"], end: true},
+];
+// 隐藏的页面：不进导航、首页和搜索；直接输入地址（如 #projects）仍能打开，代码和接口照常。
+// 资产仓库整页隐藏，其中的 Prompt 由「提示词」页单独呈现；Design、Skill、焚决、工作流、规则模板的数据都不动。
+export const TOOLSET_HIDDEN = ["projects", "agents", "rules", "assets", "references"];
+const COCKPIT_HIDDEN = ["prompts", "diskslim"];
+// 工具集下页头编号按台面上的顺序重排；隐藏页保留原编号。
+const TOOLSET_CODES = {home: "00", notes: "01", learning: "02", prompts: "03", diskslim: "04", settings: "05"};
+export const toolset = (layout = LAYOUT) => layout === "toolset";
+export const NAV = toolset() ? TOOLSET_NAV : NAV_COCKPIT;
+export const HIDDEN_PAGES = toolset() ? TOOLSET_HIDDEN : COCKPIT_HIDDEN;
+export const isHidden = id => HIDDEN_PAGES.includes(id);
+// 页面元数据按当前布局给出：工具集下编号按台面顺序。首页名称、版式不变（常浩 12-17：「首页基本不改……不要改我的首页形式」）。
+export function page(id, layout = LAYOUT) {
+  const base = PAGES.find(p => p.id === id);
+  if (!base || !toolset(layout)) return base;
+  return {...base, code: TOOLSET_CODES[id] || base.code};
+}
+// 台面上能被导航与搜索「跳转」找到的页面（含首页）。
+export const visiblePages = (layout = LAYOUT) =>
+  PAGES.filter(p => !(toolset(layout) ? TOOLSET_HIDDEN : COCKPIT_HIDDEN).includes(p.id)).map(p => page(p.id, layout))
+    .sort((a, b) => a.code.localeCompare(b.code));
 export const GROUPS = ["今日", "资产", "目标", "生活", "系统"];
 // 焚决仍属于资产仓库；撤下的独立页面与未知地址一律回世界总览。
-export function resolveRoute(id) {
- if (id === "scrolls") return {route:"assets",anchor:null,filter:"Prompt"}; // #93 焚决页签已去掉，旧链接落到 Prompt
- return {route:page(id)?.id || "home",anchor:null};
+// 工具集下资产仓库隐藏：焚决旧链接改落到「提示词」页（卷详情抽屉照常打开）。
+export function resolveRoute(id, layout = LAYOUT) {
+ if (id === "scrolls") return toolset(layout) ? {route:"prompts",anchor:null} : {route:"assets",anchor:null,filter:"Prompt"}; // #93 焚决页签已去掉，旧链接落到 Prompt
+ return {route:PAGES.find(p => p.id === id)?.id || "home",anchor:null};
 }
 export const LAYERS = [
  {id:"资产",zone:"work",en:"ASSETS",question:"我有什么",pages:["assets","learning","references"]},
  {id:"目标",zone:"work",en:"TARGETS",question:"在哪里继续",pages:["projects"]},
- {id:"生活",zone:"life",en:"LIFE",question:"随手记录",pages:["notes"]},
+ {id:"生活",zone:"life",en:"LIFE",question:"随手记录",pages:["notes","diskslim"]},
 ];

@@ -32,7 +32,7 @@ const { Home } = await bundle("src/Home.jsx", "Home.mjs");
 const {Collection}=await bundle('src/Collection.jsx','Collection.mjs');
 const pixel = await bundle("src/pixel.jsx", "pixel.mjs");
 const { PageHeading } = await bundle("src/components.jsx", "components.mjs");
-const { PAGES, MATURITY, NAV } = await import("../src/pages.js");
+const { PAGES, MATURITY, NAV, NAV_COCKPIT, TOOLSET_NAV, LAYOUT } = await import("../src/pages.js");
 const common = {
   save() {},
   adoptState() {},
@@ -238,7 +238,9 @@ test("#93：焚决不再出现在资产仓库，#scrolls 旧链接落到 Prompt 
   const { resolveRoute } = await import("../src/pages.js");
   // 用户 2026-09-30 纠正：焚决不再是独立页面；2026-11-19（#93）资产仓库只留 Prompt / Design / Skill，焚决页签去掉，数据保留。
   assert.equal(PAGES.some((p) => p.id === "scrolls"), false);
-  assert.deepEqual(resolveRoute("scrolls"), { route: "assets", anchor: null, filter: "Prompt" });
+  // 驾驶舱布局下落到资产仓库 Prompt 页；工具集（常浩 2026-12-17）下资产仓库隐藏，落到「提示词」页。
+  assert.deepEqual(resolveRoute("scrolls", "cockpit"), { route: "assets", anchor: null, filter: "Prompt" });
+  assert.deepEqual(resolveRoute("scrolls", "toolset"), { route: "prompts", anchor: null });
   const entry = (id, text) => ({ id, text, tags: [], uses: 3, createdAt: "2026-09-30T00:00:00.000Z" });
   const state = {
     ...seed(),
@@ -283,7 +285,8 @@ test("世界总览四块：收藏、资产、随手记、项目，每条可点�
     { projectId: "p1", name: "顺利项目", current: { state: "ok", fields: { next: "写[交接](x.md)" } }, activity: { state: "active", latestAt: "2026-10-26T00:00:00.000Z" } },
     { projectId: "p2", name: "停滞项目", current: { state: "ok", fields: { next: "补测试" } }, activity: { state: "stalled", idleDays: 9, latestAt: "2026-10-10T00:00:00.000Z" } },
   ] };
-  const html = render(Home, { state: s, projectStatus, refreshProjectStatus() {} });
+  // 驾驶舱布局（12-17 之前）的四块；工具集下第 4 块换成磁盘清理，见下一个用例。
+  const html = render(Home, { state: s, projectStatus, refreshProjectStatus() {}, layout: "cockpit" });
   const titles = [...html.matchAll(/<h2 id="hx-title-([a-d])"><span class="en">([A-Z]+)<\/span>([^<]+)<\/h2>/g)].map(m => m[3]);
   assert.deepEqual(titles, ["个人收藏", "资产仓库", "随手记", "项目空间"]);
   assert.doesNotMatch(html, /资产类型统计|hx-type-grid/);
@@ -314,6 +317,17 @@ test("世界总览四块：收藏、资产、随手记、项目，每条可点�
   assert.match(html, /class="hx-lamp active"/);
 });
 
+test("小工具合集（常浩 2026-12-17）：首页形式不变，只把第 4 块项目空间换成磁盘清理", () => {
+  // 原话：「首页基本不改，就把原本第四个的项目空间改为磁盘清理。不要改我的首页形式」
+  const html = render(Home, { layout: "toolset" });
+  const titles = [...html.matchAll(/<h2 id="hx-title-([a-d])"><span class="en">([A-Z]+)<\/span>([^<]+)<\/h2>/g)].map(m => [m[1], m[2], m[3]]);
+  assert.deepEqual(titles, [["b", "COLLECTION", "个人收藏"], ["a", "ASSETS", "资产仓库"], ["c", "NOTES", "随手记"], ["d", "DISK", "磁盘清理"]]);
+  assert.match(html, /正在读取磁盘瘦身状态/);
+  assert.doesNotMatch(html, /打开项目：|hx-proj-list/);
+  assert.match(html, /aria-label="A 键：打开提示词"/);
+  assert.match(html, /记一笔/);
+});
+
 test("世界总览相对时间：刚刚、分钟、小时、昨天、天数，超过一周写日期", async () => {
   const { ago } = await bundle("src/HomeOverviewContent.jsx", "HomeOverviewContent.mjs");
   const now = Date.parse("2026-10-26T12:00:00+08:00");
@@ -329,9 +343,14 @@ test("世界总览相对时间：刚刚、分钟、小时、昨天、天数，�
 test("个人收藏保留learning路由，侧栏不分区且不恢复旧书架", () => {
   // 用户 2026-10-26：侧栏去掉“捕获”“炼化与出战”分组标题，个人收藏排在资产仓库后、随手记前；编号按此顺序连续。
   const page=PAGES.find(page=>page.id==='learning');assert.equal(page.group,'资产');assert.equal(page.label,'个人收藏');assert.equal(PAGES[PAGES.findIndex(p=>p.id==='assets')+1].id,'learning');assert.equal(PAGES[PAGES.findIndex(p=>p.id==='learning')+1].id,'notes');assert.equal(page.plan,undefined);
-  // 常浩 2026-11-07（#74）：侧栏改为「体系·只读」「我的素材·可写」两组，设置沉底不加标题。
-  assert.deepEqual(NAV.map(s=>s.heading||null),['体系·只读','我的素材·可写',null]);
-  assert.deepEqual(NAV.flatMap(s=>s.items),PAGES.map(p=>p.id));
+  // 常浩 2026-11-07（#74）：驾驶舱侧栏为「体系·只读」「我的素材·可写」两组，设置沉底不加标题（LAYOUT 改回 cockpit 时使用）。
+  assert.deepEqual(NAV_COCKPIT.map(s=>s.heading||null),['体系·只读','我的素材·可写',null]);
+  assert.deepEqual(NAV_COCKPIT.flatMap(s=>s.items),PAGES.filter(p=>!['prompts','diskslim'].includes(p.id)).map(p=>p.id));
+  // 常浩 2026-12-17：小工具合集侧栏只有四个工具，设置沉底；当前布局就是它。
+  assert.equal(LAYOUT,'toolset');
+  assert.deepEqual(NAV,TOOLSET_NAV);
+  assert.deepEqual(TOOLSET_NAV.map(s=>s.heading||null),['小工具',null]);
+  assert.deepEqual(TOOLSET_NAV.flatMap(s=>s.items),['notes','learning','prompts','diskslim','settings']);
   assert.deepEqual(PAGES.map(p=>p.code),PAGES.map((_,i)=>String(i).padStart(2,'0')));
   const html=render(Collection);assert.match(html,/<h1[^>]*>个人收藏<\/h1>/);assert.match(html,/aria-label="收藏分组"/);assert.match(html,/aria-label="搜索收藏"/);assert.doesNotMatch(html,/<h2[^>]*>收藏画布<\/h2>/);assert.doesNotMatch(html,/书架|学习状态|链接收藏|回收区/);
 });

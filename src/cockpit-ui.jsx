@@ -31,7 +31,9 @@ export function useCockpit(path) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  // path 为空时不读（如「提示词」页复用资产仓库组件，但不需要 my-skills）。
   const load = useCallback(async (refresh = false) => {
+    if (!path) return;
     setBusy(true);
     try {
       setData(await request(`${path}${refresh ? "?refresh=1" : ""}`));

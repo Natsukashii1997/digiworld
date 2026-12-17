@@ -11,6 +11,8 @@ import { NOTE_MAX } from "./rich-note.js";
 import { now, uid } from "./store.js";
 import { settleAttempt } from "./write-attempt.js";
 import { AssetsScreen, CollectionScreen, NotesScreen, ProjectsScreen, assetTotal, assetUsesToday, collectionToday, liveCollection, noteTotal, notesToday, projectRows, projectsToday, useCollectionSummary } from "./HomeOverviewContent.jsx";
+import { DiskSlimScreen, gb, useDiskSlim } from "./DiskSlim.jsx";
+import { toolset } from "./pages.js";
 import "./home-v16.css";
 
 const pad = n => String(n).padStart(2, "0");
@@ -105,7 +107,7 @@ function Module({ id, code, english, title, navigate, destination, className = "
 }
 
 export function HomeV16({
-  state, navigate, select, save, adoptState, notify, projectStatus, refreshProjectStatus,
+  state, navigate, select, save, adoptState, notify, projectStatus, refreshProjectStatus, layout,
 }) {
   const [clockNow, setClockNow] = useState(Date.now);
   useEffect(() => {
@@ -187,7 +189,10 @@ export function HomeV16({
   }
   const greeting = homeGreeting(displayDate);
   const collection = useCollectionSummary();
-  const projects = projectRows(state, projectStatus);
+  // 小工具合集（常浩 12-17）：首页形式不变，只把第 4 块项目空间换成磁盘清理；资产仓库整页隐藏，第 2 块与 A 键改去提示词页。
+  const tools = toolset(layout);
+  const assetsRoute = tools ? "prompts" : "assets";
+  const projects = tools ? [] : projectRows(state, projectStatus);
   return <div className="hx" ref={panelRef}>
     <h1 className="sr-only">世界总览</h1>
     <div className="hx-floor" aria-hidden="true" />
@@ -207,11 +212,11 @@ export function HomeV16({
         today={collectionToday(collection, clockNow)} todayLabel="今天新收藏">
         <CollectionScreen read={collection} onOpen={id => navigate("learning", { collectionNoteId: id })} />
       </Module>
-      <Module id="a" code="2" english="ASSETS" title="资产仓库" destination="全部" navigate={() => navigate("assets", { filter: "all" })}
+      <Module id="a" code="2" english="ASSETS" title="资产仓库" destination="全部" navigate={() => navigate(assetsRoute, { filter: "all" })}
         cardRefs={cardRefs} setActive={setActivePort} count={assetTotal(state)} unit="份"
         today={assetUsesToday(state, clockNow)} todayLabel="今天复制次数">
         <AssetsScreen state={state} adoptState={adoptState} notify={notify}
-          onOpen={id => { if (navigate("assets", { filter: "all" })) select?.(id); }} />
+          onOpen={id => { if (navigate(assetsRoute, { filter: "all" })) select?.(id); }} />
       </Module>
     </div>
     <div className="hx-core">
@@ -232,7 +237,7 @@ export function HomeV16({
               </DigiviceArt>
               <button type="button" className="digivice-poke" aria-label={"戳一下" + partner.name} onClick={poke} />
               <button ref={el => { keyRefs.current.a = el; }} type="button" className="dv-key a" data-key="A"
-                aria-label="A 键：打开资产仓库" onClick={() => navigate("assets")} />
+                aria-label={tools ? "A 键：打开提示词" : "A 键：打开资产仓库"} onClick={() => navigate(assetsRoute)} />
               <button ref={el => { keyRefs.current.b = el; }} type="button" className="dv-key b" data-key="B"
                 aria-label="B 键：背光" aria-pressed={lit} onClick={() => setLit(!lit)} />
               <button ref={el => { keyRefs.current.c = el; }} type="button" className="dv-key c" data-key="C"
@@ -262,12 +267,23 @@ export function HomeV16({
         today={notesToday(state, clockNow)} todayLabel="今天新记">
         <NotesScreen state={state} onOpen={id => navigate("notes", { noteId: id })} />
       </Module>
-      <Module id="d" code="4" english="PROJECTS" title="项目空间" destination="全部" navigate={() => navigate("projects")}
+      {tools ? <DiskModule navigate={navigate} cardRefs={cardRefs} setActive={setActivePort} />
+      : <Module id="d" code="4" english="PROJECTS" title="项目空间" destination="全部" navigate={() => navigate("projects")}
         cardRefs={cardRefs} setActive={setActivePort} count={projects.length} unit="个"
         today={projectsToday(projects, clockNow)} todayLabel="今天有动静的项目">
         <ProjectsScreen state={state} projectStatus={projectStatus} onRetry={refreshProjectStatus}
           onOpen={id => navigate("projects", { projectId: id })} />
-      </Module>
+      </Module>}
     </div>
   </div>;
+}
+
+// 第 4 块：同一个模块外框、编号和位置，内容换成磁盘瘦身的剩余空间与入口。
+function DiskModule({ navigate, cardRefs, setActive }) {
+  const read = useDiskSlim();
+  const fresh = read.data?.state === "fresh";
+  return <Module id="d" code="4" english="DISK" title="磁盘清理" destination="全部" navigate={() => navigate("diskslim")}
+    cardRefs={cardRefs} setActive={setActive} count={fresh ? gb(read.data.availableBytes) : null} unit="GB 可用">
+    <DiskSlimScreen read={read} />
+  </Module>;
 }

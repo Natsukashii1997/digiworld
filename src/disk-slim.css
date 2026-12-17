@@ -1,0 +1,25 @@
+/* 磁盘清理（2026-12-17）：首页第 4 块内容与磁盘清理页。颜色、字号、圆角只用 tokens.css 里的令牌；只做电脑版，不加窄屏断点。 */
+.dk-home { display:grid; gap:var(--s-2); margin-top:var(--s-2); }
+.dk-line { display:flex; align-items:baseline; gap:var(--s-2); margin:0; color:var(--text-2); font-size:var(--fs-caption); }
+.dk-line b { color:var(--text); font-size:var(--fs-title); }
+.dk-level { flex:none; padding:1px 6px; border:1px solid currentColor; border-radius:var(--r-badge); font-size:var(--fs-micro); line-height:1.5; }
+.level-ok .dk-level { color:var(--mint); }
+.level-low .dk-level { color:var(--orange); }
+.level-critical .dk-level { color:var(--red); }
+.dk-bar { overflow:hidden; height:6px; border-radius:var(--r-pill); background:color-mix(in srgb,var(--mint) 35%,transparent); }
+.level-low .dk-bar { background:color-mix(in srgb,var(--orange) 40%,transparent); }
+.level-critical .dk-bar { background:color-mix(in srgb,var(--red) 45%,transparent); }
+.dk-bar i { display:block; height:100%; background:color-mix(in srgb,var(--text-hi) 22%,transparent); }
+.dk-meta { margin:0; color:var(--muted); font-size:var(--fs-small); line-height:1.5; }
+.dk-open:not(.button) { display:inline-flex; align-items:center; gap:4px; min-height:44px; color:var(--text-2); font-size:var(--fs-caption); text-decoration:none; }
+.dk-open:not(.button):hover, .dk-open:not(.button):focus-visible { color:var(--text); }
+.page-home.v16 .dk-home-open { justify-self:start; color:rgb(var(--hue)); }
+.dk-card { display:grid; gap:var(--s-3); max-width:720px; padding:var(--s-5); border:1px solid var(--line); border-radius:var(--r-l); background:var(--panel); }
+.dk-big { display:flex; align-items:baseline; gap:var(--s-2); margin:0; }
+.dk-big b { color:var(--text); font-size:var(--fs-display-s); line-height:1; }
+.dk-big small { color:var(--text-2); font-size:var(--fs-body); }
+.dk-total { margin-left:auto; color:var(--muted); font-size:var(--fs-caption); }
+.dk-card .dk-bar { height:10px; }
+.dk-actions { display:flex; gap:var(--s-2); }
+.dk-actions .button { text-decoration:none; }
+.dk-note { margin:0; padding-top:var(--s-3); border-top:1px solid var(--line); color:var(--muted); font-size:var(--fs-small); line-height:1.6; }
