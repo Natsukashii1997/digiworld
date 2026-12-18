@@ -58,6 +58,7 @@ test('状态：桌面应用报来的每一项如实显示；缺权限给授权�
   assert.match(html, /授权辅助功能/);
   assert.match(html, /href="x-apple\.systempreferences:com\.apple\.preference\.security\?Privacy_Accessibility"/);
   assert.match(html, /打开划词翻译/);
+  assert.equal(PACK_HINT, '系统设置 → 通用 → 语言与地区 → 翻译语言，下载「中文（简体）」和「英语」');
   assert.ok(html.includes(PACK_HINT));
   const ok = view({ status: STATUS, inShell: true });
   assert.doesNotMatch(ok, /授权辅助功能|下载「中文/);
@@ -150,24 +151,62 @@ test('设置页「AI 接入」一行：数码世界不调用在线 AI；桌面�
   assert.equal(selfTestRows({ state }).some(r => r.id === 'ai'), false);
 });
 
-test('桌面应用探测：只看两处 Info.plist；都没有算没装，读不了算不知道，没配置不读宿主机', async t => {
+const PLIST = id => `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>${id}</string></dict></plist>`;
+async function fakeApp(dir, plist) {
+  await fs.mkdir(join(dir, '数码世界.app/Contents'), { recursive: true });
+  if (plist !== undefined) await fs.writeFile(join(dir, '数码世界.app/Contents/Info.plist'), plist);
+}
+
+test('桌面应用探测：按 Bundle ID 认身份；空包、残留目录认不出算不知道；同名别的应用不算；系统目录残留时继续找个人目录', async t => {
   const root = await fs.mkdtemp(join(tmpdir(), 'desktop-app-synthetic-'));
   t.after(async () => { await fs.chmod(join(root, 'locked'), 0o755).catch(() => {}); await fs.rm(root, { recursive: true, force: true }); });
-  const home = join(root, 'home'), systemApps = join(root, 'Applications');
-  await fs.mkdir(home, { recursive: true });
-  assert.deepEqual(desktopAppPaths(home, systemApps), [join(systemApps, '数码世界.app/Contents/Info.plist'), join(home, 'Applications/数码世界.app/Contents/Info.plist')]);
-  assert.equal(await desktopAppProbe({ home, systemApps })(), false);
-  await fs.mkdir(join(home, 'Applications/数码世界.app/Contents'), { recursive: true });
-  await fs.writeFile(join(home, 'Applications/数码世界.app/Contents/Info.plist'), '<plist/>');
-  assert.equal(await desktopAppProbe({ home, systemApps })(), true);
+  const probe = (name, setup) => ({ home: join(root, name, 'home'), systemApps: join(root, name, 'Applications'), setup });
+  assert.deepEqual(desktopAppPaths('/h', '/A'), ['/A/数码世界.app', '/h/Applications/数码世界.app']);
+  // 两处都没有：没装
+  const none = probe('none'); await fs.mkdir(none.home, { recursive: true });
+  assert.equal(await desktopAppProbe(none)(), false);
+  // 个人目录里是本外壳：装了
+  const mine = probe('mine'); await fakeApp(join(mine.home, 'Applications'), PLIST('cn.personal-ai-workbench.app'));
+  assert.equal(await desktopAppProbe(mine)(), true);
+  // 系统目录残留空包（无 Info.plist）、个人目录是本外壳：继续找到，算装了
+  const residue = probe('residue'); await fakeApp(residue.systemApps); await fakeApp(join(residue.home, 'Applications'), PLIST('cn.personal-ai-workbench.app'));
+  assert.equal(await desktopAppProbe(residue)(), true);
+  // 只有空包：认不出身份，不知道
+  const empty = probe('empty'); await fakeApp(empty.systemApps); await fs.mkdir(empty.home, { recursive: true });
+  assert.equal(await desktopAppProbe(empty)(), null);
+  // Info.plist 里没有 Bundle ID（比如空 plist）：不知道
+  const blank = probe('blank'); await fakeApp(blank.systemApps, '<plist/>'); await fs.mkdir(blank.home, { recursive: true });
+  assert.equal(await desktopAppProbe(blank)(), null);
+  // 同名别的应用（例如 Safari 网页应用）：不冒充装了
+  const foreign = probe('foreign'); await fakeApp(foreign.systemApps, PLIST('com.apple.Safari.WebApp.ABC')); await fs.mkdir(foreign.home, { recursive: true });
+  assert.equal(await desktopAppProbe(foreign)(), false);
+  // 没配置：不读宿主机
   assert.equal(await desktopAppProbe(undefined)(), null);
   assert.equal(await desktopAppProbe({})(), null);
+  // 目录读不了：不知道
   const locked = join(root, 'locked'), lockedHome = join(root, 'home2');
-  await fs.mkdir(join(locked, '数码世界.app/Contents'), { recursive: true });
-  await fs.mkdir(lockedHome, { recursive: true });
+  await fakeApp(locked, PLIST('cn.personal-ai-workbench.app')); await fs.mkdir(lockedHome, { recursive: true });
   await fs.chmod(locked, 0o000);
   try { assert.equal(await desktopAppProbe({ home: lockedHome, systemApps: locked })(), null); }
   finally { await fs.chmod(locked, 0o755); }
+});
+
+test('HTTP 接线：正式入口配 desktopApp 时，AI 接入里划词一项按探测如实报已安装', async t => {
+  const directory = await fs.realpath(await fs.mkdtemp(join(tmpdir(), 'selection-http-wired-')));
+  const home = join(directory, 'home');
+  await fakeApp(join(home, 'Applications'), PLIST('cn.personal-ai-workbench.app'));
+  const repository = await openRepository(join(directory, 'data'));
+  await repository.write(seed(), { initialize: true });
+  await repository.close();
+  const app = await startServer({ directory: join(directory, 'data'), port: 0, staticRoot: join(root, 'dist'),
+    discovery: { defaultRoots: () => [], desktopApp: { home, systemApps: join(directory, 'none') },
+      aiAccessProbes: { claude: async () => false, codex: async () => false } } });
+  t.after(async () => { await app.close(); await fs.rm(directory, { recursive: true, force: true }); });
+  const session = await (await fetch(app.url + '/api/session', { headers: { 'x-workbench-client': '1' } })).json();
+  const ai = await (await fetch(app.url + '/api/ai-access', { headers: { 'x-workbench-token': session.token } })).json();
+  const selection = ai.features.find(f => f.id === 'selection');
+  assert.equal(selection.installed, true);
+  assert.equal(selection.state, '桌面应用已安装 · Apple 翻译（本机），文字不出本机');
 });
 
 test('HTTP：旧的 Easydict 状态接口已删；AI 接入里的划词一项不读本机、不调用 AI', async t => {
