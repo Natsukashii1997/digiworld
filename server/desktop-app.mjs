@@ -3,7 +3,7 @@
 // plist 残缺、畸形、字段不是字符串，plutil 都会报错，按「认不出」报未知。不自己解析 plist。
 // 只在正式入口配置（server/index.mjs 传 discovery.desktopApp.home）；没配置就是不知道，不读宿主机。
 import { execFile } from "node:child_process";
-import { stat } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 
 export const DESKTOP_APP = "数码世界.app";
@@ -15,8 +15,15 @@ export function desktopAppPaths(home, systemApps = "/Applications") {
 
 const missing = error => error?.code === "ENOENT" || error?.code === "ENOTDIR";
 
-/** 读 Bundle ID：成功给字符串，文件没有、读不了、畸形或字段不是字符串都给 null。 */
-export function plutilBundleId(plistPath) {
+/** 读 Bundle ID：成功给字符串，文件没有、读不了、畸形或字段不是字符串都给 null。
+ *  plutil 不管 </plist> 后面多出来的内容，所以 XML plist 另查一次：结尾必须正好是唯一的 </plist>。 */
+export async function plutilBundleId(plistPath) {
+  const raw = await readFile(plistPath).catch(() => null);
+  if (!raw) return null;
+  if (raw.subarray(0, 6).toString("latin1") !== "bplist") {
+    const text = raw.toString("utf8").trimEnd();
+    if (!text.endsWith("</plist>") || text.indexOf("</plist>") !== text.length - "</plist>".length) return null;
+  }
   return new Promise(resolve => {
     execFile("/usr/bin/plutil", ["-extract", "CFBundleIdentifier", "raw", "-expect", "string", "-o", "-", plistPath],
       { timeout: 5000 }, (error, stdout) => resolve(error ? null : stdout.replace(/\n$/, "") || null));

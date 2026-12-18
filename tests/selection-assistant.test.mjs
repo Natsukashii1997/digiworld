@@ -169,7 +169,7 @@ test('结果小窗按钮消息带请求编号；没数据时不带编号', async
 });
 
 const MAC = process.platform === 'darwin';
-test('桌面应用身份交给系统 plutil 认：注释、嵌套、根数组、值是数组、截断、缺值、夹杂元素、二进制都报 null', { skip: MAC ? false : '不是 macOS：没有 /usr/bin/plutil' }, async t => {
+test('桌面应用身份交给系统 plutil 认：注释、嵌套、根数组、值是数组、截断、缺值、夹杂元素、收尾后多余内容、二进制都报 null', { skip: MAC ? false : '不是 macOS：没有 /usr/bin/plutil' }, async t => {
   const { plutilBundleId } = await import('../server/desktop-app.mjs');
   const dir = await fs.mkdtemp(join(tmpdir(), 'plutil-synthetic-'));
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
@@ -177,6 +177,7 @@ test('桌面应用身份交给系统 plutil 认：注释、嵌套、根数组、
   const ID = '<key>CFBundleIdentifier</key><string>cn.personal-ai-workbench.app</string>';
   const read = async (name, body) => { await fs.writeFile(join(dir, name), body); return plutilBundleId(join(dir, name)); };
   assert.equal(await read('ok', `${head}<dict><key>LSUIElement</key><true/>${ID}</dict></plist>`), 'cn.personal-ai-workbench.app');
+  assert.equal(await read('okNewline', `${head}<dict>${ID}</dict></plist>\n`), 'cn.personal-ai-workbench.app', '结尾换行照常');
   const bad = {
     comment: `${head}<dict><!-- ${ID} --></dict></plist>`,
     nested: `${head}<dict><key>O</key><dict>${ID}</dict></dict></plist>`,
@@ -187,6 +188,9 @@ test('桌面应用身份交给系统 plutil 认：注释、嵌套、根数组、
     trueInside: `${head}<dict><key>CFBundleIdentifier</key><string>cn.personal-<true/>ai-workbench.app</string></dict></plist>`,
     before: `<array/>${head}<dict>${ID}</dict></plist>`,
     emptyRoot: `${head}<dict/></plist>`,
+    trailingDict: `${head}<dict>${ID}</dict></plist><dict>${ID}</dict>`,
+    trailingLt: `${head}<dict>${ID}</dict></plist><`,
+    twoPlists: `${head}<dict>${ID}</dict></plist>${head}<dict>${ID}</dict></plist>`,
     binary: 'bplist00\u0000\u0001',
   };
   for (const [name, body] of Object.entries(bad)) assert.equal(await read(name, body), null, `${name} 应认不出`);
