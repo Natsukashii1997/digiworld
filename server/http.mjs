@@ -83,6 +83,7 @@ import { readCockpitAgents } from "./cockpit-agents.mjs";
 import { readCockpitRules } from "./cockpit-rules.mjs";
 import { readMySkills } from "./my-skills.mjs";
 import { readDiskSlim } from "./disk-slim.mjs";
+import { readSelectionAssistant } from "./selection-assistant.mjs";
 import { cachedRead } from "./cockpit-read.mjs";
 import { retiredWrite, RETIRED_SKILL_WRITE } from "./retired-writes.mjs";
 const exec = promisify(execFile);
@@ -950,6 +951,11 @@ export async function startServer({
         // 只有正式入口（server/index.mjs）传 discovery.diskSlim.home；测试里直接起的服务默认不读本机，页面显示「未配置」。
         if (url.pathname === "/api/disk-slim" && request.method === "GET") {
           return send(response, 200, await readDiskSlim({ home: adapters.diskSlim?.home, now: clock ? clock() : Date.now() }));
+        }
+        // AI 划词助手（#185）：只读 Easydict 装没装、版本、在不在运行，每次现读。
+        // 只有正式入口传 discovery.selection.home；测试里直接起的服务默认不读本机，页面显示「未配置」。
+        if (url.pathname === "/api/selection-assistant" && request.method === "GET") {
+          return send(response, 200, await readSelectionAssistant({ home: adapters.selection?.home, now: clock ? clock() : Date.now(), ...(adapters.selection?.run ? { run: adapters.selection.run } : {}), ...(adapters.selection?.systemApps ? { systemApps: adapters.selection.systemApps } : {}) }));
         }
         throw failure("接口不存在", 404);
       }

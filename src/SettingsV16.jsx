@@ -123,6 +123,7 @@ export function SettingsV16({ state, save, notify, adoptState, navigate }) {
     [calendar, setCalendar] = useState(null),
     [usage, setUsage] = useState(null),
     [storage, setStorage] = useState(null),
+    [aiAccess, setAiAccess] = useState(null),
     [readAt, setReadAt] = useState(null),
     [acks, setAcks] = useState(() => readAcks()),
     [backupBusy, setBackupBusy] = useState(false),
@@ -149,6 +150,7 @@ export function SettingsV16({ state, save, notify, adoptState, navigate }) {
       read("/calendar/status", setCalendar),
       read("/capability-usage", setUsage),
       read("/storage/status", setStorage),
+      read("/ai-access", setAiAccess),
     ]);
     if (n === generation.current) setReadAt(new Date());
   }, []);
@@ -164,7 +166,7 @@ export function SettingsV16({ state, save, notify, adoptState, navigate }) {
   const [summary] = useZoneSummary();
   const c = state.connections || {},
     sources = c.knowledgeSources || [];
-  const rows = selfTestRows({ state, settings, history, calendar, usage, aihot, aihotError, storage, downloaded, acks });
+  const rows = selfTestRows({ state, settings, history, calendar, usage, aihot, aihotError, storage, ai: aiAccess, downloaded, acks });
   const tally = selfTestTally(rows);
   const boot = useSelfTestBoot(rows.length);
   const packLabel = usePackFrames(backupBusy);
@@ -197,6 +199,8 @@ export function SettingsV16({ state, save, notify, adoptState, navigate }) {
         return <Button secondary onClick={() => setPanel({ type: "calendar" })}>系统设置</Button>;
       case "scan":
         return <Button secondary onClick={() => setPanel({ type: "project" })}>调整</Button>;
+      case "ai":
+        return <Button secondary disabled={!aiAccess || !!aiAccess.error} onClick={() => setPanel({ type: "ai" })}>查看</Button>;
     }
   };
   const source = sources.find((s) => s.id === panel?.id);
@@ -300,6 +304,7 @@ export function SettingsV16({ state, save, notify, adoptState, navigate }) {
               calendar: "日历与提醒权限",
               knowledge: "知识开放",
               storage: "数据与备份",
+              ai: "AI 接入",
             }[panel.type]
           }
           onClose={close}
@@ -439,6 +444,26 @@ export function SettingsV16({ state, save, notify, adoptState, navigate }) {
             >
               重新读取知识范围
             </Button>
+          )}
+          {panel.type === "ai" && aiAccess && !aiAccess.error && (
+            <div className="st-panel">
+              <p>数码世界自己不调用 AI。下面是在用的外部 AI 功能，AI 由外部应用调用，在它自己的设置里切换。</p>
+              {(aiAccess.features || []).filter((f) => f.decision !== "已下线").map((f) => (
+                <div key={f.id} className="st-group" aria-label={f.name}>
+                  <Row title={f.name} detail={f.state}><span>{f.decision}</span></Row>
+                  <dl className="st-ai-list">
+                    <dt>谁来做</dt><dd>{f.executor}<small>{f.supports}</small></dd>
+                    <dt>在哪切换</dt><dd>{f.where || f.follows}</dd>
+                    <dt>怎么接</dt><dd>{f.access}</dd>
+                    <dt>读什么</dt><dd>{f.reads}</dd>
+                    <dt>写到哪</dt><dd>{f.writes}</dd>
+                    <dt>留痕</dt><dd>{f.trail}</dd>
+                  </dl>
+                </div>
+              ))}
+              <p>另有 {(aiAccess.features || []).filter((f) => f.decision === "已下线").length} 项功能已下线（#111），清单留作追溯，见项目 AGENTS.md「AI 接入」。</p>
+              <Button secondary onClick={() => { setPanel(null); navigate?.("selection"); }}>打开 AI 划词助手</Button>
+            </div>
           )}
           {panel.type === "calendar" && (
             <div className="st-panel">

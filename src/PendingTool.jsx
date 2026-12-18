@@ -25,31 +25,18 @@ export const PENDING_DETAIL = {
     refs: "BetterTouchTool（体验标杆）、AnyPiP、Glance、Apple ScreenCaptureKit",
     note: "悬浮显示和在悬浮窗里直接操作是两回事，先把实时镜像和一键回原应用做稳。",
   },
-  // 2026-12-18 已立项（#183，PRD 定稿）：引擎已选定，只是还没实施，所以不用「还没立项」那套通用文案。
-  selection: {
-    decided: {
-      status: "已立项，PRD 已定稿，尚未实施",
-      line: "2026-12-18 立项：用开源应用 Easydict 原版做划词翻译和截图翻译，选中文字点浮出的按钮就译，不用快捷键；数码世界只做状态、用法速查和 AI 接入登记。",
-      refLabel: "选定的引擎",
-      refNote: "（PRD：docs/product/2026-12-18-AI划词助手-PRD.md）",
-    },
-    split: "超级剪贴板管复制历史；这里只处理眼下选中的文字。",
-    refs: "Easydict（开源，GPL-3.0）",
-    note: "只做翻译：划词点按钮翻译、选中自己写的中文点「替换」换成英文、选不中的字截图翻译；不做剪贴板翻译。",
-  },
 };
 
 export function PendingToolPage({ id }) {
   const detail = PENDING_DETAIL[id];
-  const decided = detail?.decided;
   return <>
     <PageHeading page={id} />
     <section className="pt-card" aria-labelledby="pt-status">
-      <h2 id="pt-status" className="pt-status"><span className="pt-flag">待定</span>{decided ? decided.status : "还没立项，也还没开发"}</h2>
-      <p className="pt-line">{decided ? decided.line : "2026-12-17 已选定纳入数码世界，侧栏先占好位置。做什么、先做哪一版、参考哪个项目，都还没定。"}</p>
+      <h2 id="pt-status" className="pt-status"><span className="pt-flag">待定</span>还没立项，也还没开发</h2>
+      <p className="pt-line">2026-12-17 已选定纳入数码世界，侧栏先占好位置。做什么、先做哪一版、参考哪个项目，都还没定。</p>
       {detail && <dl className="pt-list">
         <dt>和现有工具的分工</dt><dd>{detail.split}</dd>
-        <dt>{decided ? decided.refLabel : "候选参考"}</dt><dd>{detail.refs}<span className="pt-muted">{decided ? decided.refNote : "（未审源码、未装机试用，不代表选定）"}</span></dd>
+        <dt>候选参考</dt><dd>{detail.refs}<span className="pt-muted">（未审源码、未装机试用，不代表选定）</span></dd>
         <dt>已想到的边界</dt><dd>{detail.note}</dd>
       </dl>}
     </section>

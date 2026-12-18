@@ -184,9 +184,9 @@ export const PAGES = [
     "label": "AI 划词助手",
     "title": "AI 划词助手",
     "eyebrow": "SELECTION ASSISTANT",
-    "maturity": "pending",
+    "maturity": "ready",
     "lead": "选中文字点一下就翻译，选不中的字截图翻译。",
-    "stage": "已立项 · 尚未实施"
+    "stage": "外部应用 · Easydict"
   }
 ];
 // 信息驾驶舱（2026-11-07 至 12-17）的侧栏；LAYOUT 为 "cockpit" 时使用。
@@ -197,16 +197,18 @@ export const NAV_COCKPIT = [
 ];
 // 小工具合集（12-17）：四个工具按常浩给的顺序，设置沉底；世界总览（首页）由左上角标志进入，不占导航。
 // 2026-12-17 常浩选定再纳入五个新工具（#181）：另起一组「新工具·待定」，按常浩给的编号排；上面四个工具和设置不动。
-export const PENDING_TOOLS = ["inspiration", "clipboard", "organizer", "overlay", "selection"];
+// 2026-12-18 AI 划词助手立项并接入（#183、#185），不再待定；组名去掉「·待定」，还没立项的四个各自带「待定」标记。
+export const NEW_TOOLS = ["inspiration", "clipboard", "organizer", "overlay", "selection"];
+export const PENDING_TOOLS = ["inspiration", "clipboard", "organizer", "overlay"];
 export const TOOLSET_NAV = [
   {heading: "小工具", items: ["notes", "learning", "prompts", "diskslim"]},
-  {heading: "新工具·待定", items: PENDING_TOOLS},
+  {heading: "新工具", items: NEW_TOOLS},
   {items: ["settings"], end: true},
 ];
 // 隐藏的页面：不进导航、首页和搜索；直接输入地址（如 #projects）仍能打开，代码和接口照常。
 // 资产仓库整页隐藏，其中的 Prompt 由「提示词」页单独呈现；Design、Skill、焚决、工作流、规则模板的数据都不动。
 export const TOOLSET_HIDDEN = ["projects", "agents", "rules", "assets", "references"];
-const COCKPIT_HIDDEN = ["prompts", "diskslim", ...PENDING_TOOLS];
+const COCKPIT_HIDDEN = ["prompts", "diskslim", ...NEW_TOOLS];
 // 工具集下页头编号按台面上的顺序重排；隐藏页保留原编号。待定的五个新工具接在设置之后编 06–10，设置的 05 不变。
 const TOOLSET_CODES = {home: "00", notes: "01", learning: "02", prompts: "03", diskslim: "04", settings: "05",
   inspiration: "06", clipboard: "07", organizer: "08", overlay: "09", selection: "10"};

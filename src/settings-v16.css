@@ -291,3 +291,8 @@
   .settings-v16 .st-post-foot .st-grow { display: none; }
   .settings-v16 .st-verdict { width: 100%; }
 }
+/* 「AI 接入」抽屉（issue 185）：标题列按最长标题定宽，长内容在右列换行。 */
+.settings-v16 .st-ai-list { display:grid; grid-template-columns:max-content 1fr; gap:var(--s-2) var(--s-4); margin:0; padding:var(--s-3) var(--s-4); font-size:var(--fs-small); line-height:1.6; }
+.settings-v16 .st-ai-list dt { color:var(--muted); white-space:nowrap; }
+.settings-v16 .st-ai-list dd { margin:0; color:var(--text-2); }
+.settings-v16 .st-ai-list small { display:block; color:var(--muted); }

@@ -31,7 +31,7 @@ git config core.hooksPath scripts/hooks   # 装提交、推送前的必经检查
 
 按全局规则 P-13（2026-11-07）。本节与 `GET /api/ai-access`（`server/ai-access.mjs`）内容一致，改 AI 功能时两处一起改。
 
-**本应用当前不调用 AI**（2026-11-20，#111）：下面功能清单里的五项，启动与写入接口都已下线（下线表见 `server/retired-writes.mjs`，直接请求回 410），清单留作追溯。按 P-13，没有 AI 功能时不单建设置页「AI 接入」一栏；以后再加 AI 功能时补上。原盘点见 [2026-11-07 交接](docs/agents/handoffs/2026-11-07-claude-ai-access-batch1.md)。
+**本应用当前不调用 AI**（2026-11-20，#111）：下面功能清单里逆向等五项，启动与写入接口都已下线（下线表见 `server/retired-writes.mjs`，直接请求回 410），清单留作追溯。2026-12-18 起登记一项外部 AI 功能「AI 划词助手」（#183 立项、#185 接入）：AI 由外部开源应用 Easydict 调用，数码世界自己仍不调用 AI，只读 Easydict 装没装、版本、在不在运行（`GET /api/selection-assistant`）；设置页自检列表因此加了「AI 接入」一行，点「查看」看这张清单。原盘点见 [2026-11-07 交接](docs/agents/handoffs/2026-11-07-claude-ai-access-batch1.md)。
 
 **执行方**（现在没有功能调用它们，留作追溯；状态以接口为准；CLI 只查是否安装，登录和额度未检查；Key 只显示配置状态，不读钥匙串）：
 
@@ -48,6 +48,7 @@ git config core.hooksPath scripts/hooks   # 装提交、推送前的必经检查
 
 | 功能 | 执行方 | 接入方式 | 读哪些数据 | 产出写到哪里 | 去留 |
 |---|---|---|---|---|---|
+| AI 划词助手（划词翻译、截图翻译、翻译并替换） | 跟随 Easydict 里启用的翻译服务，在 Easydict「设置 → 服务」切换 | 外部应用 Easydict（开源，GPL-3.0）；数码世界不调用 AI | 数码世界：Easydict 安装状态。Easydict：常浩当次选中或截取的文字 | 数码世界不存翻译内容；结果只显示在 Easydict 窗口，「替换」写回当前输入框；结果卡片显示哪家服务译的 | 在用（[PRD](docs/product/2026-12-18-AI划词助手-PRD.md)） |
 | 逆向工程 · AI 逆推 | 跟随默认（Claude、Codex 都支持） | 本机 CLI | 授权的目标路径、REA 只读取证、已有摘要 | 工作台私有运行目录 → 逆向记录；每条运行记执行方 | 已下线（#111；回执通道保留，产出改道见 I-DW-8） |
 | 读书摘要 / 划线 / 问答 | 单独指定：仅支持官方 API（Claude Haiku 4.5 / OpenAI gpt-6.1-sol），因为要按价格白名单逐次预留费用 | 官方 API | 登记书的有界正文 | 私有结果文件；操作日志记提供方、模型、用量、费用 | 已下线（#111） |
 | 夜巡 v1 | 仅支持 Claude：预算控制只核实过 Claude 官方 CLI | 本机 CLI + 官方 API Key | 项目内登记的只读文件 | 工作台输出目录 | 已下线（#111） |
