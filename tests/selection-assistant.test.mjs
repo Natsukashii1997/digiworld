@@ -110,10 +110,11 @@ test('没装、同名但不是 Easydict、没配置：都如实报，不冒充�
 
 test('页面：三个场景只写怎么点，不教快捷键；权限给系统设置链接；装了才有「试一下」', () => {
   assert.deepEqual(STEPS.map(s => s.id), ['read', 'reply', 'shot']);
-  // 替换按钮按上游 2.28.1 实际样子写：输入框里选中才出现，是译文下方按钮行最后一个方框箭头图标。
+  // 替换按钮按上游 2.28.1 实际样子写：识别到输入框才出现，紧挨链接图标右边（右侧还可能有 Markdown 切换、Anki），不写「最后一个」。
   const reply = STEPS.find(s => s.id === 'reply').how;
   assert.equal(reply[0], '在输入框里选中自己写的中文');
-  assert.ok(reply.some(h => h.includes('译文下方那排小按钮的最后一个（方框里一个向右箭头）')));
+  assert.ok(reply.some(h => h.includes('在想用的译文下方，点链接图标右边的方框右箭头')));
+  assert.ok(!STEPS.some(s => s.how.some(h => h.includes('最后一个'))));
   assert.deepEqual(CLICK_ONLY, ['关掉「启用主窗口」', '打开「点击划词查询图标时才查询（需隐藏主窗口）」']);
   assert.ok(STEPS.find(s => s.id === 'shot').how.some(h => h.includes('截图翻译')));
   for (const p of PERMISSIONS) assert.match(p.href, /^x-apple\.systempreferences:com\.apple\.preference\.security\?Privacy_/);
@@ -128,10 +129,11 @@ test('页面：三个场景只写怎么点，不教快捷键；权限给系统�
   // 点一下才查要两项设置同时成立（上游 PopButtonWindow：hideMainWindow && clickQuery）。
   assert.match(html, /关掉「启用主窗口」，再打开「点击划词查询图标时才查询（需隐藏主窗口）」/);
   assert.match(html, /只开后一项不够/);
-  assert.match(html, /「使用译文替换」只在输入框里选中文字时才出现/);
+  assert.match(html, /Easydict 识别到当前是输入框，才会显示替换图标/);
+  assert.doesNotMatch(html, /最后一个/);
   assert.match(html, /title="使用译文替换"/);
   // 三张示意图：浮出图标、使用译文替换按钮、菜单栏截图翻译。
-  for (const label of ['选中文字后旁边浮出小图标', '译文下方按钮行最后的使用译文替换图标', '菜单栏 Easydict 图标里的截图翻译']) assert.match(html, new RegExp(`aria-label="示意：${label}"`));
+  for (const label of ['选中文字后旁边浮出小图标', '译文下方链接图标右边的使用译文替换图标', '菜单栏 Easydict 图标里的截图翻译']) assert.match(html, new RegExp(`aria-label="示意：${label}"`));
   // 外发说明不做无条件的本机承诺。
   assert.match(html, /有道回退/);
   assert.match(html, /打开离线选项并下好语言包/);

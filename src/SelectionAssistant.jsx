@@ -9,12 +9,12 @@ import "./selection-assistant.css";
 // AI 划词助手（#185，PRD docs/product/2026-12-18-AI划词助手-PRD.md，常浩 12-18 定稿）。
 // 划词、截图翻译由开源应用 Easydict 完成；数码世界只看它装没装、给用法速查、权限入口和「试一下」，不调用 AI、不经手翻译文字。
 // 交互不用快捷键（常浩：「我不要快捷键，我就是划词，划到了就点击按钮可以翻译」），速查里只写怎么点。
-// 替换按钮（上游 EZReplaceTextButton，图标 arrow.forward.square，悬停提示「使用译文替换」）排在译文下方按钮行最后，
-// 只在选中时焦点在可编辑输入框里才出现（上游 QueryService 的 showReplaceButton = isSelectedTextEditable）。
+// 替换按钮（上游 EZReplaceTextButton，图标 arrow.forward.square，悬停提示「使用译文替换」）紧挨在链接图标右边，
+// 右侧还可能跟 Markdown 切换、添加到 Anki；划词时 Easydict 识别到当前是输入框才显示（上游 QueryService 的 showReplaceButton = isSelectedTextEditable）。
 // 设置项名称取自 Easydict 2.30.0 的中文界面文案；上游代码里只有「隐藏主窗口」且「点击才查询」同时成立时，鼠标划过图标才不查。
 export const STEPS = [
   { id: "read", title: "看不懂的外文", how: ["选中文字", "旁边浮出 Easydict 小图标", "点一下，弹出中文"] },
-  { id: "reply", title: "中文要发成英文", how: ["在输入框里选中自己写的中文", "点浮出的图标", "点译文下方那排小按钮的最后一个（方框里一个向右箭头），原地换成英文"] },
+  { id: "reply", title: "中文要发成英文", how: ["在输入框里选中自己写的中文", "点浮出的图标", "在想用的译文下方，点链接图标右边的方框右箭头，原地替换成英文"] },
   { id: "shot", title: "选不中的字（图片、视频画面、禁止复制的网页）", how: ["点屏幕顶部菜单栏的 Easydict 图标", "选「截图翻译」", "框住那块区域，弹出中文"] },
 ];
 export const CLICK_ONLY = ["关掉「启用主窗口」", "打开「点击划词查询图标时才查询（需隐藏主窗口）」"];
@@ -25,7 +25,7 @@ function Figure({ id }) {
     <p className="sa-fig-text">The quick <mark>brown fox jumps</mark><span className="sa-fig-pop"><Languages size={12} aria-hidden="true" /></span> over</p>
     <figcaption>选中后浮出的小图标</figcaption>
   </figure>;
-  if (id === "reply") return <figure className="sa-fig" aria-label="示意：译文下方按钮行最后的使用译文替换图标">
+  if (id === "reply") return <figure className="sa-fig" aria-label="示意：译文下方链接图标右边的使用译文替换图标">
     <div className="sa-fig-win">
       <span className="sa-fig-src">今晚七点开会</span>
       <span className="sa-fig-out">The meeting is at 7 pm tonight.</span>
@@ -36,7 +36,7 @@ function Figure({ id }) {
         <span className="sa-fig-btn" title="使用译文替换"><SquareArrowRight size={12} aria-hidden="true" /></span>
       </span>
     </div>
-    <figcaption>译文下方按钮行的最后一个；只在输入框里选中时出现</figcaption>
+    <figcaption>链接图标右边的方框右箭头；划词时识别到输入框才出现</figcaption>
   </figure>;
   return <figure className="sa-fig" aria-label="示意：菜单栏 Easydict 图标里的截图翻译">
     <div className="sa-fig-bar"><span className="sa-fig-pop on"><Languages size={12} aria-hidden="true" /></span><span className="sa-fig-dim">Wi-Fi</span><span className="sa-fig-dim">12:00</span></div>
@@ -119,7 +119,7 @@ export function SelectionView({ read }) {
           <Figure id={step.id} />
         </li>)}
       </ol>
-      <p className="sa-note">「使用译文替换」只在输入框里选中文字时才出现；在网页正文、聊天记录里选中的文字只能看译文、不能替换。它是个没有文字的小图标，鼠标停在上面才显示名字。</p>
+      <p className="sa-note">划词时，Easydict 识别到当前是输入框，才会显示替换图标。网页输入框也可以试；普通网页正文和只读聊天记录通常不能原地替换。鼠标停在图标上会显示「使用译文替换」。</p>
       <p className="sa-note">不用记快捷键。要「点一下才查、鼠标划过不查」，在 Easydict 设置里{CLICK_ONLY.join("，再")}；只开后一项不够，主窗口开着时划过图标照样会查。</p>
     </section>
     <section className="sa-card" aria-labelledby="sa-perm-title">
