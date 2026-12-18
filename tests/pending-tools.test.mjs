@@ -21,8 +21,9 @@ test('五个新工具按常浩给的编号排，在侧栏单独一组；没立�
   const group=TOOLSET_NAV.find(g=>g.heading==='新工具');
   assert.deepEqual(group.items,NEW_TOOLS);
   assert.equal(MATURITY.pending,'待定');
-  for(const id of PENDING_TOOLS){
-    assert.equal(page(id).maturity,'pending',id);
+  for(const id of PENDING_TOOLS)assert.equal(page(id).maturity,'pending',id);
+  // 五个新工具（含已接入的划词助手）在工具集布局下都可见、可跳转。
+  for(const id of NEW_TOOLS){
     assert.equal(isHidden(id),false,id);
     assert.equal(resolveRoute(id).route,id,id);
   }
@@ -49,4 +50,6 @@ test('AI 划词助手 12-18 接入后不再走占位页（页面见 selection-as
   assert.equal(PENDING_DETAIL.selection,undefined);
   assert.equal(PENDING_TOOLS.includes('selection'),false);
   assert.equal(page('selection').stage,'外部应用 · Easydict');
+  // 定稿只做翻译：导语不写解释、改写、提问。
+  assert.doesNotMatch(page('selection').lead,/解释|改写|提问/);
 });

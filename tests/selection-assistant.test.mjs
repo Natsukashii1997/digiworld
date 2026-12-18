@@ -87,10 +87,13 @@ test('页面：三个场景只写怎么点，不教快捷键；权限给系统�
   assert.match(html, /试一下/);
   assert.doesNotMatch(html, /⌥|Option|快捷键划词|剪贴板翻译/);
   assert.match(html, /不用记快捷键/);
+  // 接入后不再出现占位页的未立项、候选文案，也不出现定稿砍掉的解释改写。
+  assert.doesNotMatch(html, /还没立项|候选参考|不代表选定|PopClip|解释、改写|尚未实施/);
   const missing = renderToStaticMarkup(React.createElement(SelectionView, { read: { data: { ...installed, state: 'missing', installed: false, version: null, running: null }, error: '' } }));
   assert.match(missing, /还没装 Easydict/);
   assert.match(missing, /brew install --cask easydict/);
   assert.doesNotMatch(missing, /试一下/);
+  assert.doesNotMatch(missing, /还没立项|候选参考|不代表选定|PopClip|解释、改写|尚未实施|剪贴板翻译/);
   assert.equal(statusLine({ state: 'installed', installed: true, version: null, running: null }), 'Easydict（版本号读不到） · 运行状态读不到');
   assert.equal(statusLine({ state: 'installed', installed: true, version: '2.30.0', running: false }), 'Easydict 2.30.0 · 没在运行，划词前先打开它');
   assert.match(statusLine({ state: 'unconfigured', installed: false }), /没有配置/);
