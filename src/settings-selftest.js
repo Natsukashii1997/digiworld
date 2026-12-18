@@ -81,7 +81,8 @@ export function selfTestRows({ state, settings, history, calendar, usage, aihot,
     rows.push({ id: "calendar", label: "日历与提醒", mark, result });
   }
   // AI 接入（全局规则 P-13，#185）：数码世界自己不调用 AI；登记在用的外部 AI 功能（目前只有 AI 划词助手 → Easydict）。
-  // 装了外部应用就亮「●」：它可能把选中的文字发给在线翻译服务。没传 ai 的旧调用方不出这一行。
+  // 「●」只给外部访问确实开着的项；装了外部应用不等于在外发（外发取决于它选的服务），所以装了记「✓」，核实不了记「?」。
+  // 没传 ai 的旧调用方不出这一行。
   if (ai !== undefined) {
     const label = "AI 接入";
     if (!ai) rows.push({ id: "ai", label, mark: "loading", result: "读取中…" });
@@ -89,8 +90,8 @@ export function selfTestRows({ state, settings, history, calendar, usage, aihot,
     else {
       const live = (ai.features || []).filter((f) => f.decision !== "已下线");
       const ext = live.map((f) => `${f.name.split("（")[0]} → ${f.external || f.executor}（${f.state || "状态未知"}）`).join("；");
-      const mark = live.some((f) => f.installed === true) ? "net" : live.some((f) => f.installed == null) ? "unknown" : "idle";
-      rows.push({ id: "ai", label, mark, result: `数码世界不调用 AI${ext ? ` · 外部：${ext}` : ""}` });
+      const mark = live.some((f) => f.installed == null) ? "unknown" : live.some((f) => f.installed === true) ? "ok" : "idle";
+      rows.push({ id: "ai", label, mark, result: `数码世界不调用 AI${ext ? ` · 外部：${ext}` : ""}${mark === "ok" ? " · 是否外发看它选的服务" : ""}` });
     }
   }
   // 项目设置（名册只读，#71：扫描目录已下线）。资产交付目标已下线（#111）。

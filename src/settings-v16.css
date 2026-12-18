@@ -296,3 +296,5 @@
 .settings-v16 .st-ai-list dt { color:var(--muted); white-space:nowrap; }
 .settings-v16 .st-ai-list dd { margin:0; color:var(--text-2); }
 .settings-v16 .st-ai-list small { display:block; color:var(--muted); }
+.settings-v16 .st-ai-head { display:flex; justify-content:space-between; gap:var(--s-3); padding:var(--s-3) var(--s-4) 0; font-size:var(--fs-caption); }
+.settings-v16 .st-ai-head span { color:var(--muted); }

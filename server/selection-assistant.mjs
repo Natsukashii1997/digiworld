@@ -17,8 +17,10 @@ export function easydictPaths(home, systemApps = "/Applications") {
   return [join(systemApps, "Easydict.app"), ...(home ? [join(home, "Applications/Easydict.app")] : [])];
 }
 
+// 有这个目录 true；确定没有 false（不存在、不是目录）；没权限等读不了 null，不冒充「没装」。
 async function exists(path) {
-  try { return (await stat(path)).isDirectory(); } catch { return false; }
+  try { return (await stat(path)).isDirectory(); }
+  catch (error) { return ["ENOENT", "ENOTDIR"].includes(error?.code) ? false : null; }
 }
 
 // Info.plist 可能是二进制格式，交给系统的 plutil 转成 JSON 再读。
@@ -41,17 +43,27 @@ async function processRunning(run) {
   catch (error) { return error?.code === 1 ? false : null; }
 }
 
+// installed：true 确认是 Easydict；false 确认没装；null 有疑似的包但核实不了身份（空包、Info.plist 读不了、目录没权限）。
 export async function readSelectionAssistant({ home, now = Date.now(), systemApps, run = exec } = {}) {
   const at = new Date(now).toISOString();
   const base = { at, installed: false, path: null, version: null, bundleId: null, running: null,
     tryUrl: EASYDICT_TRY_URL, install: EASYDICT_INSTALL };
-  if (!home) return { ...base, state: "unconfigured" };
+  if (!home) return { ...base, state: "unconfigured", installed: null };
+  let unverified = null;
   for (const path of easydictPaths(home, systemApps)) {
-    if (!(await exists(path))) continue;
-    const [info, running] = await Promise.all([plistVersion(path, run), processRunning(run)]);
-    // 同名但不是 Easydict 的应用不认。读不到 bundle id 时照样算装了，版本号如实写「读不到」。
-    if (info.bundleId && info.bundleId !== EASYDICT_BUNDLE) continue;
-    return { ...base, state: "installed", installed: true, path, ...info, running };
+    const found = await exists(path);
+    if (found === false) continue;
+    if (found === null) { unverified ||= path; continue; }
+    const info = await plistVersion(path, run);
+    // 只有 bundle id 对得上才算装了；同名异包不认；读不到 bundle id 的先记下，继续找下一个位置的正版。
+    if (info.bundleId === EASYDICT_BUNDLE) return { ...base, state: "installed", installed: true, path, ...info, running: await processRunning(run) };
+    if (!info.bundleId) unverified ||= path;
   }
-  return { ...base, state: "missing" };
+  return unverified ? { ...base, state: "unknown", installed: null, path: unverified } : { ...base, state: "missing" };
+}
+
+// 「AI 接入」与 #selection 页共用的探测：只在正式入口配置了 selection 时读本机；没配置返回 null（未知），不回退到宿主机。
+export function selectionProbe(selection) {
+  if (!selection?.home) return async () => null;
+  return async () => (await readSelectionAssistant(selection)).installed;
 }

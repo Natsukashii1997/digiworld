@@ -7,8 +7,6 @@ import { constants } from 'node:fs';
 import { resolveExecutable } from './executable.mjs';
 import { DESKTOP_CODEX } from './codex-native-transport.mjs';
 import { PROFILE_TOOLS, KNOWLEDGE_TOOLS, REVERSE_TOOLS } from './profile-mcp.mjs';
-import { readSelectionAssistant } from './selection-assistant.mjs';
-import { homedir } from 'node:os';
 
 const EXECUTOR_LABELS = { codex: 'Codex', claude: 'Claude Code', rea: '仅 REA 取证（不调用 AI）' };
 const API_LABELS = { anthropic: 'Claude（官方 API）', openai: 'OpenAI（官方 API）' };
@@ -19,8 +17,7 @@ const installed = check => check().then(() => true, () => false);
 export const defaultProbes = {
   claude: () => installed(() => resolveExecutable('claude')),
   codex: () => installed(() => access(DESKTOP_CODEX, constants.X_OK)),
-  // 与 #selection 页同一个判断（路径 + bundle id），两处不会说法相反。
-  easydict: () => readSelectionAssistant({ home: homedir() }).then(r => r.installed),
+  // easydict 不在默认探测里：由 http.mjs 用注入的 adapters.selection 生成（selectionProbe），与 #selection 页同一入口；没配置就是未知。
 };
 
 // 每个提供方只看最近一次连接写入的回执：成功=已配置，回滚=已撤回，没有=未配置。钥匙串现状仍要在「工具·模型」点核验。
@@ -53,9 +50,10 @@ export function createAiAccess({ readState, modelStatus, modelHistory, mcp = () 
         { id: 'selection', name: 'AI 划词助手（划词翻译、截图翻译、翻译并替换）', decision: '在用（外部应用）', ticket: '#183 立项、#185 接入',
           executor: '跟随 Easydict 里启用的翻译服务', follows: '外部应用自己的设置',
           access: '外部应用 Easydict（开源，GPL-3.0）：数码世界不调用 AI，只读它装没装、版本、在不在运行',
-          reads: '数码世界：Easydict 的安装状态。Easydict：常浩当次选中或截取的文字',
-          writes: '数码世界不存翻译内容；结果只显示在 Easydict 窗口，「替换」写回当前输入框',
-          trail: 'Easydict 结果卡片上显示是哪家服务译的', supports: 'Easydict 支持的服务都行：Apple 翻译（本机离线）、DeepL、Google、Bing、本机 Claude Code / Codex 命令行等',
+          reads: '数码世界：Easydict 的安装状态。Easydict：常浩当次选中的文字或截取的画面',
+          writes: '数码世界不存翻译内容；结果显示在 Easydict 窗口，「使用译文替换」写回当前输入框；Easydict 默认在自己的日志目录留最近 10 张诊断截图（与历史记录开关无关）',
+          trail: 'Easydict 结果卡片上显示是哪家服务译的',
+          supports: '翻译走 Easydict 里启用的服务：DeepL、Google、Bing 等在线服务和本机 Claude Code / Codex 命令行会把文字发出去；Apple 翻译在 macOS 15+ 打开离线选项并下好语言包后才在本机完成。截图识字默认用本机 Apple Vision，若在 Easydict「设置 → 截图」开了有道回退或换成支持图片的在线模型，截图会发出去',
           where: 'Easydict「设置 → 服务」', external: 'Easydict', installed: easydict,
           state: easydict === true ? 'Easydict 已安装' : easydict === false ? 'Easydict 未安装' : '安装状态未知' },
         { id: 'reverse', name: '逆向工程 · AI 逆推', decision: '已下线', ticket: '#111（应用内启动已下线；回执通道保留，产出改道见 I-DW-8）',

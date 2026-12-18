@@ -14,7 +14,7 @@
 .sa-link { display:inline-flex; align-items:center; gap:4px; min-height:44px; color:var(--text-2); font-size:var(--fs-caption); text-decoration:none; }
 .sa-link:hover, .sa-link:focus-visible { color:var(--text); }
 .sa-steps { display:grid; gap:var(--s-3); margin:0; padding-left:var(--s-5); }
-.sa-steps li { display:grid; gap:var(--s-1); color:var(--text); font-size:var(--fs-caption); }
+.sa-steps > li { display:grid; gap:var(--s-1); color:var(--text); font-size:var(--fs-caption); }
 .sa-steps b { font-weight:600; }
 .sa-how { display:flex; flex-wrap:wrap; align-items:baseline; gap:var(--s-1) var(--s-2); color:var(--text-2); }
 .sa-how i { color:var(--muted); font-style:normal; }
@@ -22,3 +22,21 @@
 .sa-perms li { display:grid; grid-template-columns:6em 1fr max-content; align-items:center; gap:var(--s-3); color:var(--text-2); font-size:var(--fs-caption); }
 .sa-perms b { color:var(--text); font-weight:600; }
 .sa-note { margin:0; padding-top:var(--s-3); border-top:1px solid var(--line); color:var(--muted); font-size:var(--fs-small); line-height:1.6; }
+.sa-steps > li { grid-template-columns:minmax(0,1fr) 260px; align-items:center; column-gap:var(--s-4); }
+.sa-step-text { display:grid; gap:var(--s-1); }
+.sa-facts { display:grid; gap:var(--s-2); margin:0; padding-left:var(--s-4); color:var(--text-2); font-size:var(--fs-caption); line-height:1.7; }
+/* 示意图：只画位置关系，不仿 Easydict 界面。 */
+.sa-fig { position:relative; display:grid; gap:var(--s-1); margin:0; padding:var(--s-3); border:1px dashed var(--line-2); border-radius:var(--r-s); background:var(--bg); font-size:var(--fs-small); }
+.sa-fig figcaption { color:var(--muted); font-size:var(--fs-micro); }
+.sa-fig-text { margin:0; color:var(--text-2); }
+.sa-fig-text mark { padding:0 2px; border-radius:var(--r-xs); background:var(--accent-soft); color:var(--text); }
+.sa-fig-pop { display:inline-grid; place-items:center; width:20px; height:20px; margin-left:4px; border:1px solid var(--accent); border-radius:var(--r-pill); background:var(--panel-2); color:var(--accent); vertical-align:middle; }
+.sa-fig-win { display:grid; gap:var(--s-1); padding:var(--s-2); border:1px solid var(--line); border-radius:var(--r-xs); background:var(--panel-2); }
+.sa-fig-src { color:var(--muted); }
+.sa-fig-out { display:flex; align-items:center; justify-content:space-between; gap:var(--s-2); color:var(--text); }
+.sa-fig-btn { display:inline-grid; place-items:center; width:20px; height:20px; border:1px solid var(--accent); border-radius:var(--r-xs); color:var(--accent); }
+.sa-fig-bar { display:flex; justify-content:flex-end; align-items:center; gap:var(--s-2); padding:2px var(--s-2); border-radius:var(--r-xs); background:var(--panel-2); }
+.sa-fig-dim { color:var(--faint); font-size:var(--fs-micro); }
+.sa-fig-menu { justify-self:end; display:grid; min-width:96px; margin:0; padding:2px; border:1px solid var(--line); border-radius:var(--r-xs); background:var(--panel-2); list-style:none; color:var(--text-2); }
+.sa-fig-menu li { padding:2px var(--s-2); border-radius:var(--r-xs); }
+.sa-fig-menu li.on { background:var(--accent-soft); color:var(--text); }
