@@ -15,20 +15,28 @@ export function desktopAppPaths(home, systemApps = "/Applications") {
 
 const missing = error => error?.code === "ENOENT" || error?.code === "ENOTDIR";
 
-/** 读 Bundle ID：成功给字符串，文件没有、读不了、畸形或字段不是字符串都给 null。
- *  plutil 不管 </plist> 后面多出来的内容，所以 XML plist 另查一次：结尾必须正好是唯一的 </plist>。 */
-export async function plutilBundleId(plistPath) {
-  const raw = await readFile(plistPath).catch(() => null);
-  if (!raw) return null;
-  if (raw.subarray(0, 6).toString("latin1") !== "bplist") {
-    const text = raw.toString("utf8").trimEnd();
-    if (!text.endsWith("</plist>") || text.indexOf("</plist>") !== text.length - "</plist>".length) return null;
-  }
-  return new Promise(resolve => {
-    execFile("/usr/bin/plutil", ["-extract", "CFBundleIdentifier", "raw", "-expect", "string", "-o", "-", plistPath],
-      { timeout: 5000 }, (error, stdout) => resolve(error ? null : stdout.replace(/\n$/, "") || null));
-  });
+export const PLUTIL = "/usr/bin/plutil";
+
+function execText(file, args) {
+  return new Promise((resolve, reject) => execFile(file, args, { timeout: 5000 }, (error, stdout) => error ? reject(error) : resolve(stdout)));
 }
+
+/** 读 Bundle ID：成功给字符串，文件没有、读不了、畸形或字段不是字符串都给 null。只会调用 plutil 一个命令，读不到文件就不调用。
+ *  plutil 不管 </plist> 后面多出来的内容，所以 XML plist 另查一次：结尾必须正好是唯一的 </plist>。 */
+export function plutilReader(run = execText) {
+  return async plistPath => {
+    const raw = await readFile(plistPath).catch(() => null);
+    if (!raw) return null;
+    if (raw.subarray(0, 6).toString("latin1") !== "bplist") {
+      const text = raw.toString("utf8").trimEnd();
+      if (!text.endsWith("</plist>") || text.indexOf("</plist>") !== text.length - "</plist>".length) return null;
+    }
+    const out = await run(PLUTIL, ["-extract", "CFBundleIdentifier", "raw", "-expect", "string", "-o", "-", plistPath]).catch(() => null);
+    return out?.replace(/\n$/, "") || null;
+  };
+}
+
+export const plutilBundleId = plutilReader();
 
 // 一处的结论："ours" 本外壳；"absent" 确定没有；"foreign" 同名别的应用；"unsure" 有包但认不出身份或读不了。
 export async function inspectApp(app, readId = plutilBundleId) {

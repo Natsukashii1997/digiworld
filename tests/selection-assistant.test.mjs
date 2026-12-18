@@ -226,7 +226,18 @@ const strictRead = async path => {
   const m = text?.match(/^<\?xml version="1\.0" encoding="UTF-8"\?><plist version="1\.0"><dict><key>CFBundleIdentifier<\/key><string>([^<]+)<\/string><\/dict><\/plist>$/);
   return m ? m[1] : null;
 };
-const READ_ID = MAC ? undefined : strictRead;
+const { plutilReader } = await import('../server/desktop-app.mjs');
+const { execFile: execFileCb } = await import('node:child_process');
+// 记下调用了哪些命令：macOS 上转给真的 plutil，其他系统按 strictRead 的规则答
+const calls = [];
+const recordingRun = async (file, args) => {
+  calls.push(file);
+  if (MAC) return new Promise((ok, no) => execFileCb(file, args, (e, out) => e ? no(e) : ok(out)));
+  const id = await strictRead(args.at(-1));
+  if (!id) throw new Error('Could not extract value');
+  return `${id}\n`;
+};
+const READ_ID = plutilReader(recordingRun);
 async function fakeApp(dir, plist) {
   await fs.mkdir(join(dir, '数码世界.app/Contents'), { recursive: true });
   if (plist !== undefined) await fs.writeFile(join(dir, '数码世界.app/Contents/Info.plist'), plist);
@@ -248,7 +259,9 @@ test('桌面应用探测：按 Bundle ID 认身份；空包、残留目录认不
   assert.equal(await desktopAppProbe(residue)(), true);
   // 只有空包：认不出身份，不知道
   const empty = probe('empty'); await fakeApp(empty.systemApps); await fs.mkdir(empty.home, { recursive: true });
+  calls.length = 0;
   assert.equal(await desktopAppProbe(empty)(), null);
+  assert.deepEqual(calls, [], '空包没有 Info.plist：不调用任何命令');
   // Info.plist 里没有 Bundle ID（比如空 plist）：不知道
   const blank = probe('blank'); await fakeApp(blank.systemApps, '<plist/>'); await fs.mkdir(blank.home, { recursive: true });
   assert.equal(await desktopAppProbe(blank)(), null);
@@ -278,10 +291,12 @@ test('HTTP 接线：正式入口配 desktopApp 时，AI 接入里划词一项按
       aiAccessProbes: { claude: async () => false, codex: async () => false } } });
   t.after(async () => { await app.close(); await fs.rm(directory, { recursive: true, force: true }); });
   const session = await (await fetch(app.url + '/api/session', { headers: { 'x-workbench-client': '1' } })).json();
+  calls.length = 0;
   const ai = await (await fetch(app.url + '/api/ai-access', { headers: { 'x-workbench-token': session.token } })).json();
   const selection = ai.features.find(f => f.id === 'selection');
   assert.equal(selection.installed, true);
   assert.equal(selection.state, '桌面应用已安装 · Apple 翻译（本机），文字不出本机');
+  assert.deepEqual([...new Set(calls)], ['/usr/bin/plutil'], '探测只调用 plutil，不跑别的命令');
 });
 
 test('HTTP：旧的 Easydict 状态接口已删；AI 接入里的划词一项不读本机、不调用 AI', async t => {
