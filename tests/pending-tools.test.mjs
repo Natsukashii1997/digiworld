@@ -31,7 +31,8 @@ test('五个新工具按常浩给的编号排，在侧栏单独一组，标待�
 });
 
 test('占位页如实写待定：没立项、没开发，参考项目注明未选定',()=>{
-  for(const id of PENDING_TOOLS){
+  // AI 划词助手 2026-12-18 已立项（#183），单独核对，见下一条。
+  for(const id of PENDING_TOOLS.filter(id=>id!=='selection')){
     assert.ok(PENDING_DETAIL[id],id);
     const html=renderToStaticMarkup(React.createElement(PendingToolPage,{id}));
     assert.match(html,new RegExp(`<h1[^>]*>${PAGES.find(p=>p.id===id).title}</h1>`),id);
@@ -40,4 +41,18 @@ test('占位页如实写待定：没立项、没开发，参考项目注明未�
     assert.match(html,/不代表选定/,id);
     assert.doesNotMatch(html,/<button|<input|<form/,id);
   }
+});
+
+test('AI 划词助手已立项：写明 PRD 已定稿、尚未实施和选定的引擎，不再说没立项',()=>{
+  assert.equal(page('selection').maturity,'pending');
+  assert.equal(page('selection').stage,'已立项 · 尚未实施');
+  assert.doesNotMatch(page('selection').lead,/解释|改写|提问/);
+  const html=renderToStaticMarkup(React.createElement(PendingToolPage,{id:'selection'}));
+  assert.match(html,/待定/);
+  assert.match(html,/已立项，PRD 已定稿，尚未实施/);
+  assert.match(html,/选定的引擎/);
+  assert.match(html,/Easydict/);
+  assert.match(html,/2026-12-18-AI划词助手-PRD\.md/);
+  assert.doesNotMatch(html,/还没立项|不代表选定|候选参考|PopClip|解释、改写/);
+  assert.doesNotMatch(html,/<button|<input|<form/);
 });
