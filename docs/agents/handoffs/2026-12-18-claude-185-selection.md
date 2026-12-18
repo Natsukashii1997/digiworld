@@ -57,3 +57,25 @@
 测试：合并前 `npm test` 1377 项全过（Swift 单测 71 项、17 个 suite）；CI 通过。
 本轮新坑：无新登记（直接执行外壳二进制时系统翻译报没下载语言包、经 open 启动正常，为已知现象）。
 已登记 DECIDED.md（不用 SelectedTextKit、改用系统辅助功能，随 #192 合并）。
+
+## 追加：#193 划词对所有应用生效，合并发布并装机（12-19 凌晨）
+
+- 时间：开工 12-18 晚（常浩回「改」），12-19 00:00 常浩强调「所有应用、所有界面、所有网页都能用，要根源性的解」，Codex 审查 02:17，合并 02:19，发布 02:21，装机 02:22。
+- 根源：旧取字把「辅助功能读到选中文字」当浮出图标的门槛；还按前台应用认原应用，点在后台窗口上直接拖选会漏掉。飞书 `AXManualAccessibility` 报 -25205（不支持），旧代码遇到就放弃；微信辅助功能树只有 5 个元素。
+- 改法：辅助功能只当加分项。读得到照旧只读选中文字、不经剪贴板；说不清（无焦点元素、按下处够不着焦点、读不出文字、打不开辅助功能树），或说没选中但按下时是文字光标（I 形），照样浮出图标；点了图标、原应用仍在前台才经系统键盘通道（`.cghidEventTap`）发一次 ⌘C，`ClipboardBorrow.beginCopy / claimCopy` 备份、认领、按所有权还原，最多等 0.8 秒；这类应用只给复制。原应用按鼠标所在窗口认（`AXText.pidUnderPointer`，跳过程序坞 20 层全屏透明窗口）；Shift 点击扩展选区也算；拖窗口、拖滚动条不浮出。开机自启：`SMAppService` 报 `notFound` 也登记。
+- 审查：常浩说自审后直接合并发布；动了 7 处原有测试，合并执行器硬性要求另一家模型审过，等 Codex 额度 02:14 恢复后送审，7 项全部通过（审查原文 `~/Library/Application Support/agent-kit/change-guard/reviews/20261218T181655-97096-Natsukashii1997_digiworld.md`）。PR #194，CI 通过，执行器按策略 squash 合并 `c8e6c18`。
+- 发布：`wb-20261219-pr194`（回滚目标 pr192），切换前后接口不通过项均为空、数据条数与指纹一致、控制台错误 0；划词登记与拷贝兜底登记回读通过。证据：`~/Library/Application Support/PersonalAIWorkbench/evidence/release-pr194-20261219/`。
+- 装机：`build.sh ~/Applications`，二进制含新代码（`pidUnderPointer`、「没取到选中的文字」），已启动（pid 1925），`launchctl` 里有 `application.cn.personal-ai-workbench.app.*`。
+- 实测：TextEdit 测试程序：窗口中心认出 TextEdit；系统键盘通道 0.20 秒取到选中文字并原样还原剪贴板；没选中 0.81 秒放弃、剪贴板没动。证据：`~/Library/Application Support/digiworld/evidence/2026-12-18-193-copy-fallback/`。
+
+## 未做 / 待办（#193）
+
+- 常浩本人：重新打包后辅助功能授权失效，要在「设备控制和数据访问」里把「数码世界.app」删掉再加回来。
+- 真机验收待常浩：飞书、微信、Chrome 网页、点在后台窗口上直接拖选、Shift 点击，各划一次词看能否浮出图标并翻译。
+- 文字光标识别只验证了普通箭头不会误认，I 形光标在文字上能否认出未实测。
+- 开机自动打开是否已登记未核实：`sfltool dumpbtm` 卡住、窗口截图失败，待常浩在 #selection 页看状态。
+- 拷贝走系统键盘通道是否比 postToPid 更通用，未在飞书、微信实测（推断）。
+
+测试：Swift 单测 85 项、19 个 suite 通过；`selection-assistant`、`app-shell-core` 通过；本机全量在负载 43–53 时 10 项计时类测试超时（未改相关模块），负载降到 12 后推送前全量通过；CI 通过。
+本轮新坑：无新登记（程序坞有一个 20 层、铺满全屏、不透明度 1 的窗口，按窗口列表认「鼠标下是哪个应用」要跳过它，已写进 `AXText.pidUnderPointer` 注释）。
+已登记 DECIDED.md（拷贝兜底一行，随 #194 合并）。
