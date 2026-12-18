@@ -80,6 +80,7 @@ export function SelectionView({ read }) {
     <section className="sa-card" aria-labelledby="sa-status-title">
       <h2 id="sa-status-title" className="sa-h">状态</h2>
       {!inShell && <p className="sa-status" role="status">划词翻译在「数码世界」桌面应用里运行。用桌面应用打开这一页，才看得到状态。</p>}
+      {inShell && !status && !error && <p className="sa-status" role="status">正在读取桌面应用的状态…</p>}
       {error && <p className="sa-status" role="alert">{error}</p>}
       {status && <dl className="sa-rows">{statusRows(status).map(([k, v]) => <React.Fragment key={k}><dt>{k}</dt><dd>{v}</dd></React.Fragment>)}</dl>}
       {status && <div className="sa-actions">

@@ -71,6 +71,9 @@ test('状态：桌面应用报来的每一项如实显示；缺权限给授权�
   const ok = view({ status: STATUS, inShell: true });
   assert.doesNotMatch(ok, /授权辅助功能|下载「中文/);
   assert.match(ok, /关掉划词翻译/);
+  const loading = view({ status: null, inShell: true });
+  assert.match(loading, /role="status">正在读取桌面应用的状态…/, '桌面应用里第一次读取时给提示，不留空卡片');
+  assert.doesNotMatch(loading, /用桌面应用打开这一页/);
   const browser = view({ status: null, inShell: false });
   assert.match(browser, /用桌面应用打开这一页，才看得到状态/);
   assert.match(view({ status: null, inShell: true, error: '读不到桌面应用的状态' }), /role="alert">读不到桌面应用的状态/);
@@ -180,6 +183,9 @@ test('桌面应用身份按 plist 根字典的顶层字段认：注释、嵌套�
   assert.equal(topLevelString(`<plist version="1.0"><dict>${ID}</dict>`, 'CFBundleIdentifier'), null, '缺 </plist> 的不算');
   assert.equal(topLevelString(`<plist version="1.0"><dict>${ID}</dict></plist><dict>${ID}</dict>`, 'CFBundleIdentifier'), null, '收尾后还有内容的不算');
   assert.equal(topLevelString(`<plist version="1.0"><dict>${ID}</string></dict></plist>`, 'CFBundleIdentifier'), null, '标签不配对的不算');
+  assert.equal(topLevelString(`<array/><plist version="1.0"><dict>${ID}</dict></plist>`, 'CFBundleIdentifier'), null, 'plist 前多出元素的不算');
+  assert.equal(topLevelString(`<plist version="1.0"><dict>${ID}</dict></plist><`, 'CFBundleIdentifier'), null, '末尾残缺「<」的不算');
+  assert.equal(topLevelString(`<plist version="1.0"><dict/></plist>`, 'CFBundleIdentifier'), null, '空根字典没有身份');
 });
 
 test('设置页「AI 接入」一行：数码世界不调用在线 AI；桌面应用装了写明 Apple 翻译（本机），没装、核实不了分别如实标', async () => {

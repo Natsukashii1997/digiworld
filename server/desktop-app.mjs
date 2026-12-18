@@ -38,10 +38,11 @@ export function desktopAppProbe(config) {
 export function topLevelString(xml, key) {
   if (typeof xml !== "string") return null;
   const body = xml.replace(/<!--[\s\S]*?-->/g, "").replace(/<\?[\s\S]*?\?>/g, "").replace(/<!DOCTYPE[^>]*>/gi, "");
-  const tokens = [...body.matchAll(/<(\/?)([A-Za-z]+)(?:\s[^>]*?)?(\/?)>|([^<]+)/g)];
+  const tokens = [...body.matchAll(/<(\/?)([A-Za-z]+)(?:\s[^>]*?)?(\/?)>|([^<]+)|(<)/g)];
   const stack = [];          // 打开着的元素名
   let rootDone = false, plistClosed = false, pendingKey = null, found = null, value = null;
-  for (const [, slash, name, selfClose, text] of tokens) {
+  for (const [, slash, name, selfClose, text, stray] of tokens) {
+    if (stray) return null;                    // 不成标签的「<」：文件不完整
     if (text !== undefined) { if (value && stack.length === value.depth) value.text += text; else if (text.trim() && stack.length < 2) return null; continue; }
     if (plistClosed) return null;
     if (!slash && !selfClose) {
@@ -53,7 +54,7 @@ export function topLevelString(xml, key) {
       continue;
     }
     if (selfClose) {
-      if (stack.length === 1) return null;
+      if (stack.length <= 1) return null;      // plist 外或根位置上的空元素（如 <array/>）
       if (stack.length === 2) pendingKey = null; // <true/> 之类的值
       continue;
     }
