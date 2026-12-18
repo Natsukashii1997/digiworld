@@ -46,10 +46,10 @@ test('占位页如实写待定：没立项、没开发，参考项目注明未�
   }
 });
 
-test('AI 划词助手 12-18 接入后不再走占位页（页面见 selection-assistant.test.mjs）',()=>{
+test('AI 划词助手 12-18 做进桌面应用后不再走占位页（页面见 selection-assistant.test.mjs）',()=>{
   assert.equal(PENDING_DETAIL.selection,undefined);
   assert.equal(PENDING_TOOLS.includes('selection'),false);
-  assert.equal(page('selection').stage,'外部应用 · Easydict');
+  assert.equal(page('selection').stage,'桌面应用 · Apple 翻译（本机）');
   // 定稿只做翻译：导语不写解释、改写、提问。
   assert.doesNotMatch(page('selection').lead,/解释|改写|提问/);
 });

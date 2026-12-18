@@ -12,7 +12,7 @@ const app = await startServer({
   // 实战（读取会话里的技能使用）默认打开（常浩 10-29：「都给我默认打开」）；只在正式入口打开，测试里起的服务默认关。
   // 资产仓库 Skill 页（#93 第二批）只读本机 my-skills 与 agent-kit 调用记录：同样只在正式入口打开。
   // 磁盘清理页（2026-12-17）只读磁盘瘦身的状态文件：同样只在正式入口打开。
-  discovery: { daemonRuntimeCodeRevision, daemonCurrentPid: process.pid, skillUsage: { enabled: async () => true }, mySkills: { home: homedir() }, diskSlim: { home: homedir() }, selection: { home: homedir() } },
+  discovery: { daemonRuntimeCodeRevision, daemonCurrentPid: process.pid, skillUsage: { enabled: async () => true }, mySkills: { home: homedir() }, diskSlim: { home: homedir() }, desktopApp: { home: homedir() } },
   directory: process.env.WORKBENCH_DATA_DIR || workbenchDataDirectory(homedir()),
   port: Number(process.env.PORT || 5178),
   staticRoot: join(root, "dist"),

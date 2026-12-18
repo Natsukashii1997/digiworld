@@ -1,0 +1,343 @@
+// 结果小窗：不抢焦点的浮窗，里面加载数码世界自己的网页（#/translate），翻译在原生这边做完再交给网页显示。
+// 每次翻译一个请求编号，贯穿翻译、页面消息、复制和替换；关小窗或开始下一次就作废。
+// 替换：先核对原进程、原输入框、原选区（位置和文字）都没变，再优先用辅助功能直接写回并在原位置核对；
+// 只有明确没写进去、输入框能读回原位置、原选区再核对一遍仍一致，才借剪贴板（只在本机、核对所有权）粘贴；
+// 借好后、发 ⌘V 前再核对一次，⌘V 只发给原进程；输入框确认收下后才还原剪贴板，没确认就一直留着备份，
+// 用户自己复制了新内容就放手；原输入框不在了就交给用户选（菜单栏「还原替换前的剪贴板 / 保留译文」，退出前也会问）。
+// 结果说不清时不补写。替换的提示保留译文和「复制」；异步提示只在小窗没换内容、没被关掉时才出现。
+// 页面加载失败、页面进程被杀、迟迟不就绪都会重载（开机自启时服务可能比外壳晚起来）；
+// 每次加载有导航编号（地址里的 ?nav=，页面就绪时带回），旧的失败、重试、超时和就绪都不算。
+import AppKit
+import DigitalWorldCore
+import WebKit
+
+final class ResultPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate, NSWindowDelegate {
+    private let panel: NSPanel
+    private let web: WKWebView
+    private let notice = NSTextField(labelWithString: "数码世界服务还没就绪，正在重连…")
+    private let home: URL
+    private let book = RequestBook<Snapshot>()
+    private let loader: PanelLoader
+    private let borrow = ClipboardBorrow(board: SystemClipboard())
+    private lazy var held = PendingClipboard(borrow: borrow)
+    private var retry: Timer?
+    private var watchdog: Timer?
+    private var navigation: WKNavigation?
+    /// 借出去还没了结的剪贴板（等输入框确认，或等用户选）。
+    var hasPendingClipboard: Bool { held.isPending }
+    var pendingRestoreFailed: Bool { held.restoreFailed }
+
+    init(home: URL) {
+        self.home = home
+        loader = PanelLoader(now: ProcessInfo.processInfo.systemUptime)
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .default()
+        let controller = WKUserContentController()
+        config.userContentController = controller
+        web = WKWebView(frame: NSRect(x: 0, y: 0, width: 380, height: 200), configuration: config)
+        panel = NSPanel(contentRect: web.frame, styleMask: [.titled, .closable, .fullSizeContentView, .nonactivatingPanel, .utilityWindow],
+                        backing: .buffered, defer: true)
+        super.init()
+        controller.add(self, name: "dwTranslate")
+        web.navigationDelegate = self
+        panel.delegate = self
+        panel.titleVisibility = .hidden
+        panel.titlebarAppearsTransparent = true
+        panel.isFloatingPanel = true
+        panel.level = .floating
+        panel.hidesOnDeactivate = false
+        panel.isReleasedWhenClosed = false
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        let container = NSView(frame: web.frame)
+        web.autoresizingMask = [.width, .height]
+        container.addSubview(web)
+        notice.frame = NSRect(x: 16, y: 80, width: 348, height: 40)
+        notice.autoresizingMask = [.width, .minYMargin]
+        notice.alignment = .center
+        container.addSubview(notice)
+        panel.contentView = container
+        load()
+    }
+
+    var isVisible: Bool { panel.isVisible }
+    var frame: NSRect { panel.frame }
+
+    func hide() {
+        panel.orderOut(nil)
+        book.close()
+        loader.forget()
+    }
+
+    /// 页面没就绪时盖一行原生提示，免得小窗一片空白。
+    private func updateNotice() {
+        switch loader.state {
+        case .ready: notice.isHidden = true
+        case .failed: notice.stringValue = "数码世界服务还没就绪，正在重连…"; notice.isHidden = false
+        case .loading: notice.stringValue = "正在打开…"; notice.isHidden = false
+        }
+    }
+
+    // 标题栏关闭按钮：同样作废当前请求
+    func windowWillClose(_ notification: Notification) {
+        book.close()
+        loader.forget()
+    }
+
+    private func load() {
+        retry?.invalidate(); retry = nil // 主动加载就撤销旧的重试
+        let n = loader.startLoad(now: ProcessInfo.processInfo.systemUptime)
+        updateNotice()
+        var url = URLComponents(url: home, resolvingAgainstBaseURL: false)!
+        url.queryItems = [URLQueryItem(name: "nav", value: String(n))]
+        url.fragment = "/translate"
+        navigation = web.load(URLRequest(url: url.url!))
+        // 这次加载自己的超时：到点还没就绪就当失败处理
+        watchdog?.invalidate()
+        watchdog = Timer.scheduledTimer(withTimeInterval: loader.timeout + 0.1, repeats: false) { [weak self] _ in
+            guard let self, self.loader.timedOut(navigation: n, now: ProcessInfo.processInfo.systemUptime) else { return }
+            self.loadFailed(navigation: n)
+        }
+    }
+
+    /// replaceTarget 为 nil（网页正文、只读框、核对用的 --try-translate）就不给「替换」。
+    func show(text: String, replaceTarget: Snapshot?, near point: NSPoint) {
+        let source = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let request = book.begin(source: source, canReplace: replaceTarget != nil, context: replaceTarget)
+        if loader.needsReload(now: ProcessInfo.processInfo.systemUptime) { load() }
+        updateNotice()
+        send(request.id, ["state": "loading", "source": source, "canReplace": request.canReplace])
+        place(near: point)
+        panel.orderFrontRegardless()
+        let id = request.id
+        Task { @MainActor in
+            let outcome = await Translator.translate(source)
+            switch outcome {
+            case let .done(result, from, to):
+                guard let done = self.book.finish(id: id, result: result) else { return }
+                self.send(id, ["state": "done", "source": source, "result": result, "from": from, "to": to, "canReplace": done.canReplace])
+            case let .failed(message):
+                guard self.book.isCurrent(id) else { return }
+                self.send(id, ["state": "error", "source": source, "message": message, "canReplace": false])
+            }
+        }
+    }
+
+    private func place(near point: NSPoint) {
+        let screen = NSScreen.screens.first { $0.frame.contains(point) }?.visibleFrame ?? NSScreen.main!.visibleFrame
+        var origin = NSPoint(x: point.x, y: point.y - panel.frame.height + 30)
+        origin.x = min(max(origin.x, screen.minX + 8), screen.maxX - panel.frame.width - 8)
+        origin.y = min(max(origin.y, screen.minY + 8), screen.maxY - panel.frame.height - 8)
+        panel.setFrameOrigin(origin)
+    }
+
+    private func send(_ id: Int, _ payload: [String: Any]) {
+        var body = payload
+        body["id"] = id
+        guard let data = try? JSONSerialization.data(withJSONObject: body), let json = String(data: data, encoding: .utf8) else { return }
+        let script = "window.dispatchEvent(new CustomEvent('dw-translate',{detail:\(json)}))"
+        if loader.deliver(id: id, payload: script) { web.evaluateJavaScript(script) }
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let body = message.body as? [String: Any], let action = body["action"] as? String else { return }
+        let id = body["id"] as? Int ?? -1
+        switch action {
+        case "ready":
+            // 只认当前这次加载的就绪：旧页面晚到的就绪不撤销新加载的超时
+            guard let nav = body["nav"] as? Int else { return }
+            let ready = loader.ready(navigation: nav, currentId: book.current?.id)
+            guard ready.accepted else { return }
+            backoff = 5
+            retry?.invalidate(); retry = nil
+            watchdog?.invalidate(); watchdog = nil
+            if let script = ready.replay { web.evaluateJavaScript(script) }
+            updateNotice()
+        case "height":
+            if let h = body["value"] as? Double { resize(to: CGFloat(h)) }
+        case "copy":
+            if let result = book.copyable(id: id) {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(result, forType: .string)
+            }
+        case "replace":
+            guard let request = book.takeReplaceable(id: id), let target = request.context, let result = request.result else { return }
+            replace(target, with: result)
+        case "close":
+            // 只认当前请求的关闭（旧页面的消息不关新窗）
+            if book.current == nil || book.isCurrent(id) { hide() }
+        default: break
+        }
+    }
+
+    private func replace(_ target: Snapshot, with translated: String) {
+        let result = ReplaceText.keepingEdges(of: target.text, translated) // 原选区首尾的空白照留
+        if let reason = recheck(target) { return fail(target, reason, translation: result) }
+        panel.orderOut(nil)
+        var tx = ReplaceTransaction(epoch: book.epoch)
+        guard result != target.text else { return } // 译文和原文一样：不用写
+        switch AXText.writeSelected(target, result: result) {
+        case .written, .changedUnconfirmed:
+            return
+        case .uncertain:
+            notify(&tx, target, "没确认写进去没有（辅助功能没有回应），没有再补写，请看一下输入框。", translation: result)
+        case .noVisibleChange:
+            // 写入调用报成功但看不到变化：稍等再核对一次，仍看不到就提示，不补写（免得写两遍）
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+                guard AXText.check(target, result: result, attempt: .succeeded) == .noVisibleChange else { return }
+                self?.notify(&tx, target, "没确认替换结果，没有再补写，请看一下输入框。", translation: result)
+            }
+        case .notWritten:
+            pasteFallback(target, result: result, tx: tx)
+        }
+    }
+
+    /// 替换前核对：前台仍是原应用、焦点仍是原输入框、选区位置和文字都没变、还能写。
+    private func recheck(_ target: Snapshot) -> String? {
+        if case let .refused(reason) = AXText.verify(target) { return reason }
+        return AXText.editable(target.element.element) ? nil : "这个输入框现在不能写，没替换。"
+    }
+
+    /// 直接写回明确没写进去：只对能读回原位置的输入框借剪贴板；借好后、发 ⌘V 前再核对一遍目标和所有权。
+    private func pasteFallback(_ target: Snapshot, result: String, tx: ReplaceTransaction) {
+        var tx = tx
+        guard AXText.confirmable(target, result: result) else {
+            return notify(&tx, target, "这个输入框没法确认粘贴结果，没有自动替换；可以点「复制」后自己粘贴。", translation: result)
+        }
+        if let reason = recheck(target) { return notify(&tx, target, reason, translation: result) }
+        let ticket: ClipboardBorrow.Ticket
+        switch borrow.begin(result) {
+        case let .success(t): ticket = t
+        case .failure(.busy): return notify(&tx, target, "上一次替换还在等输入框接收，稍后再试。", translation: result)
+        case .failure(.unreadable): return notify(&tx, target, "剪贴板里的内容读不全，为免弄丢它，没替换。", translation: result)
+        case .failure(.changedDuringBackup): return notify(&tx, target, "剪贴板刚好有新内容，没替换，请再点一次。", translation: result)
+        case .failure(.writeFailed): return notify(&tx, target, "没能把译文放进剪贴板，没替换。", translation: result)
+        case let .failure(.writeFailedNotRestored(t)):
+            held.hold(t, restoreFailed: true)
+            return notify(&tx, target, "没能把译文放进剪贴板，原来的剪贴板内容也没能放回；原内容还暂存在数码世界里，可以在菜单栏数码世界图标里重试还原。", translation: result)
+        }
+        // 备份可能要等别的应用交出数据：借好后再核一遍目标、写前写后分不分得清、所有权，任一不成立就中止，按所有权放回原内容
+        if let reason = PasteGate.abortReason(target: { recheck(target) },
+                                              distinguishable: { AXText.confirmable(target, result: result) },
+                                              owned: { borrow.stillOwned(ticket) }) {
+            if borrow.end(ticket) == .restoreFailed {
+                held.hold(ticket, restoreFailed: true)
+                return notify(&tx, target, "\(reason)原来的剪贴板内容没能放回，还暂存在数码世界里，可以在菜单栏数码世界图标里重试还原。", translation: result)
+            }
+            return notify(&tx, target, reason, translation: result)
+        }
+        KeyPost.paste(to: target.pid)
+        watchPaste(target, ticket: ticket, result: result, tx: tx, started: ProcessInfo.processInfo.systemUptime, warned: false)
+    }
+
+    /// 等输入框确认收下粘贴才还原剪贴板（不按时间自动还原：晚到的粘贴会把旧内容粘进去）。
+    private func watchPaste(_ target: Snapshot, ticket: ClipboardBorrow.Ticket, result: String, tx: ReplaceTransaction, started: Double, warned: Bool) {
+        held.hold(ticket)
+        var tx = tx
+        var warnedNow = warned
+        let alive = NSRunningApplication(processIdentifier: target.pid).map { !$0.isTerminated } ?? false
+        switch PasteWait.step(owned: borrow.stillOwned(ticket), appAlive: alive, elementAlive: AXText.alive(target),
+                              confirmed: { AXText.pasteConfirmed(target, result: result) }) {
+        case .restore, .letGo:
+            if held.restore() == .restoreFailed { // 还原失败：原内容留着，交给用户重试或放弃，不再轮询
+                notify(&tx, target, "已替换，但原来的剪贴板内容没能还原；原内容还暂存在数码世界里，可以在菜单栏数码世界图标里重试还原。", translation: result)
+            }
+            return
+        case .askUser:
+            if !warned {
+                warnedNow = true
+                notify(&tx, target, "原来的输入框已经不在了，确认不了有没有粘进去。剪贴板里现在是译文；原来的内容还在，可以在菜单栏数码世界图标里选「还原替换前的剪贴板」或「保留译文」。", translation: result)
+            }
+        case .keepWaiting:
+            let waited = ProcessInfo.processInfo.systemUptime - started
+            if waited >= 5, !warned {
+                warnedNow = true
+                notify(&tx, target, "还没确认输入框收下译文；确认后会自动还原剪贴板。也可以在菜单栏数码世界图标里选「还原替换前的剪贴板」或「保留译文」，或者直接复制新内容。", translation: result)
+            }
+        }
+        let waited = ProcessInfo.processInfo.systemUptime - started
+        DispatchQueue.main.asyncAfter(deadline: .now() + (waited < 5 ? 0.1 : waited < 60 ? 0.5 : 2)) { [weak self] in
+            guard let self, self.held.ticket == ticket, !self.held.restoreFailed else { return } // 用户已经选了还原或保留
+            self.watchPaste(target, ticket: ticket, result: result, tx: tx, started: started, warned: warnedNow)
+        }
+    }
+
+    /// 菜单栏：用户选还原原来的剪贴板。还原失败时原内容照旧留着，可以再试。
+    @discardableResult func restorePendingClipboard() -> ClipboardBorrow.Outcome? { held.restore() }
+
+    /// 菜单栏：用户选保留译文（还原失败后则是明确放弃原内容）。
+    func keepPendingTranslation() { held.keep() }
+
+    /// 退出前了结未完成的借用：还原失败就再问（重试 / 放弃 / 取消退出），不让原内容随退出悄悄丢掉。返回 false 表示取消退出。
+    func settleBeforeQuit() -> Bool {
+        held.settleBeforeQuit { failed in
+            let alert = NSAlert()
+            alert.messageText = failed ? "原来的剪贴板内容没能还原" : "替换还没确认完成"
+            alert.informativeText = failed
+                ? "原来的内容还暂存在数码世界里，退出后就没了。可以再试一次还原，或者放弃它。"
+                : "剪贴板里现在是译文，原来的内容暂存在数码世界里，退出后就没了。输入框还没确认收下译文：现在还原的话，如果它之后才处理粘贴，粘进去的会是原来的内容。"
+            alert.addButton(withTitle: failed ? "重试还原" : "还原原来的剪贴板")
+            alert.addButton(withTitle: failed ? "放弃原来的内容" : "保留译文")
+            alert.addButton(withTitle: "取消退出")
+            switch alert.runModal() {
+            case .alertFirstButtonReturn: return .restore
+            case .alertSecondButtonReturn: return .keep
+            default: return .cancel
+            }
+        }
+    }
+
+    /// 替换的异步提示：小窗从替换开始到现在没换内容、没被关掉才显示，不覆盖新的翻译。
+    private func notify(_ tx: inout ReplaceTransaction, _ target: Snapshot, _ message: String, translation: String) {
+        guard tx.mayNotify(currentEpoch: book.epoch) else { return NSLog("数码世界划词：替换提示未显示（小窗已换内容或已关闭）：\(message)") }
+        fail(target, message, translation: translation)
+        tx.noted(currentEpoch: book.epoch)
+    }
+
+    /// 替换没成：小窗照旧显示译文、能复制，只是不再给「替换」，并写明原因。
+    private func fail(_ target: Snapshot, _ message: String, translation: String) {
+        let source = target.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let result = translation.trimmingCharacters(in: .whitespacesAndNewlines)
+        let request = book.begin(source: source, canReplace: false, context: nil)
+        _ = book.finish(id: request.id, result: result)
+        send(request.id, ["state": "done", "source": source, "result": result, "notice": message, "canReplace": false])
+        panel.orderFrontRegardless()
+    }
+
+    private func resize(to height: CGFloat) {
+        let h = min(max(height, 96), 520)
+        var frame = panel.frame
+        frame.origin.y += frame.height - h
+        frame.size.height = h
+        if let screen = (panel.screen ?? NSScreen.main)?.visibleFrame {
+            frame.origin.y = min(max(frame.origin.y, screen.minY + 8), screen.maxY - h - 8)
+        }
+        panel.setFrame(frame, display: true)
+    }
+
+    // 页面加载失败：显示原生提示，5 秒后重试（服务起来前会一直重试，间隔不超过 1 分钟）；只认当前这次导航
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        if navigation === self.navigation { loadFailed(navigation: loader.navigation) }
+    }
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        if navigation === self.navigation { loadFailed(navigation: loader.navigation) }
+    }
+    // 页面进程被杀：立即重载，当前请求的内容就绪后补发
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        loader.terminated()
+        load()
+    }
+
+    private var backoff: TimeInterval = 5
+    private func loadFailed(navigation n: Int) {
+        guard loader.failed(navigation: n) else { return }
+        watchdog?.invalidate(); watchdog = nil
+        updateNotice()
+        retry?.invalidate()
+        let wait = backoff
+        backoff = min(backoff * 2, 60)
+        retry = Timer.scheduledTimer(withTimeInterval: wait, repeats: false) { [weak self] _ in
+            guard let self, self.loader.shouldRetry(navigation: n) else { return }
+            self.load()
+        }
+    }
+}

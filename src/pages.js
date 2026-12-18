@@ -185,8 +185,8 @@ export const PAGES = [
     "title": "AI 划词助手",
     "eyebrow": "SELECTION ASSISTANT",
     "maturity": "ready",
-    "lead": "选中文字点一下就翻译，选不中的字截图翻译。",
-    "stage": "外部应用 · Easydict"
+    "lead": "选中文字点一下就翻译，输入框里的中文一键换成英文。",
+    "stage": "桌面应用 · Apple 翻译（本机）"
   }
 ];
 // 信息驾驶舱（2026-11-07 至 12-17）的侧栏；LAYOUT 为 "cockpit" 时使用。

@@ -69,6 +69,7 @@ import { createSkillUsage } from "./skill-usage.mjs";
 import { createKnowledgeTrends } from "./knowledge-trends.mjs";
 import { createCalendar, createCalendarHelper } from "./calendar.mjs";
 import { createCapabilityUsage, capabilityUseOutcome } from "./capability-usage.mjs";
+import { desktopAppProbe } from "./desktop-app.mjs";
 import { createAiAccess, defaultProbes } from "./ai-access.mjs";
 import packageInfo from "../package.json" with { type: "json" };
 import {
@@ -83,7 +84,6 @@ import { readCockpitAgents } from "./cockpit-agents.mjs";
 import { readCockpitRules } from "./cockpit-rules.mjs";
 import { readMySkills } from "./my-skills.mjs";
 import { readDiskSlim } from "./disk-slim.mjs";
-import { readSelectionAssistant, selectionProbe } from "./selection-assistant.mjs";
 import { cachedRead } from "./cockpit-read.mjs";
 import { retiredWrite, RETIRED_SKILL_WRITE } from "./retired-writes.mjs";
 const exec = promisify(execFile);
@@ -331,7 +331,8 @@ export async function startServer({
   const modelCapability = async name => (await capabilities.dispatch(`/api/capabilities/model/${name}`, "GET")).value;
   const aiAccess = createAiAccess({ readState: () => repository.read(), modelStatus: () => modelCapability("status"),
     modelHistory: async () => (await modelCapability("history")).items, mcp: () => ({ url: mcp?.url || null, error: mcp ? "" : mcpError || "MCP 服务未启用" }),
-    probes: { ...(adapters.aiAccessProbes || defaultProbes), easydict: adapters.aiAccessProbes?.easydict || selectionProbe(adapters.selection) },
+    // 桌面应用探测与 Easydict 时一样走注入：只有正式入口配 discovery.desktopApp，测试服务报「安装状态未知」
+    probes: { ...(adapters.aiAccessProbes || defaultProbes), desktop: adapters.aiAccessProbes?.desktop || desktopAppProbe(adapters.desktopApp) },
     ...(clock ? { now: clock } : {}) });
   const relaySessions = adapters.relaySessions || createRelaySessions({clock, getAgents:async()=>(await repository.read())?.connections?.agents||[]});
   const savepoints = adapters.savepointsService || createSavepoints(repository,{clock,...adapters.savepoints});
@@ -952,11 +953,6 @@ export async function startServer({
         // 只有正式入口（server/index.mjs）传 discovery.diskSlim.home；测试里直接起的服务默认不读本机，页面显示「未配置」。
         if (url.pathname === "/api/disk-slim" && request.method === "GET") {
           return send(response, 200, await readDiskSlim({ home: adapters.diskSlim?.home, now: clock ? clock() : Date.now() }));
-        }
-        // AI 划词助手（#185）：只读 Easydict 装没装、版本、在不在运行，每次现读。
-        // 只有正式入口传 discovery.selection.home；测试里直接起的服务默认不读本机，页面显示「未配置」。
-        if (url.pathname === "/api/selection-assistant" && request.method === "GET") {
-          return send(response, 200, await readSelectionAssistant({ ...adapters.selection, now: clock ? clock() : Date.now() }));
         }
         throw failure("接口不存在", 404);
       }

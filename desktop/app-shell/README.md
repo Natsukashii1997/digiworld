@@ -1,8 +1,20 @@
 # 数码世界桌面应用（原生外壳）
 
-`数码世界.app` 是一个 Swift + WKWebView 窗口壳，只加载常驻服务 `cn.personal-ai-workbench.server` 提供的 http://127.0.0.1:5178/，不自己拉起服务。写法照牛马之家（work-desk `desktop/macos/NiumaHome.swift`）。bundle id `cn.personal-ai-workbench.app`。
+`数码世界.app` 是一个 Swift + WKWebView 窗口壳（SwiftPM 构建），只加载常驻服务 `cn.personal-ai-workbench.server` 提供的 http://127.0.0.1:5178/，不自己拉起服务。写法照牛马之家（work-desk `desktop/macos/NiumaHome.swift`）。bundle id `cn.personal-ai-workbench.app`。
 
 替代原来的 Safari「添加到程序坞」网页应用：网页应用打开会用磁盘里的旧首页，发布后黑屏（全局 G-16）；包内文件不能改（G-15）；Safari 不给网页用按需下载的系统字体。
+
+## 划词翻译（#190）
+
+- 常驻：关掉窗口不退出，菜单栏留图标（打开数码世界、划词翻译开关、授权辅助功能、开机自动打开、退出）。装在「应用程序」或「个人应用程序」里的正式版第一次启动登记开机自启、弹辅助功能授权；`work/app-shell` 里的试装副本不碰这两项。
+- 划词：别的应用里拖选或双击选中后，鼠标旁浮出小图标，点了才翻译（`Selection.swift`）。取字只用辅助功能读选中文字，不经剪贴板（`AXText.swift`）；Chrome、飞书这类 Chromium 应用第一次读不到时先打开它的辅助功能树再读一次。
+- 替换（`ResultPanel.swift`）：先核对原进程、原输入框、原选区（位置和文字，位置读不到就不给替换）都没变；优先经辅助功能直接写回，并只读原位置那一小段核对结果；只有明确没写进去、原选区再核对一遍仍一致，才借剪贴板（只在本机），⌘V 只发给原进程，等输入框有反应、剪贴板没被别人改过才还原，原本为空就清空；结果说不清时不补写。
+- 判定逻辑（翻译方向、取字顺序与批次、辅助功能树、请求编号、替换核对、写回结果、粘贴确认、替换提示、剪贴板借用、小窗重载）在 `Sources/DigitalWorldCore`，`xcrun swift test --package-path desktop/app-shell --scratch-path work/app-shell/spm-test`（手动构建、测试都带 `--scratch-path work/app-shell/…`，和 `npm test`、`build.sh` 共用 `work/`，不在包目录里生成 `.build`） 跑单测（本机 Command Line Tools 只带 swift-testing）；`tests/app-shell-core.test.mjs` 在 macOS 上顺带跑它。
+- 翻译：只用 Apple 翻译（`Translator.swift`，macOS 26+，本机完成，要先在系统设置下载中文、英文语言包）。中文译成英文，其他语言译成中文。
+- 结果小窗：不抢焦点的浮窗加载本站 `#/translate`（`src/TranslatePopup.jsx`），按钮经 `dwTranslate` 消息交回外壳；只在选中时光标在输入框里才给「替换」。
+- `#selection` 页经 `dwNative` 消息读状态（权限、语言包、开机自启）。
+- 核对：`open work/app-shell/test/数码世界.app --args --try-translate "文字"` 不经划词直接弹结果小窗。
+- 外壳是临时签名：重新打包外壳后，系统会把它当新应用，辅助功能要重新勾一次。
 
 ## 构建
 
