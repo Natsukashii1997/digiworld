@@ -23,7 +23,7 @@
 
 ## 未做 / 待办
 
-- Easydict 未安装（下载安装需常浩同意）。PRD 验收 A1–A3（真机划词、使用译文替换、截图翻译）未做；A4、A5 由测试、合成数据截图与线上回读覆盖，待常浩看过。
+- Easydict 已安装（常浩 12-18 回「装 Easydict」；13:27 `brew install --cask easydict`，2.28.1，Developer ID 已公证；cask 落后于 GitHub 2.30.0，应用自带自动更新）。已 `defaults write com.izual.Easydict EZConfiguration_kClickQueryKey -bool true`；`EZConfiguration_kHideMainWindowKey` 未写、取默认 true（即「启用主窗口」关）。撤回：`defaults delete com.izual.Easydict EZConfiguration_kClickQueryKey`，卸载 `brew uninstall --cask easydict`。线上回读：`/api/selection-assistant` 为 installed、2.28.1、running，设置行「[✓] AI 接入」。翻译服务保持 Easydict 默认未改。PRD 验收 A1–A3（真机划词、使用译文替换、截图翻译）未做；A4、A5 由测试、合成数据截图与线上回读覆盖，待常浩看过。
 - 装好后要做：常浩本人授予辅助功能、屏幕录制；在 Easydict 设置里关「启用主窗口」、开「点击划词查询图标时才查询（需隐藏主窗口）」，选默认翻译服务。
 
 测试：#186 合并前 `npm run build && npm test` 1368 项，1366 通过，2 项为高负载超时（单独重跑通过）；CI 1368 项 0 失败。
