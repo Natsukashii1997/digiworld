@@ -168,29 +168,29 @@ test('结果小窗按钮消息带请求编号；没数据时不带编号', async
   assert.deepEqual(actionMessage('close', null), { action: 'close', id: undefined });
 });
 
-test('桌面应用身份按 plist 根字典的顶层字段认：注释、嵌套字典、截断、二进制都不算', async () => {
-  const { topLevelString } = await import('../server/desktop-app.mjs');
-  const wrap = body => `<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "x"><plist version="1.0"><dict>${body}</dict></plist>`;
-  assert.equal(topLevelString(wrap('<key>CFBundleName</key><string>数码世界</string><key>CFBundleIdentifier</key><string>cn.personal-ai-workbench.app</string>'), 'CFBundleIdentifier'), 'cn.personal-ai-workbench.app');
-  assert.equal(topLevelString(wrap('<!-- <key>CFBundleIdentifier</key><string>cn.personal-ai-workbench.app</string> -->'), 'CFBundleIdentifier'), null, '注释里的不算');
-  assert.equal(topLevelString(wrap('<key>Other</key><dict><key>CFBundleIdentifier</key><string>cn.personal-ai-workbench.app</string></dict>'), 'CFBundleIdentifier'), null, '嵌套字典里的不算');
-  assert.equal(topLevelString(wrap('<key>LSUIElement</key><true/><key>CFBundleIdentifier</key><string>x.y</string>'), 'CFBundleIdentifier'), 'x.y');
-  assert.equal(topLevelString('<plist><dict><key>CFBundleIdentifier</key><string>cn.personal-ai-workbench.app</string>', 'CFBundleIdentifier'), null, '截断的不算');
-  assert.equal(topLevelString('bplist00\u0000\u0001', 'CFBundleIdentifier'), null, '二进制 plist 认不出');
+const MAC = process.platform === 'darwin';
+test('桌面应用身份交给系统 plutil 认：注释、嵌套、根数组、值是数组、截断、缺值、夹杂元素、二进制都报 null', { skip: MAC ? false : '不是 macOS：没有 /usr/bin/plutil' }, async t => {
+  const { plutilBundleId } = await import('../server/desktop-app.mjs');
+  const dir = await fs.mkdtemp(join(tmpdir(), 'plutil-synthetic-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const head = '<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0">';
   const ID = '<key>CFBundleIdentifier</key><string>cn.personal-ai-workbench.app</string>';
-  assert.equal(topLevelString(`<plist version="1.0"><array><dict>${ID}</dict></array></plist>`, 'CFBundleIdentifier'), null, '根是数组的不算');
-  assert.equal(topLevelString(wrap('<key>CFBundleIdentifier</key><array><string>cn.personal-ai-workbench.app</string></array>'), 'CFBundleIdentifier'), null, '值是数组的不算');
-  assert.equal(topLevelString(`<plist version="1.0"><dict>${ID}</dict>`, 'CFBundleIdentifier'), null, '缺 </plist> 的不算');
-  assert.equal(topLevelString(`<plist version="1.0"><dict>${ID}</dict></plist><dict>${ID}</dict>`, 'CFBundleIdentifier'), null, '收尾后还有内容的不算');
-  assert.equal(topLevelString(`<plist version="1.0"><dict>${ID}</string></dict></plist>`, 'CFBundleIdentifier'), null, '标签不配对的不算');
-  assert.equal(topLevelString(`<array/><plist version="1.0"><dict>${ID}</dict></plist>`, 'CFBundleIdentifier'), null, 'plist 前多出元素的不算');
-  assert.equal(topLevelString(`<plist version="1.0"><dict>${ID}</dict></plist><`, 'CFBundleIdentifier'), null, '末尾残缺「<」的不算');
-  assert.equal(topLevelString(`<plist version="1.0"><dict/></plist>`, 'CFBundleIdentifier'), null, '空根字典没有身份');
-  assert.equal(topLevelString(wrap(`${ID}<key>Other</key>`), 'CFBundleIdentifier'), null, '末尾缺值的 key 不算');
-  assert.equal(topLevelString(wrap(`<key>A</key>${ID}`), 'CFBundleIdentifier'), null, 'key 后面又跟 key 不算');
-  assert.equal(topLevelString(wrap(`${ID}<string>多出来的值</string>`), 'CFBundleIdentifier'), null, '连着两个值不算');
-  assert.equal(topLevelString(wrap(`${ID}<true/>`), 'CFBundleIdentifier'), null, '没有 key 的空元素值不算');
-  assert.equal(topLevelString(wrap(`<key>Types</key><array><dict><key>A</key><string>b</string></dict></array>${ID}`), 'CFBundleIdentifier'), 'cn.personal-ai-workbench.app', '值是嵌套容器时照常往下读');
+  const read = async (name, body) => { await fs.writeFile(join(dir, name), body); return plutilBundleId(join(dir, name)); };
+  assert.equal(await read('ok', `${head}<dict><key>LSUIElement</key><true/>${ID}</dict></plist>`), 'cn.personal-ai-workbench.app');
+  const bad = {
+    comment: `${head}<dict><!-- ${ID} --></dict></plist>`,
+    nested: `${head}<dict><key>O</key><dict>${ID}</dict></dict></plist>`,
+    rootArray: `${head}<array><dict>${ID}</dict></array></plist>`,
+    arrayValue: `${head}<dict><key>CFBundleIdentifier</key><array><string>cn.personal-ai-workbench.app</string></array></dict></plist>`,
+    truncated: `${head}<dict>${ID}`,
+    danglingKey: `${head}<dict>${ID}<key>Other</key></dict></plist>`,
+    trueInside: `${head}<dict><key>CFBundleIdentifier</key><string>cn.personal-<true/>ai-workbench.app</string></dict></plist>`,
+    before: `<array/>${head}<dict>${ID}</dict></plist>`,
+    emptyRoot: `${head}<dict/></plist>`,
+    binary: 'bplist00\u0000\u0001',
+  };
+  for (const [name, body] of Object.entries(bad)) assert.equal(await read(name, body), null, `${name} 应认不出`);
+  assert.equal(await plutilBundleId(join(dir, 'none')), null, '文件不存在');
 });
 
 test('设置页「AI 接入」一行：数码世界不调用在线 AI；桌面应用装了写明 Apple 翻译（本机），没装、核实不了分别如实标', async () => {
@@ -216,6 +216,13 @@ test('设置页「AI 接入」一行：数码世界不调用在线 AI；桌面�
 });
 
 const PLIST = id => `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>${id}</string></dict></plist>`;
+// 非 macOS 上没有 plutil：用只认本测试 PLIST() 原样格式的读取替身（其余一律认不出，和 plutil 对畸形文件的结果一致）；macOS 上用真的 plutil。
+const strictRead = async path => {
+  const text = await fs.readFile(path, 'utf8').catch(() => null);
+  const m = text?.match(/^<\?xml version="1\.0" encoding="UTF-8"\?><plist version="1\.0"><dict><key>CFBundleIdentifier<\/key><string>([^<]+)<\/string><\/dict><\/plist>$/);
+  return m ? m[1] : null;
+};
+const READ_ID = MAC ? undefined : strictRead;
 async function fakeApp(dir, plist) {
   await fs.mkdir(join(dir, '数码世界.app/Contents'), { recursive: true });
   if (plist !== undefined) await fs.writeFile(join(dir, '数码世界.app/Contents/Info.plist'), plist);
@@ -224,7 +231,7 @@ async function fakeApp(dir, plist) {
 test('桌面应用探测：按 Bundle ID 认身份；空包、残留目录认不出算不知道；同名别的应用不算；系统目录残留时继续找个人目录', async t => {
   const root = await fs.mkdtemp(join(tmpdir(), 'desktop-app-synthetic-'));
   t.after(async () => { await fs.chmod(join(root, 'locked'), 0o755).catch(() => {}); await fs.rm(root, { recursive: true, force: true }); });
-  const probe = (name, setup) => ({ home: join(root, name, 'home'), systemApps: join(root, name, 'Applications'), setup });
+  const probe = name => ({ home: join(root, name, 'home'), systemApps: join(root, name, 'Applications'), readId: READ_ID });
   assert.deepEqual(desktopAppPaths('/h', '/A'), ['/A/数码世界.app', '/h/Applications/数码世界.app']);
   // 两处都没有：没装
   const none = probe('none'); await fs.mkdir(none.home, { recursive: true });
@@ -251,7 +258,7 @@ test('桌面应用探测：按 Bundle ID 认身份；空包、残留目录认不
   const locked = join(root, 'locked'), lockedHome = join(root, 'home2');
   await fakeApp(locked, PLIST('cn.personal-ai-workbench.app')); await fs.mkdir(lockedHome, { recursive: true });
   await fs.chmod(locked, 0o000);
-  try { assert.equal(await desktopAppProbe({ home: lockedHome, systemApps: locked })(), null); }
+  try { assert.equal(await desktopAppProbe({ home: lockedHome, systemApps: locked, readId: READ_ID })(), null); }
   finally { await fs.chmod(locked, 0o755); }
 });
 
@@ -263,7 +270,7 @@ test('HTTP 接线：正式入口配 desktopApp 时，AI 接入里划词一项按
   await repository.write(seed(), { initialize: true });
   await repository.close();
   const app = await startServer({ directory: join(directory, 'data'), port: 0, staticRoot: join(root, 'dist'),
-    discovery: { defaultRoots: () => [], desktopApp: { home, systemApps: join(directory, 'none') },
+    discovery: { defaultRoots: () => [], desktopApp: { home, systemApps: join(directory, 'none'), readId: READ_ID },
       aiAccessProbes: { claude: async () => false, codex: async () => false } } });
   t.after(async () => { await app.close(); await fs.rm(directory, { recursive: true, force: true }); });
   const session = await (await fetch(app.url + '/api/session', { headers: { 'x-workbench-client': '1' } })).json();
