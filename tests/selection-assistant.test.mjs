@@ -43,7 +43,9 @@ test('页面：两个场景只写怎么点，不再提 Easydict、截图翻译�
   assert.match(html, /Apple 翻译，在本机完成，文字不出这台电脑/);
   assert.match(html, /「替换」只在选中时光标在输入框里才出现/);
   assert.match(html, /鼠标划过图标不翻译，点了才翻译/);
-  assert.match(html, /选中的文字用辅助功能读取，不经剪贴板/);
+  assert.match(html, /选中的文字先用辅助功能读取，不经剪贴板/);
+  assert.match(html, /辅助功能读不到的应用（如微信），点了图标才对原应用发一次「拷贝」取字，取完把剪贴板按原样还原/, '#193 拷贝兜底写明');
+  assert.match(html, /这类应用只给复制、不给替换/);
   assert.match(html, /期间你自己复制的新内容不会被覆盖/);
   const page = renderToStaticMarkup(React.createElement(SelectionAssistantPage));
   assert.match(page, /<h1[^>]*>AI 划词助手<\/h1>/);
@@ -140,7 +142,7 @@ test('入口：#/translate 只渲染结果小窗，不起整套应用；侧栏�
   assert.doesNotMatch(page.lead, /截图|解释|改写|提问/);
 });
 
-test('桌面外壳源码：没有第三方依赖，取字只用辅助功能、不经剪贴板，替换先核对再写回，翻译只走系统 Translation 不联网，不搬 Easydict 代码；常驻与权限说明齐全', async () => {
+test('桌面外壳源码：没有第三方依赖，取字先用辅助功能、读不到时点了图标才拷贝，替换先核对再写回，翻译只走系统 Translation 不联网，不搬 Easydict 代码；常驻与权限说明齐全', async () => {
   const pkg = await swift('Package.swift');
   assert.doesNotMatch(pkg, /\.package\(url:/, '不再引入第三方包');
   assert.match(pkg, /testTarget\(name: "DigitalWorldCoreTests"/);
@@ -158,6 +160,12 @@ test('桌面外壳源码：没有第三方依赖，取字只用辅助功能、�
   assert.match(all, /kAXSelectedTextAttribute/);
   assert.match(all, /prepareForNewContents\(with: \.currentHostOnly\)/, '借用剪贴板的临时内容只在本机');
   assert.match(all, /event\.postToPid\(pid\)/, '⌘V 只发给原进程');
+  assert.match(all, /static func copy\(to pid: Int32\) \{ command\(8, to: pid\) \}/, '#193 ⌘C 只发给原进程');
+  assert.match(all, /case let \.copy\(pid\):[\s\S]*?frontmostApplication\?\.processIdentifier == pid[\s\S]*?result\.translateByCopy\(pid: pid, near: origin\)/, '点了图标、原应用仍在前台才拷贝');
+  assert.match(all, /guard !Gesture\.windowMoved\(down: downWindow, up: AXText\.windowFrame\(pid: pid\)\) else \{ return \}/, '拖窗口不浮出图标');
+  assert.match(all, /switch borrow\.beginCopy\(\)/, '拷贝取字经同一套剪贴板借用');
+  assert.match(all, /guard AXText\.enableManualAccessibility\(pid: pid\) else \{ return offerCopy\(pid: pid, at: point\) \}/, '打不开辅助功能树（飞书）就走拷贝兜底');
+  assert.match(all, /\[\.notRegistered, \.notFound\]\.contains\(SMAppService\.mainApp\.status\)/, '#193 没登记过报 notFound 也登记开机自启');
   assert.match(all, /ReplaceCheck\.verify\(saved: target/, '替换前核对原输入框和选区');
   assert.match(all, /book\.takeReplaceable\(id: id\)/, '替换按请求编号取，取出即作废');
   assert.match(all, /generation\.isCurrent\(ticket\)/, '异步取字回来先核对批次');
@@ -185,7 +193,7 @@ test('桌面外壳源码：没有第三方依赖，取字只用辅助功能、�
   assert.match(all, /url\.fragment = "\/translate"/);
   assert.match(all, /replaceTarget: nil, near: NSPoint\(x: 200, y: 700\)/, '--try-translate 没有真实选区，不给替换');
   assert.match(all, /applicationShouldTerminateAfterLastWindowClosed\(_ app: NSApplication\) -> Bool \{ false \}/);
-  assert.match(all, /SMAppService\.mainApp\.status == \.notRegistered/, '没登记过才自动登记，失败下次再试');
+  assert.match(all, /\.contains\(SMAppService\.mainApp\.status\) \{[^\n]*\n\s*setLogin\(true\)/, '没登记过（notRegistered 或 notFound）才自动登记，失败下次再试');
   const buildScript = await swift('build.sh');
   assert.match(buildScript, /swift build -c release --package-path/);
   assert.match(buildScript, /<key>NSAccessibilityUsageDescription<\/key>/);
@@ -388,7 +396,7 @@ test('AI 接入三处一致：清单、AGENTS.md、设置抽屉都写明执行�
   const panel = renderToStaticMarkup(React.createElement(AiAccessPanel, { ai, onRetry() {}, onOpen() {} }));
   // 切换位置（菜单栏图标、#selection 页）、系统要求、替换怎么写回，三处都要写到
   for (const fact of ['Apple 翻译（macOS 自带，本机）', '不调用在线 AI', '辅助功能', '不读整个输入框', '不经剪贴板', '只在本机', '不保存文字和译文',
-    '菜单栏图标、#selection 页', 'macOS 26', '直接写回', '剪贴板没被别人改过才还原']) {
+    '菜单栏图标、#selection 页', 'macOS 26', '直接写回', '剪贴板没被别人改过才还原', '点了图标才对原应用发一次「拷贝」取字']) {
     assert.ok(Object.values(feature).join(' ').includes(fact), `清单缺 ${fact}`);
     assert.ok(row.includes(fact), `AGENTS.md 缺 ${fact}`);
     assert.ok(panel.includes(fact), `抽屉缺 ${fact}`);

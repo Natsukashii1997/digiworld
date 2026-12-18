@@ -227,6 +227,82 @@ import Testing
     }
 }
 
+@Suite struct CopyGrabTests {
+    // #193：辅助功能读不到的应用，点了图标才发 ⌘C 取字，取完按所有权还原
+    let image: [[String: Data]] = [["public.png": Data([1, 2, 3])]]
+    @Test func copyIsClaimedThenRestored() throws {
+        let board = FakeBoard(image)
+        let borrow = ClipboardBorrow(board: board)
+        let t = try borrow.beginCopy().get()
+        #expect(board.changeCount == 0, "开始时只备份，不写剪贴板")
+        #expect(borrow.claimCopy(t) == .waiting)
+        board.userCopies("Hello world") // 原应用响应 ⌘C
+        #expect(borrow.claimCopy(t) == .copied(text: "Hello world"))
+        #expect(borrow.end(t) == .restored)
+        #expect(board.items == image, "取完原样还原")
+        #expect(!borrow.busy)
+    }
+    @Test func noCopyLeavesClipboardUntouched() throws {
+        let board = FakeBoard(image)
+        let borrow = ClipboardBorrow(board: board)
+        let t = try borrow.beginCopy().get()
+        borrow.cancelCopy(t)
+        #expect(board.changeCount == 0 && board.items == image, "没等到拷贝：剪贴板一点没动")
+        #expect(!borrow.busy)
+        #expect(borrow.claimCopy(t) == .notActive)
+    }
+    @Test func endBeforeCopyDoesNotRestore() throws {
+        let board = FakeBoard(image)
+        let borrow = ClipboardBorrow(board: board)
+        let t = try borrow.beginCopy().get()
+        #expect(borrow.end(t) == .keptUserCopy)
+        #expect(board.changeCount == 0, "还没认领到拷贝就结束：不写剪贴板")
+    }
+    @Test func nonTextCopy() throws {
+        let board = FakeBoard([])
+        let borrow = ClipboardBorrow(board: board)
+        let t = try borrow.beginCopy().get()
+        board.items = [["public.png": Data([9])]]; board.changeCount += 1
+        #expect(borrow.claimCopy(t) == .copied(text: nil))
+        #expect(borrow.end(t) == .clearedEmpty, "原本是空的：清空，不留下拷贝来的内容")
+    }
+    @Test func userCopyAfterClaimIsKept() throws {
+        let board = FakeBoard(image)
+        let borrow = ClipboardBorrow(board: board)
+        let t = try borrow.beginCopy().get()
+        board.userCopies("选中的")
+        _ = borrow.claimCopy(t)
+        board.userCopies("用户随后复制的")
+        #expect(borrow.end(t) == .keptUserCopy)
+        #expect(board.items == [["public.utf8-plain-text": Data("用户随后复制的".utf8)]])
+    }
+    @Test func restoreFailureKeepsBackup() throws {
+        let board = FakeBoard(image)
+        let borrow = ClipboardBorrow(board: board)
+        let t = try borrow.beginCopy().get()
+        board.userCopies("选中的")
+        _ = borrow.claimCopy(t)
+        board.restoreFails = true
+        #expect(borrow.end(t) == .restoreFailed)
+        #expect(borrow.busy, "还原失败：备份留着，可以经 PendingClipboard 重试或放弃")
+        board.restoreFails = false
+        #expect(borrow.end(t) == .restored && board.items == image)
+    }
+    @Test func onlyOneBorrowAtATime() throws {
+        let board = FakeBoard(image)
+        let borrow = ClipboardBorrow(board: board)
+        _ = try borrow.beginCopy().get()
+        #expect(borrow.begin("译文") == .failure(.busy), "取字期间不借给替换")
+        #expect(borrow.beginCopy() == .failure(.busy))
+    }
+    @Test func unreadableOrChangingClipboardIsNotBorrowed() {
+        let board = FakeBoard(image); board.unreadable = true
+        #expect(ClipboardBorrow(board: board).beginCopy() == .failure(.unreadable))
+        let busyBoard = FakeBoard(image); busyBoard.copyDuringSnapshot = "备份期间复制的"
+        #expect(ClipboardBorrow(board: busyBoard).beginCopy() == .failure(.changedDuringBackup))
+    }
+}
+
 @Suite struct PendingClipboardTests {
     let image: [[String: Data]] = [["public.png": Data([1, 2, 3])]]
     func failedHold() throws -> (FakeBoard, PendingClipboard) {
@@ -331,6 +407,7 @@ import Testing
     }
     func isRetry(_ o: Capture.Outcome<String>) -> Bool { if case .enableAndRetry = o { return true } else { return false } }
     func isNothing(_ o: Capture.Outcome<String>) -> Bool { if case .nothing = o { return true } else { return false } }
+    func isUnknown(_ o: Capture.Outcome<String>) -> Bool { if case .unknown = o { return true } else { return false } }
 
     @Test func coldStartChromeRetriesWithFreshChain() {
         // 第 2 轮：Chrome 还没建辅助功能树，按下时的命中链只有窗口；打开后按原坐标重新命中才找得到焦点
@@ -356,8 +433,33 @@ import Testing
                        doubleClick: true, canEnable: false)
         guard case .found = o else { Issue.record("双击应读到选词"); return }
     }
-    @Test func notChromiumNeverEnables() {
-        #expect(isNothing(decide(focused: nil, chain: [], canEnable: false)))
+    @Test func notChromiumNeverEnablesButFallsBackToCopy() {
+        // #193：不是 Chromium 系不打开开关；辅助功能说不清（微信只报 5 个元素、没有焦点元素）就交给点图标才拷贝
+        #expect(isUnknown(decide(focused: nil, chain: [], canEnable: false)))
+    }
+    @Test func unreachableFocusFallsBackToCopy() {
+        // #193 飞书：选的是聊天消息，焦点还在下面的输入框，按下处够不着焦点元素
+        let reads = Reads()
+        #expect(isUnknown(decide(focused: "composer", chain: [("msg", "AXStaticText"), ("list", "AXGroup")], canEnable: false, reads: reads)))
+        #expect(reads.text == 0, "说不清时不读焦点输入框的文字")
+    }
+    @Test func controlsAreNeverOffered() {
+        #expect(isNothing(decide(focused: nil, chain: [("bar", "AXScrollBar"), ("w", "AXWindow")], canEnable: false)), "没有焦点元素时拖滚动条也不浮出图标")
+        #expect(isNothing(decide(focused: nil, chain: [("s", "AXSlider")], canEnable: true)), "拖控件也不去打开辅助功能开关")
+    }
+    @Test func unreadableTextFallsBackButEmptySelectionDoesNot() {
+        #expect(isUnknown(decide(focused: "f", chain: [("f", "AXTextArea")], canEnable: false, text: nil)), "读不出选中文字：说不清")
+        #expect(isNothing(decide(focused: "f", chain: [("f", "AXTextArea")], canEnable: false, range: NSRange(location: 3, length: 0), text: "")),
+                "报了选区位置而且是空的：确实没选中，不浮出")
+        #expect(isUnknown(decide(focused: "f", chain: [("f", "AXGroup")], canEnable: false, range: nil, text: "")), "没有位置又是空的：说不清")
+        #expect(isNothing(decide(focused: "f", chain: [("f", "AXTextArea")], canEnable: false, text: String(repeating: "长", count: 5001))))
+    }
+    @Test func windowDragIsNotSelection() {
+        let a = CGRect(x: 10, y: 10, width: 800, height: 600)
+        #expect(Gesture.windowMoved(down: a, up: a.offsetBy(dx: 30, dy: 0)), "拖窗口")
+        #expect(Gesture.windowMoved(down: a, up: CGRect(x: 10, y: 10, width: 900, height: 600)), "拉窗口边")
+        #expect(!Gesture.windowMoved(down: a, up: a))
+        #expect(!Gesture.windowMoved(down: nil, up: a), "读不到不算拖窗口")
     }
 }
 

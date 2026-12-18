@@ -1,5 +1,6 @@
 // 划词：在别的应用里拖选或双击选中文字后，鼠标旁浮出数码世界小图标；点了才翻译（鼠标划过不查）。
-// 取字只用辅助功能读选中文字，不碰剪贴板；先核对按下处和焦点元素的关系、选区确实变了，再读文字。
+// 取字先用辅助功能读选中文字（不碰剪贴板）；先核对按下处和焦点元素的关系、选区确实变了，再读文字。
+// 辅助功能说不清的应用（微信、飞书等，#193）：照样浮出图标，点了图标才对原应用发一次 ⌘C 取字，取完按所有权还原剪贴板。
 // 每次取字有批次号，按下鼠标、关掉划词、切换应用、按键滚动都作废旧批次。PRD v2 第 1、2 节。
 import AppKit
 import ApplicationServices
@@ -17,7 +18,9 @@ final class SelectionController {
     private var downPid: Int32?
     private var downChain: [(token: AXToken, role: String?)] = []
     private var downSelection: (element: AXToken, range: NSRange)?
-    private var pending: (snapshot: Snapshot, editable: Bool)?
+    private enum Pending { case read(Snapshot, editable: Bool), copy(pid: Int32) }
+    private var pending: Pending?
+    private var downWindow: CGRect?
     private var hideTimer: Timer?
     private lazy var icon: NSPanel = makeIcon()
     private let selfPid = ProcessInfo.processInfo.processIdentifier
@@ -67,6 +70,7 @@ final class SelectionController {
         if result.isVisible, !result.frame.contains(downPoint) { result.hide() }
         downPid = NSWorkspace.shared.frontmostApplication?.processIdentifier
         downChain = downPid.map { AXText.chain(at: downPoint, pid: $0) } ?? []
+        downWindow = downPid.flatMap { AXText.windowFrame(pid: $0) }
         // 按下那一刻焦点元素的选区位置（只读位置，不读文字），抬起后没变就是拖了别的东西
         downSelection = downPid.flatMap { pid in
             AXText.focused(pid: pid).flatMap { el in AXText.range(el).map { (AXToken(element: el), $0) } }
@@ -93,9 +97,11 @@ final class SelectionController {
                                      same: AXToken.same)
         switch outcome {
         case .nothing: return
+        case .unknown:
+            offerCopy(pid: pid, at: point)
         case .enableAndRetry:
-            // Chromium / Electron 系应用第一次读不到：打开辅助功能树，按原按下坐标重新命中后再读一次
-            guard AXText.enableManualAccessibility(pid: pid) else { return }
+            // Chromium / Electron 系应用第一次读不到：打开辅助功能树，按原按下坐标重新命中后再读一次；打不开（飞书报不支持）就走拷贝兜底
+            guard AXText.enableManualAccessibility(pid: pid) else { return offerCopy(pid: pid, at: point) }
             let down = downPoint
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
                 guard let self, self.generation.isCurrent(ticket) else { return }
@@ -105,9 +111,16 @@ final class SelectionController {
             }
         case let .found(snapshot):
             // 读不到选区位置的只给看译文，不给替换（同一输入框里两处相同文字分不出来）
-            pending = (snapshot, snapshot.range != nil && AXText.editable(snapshot.element.element))
+            pending = .read(snapshot, editable: snapshot.range != nil && AXText.editable(snapshot.element.element))
             showIcon(at: point)
         }
+    }
+
+    /// 辅助功能说不清：拖的不是窗口就浮出图标，先不读任何东西，点了才拷贝。
+    private func offerCopy(pid: Int32, at point: NSPoint) {
+        guard !Gesture.windowMoved(down: downWindow, up: AXText.windowFrame(pid: pid)) else { return }
+        pending = .copy(pid: pid)
+        showIcon(at: point)
     }
 
     private func makeIcon() -> NSPanel {
@@ -148,6 +161,13 @@ final class SelectionController {
         let origin = icon.frame.origin
         self.pending = nil
         hideIcon()
-        result.show(text: pending.snapshot.text, replaceTarget: pending.editable ? pending.snapshot : nil, near: origin)
+        switch pending {
+        case let .read(snapshot, editable):
+            result.show(text: snapshot.text, replaceTarget: editable ? snapshot : nil, near: origin)
+        case let .copy(pid):
+            // 原应用仍在前台、选区还在（图标是不抢焦点的面板），这时才拷贝
+            guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return }
+            result.translateByCopy(pid: pid, near: origin)
+        }
     }
 }

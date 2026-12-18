@@ -1,5 +1,6 @@
 // 划词各步的「还算不算数」：取字批次、翻译请求、替换前核对原输入框、小窗页面加载。都是纯逻辑，便于单测。
 import Foundation
+import CoreGraphics
 
 /// 取字批次：按下鼠标、关掉划词、切换应用、按键滚动都作废正在进行的取字；异步回来时核对批次再用。
 public final class Generation {
@@ -26,6 +27,21 @@ public enum Gesture {
 
     /// 按下处这些角色的元素是在拖控件，不是选字；焦点元素（如网页 AXWebArea）里面的滚动条也算。
     public static let controlRoles: Set<String> = ["AXScrollBar", "AXValueIndicator", "AXSplitter", "AXSlider", "AXIncrementor"]
+
+    /// 从按下处往上（到焦点元素为止）碰到了滚动条之类的控件：拖的是控件，不是选字。
+    public static func touchesControl<T>(chain: [(token: T, role: String?)], focused: T?, same: (T, T) -> Bool) -> Bool {
+        for link in chain {
+            if let focused, same(link.token, focused) { return false }
+            if let role = link.role, controlRoles.contains(role) { return true }
+        }
+        return false
+    }
+
+    /// 拖动前后原应用的前台窗口位置或大小变了：拖的是窗口，不是选字。读不到时不算变。
+    public static func windowMoved(down: CGRect?, up: CGRect?) -> Bool {
+        guard let down, let up else { return false }
+        return down != up
+    }
 
     /// 从按下处往上找到焦点元素之前，不能先碰到滚动条之类的控件。
     public static func reaches<T>(chain: [(token: T, role: String?)], focused: T, same: (T, T) -> Bool) -> Bool {
@@ -60,6 +76,10 @@ public enum Capture {
     public enum Outcome<T> {
         case found(SelectionSnapshot<T>)
         case enableAndRetry
+        /// 辅助功能说不清有没有选中（没有焦点元素、按下处够不着焦点元素、读不出选中文字）：
+        /// 交给「点图标才拷贝」兜底（#193，微信、飞书这类应用）
+        case unknown
+        /// 辅助功能明确说没有新选中（拖的是控件、选区没变、选区是空的、太长）
         case nothing
     }
     /// - down: 按下鼠标那一刻焦点元素及其选区位置（只读位置，不读文字），用来认出没变的旧选区。
@@ -68,13 +88,16 @@ public enum Capture {
                                  doubleClick: Bool = false,
                                  canEnable: Bool, readRange: (T) -> NSRange?, readText: (T) -> String?,
                                  same: (T, T) -> Bool) -> Outcome<T> {
+        if Gesture.touchesControl(chain: chain, focused: focused, same: same) { return .nothing }
         guard let focused, Gesture.reaches(chain: chain, focused: focused, same: same) else {
-            return canEnable ? .enableAndRetry : .nothing
+            return canEnable ? .enableAndRetry : .unknown
         }
         let range = readRange(focused)
         if !doubleClick, let down, let range, same(down.element, focused), down.range == range { return .nothing } // 拖选后选区没变：拖的是别的东西
-        guard let text = readText(focused), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            return canEnable ? .enableAndRetry : .nothing
+        guard let text = readText(focused) else { return canEnable ? .enableAndRetry : .unknown }
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            if canEnable { return .enableAndRetry }
+            return range == nil ? .unknown : .nothing // 报了选区位置又是空的：确实没选中
         }
         guard text.count <= 5000 else { return .nothing }
         return .found(SelectionSnapshot(pid: pid, element: focused, range: range, text: text))

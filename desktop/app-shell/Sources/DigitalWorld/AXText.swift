@@ -58,6 +58,16 @@ enum AXText {
     }
 
     /// 鼠标按下处的元素及其父元素（最多 12 层），带角色。
+    /// 原应用前台窗口的位置和大小（认出拖的是窗口）；读不到给 nil。
+    static func windowFrame(pid: Int32) -> CGRect? {
+        guard let ref = value(AXUIElementCreateApplication(pid), kAXFocusedWindowAttribute), CFGetTypeID(ref) == AXUIElementGetTypeID() else { return nil }
+        let window = ref as! AXUIElement
+        var origin = CGPoint.zero, size = CGSize.zero
+        guard let p = value(window, kAXPositionAttribute), CFGetTypeID(p) == AXValueGetTypeID(), AXValueGetValue(p as! AXValue, .cgPoint, &origin),
+              let s = value(window, kAXSizeAttribute), CFGetTypeID(s) == AXValueGetTypeID(), AXValueGetValue(s as! AXValue, .cgSize, &size) else { return nil }
+        return CGRect(origin: origin, size: size)
+    }
+
     static func chain(at point: NSPoint, pid: Int32) -> [(token: AXToken, role: String?)] {
         guard let screen = NSScreen.screens.first else { return [] }
         let y = screen.frame.maxY - point.y // AX 用左上角为原点的坐标
@@ -192,10 +202,13 @@ final class SystemClipboard: Clipboard {
 
 /// 把 ⌘V 只发给原应用进程，不发给届时的前台应用。
 enum KeyPost {
-    static func paste(to pid: Int32) {
+    static func paste(to pid: Int32) { command(9, to: pid) }   // ⌘V
+    /// 拷贝取字（#193）：只在用户点了图标后发一次 ⌘C 给原应用
+    static func copy(to pid: Int32) { command(8, to: pid) }    // ⌘C
+    private static func command(_ key: CGKeyCode, to pid: Int32) {
         let source = CGEventSource(stateID: .combinedSessionState)
         for down in [true, false] {
-            guard let event = CGEvent(keyboardEventSource: source, virtualKey: 9, keyDown: down) else { continue }
+            guard let event = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: down) else { continue }
             event.flags = .maskCommand
             event.postToPid(pid)
         }
