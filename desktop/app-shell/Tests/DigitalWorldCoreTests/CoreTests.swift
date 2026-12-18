@@ -23,6 +23,29 @@ import Testing
     }
 }
 
+@Suite struct LanguageVariantTests {
+    let supported = ["en-US", "en-GB", "zh-Hans-CN", "zh-Hant-TW", "ja-JP"]
+    // 照本机 12-18 实测：只下了「英语（英国）」和「中文（普通话，简体）」，en 报没装、en-GB 已装
+    func installed(_ s: String, _ t: String) async -> Bool {
+        let pairs: Set<String> = ["zh-Hans>en-GB", "en-GB>zh-Hans", "en-GB>zh-Hans-CN", "zh-Hans-CN>en-GB"]
+        return pairs.contains("\(s)>\(t)")
+    }
+    @Test func usesInstalledEnglishVariant() async {
+        let a = await LanguageVariants.pick(source: "en", target: "zh-Hans", supported: supported, installed: installed)
+        #expect(a?.source == "en-GB" && a?.target == "zh-Hans")
+        let b = await LanguageVariants.pick(source: "zh-Hans", target: "en", supported: supported, installed: installed)
+        #expect(b?.source == "zh-Hans" && b?.target == "en-GB")
+    }
+    @Test func neverSwapsSimplifiedForTraditional() {
+        #expect(LanguageVariants.family("zh-Hans") != LanguageVariants.family("zh-Hant-TW"))
+        #expect(LanguageVariants.family("en") == LanguageVariants.family("en-GB"))
+    }
+    @Test func nothingInstalledGivesNil() async {
+        let none = await LanguageVariants.pick(source: "ja", target: "zh-Hans", supported: supported, installed: installed)
+        #expect(none == nil)
+    }
+}
+
 @Suite struct GestureTests {
     func q(_ d: Double, _ c: Int, _ down: Int32?, _ up: Int32?, enabled: Bool = true, trusted: Bool = true) -> Bool {
         Gesture.qualifies(distance: d, clickCount: c, downPid: down, upPid: up, selfPid: 1, enabled: enabled, trusted: trusted)

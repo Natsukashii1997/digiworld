@@ -11,7 +11,7 @@ export const STEPS = [
   { id: "read", title: "看不懂的外文", how: ["在任意应用里选中文字", "旁边浮出数码世界小图标", "点一下，小窗出中文"] },
   { id: "reply", title: "中文要发成英文", how: ["在输入框里选中自己写的中文", "点小图标，小窗出英文", "点「替换」，原地换成英文"] },
 ];
-export const PACK_HINT = "系统设置 → 通用 → 语言与地区 → 翻译语言，下载「中文（简体）」和「英语」";
+export const PACK_HINT = "系统设置 → 通用 → 语言与地区 → 翻译语言，下载「中文（普通话，简体）」和「英语」（美国或英国都行）";
 const AX_SETTINGS = "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility";
 export const LANGUAGE_SETTINGS = "x-apple.systempreferences:com.apple.Localization-Settings.extension";
 

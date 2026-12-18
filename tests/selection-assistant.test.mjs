@@ -60,7 +60,8 @@ test('状态：桌面应用报来的每一项如实显示；缺权限给授权�
   assert.match(html, /授权辅助功能/);
   assert.match(html, /href="x-apple\.systempreferences:com\.apple\.preference\.security\?Privacy_Accessibility"/);
   assert.match(html, /打开划词翻译/);
-  assert.equal(PACK_HINT, '系统设置 → 通用 → 语言与地区 → 翻译语言，下载「中文（简体）」和「英语」');
+  // 叫法照系统设置「翻译语言」列表；英语美国、英国任一种都行（12-18 本机实测只下英国英语也能翻）
+  assert.equal(PACK_HINT, '系统设置 → 通用 → 语言与地区 → 翻译语言，下载「中文（普通话，简体）」和「英语」（美国或英国都行）');
   assert.ok(html.includes(PACK_HINT));
   assert.match(html, /href="x-apple\.systempreferences:com\.apple\.Localization-Settings\.extension"/, '没下载的给下载入口');
   assert.match(html, /系统不支持 Apple 翻译的这个方向/);
@@ -139,8 +140,9 @@ test('桌面外壳源码：没有第三方依赖，取字只用辅助功能、�
   assert.doesNotMatch(all, /URLSession|NSURLConnection|https?:\/\/(?!127\.0\.0\.1:5178\/)/, '原生部分不自己联网：只有本机页面地址的默认值');
   assert.doesNotMatch(all, /\bEZ[A-Z]\w+|Easydict|SelectedTextKit|PasteboardManager|menuAction/, '不复制 Easydict（GPL-3.0）代码，也不走菜单拷贝取字');
   assert.doesNotMatch(core.join('\n'), /import AppKit/, '判定逻辑不碰 AppKit，便于单测');
-  assert.match(all, /TranslationSession\(installedSource: source, target: target\)/);
+  assert.match(all, /TranslationSession\(installedSource: installedSource, target: installedTarget\)/);
   assert.match(all, /catch where TranslationError\.notInstalled ~= error/, '按正式错误类型判断没下语言包');
+  assert.match(all, /LanguageVariants\.pick\(/, '只下了某一种英语（如英国）也用得上');
   assert.match(all, /kAXSelectedTextAttribute/);
   assert.match(all, /prepareForNewContents\(with: \.currentHostOnly\)/, '借用剪贴板的临时内容只在本机');
   assert.match(all, /event\.postToPid\(pid\)/, '⌘V 只发给原进程');

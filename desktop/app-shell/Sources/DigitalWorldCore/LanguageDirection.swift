@@ -18,3 +18,26 @@ public enum LanguageDirection {
         return (code ?? "en", "zh-Hans")
     }
 }
+
+/// 语言包变体：系统把「英语」分成美国、英国等几种，只下了其中一种时，`en` 仍报没装。
+/// 按同一语言、同一文字（中文简体不会换成繁体）找已下载的那一对；都没下载返回 nil。
+public enum LanguageVariants {
+    /// 「语言-文字」：en-GB、en、en-US 都是 en-Latn；zh-Hans 是 zh-Hans，zh-Hant-TW 是 zh-Hant。
+    public static func family(_ identifier: String) -> String {
+        let parts = Locale.Language(identifier: identifier).maximalIdentifier.split(separator: "-")
+        return parts.prefix(2).joined(separator: "-")
+    }
+
+    public static func pick(source: String, target: String, supported: [String],
+                            installed: (String, String) async -> Bool) async -> (source: String, target: String)? {
+        func variants(_ code: String) -> [String] {
+            var out = [code]
+            for s in supported where family(s) == family(code) && !out.contains(s) { out.append(s) }
+            return out
+        }
+        for s in variants(source) {
+            for t in variants(target) where await installed(s, t) { return (s, t) }
+        }
+        return nil
+    }
+}

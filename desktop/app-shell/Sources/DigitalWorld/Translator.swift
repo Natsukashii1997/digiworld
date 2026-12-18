@@ -13,25 +13,48 @@ enum Translator {
     static let zh = Locale.Language(identifier: "zh-Hans")
     static let en = Locale.Language(identifier: "en")
 
-    /// 对话里用的语言名，和系统设置「翻译语言」列表的叫法一致。
+    /// 小窗里显示的语言名。
     static func name(_ language: Locale.Language) -> String {
-        let id = language.minimalIdentifier
-        if id == "zh" || id.hasPrefix("zh-Hans") || id == "zh-CN" { return "中文（简体）" }
-        if id.hasPrefix("zh") { return "中文（繁体）" }
-        if id.hasPrefix("en") { return "英语" }
-        return Locale(identifier: "zh-Hans").localizedString(forLanguageCode: language.languageCode?.identifier ?? id) ?? id
+        let family = LanguageVariants.family(language.maximalIdentifier)
+        if family == "zh-Hans" { return "中文" }
+        if family == "zh-Hant" { return "繁体中文" }
+        if family == "en-Latn" { return "英语" }
+        return Locale(identifier: "zh-Hans").localizedString(forLanguageCode: language.languageCode?.identifier ?? language.minimalIdentifier) ?? language.minimalIdentifier
+    }
+
+    /// 下载提示里的叫法，和系统设置「翻译语言」列表一致。
+    static func packName(_ language: Locale.Language) -> String {
+        switch LanguageVariants.family(language.maximalIdentifier) {
+        case "zh-Hans": return "中文（普通话，简体）"
+        case "zh-Hant": return "中文（普通话，繁体）"
+        case "en-Latn": return "英语（美国或英国都行）"
+        default: return name(language)
+        }
     }
 
     static func packHint(_ source: Locale.Language, _ target: Locale.Language) -> String {
-        "没下载语言包：打开「系统设置 → 通用 → 语言与地区 → 翻译语言」，下载「\(name(source))」和「\(name(target))」后再试。"
+        "没下载语言包：打开「系统设置 → 通用 → 语言与地区 → 翻译语言」，下载「\(packName(source))」和「\(packName(target))」后再试。"
+    }
+
+    /// 用已下载的那种变体（比如只下了英国英语）；都没下载就原样返回，由翻译报没下载。
+    @available(macOS 26.0, *)
+    static func resolve(_ source: Locale.Language, _ target: Locale.Language) async -> (Locale.Language, Locale.Language)? {
+        let availability = LanguageAvailability()
+        let supported = await availability.supportedLanguages.map(\.maximalIdentifier)
+        guard let pair = await LanguageVariants.pick(source: source.maximalIdentifier, target: target.maximalIdentifier, supported: supported,
+                                                     installed: { s, t in
+            await availability.status(from: Locale.Language(identifier: s), to: Locale.Language(identifier: t)) == .installed
+        }) else { return nil }
+        return (Locale.Language(identifier: pair.source), Locale.Language(identifier: pair.target))
     }
 
     static func translate(_ text: String) async -> TranslateOutcome {
         let direction = LanguageDirection.decide(text)
         let source = Locale.Language(identifier: direction.source), target = Locale.Language(identifier: direction.target)
         guard #available(macOS 26.0, *) else { return .failed("划词翻译要 macOS 26 或更新的系统。") }
+        let (installedSource, installedTarget) = await resolve(source, target) ?? (source, target)
         do {
-            let session = TranslationSession(installedSource: source, target: target)
+            let session = TranslationSession(installedSource: installedSource, target: installedTarget)
             let response = try await session.translate(text)
             return .done(text: response.targetText, from: name(source), to: name(target))
         } catch where TranslationError.notInstalled ~= error {
@@ -48,10 +71,10 @@ enum Translator {
     static func packStatus() async -> [String: String] {
         guard #available(macOS 26.0, *) else { return ["zh-en": "unsupported", "en-zh": "unsupported"] }
         let availability = LanguageAvailability()
-        func label(_ status: LanguageAvailability.Status) -> String {
-            switch status { case .installed: return "installed"; case .supported: return "supported"; default: return "unsupported" }
+        func label(_ from: Locale.Language, _ to: Locale.Language) async -> String {
+            if await resolve(from, to) != nil { return "installed" }
+            switch await availability.status(from: from, to: to) { case .unsupported: return "unsupported"; default: return "supported" }
         }
-        return ["zh-en": label(await availability.status(from: zh, to: en)),
-                "en-zh": label(await availability.status(from: en, to: zh))]
+        return ["zh-en": await label(zh, en), "en-zh": await label(en, zh)]
     }
 }
