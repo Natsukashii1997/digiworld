@@ -9,7 +9,7 @@
 // 恢复办法：把 LAYOUT 改成 "cockpit"，导航、首页、搜索回到 12-17 之前的信息驾驶舱；
 // 只想放回某一页，把它的 id 从 TOOLSET_HIDDEN 里删掉，再加进 TOOLSET_NAV。
 export const LAYOUT = "toolset";
-export const MATURITY = {ready: "可用", partial: "部分可用", draft: "草稿", planned: "规划中"};
+export const MATURITY = {ready: "可用", partial: "部分可用", draft: "草稿", planned: "规划中", pending: "待定"};
 export const PAGES = [
   {
     "id": "home",
@@ -131,6 +131,62 @@ export const PAGES = [
     "maturity": "ready",
     "lead": "看剩余空间，打开磁盘瘦身去清理。",
     "stage": "只读状态 · 入口"
+  },
+  // 常浩 2026-12-17 选定再纳入的五个新工具（#181）：侧栏先开位置、标「待定」，点进去是占位页；尚未立项、未开发。
+  {
+    "id": "inspiration",
+    "group": "资产",
+    "code": "11",
+    "label": "设计灵感采集器",
+    "title": "设计灵感采集器",
+    "eyebrow": "DESIGN INSPIRATION",
+    "maturity": "pending",
+    "lead": "采集网页设计，拆出配色字体布局，存成 AI 能用的参考。",
+    "stage": "待定"
+  },
+  {
+    "id": "clipboard",
+    "group": "生活",
+    "code": "12",
+    "label": "超级剪贴板",
+    "title": "超级剪贴板",
+    "eyebrow": "CLIPBOARD",
+    "maturity": "pending",
+    "lead": "复制过的文字、图片、代码和链接都留着，随时搜出来再粘贴。",
+    "stage": "待定"
+  },
+  {
+    "id": "organizer",
+    "group": "生活",
+    "code": "13",
+    "label": "AI 文件整理器",
+    "title": "AI 文件整理器",
+    "eyebrow": "FILE ORGANIZER",
+    "maturity": "pending",
+    "lead": "让 AI 看懂文件、给出改名和归档方案，确认后再动手。",
+    "stage": "待定"
+  },
+  {
+    "id": "overlay",
+    "group": "生活",
+    "code": "14",
+    "label": "万物悬浮窗",
+    "title": "万物悬浮窗",
+    "eyebrow": "FLOATING WINDOWS",
+    "maturity": "pending",
+    "lead": "把窗口、网页、指定区域或图片悬浮在最上层，跨应用一直看得见。",
+    "stage": "待定"
+  },
+  {
+    "id": "selection",
+    "group": "生活",
+    "code": "15",
+    "label": "AI 划词助手",
+    "title": "AI 划词助手",
+    "eyebrow": "SELECTION ASSISTANT",
+    "maturity": "pending",
+    "lead": "选中文字点一下就翻译，选不中的字截图翻译。",
+    "stage": "已立项 · 尚未实施"
   }
 ];
 // 信息驾驶舱（2026-11-07 至 12-17）的侧栏；LAYOUT 为 "cockpit" 时使用。
@@ -140,16 +196,20 @@ export const NAV_COCKPIT = [
   {items: ["settings"], end: true},
 ];
 // 小工具合集（12-17）：四个工具按常浩给的顺序，设置沉底；世界总览（首页）由左上角标志进入，不占导航。
+// 2026-12-17 常浩选定再纳入五个新工具（#181）：另起一组「新工具·待定」，按常浩给的编号排；上面四个工具和设置不动。
+export const PENDING_TOOLS = ["inspiration", "clipboard", "organizer", "overlay", "selection"];
 export const TOOLSET_NAV = [
   {heading: "小工具", items: ["notes", "learning", "prompts", "diskslim"]},
+  {heading: "新工具·待定", items: PENDING_TOOLS},
   {items: ["settings"], end: true},
 ];
 // 隐藏的页面：不进导航、首页和搜索；直接输入地址（如 #projects）仍能打开，代码和接口照常。
 // 资产仓库整页隐藏，其中的 Prompt 由「提示词」页单独呈现；Design、Skill、焚决、工作流、规则模板的数据都不动。
 export const TOOLSET_HIDDEN = ["projects", "agents", "rules", "assets", "references"];
-const COCKPIT_HIDDEN = ["prompts", "diskslim"];
-// 工具集下页头编号按台面上的顺序重排；隐藏页保留原编号。
-const TOOLSET_CODES = {home: "00", notes: "01", learning: "02", prompts: "03", diskslim: "04", settings: "05"};
+const COCKPIT_HIDDEN = ["prompts", "diskslim", ...PENDING_TOOLS];
+// 工具集下页头编号按台面上的顺序重排；隐藏页保留原编号。待定的五个新工具接在设置之后编 06–10，设置的 05 不变。
+const TOOLSET_CODES = {home: "00", notes: "01", learning: "02", prompts: "03", diskslim: "04", settings: "05",
+  inspiration: "06", clipboard: "07", organizer: "08", overlay: "09", selection: "10"};
 export const toolset = (layout = LAYOUT) => layout === "toolset";
 export const NAV = toolset() ? TOOLSET_NAV : NAV_COCKPIT;
 export const HIDDEN_PAGES = toolset() ? TOOLSET_HIDDEN : COCKPIT_HIDDEN;
@@ -172,7 +232,7 @@ export function resolveRoute(id, layout = LAYOUT) {
  return {route:PAGES.find(p => p.id === id)?.id || "home",anchor:null};
 }
 export const LAYERS = [
- {id:"资产",zone:"work",en:"ASSETS",question:"我有什么",pages:["assets","learning","references"]},
+ {id:"资产",zone:"work",en:"ASSETS",question:"我有什么",pages:["assets","learning","references","inspiration"]},
  {id:"目标",zone:"work",en:"TARGETS",question:"在哪里继续",pages:["projects"]},
- {id:"生活",zone:"life",en:"LIFE",question:"随手记录",pages:["notes","diskslim"]},
+ {id:"生活",zone:"life",en:"LIFE",question:"随手记录",pages:["notes","diskslim","clipboard","organizer","overlay","selection"]},
 ];

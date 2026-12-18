@@ -53,8 +53,9 @@ import { Collection } from "./Collection.jsx";
 import { NotesV16 } from "./NotesV16.jsx";
 import { captureRouteIndex } from "./capture-routes.js";
 import { scrollsOf } from "./scrolls.js";
-import { NAV, page as pageOf, resolveRoute, isHidden, visiblePages, toolset } from "./pages.js";
+import { NAV, PENDING_TOOLS, page as pageOf, resolveRoute, isHidden, visiblePages, toolset } from "./pages.js";
 import { DiskSlimPage } from "./DiskSlim.jsx";
+import { PendingToolPage } from "./PendingTool.jsx";
 import { AgentsPage } from "./AgentsPage.jsx";
 import { RulesPage } from "./RulesPage.jsx";
 import {
@@ -438,9 +439,9 @@ export default function App() {
                           <small className={`nav-count${pending ? " egg" : ""}`} aria-label={pending ? `${count} 条待孵化` : undefined}>
                             <Odometer value={count} />
                           </small>
-                        ) : ["draft", "planned"].includes(maturity) ? (
+                        ) : ["draft", "planned", "pending"].includes(maturity) ? (
                           <small className={`nav-flag ${maturity}`}>
-                            {maturity === "planned" ? "规划" : "草稿"}
+                            {{ planned: "规划", pending: "待定" }[maturity] || "草稿"}
                           </small>
                         ) : null}
                       </button>
@@ -558,6 +559,7 @@ export default function App() {
             />
           )}
           {route === "diskslim" && <DiskSlimPage />}
+          {PENDING_TOOLS.includes(route) && <PendingToolPage id={route} />}
           {route === "learning" && <Collection {...common} navigate={navigate} onHatchAsset={hatchAsset} collectionArchived={collectionMeta.archived} onCollectionNotes={adoptCollectionNotes} noteJump={target.collectionNoteId ? {id:target.collectionNoteId,key:target.agentJumpKey} : null} />}
         </main>
       </div>
