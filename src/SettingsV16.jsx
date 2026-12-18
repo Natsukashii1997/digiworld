@@ -21,6 +21,7 @@ import {
 } from "./KnowledgeZones.jsx";
 import { Permission } from "./Calendar.jsx";
 import { calendarPermissionLabel } from "./settings-v16.js";
+import { AiAccessPanel } from "./AiAccessPanel.jsx";
 import { MARK_GLYPH, selfTestRows, selfTestTally, readAcks, writeAck, reconfirmSources } from "./settings-selftest.js";
 import "./settings-v16.css";
 function Row({ title, detail, children }) {
@@ -123,6 +124,7 @@ export function SettingsV16({ state, save, notify, adoptState, navigate }) {
     [calendar, setCalendar] = useState(null),
     [usage, setUsage] = useState(null),
     [storage, setStorage] = useState(null),
+    [aiAccess, setAiAccess] = useState(null),
     [readAt, setReadAt] = useState(null),
     [acks, setAcks] = useState(() => readAcks()),
     [backupBusy, setBackupBusy] = useState(false),
@@ -149,6 +151,7 @@ export function SettingsV16({ state, save, notify, adoptState, navigate }) {
       read("/calendar/status", setCalendar),
       read("/capability-usage", setUsage),
       read("/storage/status", setStorage),
+      read("/ai-access", setAiAccess),
     ]);
     if (n === generation.current) setReadAt(new Date());
   }, []);
@@ -164,7 +167,7 @@ export function SettingsV16({ state, save, notify, adoptState, navigate }) {
   const [summary] = useZoneSummary();
   const c = state.connections || {},
     sources = c.knowledgeSources || [];
-  const rows = selfTestRows({ state, settings, history, calendar, usage, aihot, aihotError, storage, downloaded, acks });
+  const rows = selfTestRows({ state, settings, history, calendar, usage, aihot, aihotError, storage, ai: aiAccess, downloaded, acks });
   const tally = selfTestTally(rows);
   const boot = useSelfTestBoot(rows.length);
   const packLabel = usePackFrames(backupBusy);
@@ -197,6 +200,8 @@ export function SettingsV16({ state, save, notify, adoptState, navigate }) {
         return <Button secondary onClick={() => setPanel({ type: "calendar" })}>系统设置</Button>;
       case "scan":
         return <Button secondary onClick={() => setPanel({ type: "project" })}>调整</Button>;
+      case "ai":
+        return <Button secondary disabled={!aiAccess} onClick={() => setPanel({ type: "ai" })}>查看</Button>;
     }
   };
   const source = sources.find((s) => s.id === panel?.id);
@@ -300,6 +305,7 @@ export function SettingsV16({ state, save, notify, adoptState, navigate }) {
               calendar: "日历与提醒权限",
               knowledge: "知识开放",
               storage: "数据与备份",
+              ai: "AI 接入",
             }[panel.type]
           }
           onClose={close}
@@ -439,6 +445,9 @@ export function SettingsV16({ state, save, notify, adoptState, navigate }) {
             >
               重新读取知识范围
             </Button>
+          )}
+          {panel.type === "ai" && (
+            <AiAccessPanel ai={aiAccess} onRetry={refresh} onOpen={() => { setPanel(null); navigate?.("selection"); }} />
           )}
           {panel.type === "calendar" && (
             <div className="st-panel">

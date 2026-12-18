@@ -56,6 +56,7 @@ import { scrollsOf } from "./scrolls.js";
 import { NAV, PENDING_TOOLS, page as pageOf, resolveRoute, isHidden, visiblePages, toolset } from "./pages.js";
 import { DiskSlimPage } from "./DiskSlim.jsx";
 import { PendingToolPage } from "./PendingTool.jsx";
+import { SelectionAssistantPage } from "./SelectionAssistant.jsx";
 import { AgentsPage } from "./AgentsPage.jsx";
 import { RulesPage } from "./RulesPage.jsx";
 import {
@@ -560,6 +561,7 @@ export default function App() {
           )}
           {route === "diskslim" && <DiskSlimPage />}
           {PENDING_TOOLS.includes(route) && <PendingToolPage id={route} />}
+          {route === "selection" && <SelectionAssistantPage />}
           {route === "learning" && <Collection {...common} navigate={navigate} onHatchAsset={hatchAsset} collectionArchived={collectionMeta.archived} onCollectionNotes={adoptCollectionNotes} noteJump={target.collectionNoteId ? {id:target.collectionNoteId,key:target.agentJumpKey} : null} />}
         </main>
       </div>

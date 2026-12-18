@@ -32,7 +32,7 @@ const { Home } = await bundle("src/Home.jsx", "Home.mjs");
 const {Collection}=await bundle('src/Collection.jsx','Collection.mjs');
 const pixel = await bundle("src/pixel.jsx", "pixel.mjs");
 const { PageHeading } = await bundle("src/components.jsx", "components.mjs");
-const { PAGES, MATURITY, NAV, NAV_COCKPIT, TOOLSET_NAV, LAYOUT, PENDING_TOOLS } = await import("../src/pages.js");
+const { PAGES, MATURITY, NAV, NAV_COCKPIT, TOOLSET_NAV, LAYOUT, PENDING_TOOLS, NEW_TOOLS } = await import("../src/pages.js");
 const common = {
   save() {},
   adoptState() {},
@@ -345,12 +345,13 @@ test("个人收藏保留learning路由，侧栏不分区且不恢复旧书架", 
   const page=PAGES.find(page=>page.id==='learning');assert.equal(page.group,'资产');assert.equal(page.label,'个人收藏');assert.equal(PAGES[PAGES.findIndex(p=>p.id==='assets')+1].id,'learning');assert.equal(PAGES[PAGES.findIndex(p=>p.id==='learning')+1].id,'notes');assert.equal(page.plan,undefined);
   // 常浩 2026-11-07（#74）：驾驶舱侧栏为「体系·只读」「我的素材·可写」两组，设置沉底不加标题（LAYOUT 改回 cockpit 时使用）。
   assert.deepEqual(NAV_COCKPIT.map(s=>s.heading||null),['体系·只读','我的素材·可写',null]);
-  assert.deepEqual(NAV_COCKPIT.flatMap(s=>s.items),PAGES.filter(p=>!['prompts','diskslim',...PENDING_TOOLS].includes(p.id)).map(p=>p.id));
+  assert.deepEqual(NAV_COCKPIT.flatMap(s=>s.items),PAGES.filter(p=>!['prompts','diskslim',...NEW_TOOLS].includes(p.id)).map(p=>p.id));
   // 常浩 2026-12-17：小工具合集侧栏四个工具，设置沉底；当前布局就是它。
   // 同日（#181）：四个工具下面另起「新工具·待定」一组放五个待定新工具，四个工具和设置不动。
   assert.equal(LAYOUT,'toolset');
   assert.deepEqual(NAV,TOOLSET_NAV);
-  assert.deepEqual(TOOLSET_NAV.map(s=>s.heading||null),['小工具','新工具·待定',null]);
+  // 12-18（#185）：AI 划词助手接入后组名去掉「·待定」，还没立项的四个各自带「待定」。
+  assert.deepEqual(TOOLSET_NAV.map(s=>s.heading||null),['小工具','新工具',null]);
   assert.deepEqual(TOOLSET_NAV.flatMap(s=>s.items),['notes','learning','prompts','diskslim','inspiration','clipboard','organizer','overlay','selection','settings']);
   for(const id of PENDING_TOOLS)assert.equal(PAGES.find(p=>p.id===id).maturity,'pending',id);
   assert.deepEqual(PAGES.map(p=>p.code),PAGES.map((_,i)=>String(i).padStart(2,'0')));

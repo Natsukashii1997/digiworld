@@ -41,7 +41,7 @@ export function reconfirmSources(state) {
 }
 
 // downloaded：本页刚下载过恢复包（生成记录不证明文件已存到磁盘）
-export function selfTestRows({ state, settings, history, calendar, usage, aihot, aihotError, storage, downloaded = false, acks = {} }) {
+export function selfTestRows({ state, settings, history, calendar, usage, aihot, aihotError, storage, ai, downloaded = false, acks = {} }) {
   const c = state.connections || {}, sources = c.knowledgeSources || [];
   const rows = [];
   // 完整备份
@@ -79,6 +79,20 @@ export function selfTestRows({ state, settings, history, calendar, usage, aihot,
     // 日历的建、改、删已下线（#111），这里只报告系统授权状态。
     const result = mark === "net" ? `${label} · 只读` : calendar?.error ? `未知 · ${calendar.error}` : label;
     rows.push({ id: "calendar", label: "日历与提醒", mark, result });
+  }
+  // AI 接入（全局规则 P-13，#185）：数码世界自己不调用 AI；登记在用的外部 AI 功能（目前只有 AI 划词助手 → Easydict）。
+  // 「●」只给外部访问确实开着的项；装了外部应用不等于在外发（外发取决于它选的服务），所以装了记「✓」，核实不了记「?」。
+  // 没传 ai 的旧调用方不出这一行。
+  if (ai !== undefined) {
+    const label = "AI 接入";
+    if (!ai) rows.push({ id: "ai", label, mark: "loading", result: "读取中…" });
+    else if (ai.error) rows.push({ id: "ai", label, mark: "unknown", result: `登记读取失败 · ${ai.error}` });
+    else {
+      const live = (ai.features || []).filter((f) => f.decision !== "已下线");
+      const ext = live.map((f) => `${f.name.split("（")[0]} → ${f.external || f.executor}（${f.state || "状态未知"}）`).join("；");
+      const mark = live.some((f) => f.installed == null) ? "unknown" : live.some((f) => f.installed === true) ? "ok" : "idle";
+      rows.push({ id: "ai", label, mark, result: `数码世界不调用 AI${ext ? ` · 外部：${ext}` : ""}${mark === "ok" ? " · 是否外发看它选的服务" : ""}` });
+    }
   }
   // 项目设置（名册只读，#71：扫描目录已下线）。资产交付目标已下线（#111）。
   const t = savepointThresholds(c);
