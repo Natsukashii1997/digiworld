@@ -33,8 +33,9 @@ export function credentialStates(history = []) {
 export function createAiAccess({ readState, modelStatus, modelHistory, mcp = () => ({ url: null, error: '' }), probes = defaultProbes, now = Date.now }) {
   return {
     async status() {
-      const [state, model, history, claude, codex] = await Promise.all([
-        readState(), modelStatus(), modelHistory(), probes.claude(), probes.codex()]);
+      const [state, model, history, claude, codex, desktop] = await Promise.all([
+        readState(), modelStatus(), modelHistory(), probes.claude(), probes.codex(),
+        probes.desktop ? probes.desktop().catch(() => null) : Promise.resolve(null)]);
       const credentials = credentialStates(history);
       const cliState = ok => ok ? '已安装（登录与额度未检查）' : '未安装';
       const executors = [
@@ -47,13 +48,13 @@ export function createAiAccess({ readState, modelStatus, modelHistory, mcp = () 
       const features = [
         { id: 'selection', name: 'AI 划词助手（划词翻译、译文替换）', decision: '在用（数码世界桌面应用内置）', ticket: '#183 立项、#190 做进数码世界',
           executor: 'Apple 翻译（macOS 自带，本机）', follows: '固定（PRD v2 只用 Apple 翻译）',
-          access: '数码世界桌面应用调用系统 Translation 框架，在本机完成；不调用在线 AI、不联网',
+          access: '数码世界桌面应用调用系统 Translation 框架，在本机完成；取字与替换用 SelectedTextKit（MIT）；不调用在线 AI、不联网',
           reads: '常浩当次选中并点了翻译的文字（桌面应用经辅助功能读取，读不到时借菜单「拷贝」，剪贴板随即还原）',
           writes: '不保存文字和译文；结果只显示在小窗里；点「替换」时临时借用剪贴板粘贴到原输入框，随后还原',
           trail: '结果小窗写明「Apple 翻译（本机）」',
           supports: '只支持 Apple 翻译：要 macOS 26+，并在系统设置下载中文、英文语言包',
-          where: '数码世界桌面应用菜单栏图标、#selection 页', external: '数码世界桌面应用', installed: true,
-          state: '内置，文字不出本机' },
+          where: '数码世界桌面应用菜单栏图标、#selection 页', external: '数码世界桌面应用', installed: desktop,
+          state: desktop === true ? '桌面应用已安装 · Apple 翻译（本机），文字不出本机' : desktop === false ? '桌面应用未安装' : '安装状态未知' },
         { id: 'reverse', name: '逆向工程 · AI 逆推', decision: '已下线', ticket: '#111（应用内启动已下线；回执通道保留，产出改道见 I-DW-8）',
           executor: EXECUTOR_LABELS[reverseExecutor], follows: '默认执行方',
           access: reverseExecutor === 'claude' ? '本机 CLI（claude -p，Seatbelt 只读）' : reverseExecutor === 'codex' ? '本机 CLI（桌面版 Codex app-server）' : '不调用 AI',

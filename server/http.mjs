@@ -69,6 +69,7 @@ import { createSkillUsage } from "./skill-usage.mjs";
 import { createKnowledgeTrends } from "./knowledge-trends.mjs";
 import { createCalendar, createCalendarHelper } from "./calendar.mjs";
 import { createCapabilityUsage, capabilityUseOutcome } from "./capability-usage.mjs";
+import { desktopAppProbe } from "./desktop-app.mjs";
 import { createAiAccess, defaultProbes } from "./ai-access.mjs";
 import packageInfo from "../package.json" with { type: "json" };
 import {
@@ -330,7 +331,8 @@ export async function startServer({
   const modelCapability = async name => (await capabilities.dispatch(`/api/capabilities/model/${name}`, "GET")).value;
   const aiAccess = createAiAccess({ readState: () => repository.read(), modelStatus: () => modelCapability("status"),
     modelHistory: async () => (await modelCapability("history")).items, mcp: () => ({ url: mcp?.url || null, error: mcp ? "" : mcpError || "MCP 服务未启用" }),
-    probes: adapters.aiAccessProbes || defaultProbes,
+    // 桌面应用探测与 Easydict 时一样走注入：只有正式入口配 discovery.desktopApp，测试服务报「安装状态未知」
+    probes: { ...(adapters.aiAccessProbes || defaultProbes), desktop: adapters.aiAccessProbes?.desktop || desktopAppProbe(adapters.desktopApp) },
     ...(clock ? { now: clock } : {}) });
   const relaySessions = adapters.relaySessions || createRelaySessions({clock, getAgents:async()=>(await repository.read())?.connections?.agents||[]});
   const savepoints = adapters.savepointsService || createSavepoints(repository,{clock,...adapters.savepoints});

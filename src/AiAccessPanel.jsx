@@ -1,7 +1,7 @@
 import React from "react";
 import { Button } from "./components.jsx";
 
-// 设置 →「AI 接入」抽屉（issue 185）：逐项列在用的外部 AI 功能；内容与 server/ai-access.mjs、AGENTS.md「AI 接入」一致。
+// 设置 →「AI 接入」抽屉（issue 185、190）：逐项列在用的 AI 功能；内容与 server/ai-access.mjs、AGENTS.md「AI 接入」一致。
 // 读取失败时留在抽屉里显示原因和「重新读取」，不变成空抽屉。
 export const AI_FIELDS = [["谁来做", "executor"], ["在哪切换", "where"], ["怎么接", "access"], ["读什么", "reads"], ["写到哪", "writes"], ["留痕", "trail"]];
 
@@ -14,7 +14,7 @@ export function AiAccessPanel({ ai, onRetry, onOpen }) {
   const features = ai.features || [];
   const live = features.filter((f) => f.decision !== "已下线");
   return <div className="st-panel">
-    <p>数码世界自己不调用 AI。下面是在用的外部 AI 功能，AI 由外部应用调用，在它自己的设置里切换。</p>
+    <p>数码世界不调用在线 AI。下面是在用的 AI 功能：谁来做、在哪里开关、读什么、写到哪。</p>
     {live.map((f) => <div key={f.id} className="st-group st-ai" aria-label={f.name}>
       <div className="st-ai-head"><b>{f.name}</b><span>{f.decision} · {f.state}</span></div>
       <dl className="st-ai-list">

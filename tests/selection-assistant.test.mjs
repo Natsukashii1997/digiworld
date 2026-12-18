@@ -14,6 +14,7 @@ import { createAiAccess } from '../server/ai-access.mjs';
 import { openRepository } from '../server/repository.mjs';
 import { startServer } from '../server/http.mjs';
 import { seed } from '../src/store.js';
+import { desktopAppProbe, desktopAppPaths } from '../server/desktop-app.mjs';
 
 const root = join(import.meta.dirname, '..');
 const out = join(root, 'test-results/selection-assistant'); await fs.mkdir(out, { recursive: true });
@@ -32,14 +33,20 @@ const view = read => renderToStaticMarkup(React.createElement(SelectionView, { r
 
 test('页面：两个场景只写怎么点，不再提 Easydict、截图翻译、快捷键；写明 Apple 翻译在本机完成', () => {
   assert.deepEqual(STEPS.map(s => s.id), ['read', 'reply']);
-  assert.ok(STEPS.find(s => s.id === 'reply').how.includes('点「替换」，原地换成英文'));
+  assert.deepEqual(STEPS.find(s => s.id === 'reply').how, ['在输入框里选中自己写的中文', '点小图标，小窗出英文', '点「替换」，原地换成英文']);
+  assert.deepEqual(STEPS.find(s => s.id === 'read').how, ['在任意应用里选中文字', '旁边浮出数码世界小图标', '点一下，小窗出中文']);
   const html = view({ status: STATUS, inShell: true });
-  for (const banned of [/Easydict/, /截图/, /快捷键/, /剪贴板翻译/]) assert.doesNotMatch(html, banned);
+  // 不出现外部应用、砍掉的功能、快捷键，也不回到占位页的未立项、候选文案。
+  const BANNED = /Easydict|截图|快捷键|⌥|Option|剪贴板翻译|还没立项|候选参考|不代表选定|PopClip|解释|改写|提问|尚未实施/;
+  assert.doesNotMatch(html, BANNED);
   assert.match(html, /Apple 翻译，在本机完成，文字不出这台电脑/);
   assert.match(html, /「替换」只在选中时光标在输入框里才出现/);
   assert.match(html, /鼠标划过图标不翻译，点了才翻译/);
   const page = renderToStaticMarkup(React.createElement(SelectionAssistantPage));
-  assert.doesNotMatch(page, /Easydict|截图/);
+  assert.match(page, /<h1[^>]*>AI 划词助手<\/h1>/);
+  assert.match(page, /选中文字点一下就翻译，输入框里的中文一键换成英文。/);
+  assert.doesNotMatch(page, BANNED);
+  assert.doesNotMatch(view({ status: null, inShell: false }), BANNED);
 });
 
 test('状态：桌面应用报来的每一项如实显示；缺权限给授权按钮，缺语言包给下载位置；网页里打开说明要用桌面应用', () => {
@@ -49,7 +56,7 @@ test('状态：桌面应用报来的每一项如实显示；缺权限给授权�
   assert.deepEqual(statusRows({}).map(r => r[1]).slice(2), ['读不到', '读不到', '读不到']);
   const html = view({ status: lacking, inShell: true });
   assert.match(html, /授权辅助功能/);
-  assert.match(html, /Privacy_Accessibility/);
+  assert.match(html, /href="x-apple\.systempreferences:com\.apple\.preference\.security\?Privacy_Accessibility"/);
   assert.match(html, /打开划词翻译/);
   assert.ok(html.includes(PACK_HINT));
   const ok = view({ status: STATUS, inShell: true });
@@ -121,16 +128,46 @@ test('桌面外壳源码：取词替换只依赖 SelectedTextKit 锁定版本，
   assert.match(buildScript, /<key>NSAccessibilityUsageDescription<\/key>/);
 });
 
-test('设置页「AI 接入」一行：数码世界不调用在线 AI，写明划词在桌面应用里、文字不出本机', async () => {
+test('设置页「AI 接入」一行：数码世界不调用在线 AI；桌面应用装了写明 Apple 翻译（本机），没装、核实不了分别如实标', async () => {
   const state = { connections: {}, revision: 1 };
-  const ai = await createAiAccess({ readState: async () => ({}), modelStatus: async () => ({}), modelHistory: async () => [],
-    probes: { claude: async () => false, codex: async () => false } }).status();
-  const row = selfTestRows({ state, ai }).find(r => r.id === 'ai');
+  const ai = async desktop => createAiAccess({ readState: async () => ({}), modelStatus: async () => ({}), modelHistory: async () => [],
+    probes: { claude: async () => false, codex: async () => false, desktop: async () => desktop } }).status();
+  const row = selfTestRows({ state, ai: await ai(true) }).find(r => r.id === 'ai');
+  assert.equal(row.label, 'AI 接入');
   assert.equal(row.mark, 'ok');
-  assert.equal(row.result, '数码世界不调用在线 AI · AI 划词助手 → 数码世界桌面应用（内置，文字不出本机）');
+  assert.equal(row.result, '数码世界不调用在线 AI · AI 划词助手 → 数码世界桌面应用（桌面应用已安装 · Apple 翻译（本机），文字不出本机）');
+  const absent = selfTestRows({ state, ai: await ai(false) }).find(r => r.id === 'ai');
+  assert.equal(absent.mark, 'idle');
+  assert.match(absent.result, /（桌面应用未安装）/);
+  const unsure = selfTestRows({ state, ai: await ai(null) }).find(r => r.id === 'ai');
+  assert.equal(unsure.mark, 'unknown');
+  assert.match(unsure.result, /（安装状态未知）/);
+  const thrown = await createAiAccess({ readState: async () => ({}), modelStatus: async () => ({}), modelHistory: async () => [],
+    probes: { claude: async () => false, codex: async () => false, desktop: async () => { throw new Error('读不了'); } } }).status();
+  assert.equal(thrown.features.find(f => f.id === 'selection').installed, null, '探测出错算不知道');
   assert.equal(selfTestRows({ state, ai: null }).find(r => r.id === 'ai').mark, 'loading');
   assert.equal(selfTestRows({ state, ai: { error: '断了' } }).find(r => r.id === 'ai').mark, 'unknown');
   assert.equal(selfTestRows({ state }).some(r => r.id === 'ai'), false);
+});
+
+test('桌面应用探测：只看两处 Info.plist；都没有算没装，读不了算不知道，没配置不读宿主机', async t => {
+  const root = await fs.mkdtemp(join(tmpdir(), 'desktop-app-synthetic-'));
+  t.after(async () => { await fs.chmod(join(root, 'locked'), 0o755).catch(() => {}); await fs.rm(root, { recursive: true, force: true }); });
+  const home = join(root, 'home'), systemApps = join(root, 'Applications');
+  await fs.mkdir(home, { recursive: true });
+  assert.deepEqual(desktopAppPaths(home, systemApps), [join(systemApps, '数码世界.app/Contents/Info.plist'), join(home, 'Applications/数码世界.app/Contents/Info.plist')]);
+  assert.equal(await desktopAppProbe({ home, systemApps })(), false);
+  await fs.mkdir(join(home, 'Applications/数码世界.app/Contents'), { recursive: true });
+  await fs.writeFile(join(home, 'Applications/数码世界.app/Contents/Info.plist'), '<plist/>');
+  assert.equal(await desktopAppProbe({ home, systemApps })(), true);
+  assert.equal(await desktopAppProbe(undefined)(), null);
+  assert.equal(await desktopAppProbe({})(), null);
+  const locked = join(root, 'locked'), lockedHome = join(root, 'home2');
+  await fs.mkdir(join(locked, '数码世界.app/Contents'), { recursive: true });
+  await fs.mkdir(lockedHome, { recursive: true });
+  await fs.chmod(locked, 0o000);
+  try { assert.equal(await desktopAppProbe({ home: lockedHome, systemApps: locked })(), null); }
+  finally { await fs.chmod(locked, 0o755); }
 });
 
 test('HTTP：旧的 Easydict 状态接口已删；AI 接入里的划词一项不读本机、不调用 AI', async t => {
@@ -144,26 +181,31 @@ test('HTTP：旧的 Easydict 状态接口已删；AI 接入里的划词一项不
   const session = await (await fetch(app.url + '/api/session', { headers: { 'x-workbench-client': '1' } })).json();
   const headers = { 'x-workbench-token': session.token };
   assert.equal((await fetch(app.url + '/api/selection-assistant', { headers })).status, 404);
+  const write = await fetch(app.url + '/api/selection-assistant', { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: '{}' });
+  assert.notEqual(write.status, 200);
   const ai = await (await fetch(app.url + '/api/ai-access', { headers })).json();
   assert.equal(ai.callsAi, false);
   const selection = ai.features.find(f => f.id === 'selection');
   assert.equal(selection.executor, 'Apple 翻译（macOS 自带，本机）');
-  assert.equal(selection.installed, true);
+  assert.equal(selection.installed, null, '测试服务没配桌面应用探测：不读宿主机，报不知道');
+  assert.equal(selection.state, '安装状态未知');
 });
 
 test('AI 接入三处一致：清单、AGENTS.md、设置抽屉都写明执行方、本机完成、剪贴板借用与不保存；抽屉读失败给原因和重试', async () => {
   const ai = await createAiAccess({ readState: async () => ({}), modelStatus: async () => ({}), modelHistory: async () => [],
-    probes: { claude: async () => false, codex: async () => false } }).status();
+    probes: { claude: async () => false, codex: async () => false, desktop: async () => true } }).status();
   const feature = ai.features.find(f => f.id === 'selection');
   const agents = await fs.readFile(join(root, 'AGENTS.md'), 'utf8');
   const row = agents.split('\n').find(line => line.startsWith('| AI 划词助手'));
   const panel = renderToStaticMarkup(React.createElement(AiAccessPanel, { ai, onRetry() {}, onOpen() {} }));
   for (const fact of ['Apple 翻译（macOS 自带，本机）', '不调用在线 AI', '剪贴板', '不保存文字和译文', 'SelectedTextKit']) {
-    assert.ok(Object.values(feature).join(' ').includes(fact) || fact === 'SelectedTextKit', `清单缺 ${fact}`);
+    assert.ok(Object.values(feature).join(' ').includes(fact), `清单缺 ${fact}`);
     assert.ok(row.includes(fact), `AGENTS.md 缺 ${fact}`);
-    if (fact !== 'SelectedTextKit') assert.ok(panel.includes(fact), `抽屉缺 ${fact}`);
+    assert.ok(panel.includes(fact), `抽屉缺 ${fact}`);
   }
-  for (const text of [row, Object.values(feature).join(' '), panel]) assert.doesNotMatch(text, /Easydict|截图/);
+  for (const text of [row, Object.values(feature).join(' '), panel]) assert.doesNotMatch(text, /Easydict|截图|外部应用|它自己的设置/);
+  assert.match(panel, /数码世界不调用在线 AI/);
+  assert.match(panel, /另有 5 项功能已下线/);
   for (const label of ['谁来做', '在哪切换', '怎么接', '读什么', '写到哪', '留痕']) assert.match(panel, new RegExp(`<dt>${label}</dt>`));
   const failed = renderToStaticMarkup(React.createElement(AiAccessPanel, { ai: { error: '连接断了' }, onRetry() {} }));
   assert.match(failed, /AI 接入登记读取失败：连接断了/);
