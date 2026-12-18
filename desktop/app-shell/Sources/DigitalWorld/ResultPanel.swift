@@ -3,7 +3,8 @@
 // 替换：先核对原进程、原输入框、原选区（位置和文字）都没变，再优先用辅助功能直接写回并在原位置核对；
 // 只有明确没写进去、输入框能读回原位置、原选区再核对一遍仍一致，才借剪贴板（只在本机、核对所有权）粘贴；
 // 借好后、发 ⌘V 前再核对一次，⌘V 只发给原进程；输入框确认收下后才还原剪贴板，没确认就一直留着备份，
-// 用户自己复制了新内容就放手。结果说不清时不补写。异步提示只在小窗没换内容、没被关掉时才出现。
+// 用户自己复制了新内容就放手；原输入框不在了就交给用户选（菜单栏「还原替换前的剪贴板 / 保留译文」，退出前也会问）。
+// 结果说不清时不补写。替换的提示保留译文和「复制」；异步提示只在小窗没换内容、没被关掉时才出现。
 // 页面加载失败、页面进程被杀、迟迟不就绪都会重载（开机自启时服务可能比外壳晚起来）；
 // 每次加载有导航编号（地址里的 ?nav=，页面就绪时带回），旧的失败、重试、超时和就绪都不算。
 import AppKit
@@ -21,6 +22,9 @@ final class ResultPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate,
     private var retry: Timer?
     private var watchdog: Timer?
     private var navigation: WKNavigation?
+    /// 借出去还没了结的剪贴板（等输入框确认，或等用户选）。
+    private var pending: (ticket: ClipboardBorrow.Ticket, target: Snapshot, result: String)?
+    var hasPendingClipboard: Bool { pending != nil }
 
     init(home: URL) {
         self.home = home
@@ -166,7 +170,7 @@ final class ResultPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate,
 
     private func replace(_ target: Snapshot, with translated: String) {
         let result = ReplaceText.keepingEdges(of: target.text, translated) // 原选区首尾的空白照留
-        if let reason = recheck(target) { return fail(target, reason) }
+        if let reason = recheck(target) { return fail(target, reason, translation: result) }
         panel.orderOut(nil)
         var tx = ReplaceTransaction(epoch: book.epoch)
         guard result != target.text else { return } // 译文和原文一样：不用写
@@ -174,12 +178,12 @@ final class ResultPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate,
         case .written, .changedUnconfirmed:
             return
         case .uncertain:
-            notify(&tx, target, "没确认写进去没有（辅助功能没有回应），没有再补写，请看一下输入框。")
+            notify(&tx, target, "没确认写进去没有（辅助功能没有回应），没有再补写，请看一下输入框。", translation: result)
         case .noVisibleChange:
             // 写入调用报成功但看不到变化：稍等再核对一次，仍看不到就提示，不补写（免得写两遍）
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
                 guard AXText.check(target, result: result, attempt: .succeeded) == .noVisibleChange else { return }
-                self?.notify(&tx, target, "没确认替换结果，没有再补写，请看一下输入框。")
+                self?.notify(&tx, target, "没确认替换结果，没有再补写，请看一下输入框。", translation: result)
             }
         case .notWritten:
             pasteFallback(target, result: result, tx: tx)
@@ -195,58 +199,87 @@ final class ResultPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate,
     /// 直接写回明确没写进去：只对能读回原位置的输入框借剪贴板；借好后、发 ⌘V 前再核对一遍目标和所有权。
     private func pasteFallback(_ target: Snapshot, result: String, tx: ReplaceTransaction) {
         var tx = tx
-        guard AXText.confirmable(target) else {
-            return notify(&tx, target, "这个输入框没法确认粘贴结果，没有自动替换；可以点「复制」后自己粘贴。")
+        guard AXText.confirmable(target, result: result) else {
+            return notify(&tx, target, "这个输入框没法确认粘贴结果，没有自动替换；可以点「复制」后自己粘贴。", translation: result)
         }
-        if let reason = recheck(target) { return notify(&tx, target, reason) }
+        if let reason = recheck(target) { return notify(&tx, target, reason, translation: result) }
         let ticket: ClipboardBorrow.Ticket
         switch borrow.begin(result) {
         case let .success(t): ticket = t
-        case .failure(.busy): return notify(&tx, target, "上一次替换还在等输入框接收，稍后再试。")
-        case .failure(.unreadable): return notify(&tx, target, "剪贴板里的内容读不全，为免弄丢它，没替换。")
-        case .failure(.changedDuringBackup): return notify(&tx, target, "剪贴板刚好有新内容，没替换，请再点一次。")
-        case .failure(.writeFailed): return notify(&tx, target, "没能把译文放进剪贴板，没替换。")
-        case .failure(.writeFailedNotRestored): return notify(&tx, target, "没能把译文放进剪贴板，原来的剪贴板内容也没能放回。")
+        case .failure(.busy): return notify(&tx, target, "上一次替换还在等输入框接收，稍后再试。", translation: result)
+        case .failure(.unreadable): return notify(&tx, target, "剪贴板里的内容读不全，为免弄丢它，没替换。", translation: result)
+        case .failure(.changedDuringBackup): return notify(&tx, target, "剪贴板刚好有新内容，没替换，请再点一次。", translation: result)
+        case .failure(.writeFailed): return notify(&tx, target, "没能把译文放进剪贴板，没替换。", translation: result)
+        case .failure(.writeFailedNotRestored): return notify(&tx, target, "没能把译文放进剪贴板，原来的剪贴板内容也没能放回。", translation: result)
         }
         // 备份可能要等别的应用交出数据：借好后目标或所有权变了就中止，按所有权放回原内容
         if let reason = recheck(target) ?? (borrow.stillOwned(ticket) ? nil : "剪贴板刚好有新内容，没替换。") {
-            if borrow.end(ticket) == .restoreFailed { return notify(&tx, target, "\(reason)原来的剪贴板内容没能放回。") }
-            return notify(&tx, target, reason)
+            if borrow.end(ticket) == .restoreFailed { return notify(&tx, target, "\(reason)原来的剪贴板内容没能放回。", translation: result) }
+            return notify(&tx, target, reason, translation: result)
         }
         KeyPost.paste(to: target.pid)
         watchPaste(target, ticket: ticket, result: result, tx: tx, started: ProcessInfo.processInfo.systemUptime, warned: false)
     }
 
-    /// 等输入框确认收下粘贴才还原剪贴板。没确认就一直留着备份：用户自己复制了新内容就放手（新内容保留），原应用退出了就还原。
+    /// 等输入框确认收下粘贴才还原剪贴板（不按时间自动还原：晚到的粘贴会把旧内容粘进去）。
     private func watchPaste(_ target: Snapshot, ticket: ClipboardBorrow.Ticket, result: String, tx: ReplaceTransaction, started: Double, warned: Bool) {
+        pending = (ticket, target, result)
         var tx = tx
+        var warnedNow = warned
         let alive = NSRunningApplication(processIdentifier: target.pid).map { !$0.isTerminated } ?? false
-        if !borrow.stillOwned(ticket) || !alive || AXText.pasteConfirmed(target, result: result) {
-            if borrow.end(ticket) == .restoreFailed { notify(&tx, target, "已替换，但原来的剪贴板内容没能还原。") }
+        switch PasteWait.step(owned: borrow.stillOwned(ticket), appAlive: alive, elementAlive: AXText.alive(target),
+                              confirmed: { AXText.pasteConfirmed(target, result: result) }) {
+        case .restore, .letGo:
+            pending = nil
+            if borrow.end(ticket) == .restoreFailed { notify(&tx, target, "已替换，但原来的剪贴板内容没能还原。", translation: result) }
             return
+        case .askUser:
+            if !warned {
+                warnedNow = true
+                notify(&tx, target, "原来的输入框已经不在了，确认不了有没有粘进去。剪贴板里现在是译文；原来的内容还在，可以在菜单栏数码世界图标里选「还原替换前的剪贴板」或「保留译文」。", translation: result)
+            }
+        case .keepWaiting:
+            let waited = ProcessInfo.processInfo.systemUptime - started
+            if waited >= 5, !warned {
+                warnedNow = true
+                notify(&tx, target, "还没确认输入框收下译文；确认后会自动还原剪贴板。也可以在菜单栏数码世界图标里选「还原替换前的剪贴板」或「保留译文」，或者直接复制新内容。", translation: result)
+            }
         }
         let waited = ProcessInfo.processInfo.systemUptime - started
-        var warnedNow = warned
-        if waited >= 5, !warned {
-            warnedNow = true
-            notify(&tx, target, "还没确认输入框收下译文；确认后会还原剪贴板，在那之前剪贴板里是译文。你复制新内容也可以。")
-        }
         DispatchQueue.main.asyncAfter(deadline: .now() + (waited < 5 ? 0.1 : waited < 60 ? 0.5 : 2)) { [weak self] in
-            self?.watchPaste(target, ticket: ticket, result: result, tx: tx, started: started, warned: warnedNow)
+            guard let self, self.pending?.ticket == ticket else { return } // 用户已经选了还原或保留
+            self.watchPaste(target, ticket: ticket, result: result, tx: tx, started: started, warned: warnedNow)
         }
+    }
+
+    /// 菜单栏或退出前：用户选还原原来的剪贴板（剪贴板还归这次借用才还原）。返回是否没出错。
+    @discardableResult func restorePendingClipboard() -> Bool {
+        guard let pending else { return true }
+        self.pending = nil
+        return borrow.end(pending.ticket) != .restoreFailed
+    }
+
+    /// 菜单栏或退出前：用户选保留译文。
+    func keepPendingTranslation() {
+        guard let pending else { return }
+        self.pending = nil
+        borrow.release(pending.ticket)
     }
 
     /// 替换的异步提示：小窗从替换开始到现在没换内容、没被关掉才显示，不覆盖新的翻译。
-    private func notify(_ tx: inout ReplaceTransaction, _ target: Snapshot, _ message: String) {
+    private func notify(_ tx: inout ReplaceTransaction, _ target: Snapshot, _ message: String, translation: String) {
         guard tx.mayNotify(currentEpoch: book.epoch) else { return NSLog("数码世界划词：替换提示未显示（小窗已换内容或已关闭）：\(message)") }
-        fail(target, message)
+        fail(target, message, translation: translation)
         tx.noted(currentEpoch: book.epoch)
     }
 
-    private func fail(_ target: Snapshot, _ message: String) {
+    /// 替换没成：小窗照旧显示译文、能复制，只是不再给「替换」，并写明原因。
+    private func fail(_ target: Snapshot, _ message: String, translation: String) {
         let source = target.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let result = translation.trimmingCharacters(in: .whitespacesAndNewlines)
         let request = book.begin(source: source, canReplace: false, context: nil)
-        send(request.id, ["state": "error", "source": source, "message": message, "canReplace": false])
+        _ = book.finish(id: request.id, result: result)
+        send(request.id, ["state": "done", "source": source, "result": result, "notice": message, "canReplace": false])
         panel.orderFrontRegardless()
     }
 

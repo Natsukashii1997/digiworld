@@ -49,6 +49,7 @@ final class SelectionController {
         for observer in [activation, termination].compactMap({ $0 }) { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
         activation = nil
         termination = nil
+        AXText.manual.reset() // 关着时收不到进程退出通知，进程号可能被复用
         cancel()
     }
 

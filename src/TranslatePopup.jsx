@@ -47,7 +47,8 @@ export function PopupView({ data, copied = false, onAction }) {
     {data.state === "error" && <p className="tp-err" role="alert">{data.message}</p>}
     {data.state === "done" && <>
       <p className="tp-out">{data.result}</p>
-      <p className="tp-meta">{data.from} → {data.to} · Apple 翻译（本机）</p>
+      {data.notice && <p className="tp-err" role="alert">{data.notice}</p>}
+      <p className="tp-meta">{data.from ? `${data.from} → ${data.to} · ` : ""}Apple 翻译（本机）</p>
     </>}
     <div className="tp-actions">
       {data.state === "done" && data.canReplace && <Button onClick={() => onAction("replace")}>替换</Button>}

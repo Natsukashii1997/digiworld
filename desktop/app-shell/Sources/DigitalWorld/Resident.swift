@@ -50,6 +50,12 @@ final class Resident: NSObject, WKScriptMessageHandlerWithReply, NSMenuDelegate 
         add("划词翻译", #selector(toggleSelection), on: selection.enabled)
         if !AXIsProcessTrusted() { add("授权辅助功能（划词要用）…", #selector(requestAccessibilityAction)) }
         if installed { add("开机自动打开", #selector(toggleLogin), on: SMAppService.mainApp.status == .enabled) }
+        // 替换借了剪贴板、还没确认输入框收下：让用户自己选还原或保留（不按时间自动还原）
+        if selection.result.hasPendingClipboard {
+            menu.addItem(.separator())
+            add("还原替换前的剪贴板", #selector(restoreClipboard))
+            add("保留译文在剪贴板", #selector(keepTranslation))
+        }
         menu.addItem(.separator())
         let quit = NSMenuItem(title: "退出数码世界", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         menu.addItem(quit)
@@ -58,6 +64,8 @@ final class Resident: NSObject, WKScriptMessageHandlerWithReply, NSMenuDelegate 
     @objc func open() { openWindow() }
     @objc func toggleSelection() { selection.enabled.toggle() }
     @objc func requestAccessibilityAction() { requestAccessibility() }
+    @objc func restoreClipboard() { selection.result.restorePendingClipboard() }
+    @objc func keepTranslation() { selection.result.keepPendingTranslation() }
     @objc func toggleLogin() { setLogin(SMAppService.mainApp.status != .enabled) }
 
     /// 登记或取消开机自启；常浩主动关掉的记下来，以后启动不再自动登记。失败写进系统日志，不假装成功。

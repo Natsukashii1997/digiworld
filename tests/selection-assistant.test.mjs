@@ -121,6 +121,14 @@ test('结果小窗：译完给复制；只有输入框里选中才给「替换�
   assert.match(failed, /role="alert">没下载语言包/);
   assert.doesNotMatch(failed, />替换<|>复制</);
   assert.match(failed, />关闭</);
+  // 替换没成：照旧显示译文、能复制，不再给替换，写明原因（第 4 轮 P2-10）
+  const notice = render({ state: 'done', source: '开会', result: 'meeting', notice: '这个输入框没法确认粘贴结果，没有自动替换；可以点「复制」后自己粘贴。', canReplace: false });
+  assert.match(notice, /meeting/);
+  assert.match(notice, /role="alert">这个输入框没法确认粘贴结果/);
+  assert.match(notice, />复制</);
+  assert.doesNotMatch(notice, />替换</);
+  assert.match(notice, /Apple 翻译（本机）/);
+  assert.doesNotMatch(notice, /undefined/);
 });
 
 test('入口：#/translate 只渲染结果小窗，不起整套应用；侧栏写明在桌面应用里、用 Apple 翻译', async () => {
@@ -139,7 +147,7 @@ test('桌面外壳源码：没有第三方依赖，取字只用辅助功能、�
   await assert.rejects(swift('Package.resolved'), /ENOENT/, '没有第三方依赖就没有锁文件');
   const files = ['main.swift', 'Selection.swift', 'ResultPanel.swift', 'Translator.swift', 'Resident.swift', 'AXText.swift'];
   const sources = await Promise.all(files.map(f => swift(`Sources/DigitalWorld/${f}`)));
-  const core = await Promise.all(['LanguageDirection.swift', 'Gates.swift', 'ClipboardBorrow.swift'].map(f => swift(`Sources/DigitalWorldCore/${f}`)));
+  const core = await Promise.all(['LanguageDirection.swift', 'Gates.swift', 'ClipboardBorrow.swift', 'Replace.swift'].map(f => swift(`Sources/DigitalWorldCore/${f}`)));
   const all = [...sources, ...core].join('\n');
   assert.doesNotMatch(all, /URLSession|NSURLConnection|https?:\/\/(?!127\.0\.0\.1:5178\/)/, '原生部分不自己联网：只有本机页面地址的默认值');
   assert.doesNotMatch(all, /\bEZ[A-Z]\w+|Easydict|SelectedTextKit|PasteboardManager|menuAction/, '不复制 Easydict（GPL-3.0）代码，也不走菜单拷贝取字');
@@ -162,11 +170,16 @@ test('桌面外壳源码：没有第三方依赖，取字只用辅助功能、�
   assert.match(all, /URLQueryItem\(name: "nav", value: String\(n\)\)/, '每次加载把导航编号带给页面');
   assert.match(all, /guard let nav = body\["nav"\] as\? Int else \{ return \}/, '不带导航编号的就绪不算');
   assert.match(all, /loader\.ready\(navigation: nav, currentId:/, '只认当前导航的就绪');
-  assert.match(all, /guard AXText\.confirmable\(target\) else/, '读不回原位置的输入框不走剪贴板');
   assert.match(all, /borrow\.stillOwned\(ticket\) \? nil/, '借好后、发 ⌘V 前再核对所有权');
   assert.match(all, /tx\.mayNotify\(currentEpoch: book\.epoch\)/, '替换的异步提示不覆盖新请求');
   assert.match(all, /case \.attributeUnsupported, \.illegalArgument: return \.rejected/, '只有明确拒收才算没写');
   assert.doesNotMatch(all, /abandon/, '没确认收下就不丢备份');
+  assert.match(all, /guard AXText\.confirmable\(target, result: result\) else/, '读不回原位置、或写前写后分不清的输入框不走剪贴板');
+  assert.match(all, /PasteWait\.step\(owned: borrow\.stillOwned\(ticket\)/, '等待只在确认、放手、原应用退出或交给用户时结束');
+  assert.match(all, /if selection\.result\.hasPendingClipboard \{/, '菜单栏能选还原或保留');
+  assert.match(all, /add\("还原替换前的剪贴板", #selector\(restoreClipboard\)\)/);
+  assert.match(all, /if resident\.selection\.result\.hasPendingClipboard \{/, '退出前问还原还是保留');
+  assert.match(all, /AXText\.manual\.reset\(\)/, '关掉划词时清空进程记录');
   assert.match(all, /url\.fragment = "\/translate"/);
   assert.match(all, /replaceTarget: nil, near: NSPoint\(x: 200, y: 700\)/, '--try-translate 没有真实选区，不给替换');
   assert.match(all, /applicationShouldTerminateAfterLastWindowClosed\(_ app: NSApplication\) -> Bool \{ false \}/);

@@ -19,7 +19,7 @@ public protocol Clipboard: AnyObject {
 public final class ClipboardBorrow {
     public struct Ticket: Equatable { let backup: [[String: Data]]; let ownCount: Int }
     public enum Refusal: Error, Equatable { case busy, unreadable, changedDuringBackup, writeFailed, writeFailedNotRestored }
-    public enum Outcome: Equatable { case restored, restoreFailed, clearedEmpty, keptUserCopy }
+    public enum Outcome: Equatable { case restored, restoreFailed, clearedEmpty, keptUserCopy, keptTranslation }
     private let board: Clipboard
     public private(set) var busy = false
     public init(board: Clipboard) { self.board = board }
@@ -47,6 +47,12 @@ public final class ClipboardBorrow {
         defer { busy = false }
         guard board.changeCount == ticket.ownCount else { return .keptUserCopy }
         return putBack(ticket.backup)
+    }
+
+    /// 用户选了「保留译文」：结束借用，不还原。
+    @discardableResult public func release(_ ticket: Ticket) -> Outcome {
+        busy = false
+        return .keptTranslation
     }
 
     @discardableResult private func putBack(_ backup: [[String: Data]]) -> Outcome {

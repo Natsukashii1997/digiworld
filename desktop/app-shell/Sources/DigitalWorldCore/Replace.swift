@@ -69,12 +69,38 @@ public enum WriteCheck {
     }
 }
 
-/// 剪贴板粘贴后的确认：选区位置离开了原选区，且原位置起读回的正是译文，才算输入框收下了。
-/// 位置没变不读文字；用户自己挪了光标、读不到都不算确认。
+/// 剪贴板粘贴后的确认。
+/// 粘贴前：原位置起、译文长度的那一段本来就等于译文（如选中「OK」译成「OK!」而后面正好是「!」），写前写后分不清，不走剪贴板。
+/// 粘贴后：位置离开原选区时，原位置起读回的正是译文才算收下；位置还在原选区（等长替换后选区留在原处）时，原选区读回的正是译文才算。
+/// 读不到、用户自己挪了光标都不算确认。
 public enum PasteCheck {
-    public static func confirmed(saved: NSRange, result: String, readRange: () -> NSRange?, readAtTarget: () -> String?) -> Bool {
-        guard let now = readRange(), now != saved else { return false }
+    /// - textBefore: 粘贴前从原位置起读、最多译文长度的那一段（到文末为止）；读不到给 nil。
+    public static func distinguishable(result: String, textBefore: String?) -> Bool {
+        guard let textBefore else { return false }
+        return textBefore != result
+    }
+
+    public static func confirmed(saved: NSRange, result: String, readRange: () -> NSRange?,
+                                 readSelected: () -> String? = { nil }, readAtTarget: () -> String?) -> Bool {
+        guard let now = readRange() else { return false }
+        if now == saved { return readSelected() == result }
         return readAtTarget() == result
+    }
+}
+
+/// 剪贴板借出去之后每次查看该怎么办。没确认就不会自动还原：晚到的粘贴会把旧内容粘进去。
+public enum PasteWait {
+    public enum Step: Equatable {
+        case restore        // 输入框确认收下，或原应用已退出：按所有权还原
+        case letGo          // 用户自己复制了新内容：放手，新内容保留
+        case askUser        // 原输入框已不在了，再也确认不了：交给用户选还原或保留（菜单栏、退出时都能选）
+        case keepWaiting
+    }
+    public static func step(owned: Bool, appAlive: Bool, elementAlive: Bool, confirmed: () -> Bool) -> Step {
+        guard owned else { return .letGo }
+        guard appAlive else { return .restore }
+        guard elementAlive else { return .askUser }
+        return confirmed() ? .restore : .keepWaiting
     }
 }
 

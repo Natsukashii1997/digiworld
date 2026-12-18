@@ -115,17 +115,27 @@ enum AXText {
                                    readAtTarget: { atTarget(element, saved, result) })
     }
 
-    /// 粘贴后确认输入框收下了：位置离开原选区、原位置读回正是译文。
+    /// 粘贴后确认输入框收下了：位置离开原选区时原位置读回正是译文；位置还在原选区时原选区读回正是译文。
     static func pasteConfirmed(_ target: Snapshot, result: String) -> Bool {
         let element = target.element.element
         guard let saved = target.range else { return false }
-        return PasteCheck.confirmed(saved: saved, result: result, readRange: { range(element) }, readAtTarget: { atTarget(element, saved, result) })
+        return PasteCheck.confirmed(saved: saved, result: result, readRange: { range(element) },
+                                    readSelected: { selectedText(element) }, readAtTarget: { atTarget(element, saved, result) })
     }
 
-    /// 能不能可靠确认粘贴结果：原位置那一段（就是原选区本身）读得回来。读不回的输入框不走剪贴板。
-    static func confirmable(_ target: Snapshot) -> Bool {
-        guard let saved = target.range else { return false }
-        return string(target.element.element, location: saved.location, length: saved.length) == target.text
+    /// 能不能可靠确认粘贴结果：原选区本身读得回来，且粘贴前原位置起、最多译文长度的那一段（到文末为止）不等于译文。
+    static func confirmable(_ target: Snapshot, result: String) -> Bool {
+        let element = target.element.element
+        guard let saved = target.range, string(element, location: saved.location, length: saved.length) == target.text,
+              let total = value(element, kAXNumberOfCharactersAttribute) as? Int, total >= saved.location else { return false }
+        let length = min((result as NSString).length, total - saved.location) // 只取到文末，不读超出的部分
+        return PasteCheck.distinguishable(result: result, textBefore: string(element, location: saved.location, length: length))
+    }
+
+    /// 原输入框还在不在：读它的角色，报元素已失效就是不在了（文档关了、标签页关了）。
+    static func alive(_ target: Snapshot) -> Bool {
+        var out: CFTypeRef?
+        return AXUIElementCopyAttributeValue(target.element.element, kAXRoleAttribute as CFString, &out) != .invalidUIElement
     }
 
     /// AX 写入调用的结果：只有属性不支持、参数不合法算明确拒收；通信失败、应用没响应等都算不明。

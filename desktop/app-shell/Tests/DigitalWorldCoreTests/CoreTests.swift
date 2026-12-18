@@ -184,6 +184,38 @@ import Testing
     }
 }
 
+@Suite struct PasteAmbiguityTests {
+    // 第 4 轮 P1-02 ①：原位置本来就以译文开头时，只要光标一收起就会被误认成已粘贴，这类输入不走剪贴板
+    @Test func prefixOverlapIsNotDistinguishable() {
+        #expect(!PasteCheck.distinguishable(result: "OK", textBefore: "OK"), "选中「OK（好的）」译成「OK」")
+        #expect(!PasteCheck.distinguishable(result: "OK!", textBefore: "OK!"), "「OK!」里选中「OK」译成「OK!」")
+        #expect(!PasteCheck.distinguishable(result: "meeting", textBefore: nil), "读不到：分不清")
+        #expect(PasteCheck.distinguishable(result: "meeting", textBefore: "开会；明早九点"))
+        #expect(PasteCheck.distinguishable(result: "meeting", textBefore: "开会"), "原位置到文末不够译文长：不可能已经等于译文")
+    }
+    @Test func cursorMoveWithUnchangedTextIsNotConfirmedWhenDistinguishable() {
+        // 粘贴前已核对原位置起那一段不等于译文；正文没变、只挪了光标时读回的仍是旧内容，不算确认
+        let saved = NSRange(location: 0, length: 2)
+        #expect(!PasteCheck.confirmed(saved: saved, result: "meeting", readRange: { NSRange(location: 2, length: 0) }, readAtTarget: { "开会；明早九" }))
+    }
+    @Test func sameLengthPasteKeepingSelectionIsConfirmed() {
+        // 第 4 轮 P1-02 ②：等长替换后输入框把选区留在原处，读原选区就能确认
+        let saved = NSRange(location: 0, length: 2)
+        #expect(PasteCheck.confirmed(saved: saved, result: "OK", readRange: { saved }, readSelected: { "OK" }, readAtTarget: { nil }))
+        #expect(!PasteCheck.confirmed(saved: saved, result: "OK", readRange: { saved }, readSelected: { "好的" }, readAtTarget: { nil }), "还没粘")
+    }
+}
+
+@Suite struct PasteWaitTests {
+    @Test func endsOnlyOnEvidenceOrUserChoice() {
+        #expect(PasteWait.step(owned: false, appAlive: true, elementAlive: true, confirmed: { false }) == .letGo, "用户复制了新内容")
+        #expect(PasteWait.step(owned: true, appAlive: false, elementAlive: false, confirmed: { false }) == .restore, "原应用退出：不会再有晚到的粘贴")
+        #expect(PasteWait.step(owned: true, appAlive: true, elementAlive: false, confirmed: { false }) == .askUser, "原输入框不在了：交给用户选，不自动还原")
+        #expect(PasteWait.step(owned: true, appAlive: true, elementAlive: true, confirmed: { true }) == .restore)
+        #expect(PasteWait.step(owned: true, appAlive: true, elementAlive: true, confirmed: { false }) == .keepWaiting, "没证据就一直等，不按时间还原")
+    }
+}
+
 @Suite struct ReplaceTransactionTests {
     @Test func lateNoticesDoNotOverrideNewTranslation() {
         // 第 3 轮 P1-10：替换 A 在等反馈，用户开始翻译 B；A 的 0.3 秒、5 秒提示都不能覆盖 B
@@ -270,6 +302,9 @@ import Testing
         #expect(!book.shouldTry(pid: 6, chromiumLike: true), "成功后不再设")
         book.forget(pid: 6)
         #expect(book.shouldTry(pid: 6, chromiumLike: true), "进程退出后清掉，进程号复用时重新判断")
+        book.record(pid: 7, success: true)
+        book.reset()
+        #expect(book.shouldTry(pid: 7, chromiumLike: true), "关掉划词时全部清空")
     }
 }
 
@@ -489,6 +524,15 @@ final class FakeBoard: Clipboard {
         #expect(!borrow.stillOwned(t))
         #expect(borrow.end(t) == .keptUserCopy)
         #expect(!borrow.busy)
+    }
+    @Test func userCanKeepTranslation() throws {
+        // 第 4 轮：一直没确认时用户在菜单栏或退出前选「保留译文」
+        let board = FakeBoard(image)
+        let borrow = ClipboardBorrow(board: board)
+        let t = try borrow.begin("Tonight").get()
+        #expect(borrow.release(t) == .keptTranslation)
+        #expect(!borrow.busy)
+        #expect(board.items == [["public.utf8-plain-text": Data("Tonight".utf8)]])
     }
     @Test func abortBeforePasteRestoresBackup() throws {
         // 第 3 轮 P1-01：借好后发现目标变了，中止粘贴，按所有权放回原内容

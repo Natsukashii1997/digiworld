@@ -47,6 +47,8 @@ public final class ManualAccessibilityBook {
         chromiumLike && !enabled.contains(pid) && attempts[pid, default: 0] < maxAttempts
     }
     public func forget(pid: Int32) { enabled.remove(pid); attempts[pid] = nil }
+    /// 关掉划词时清空：关着的时候收不到进程退出通知，进程号可能被复用。
+    public func reset() { enabled.removeAll(); attempts.removeAll() }
     public func record(pid: Int32, success: Bool) {
         attempts[pid, default: 0] += 1
         if success { enabled.insert(pid) }
