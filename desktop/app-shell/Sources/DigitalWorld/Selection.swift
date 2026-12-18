@@ -1,6 +1,7 @@
 // 划词：在别的应用里拖选或双击选中文字后，鼠标旁浮出数码世界小图标；点了才翻译（鼠标划过不查）。
 // 取字先用辅助功能读选中文字（不碰剪贴板）；先核对按下处和焦点元素的关系、选区确实变了，再读文字。
-// 辅助功能说不清的应用（微信、飞书等，#193）：照样浮出图标，点了图标才对原应用发一次 ⌘C 取字，取完按所有权还原剪贴板。
+// 辅助功能只当加分项，不当门槛（#193）：辅助功能说不清（微信、飞书等），或说没选中但按下时是文字光标，照样浮出图标，
+// 点了图标才对原应用发一次 ⌘C 取字，取完按所有权还原剪贴板。原应用按鼠标所在的窗口认，点在后台窗口上直接拖选也算。
 // 每次取字有批次号，按下鼠标、关掉划词、切换应用、按键滚动都作废旧批次。PRD v2 第 1、2 节。
 import AppKit
 import ApplicationServices
@@ -21,6 +22,7 @@ final class SelectionController {
     private enum Pending { case read(Snapshot, editable: Bool), copy(pid: Int32) }
     private var pending: Pending?
     private var downWindow: CGRect?
+    private var downTextCursor = false
     private var hideTimer: Timer?
     private lazy var icon: NSPanel = makeIcon()
     private let selfPid = ProcessInfo.processInfo.processIdentifier
@@ -39,7 +41,8 @@ final class SelectionController {
         if let m = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown, .scrollWheel], handler: { [weak self] _ in self?.cancel() }) { monitors.append(m) }
         activation = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
             let pid = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.processIdentifier
-            if pid != self?.selfPid { self?.cancel() }
+            // 点在后台窗口上直接拖选会激活那个应用：正在跟踪的就是它，不作废
+            if pid != self?.selfPid, pid != self?.downPid { self?.cancel() }
         }
         termination = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main) { note in
             if let pid = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.processIdentifier { AXText.forget(pid: pid) }
@@ -68,7 +71,8 @@ final class SelectionController {
         guard !icon.frame.contains(downPoint) else { return }
         cancel()
         if result.isVisible, !result.frame.contains(downPoint) { result.hide() }
-        downPid = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        downTextCursor = AXText.textCursorShown()
+        downPid = AXText.pidUnderPointer(downPoint, excluding: selfPid) ?? NSWorkspace.shared.frontmostApplication?.processIdentifier
         downChain = downPid.map { AXText.chain(at: downPoint, pid: $0) } ?? []
         downWindow = downPid.flatMap { AXText.windowFrame(pid: $0) }
         // 按下那一刻焦点元素的选区位置（只读位置，不读文字），抬起后没变就是拖了别的东西
@@ -79,22 +83,33 @@ final class SelectionController {
 
     private func mouseUp(_ event: NSEvent) {
         let up = NSEvent.mouseLocation
-        let upPid = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        // 抬起时前台就是按下处的应用，或者抬起处还在它的窗口上（刚点激活、前台还没切过来）
+        let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        let upPid = front == downPid ? front : AXText.pidUnderPointer(up, excluding: selfPid)
         guard Gesture.qualifies(distance: hypot(up.x - downPoint.x, up.y - downPoint.y), clickCount: event.clickCount,
-                                downPid: downPid, upPid: upPid, selfPid: selfPid, enabled: enabled, trusted: AXIsProcessTrusted()),
+                                downPid: downPid, upPid: upPid, selfPid: selfPid, enabled: enabled, trusted: AXIsProcessTrusted(),
+                                extend: event.modifierFlags.contains(.shift)),
               let pid = upPid else { return }
         downClicks = event.clickCount
         let ticket = generation.next()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in self?.capture(ticket: ticket, pid: pid, at: up, retry: true) }
     }
 
-    private func capture(ticket: Int, pid: Int32, at point: NSPoint, retry: Bool) {
-        guard generation.isCurrent(ticket), enabled, NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return }
+    private func capture(ticket: Int, pid: Int32, at point: NSPoint, retry: Bool, waits: Int = 4) {
+        guard generation.isCurrent(ticket), enabled else { return }
+        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else {
+            // 刚点激活的应用可能还没切到前台：最多再等 0.4 秒
+            guard waits > 0 else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in self?.capture(ticket: ticket, pid: pid, at: point, retry: retry, waits: waits - 1) }
+            return
+        }
         let canEnable = retry && AXText.manual.shouldTry(pid: pid, chromiumLike: AXText.chromiumLike(pid: pid))
         let outcome = Capture.decide(pid: pid, focused: AXText.focused(pid: pid).map(AXToken.init), chain: downChain,
                                      down: downSelection, doubleClick: downClicks >= 2, canEnable: canEnable,
                                      readRange: { AXText.range($0.element) }, readText: { AXText.selectedText($0.element) },
                                      same: AXToken.same)
+        let touchedControl = Gesture.touchesControl(chain: downChain, focused: nil, same: AXToken.same)
+        if Gesture.textCursorRescues(outcome, textCursor: downTextCursor, touchedControl: touchedControl) { return offerCopy(pid: pid, at: point) }
         switch outcome {
         case .nothing: return
         case .unknown:

@@ -227,6 +227,23 @@ import Testing
     }
 }
 
+@Suite struct AnyAppGestureTests {
+    // #193：辅助功能只当加分项，不当门槛
+    @Test func shiftClickExtendsSelection() {
+        #expect(Gesture.qualifies(distance: 0, clickCount: 1, downPid: 5, upPid: 5, selfPid: 1, enabled: true, trusted: true, extend: true))
+        #expect(!Gesture.qualifies(distance: 0, clickCount: 1, downPid: 5, upPid: 5, selfPid: 1, enabled: true, trusted: true), "单击不算")
+        #expect(!Gesture.qualifies(distance: 0, clickCount: 1, downPid: 5, upPid: 5, selfPid: 1, enabled: true, trusted: false, extend: true), "没权限不算")
+    }
+    @Test func textCursorRescuesWhenAccessibilitySaysNothing() {
+        let nothing = Capture.Outcome<String>.nothing
+        #expect(Gesture.textCursorRescues(nothing, textCursor: true, touchedControl: false), "按下时是文字光标：辅助功能说没选中也浮出图标")
+        #expect(!Gesture.textCursorRescues(nothing, textCursor: false, touchedControl: false), "不是文字光标：照旧不浮出")
+        #expect(!Gesture.textCursorRescues(nothing, textCursor: true, touchedControl: true), "拖的是滚动条之类的控件：不浮出")
+        #expect(!Gesture.textCursorRescues(Capture.Outcome<String>.unknown, textCursor: true, touchedControl: false), "说不清的本来就走拷贝兜底")
+        #expect(!Gesture.textCursorRescues(Capture.Outcome<String>.enableAndRetry, textCursor: true, touchedControl: false), "要先打开辅助功能树再读")
+    }
+}
+
 @Suite struct CopyGrabTests {
     // #193：辅助功能读不到的应用，点了图标才发 ⌘C 取字，取完按所有权还原
     let image: [[String: Data]] = [["public.png": Data([1, 2, 3])]]

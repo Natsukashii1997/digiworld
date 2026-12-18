@@ -160,7 +160,10 @@ test('桌面外壳源码：没有第三方依赖，取字先用辅助功能、�
   assert.match(all, /kAXSelectedTextAttribute/);
   assert.match(all, /prepareForNewContents\(with: \.currentHostOnly\)/, '借用剪贴板的临时内容只在本机');
   assert.match(all, /event\.postToPid\(pid\)/, '⌘V 只发给原进程');
-  assert.match(all, /static func copy\(to pid: Int32\) \{ command\(8, to: pid\) \}/, '#193 ⌘C 只发给原进程');
+  assert.match(all, /guard NSWorkspace\.shared\.frontmostApplication\?\.processIdentifier == pid else \{ borrow\.cancelCopy\(ticket\); return \}\n\s*KeyPost\.copyToFrontmost\(\)/, '#193 发 ⌘C 前最后核对原应用仍在前台');
+  assert.match(all, /downPid = AXText\.pidUnderPointer\(downPoint, excluding: selfPid\)/, '#193 原应用按鼠标所在的窗口认');
+  assert.match(all, /Gesture\.textCursorRescues\(outcome, textCursor: downTextCursor/, '#193 辅助功能说没选中、按下时是文字光标也浮出图标');
+  assert.match(all, /extend: event\.modifierFlags\.contains\(\.shift\)/, '#193 Shift 点击扩展选区也算');
   assert.match(all, /case let \.copy\(pid\):[\s\S]*?frontmostApplication\?\.processIdentifier == pid[\s\S]*?result\.translateByCopy\(pid: pid, near: origin\)/, '点了图标、原应用仍在前台才拷贝');
   assert.match(all, /guard !Gesture\.windowMoved\(down: downWindow, up: AXText\.windowFrame\(pid: pid\)\) else \{ return \}/, '拖窗口不浮出图标');
   assert.match(all, /switch borrow\.beginCopy\(\)/, '拷贝取字经同一套剪贴板借用');

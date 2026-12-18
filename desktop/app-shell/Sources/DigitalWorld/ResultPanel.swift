@@ -136,7 +136,9 @@ final class ResultPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate,
         case .failure(.changedDuringBackup): return showMessage("剪贴板刚好有新内容，请再点一次。", near: point)
         case .failure: return showMessage("没取到选中的文字。", near: point)
         }
-        KeyPost.copy(to: pid)
+        // 发 ⌘C 前最后核对一次原应用还在前台：这一路送到前台应用
+        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { borrow.cancelCopy(ticket); return }
+        KeyPost.copyToFrontmost()
         waitCopy(ticket, near: point, deadline: ProcessInfo.processInfo.systemUptime + 0.8)
     }
 

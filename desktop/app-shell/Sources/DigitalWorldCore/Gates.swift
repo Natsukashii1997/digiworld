@@ -13,9 +13,10 @@ public final class Generation {
 
 /// 鼠标抬起时要不要去取字：开着、有权限、拖过或双击、按下与抬起时前台是同一个别的应用。
 public enum Gesture {
+    /// extend：按住 Shift 点一下扩展选区，也算选字。
     public static func qualifies(distance: Double, clickCount: Int, downPid: Int32?, upPid: Int32?, selfPid: Int32,
-                                 enabled: Bool, trusted: Bool) -> Bool {
-        guard enabled, trusted, distance > 6 || clickCount >= 2 else { return false }
+                                 enabled: Bool, trusted: Bool, extend: Bool = false) -> Bool {
+        guard enabled, trusted, distance > 6 || clickCount >= 2 || extend else { return false }
         guard let downPid, let upPid, downPid == upPid, upPid != selfPid else { return false }
         return true
     }
@@ -41,6 +42,13 @@ public enum Gesture {
     public static func windowMoved(down: CGRect?, up: CGRect?) -> Bool {
         guard let down, let up else { return false }
         return down != up
+    }
+
+    /// 辅助功能明确说没有新选中时，按下那一刻鼠标是文字光标（I 形）就仍浮出图标、点了才拷贝：
+    /// 辅助功能报得不准的应用（网页正文、自绘文字）照样能划词。拖的是控件不算。
+    public static func textCursorRescues<T>(_ outcome: Capture.Outcome<T>, textCursor: Bool, touchedControl: Bool) -> Bool {
+        guard case .nothing = outcome else { return false }
+        return textCursor && !touchedControl
     }
 
     /// 从按下处往上找到焦点元素之前，不能先碰到滚动条之类的控件。
