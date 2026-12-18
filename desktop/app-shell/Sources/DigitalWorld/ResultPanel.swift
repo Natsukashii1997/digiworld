@@ -1,7 +1,9 @@
 // 结果小窗：不抢焦点的浮窗，里面加载数码世界自己的网页（#/translate），翻译在原生这边做完再交给网页显示。
 // 每次翻译一个请求编号，贯穿翻译、页面消息、复制和替换；关小窗或开始下一次就作废。
-// 替换：先核对原进程、原输入框、原选区都没变，再优先用辅助功能直接写回；写不了才借剪贴板（只在本机、核对所有权后还原），⌘V 只发给原进程。
-// 页面加载失败、页面进程被杀、迟迟不就绪都会重载（开机自启时服务可能比外壳晚起来）。
+// 替换：先核对原进程、原输入框、原选区（位置和文字）都没变，再优先用辅助功能直接写回并在原位置核对；
+// 只有明确没写进去、且原选区再核对一遍仍一致，才借剪贴板（只在本机、核对所有权）粘贴，⌘V 只发给原进程，
+// 等到输入框有反应才还原剪贴板；结果说不清时不补写。
+// 页面加载失败、页面进程被杀、迟迟不就绪都会重载（开机自启时服务可能比外壳晚起来）；每次加载有导航编号，旧的失败和重试不算。
 import AppKit
 import DigitalWorldCore
 import WebKit
@@ -15,6 +17,8 @@ final class ResultPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate,
     private let loader: PanelLoader
     private let borrow = ClipboardBorrow(board: SystemClipboard())
     private var retry: Timer?
+    private var watchdog: Timer?
+    private var navigation: WKNavigation?
 
     init(home: URL) {
         self.home = home
@@ -73,11 +77,18 @@ final class ResultPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate,
     }
 
     private func load() {
-        loader.startLoad(now: ProcessInfo.processInfo.systemUptime)
+        retry?.invalidate(); retry = nil // 主动加载就撤销旧的重试
+        let n = loader.startLoad(now: ProcessInfo.processInfo.systemUptime)
         updateNotice()
         var url = URLComponents(url: home, resolvingAgainstBaseURL: false)!
         url.fragment = "/translate"
-        web.load(URLRequest(url: url.url!))
+        navigation = web.load(URLRequest(url: url.url!))
+        // 这次加载自己的超时：到点还没就绪就当失败处理
+        watchdog?.invalidate()
+        watchdog = Timer.scheduledTimer(withTimeInterval: loader.timeout + 0.1, repeats: false) { [weak self] _ in
+            guard let self, self.loader.timedOut(navigation: n, now: ProcessInfo.processInfo.systemUptime) else { return }
+            self.loadFailed(navigation: n)
+        }
     }
 
     /// replaceTarget 为 nil（网页正文、只读框、核对用的 --try-translate）就不给「替换」。
@@ -125,6 +136,8 @@ final class ResultPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate,
         switch action {
         case "ready":
             backoff = 5
+            retry?.invalidate(); retry = nil
+            watchdog?.invalidate(); watchdog = nil
             if let script = loader.ready(currentId: book.current?.id) { web.evaluateJavaScript(script) }
             updateNotice()
         case "height":
@@ -138,20 +151,72 @@ final class ResultPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate,
             guard let request = book.takeReplaceable(id: id), let target = request.context, let result = request.result else { return }
             replace(target, with: result, source: request.source)
         case "close":
-            hide()
+            // 只认当前请求的关闭（旧页面的消息不关新窗）
+            if book.current == nil || book.isCurrent(id) { hide() }
         default: break
         }
     }
 
     private func replace(_ target: Snapshot, with result: String, source: String) {
+        if let reason = recheck(target) { return fail(source, reason) }
+        panel.orderOut(nil)
+        guard result != source else { return } // 译文和原文一样：不用写
+        switch AXText.writeSelected(target, source: source, result: result) {
+        case .written, .changedUnconfirmed:
+            return
+        case .noVisibleChange:
+            // 写入调用报成功但看不到变化：稍等再核对一次，仍看不到就提示，不补写（免得写两遍）
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+                guard AXText.check(target, source: source, result: result, setSucceeded: true) == .noVisibleChange else { return }
+                self?.fail(source, "没确认替换结果，没有再补写，请看一下输入框。")
+            }
+        case .notWritten:
+            pasteFallback(target, result: result, source: source)
+        }
+    }
+
+    /// 替换前核对：前台仍是原应用、焦点仍是原输入框、选区位置和文字都没变、还能写。
+    private func recheck(_ target: Snapshot) -> String? {
         let verdict = ReplaceCheck.verify(saved: target, frontmostPid: NSWorkspace.shared.frontmostApplication?.processIdentifier,
                                           now: AXText.snapshot(pid: target.pid), same: AXToken.same)
-        if case let .refused(reason) = verdict { return fail(source, reason) }
-        panel.orderOut(nil)
-        if AXText.writeSelected(target.element.element, result) { return }
-        guard let ticket = borrow.begin(result) else { return fail(source, "上一次替换还没完成，稍后再试。") }
+        if case let .refused(reason) = verdict { return reason }
+        return AXText.editable(target.element.element) ? nil : "这个输入框现在不能写，没替换。"
+    }
+
+    /// 直接写回明确没写进去：原选区再核对一遍，借剪贴板粘贴，等输入框有反应才还原。
+    private func pasteFallback(_ target: Snapshot, result: String, source: String) {
+        if let reason = recheck(target) { return fail(source, reason) }
+        let ticket: ClipboardBorrow.Ticket
+        switch borrow.begin(result) {
+        case let .success(t): ticket = t
+        case .failure(.busy): return fail(source, "上一次替换还没完成，稍后再试。")
+        case .failure(.unreadable): return fail(source, "剪贴板里的内容读不全，为免弄丢它，没替换。")
+        case .failure(.writeFailed): return fail(source, "没能把译文放进剪贴板，没替换。")
+        }
         KeyPost.paste(to: target.pid)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.borrow.end(ticket) }
+        watchPaste(target, ticket: ticket, source: source, result: result, started: ProcessInfo.processInfo.systemUptime, warned: false)
+    }
+
+    /// 等输入框处理粘贴：选区或文字变了才算处理了，这时才还原剪贴板。5 秒没反应先提示；60 秒仍没反应就不还原（免得它晚些把旧内容粘进去）。
+    private func watchPaste(_ target: Snapshot, ticket: ClipboardBorrow.Ticket, source: String, result: String, started: Double, warned: Bool) {
+        let outcome = AXText.check(target, source: source, result: result, setSucceeded: true)
+        let waited = ProcessInfo.processInfo.systemUptime - started
+        if outcome != .noVisibleChange {
+            if borrow.end(ticket) == .restoreFailed { fail(source, "已替换，但原来的剪贴板内容没能还原。") }
+            return
+        }
+        if waited >= 60 {
+            borrow.abandon(ticket)
+            return fail(source, "输入框一直没接收译文，没替换；剪贴板里留着译文，原来的内容没还原。")
+        }
+        var warnedNow = warned
+        if waited >= 5, !warned {
+            warnedNow = true
+            fail(source, "输入框还没接收译文，正在等它；接收后再还原剪贴板。")
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + (waited < 5 ? 0.1 : 0.5)) { [weak self] in
+            self?.watchPaste(target, ticket: ticket, source: source, result: result, started: started, warned: warnedNow)
+        }
     }
 
     private func fail(_ source: String, _ message: String) {
@@ -171,18 +236,30 @@ final class ResultPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate,
         panel.setFrame(frame, display: true)
     }
 
-    // 页面加载失败：显示原生提示，5 秒后重试（服务起来前会一直重试，间隔不超过 1 分钟）
-    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { loadFailed() }
-    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { loadFailed() }
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { loadFailed(after: 0) }
+    // 页面加载失败：显示原生提示，5 秒后重试（服务起来前会一直重试，间隔不超过 1 分钟）；只认当前这次导航
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        if navigation === self.navigation { loadFailed(navigation: loader.navigation) }
+    }
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        if navigation === self.navigation { loadFailed(navigation: loader.navigation) }
+    }
+    // 页面进程被杀：立即重载，当前请求的内容就绪后补发
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        loader.terminated()
+        load()
+    }
 
     private var backoff: TimeInterval = 5
-    private func loadFailed(after delay: TimeInterval? = nil) {
-        loader.failed()
+    private func loadFailed(navigation n: Int) {
+        guard loader.failed(navigation: n) else { return }
+        watchdog?.invalidate(); watchdog = nil
         updateNotice()
         retry?.invalidate()
-        let wait = delay ?? backoff
+        let wait = backoff
         backoff = min(backoff * 2, 60)
-        retry = Timer.scheduledTimer(withTimeInterval: wait, repeats: false) { [weak self] _ in self?.load() }
+        retry = Timer.scheduledTimer(withTimeInterval: wait, repeats: false) { [weak self] _ in
+            guard let self, self.loader.shouldRetry(navigation: n) else { return }
+            self.load()
+        }
     }
 }

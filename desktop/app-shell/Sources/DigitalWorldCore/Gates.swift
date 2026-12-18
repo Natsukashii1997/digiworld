@@ -21,7 +21,58 @@ public enum Gesture {
 
     /// 鼠标按下处的元素（自己及上溯的父元素）里要有当前焦点元素：防止拖窗口、拖滚动条时把旧选区当成新选中。
     public static func pointerInside<T>(chain: [T], focused: T, same: (T, T) -> Bool) -> Bool {
-        chain.contains { same($0, focused) }
+        reaches(chain: chain.map { ($0, nil) }, focused: focused, same: same)
+    }
+
+    /// 按下处这些角色的元素是在拖控件，不是选字；焦点元素（如网页 AXWebArea）里面的滚动条也算。
+    public static let controlRoles: Set<String> = ["AXScrollBar", "AXValueIndicator", "AXSplitter", "AXSlider", "AXIncrementor"]
+
+    /// 从按下处往上找到焦点元素之前，不能先碰到滚动条之类的控件。
+    public static func reaches<T>(chain: [(token: T, role: String?)], focused: T, same: (T, T) -> Bool) -> Bool {
+        for link in chain {
+            if same(link.token, focused) { return true }
+            if let role = link.role, controlRoles.contains(role) { return false }
+        }
+        return false
+    }
+}
+
+/// Chromium / Electron 系应用（Chrome、飞书等）的辅助功能树要手动打开：只对这类应用、设置成功才记下、失败最多试 3 次。
+public final class ManualAccessibilityBook {
+    public let maxAttempts: Int
+    private var enabled = Set<Int32>()
+    private var attempts: [Int32: Int] = [:]
+    public init(maxAttempts: Int = 3) { self.maxAttempts = maxAttempts }
+    public func shouldTry(pid: Int32, chromiumLike: Bool) -> Bool {
+        chromiumLike && !enabled.contains(pid) && attempts[pid, default: 0] < maxAttempts
+    }
+    public func record(pid: Int32, success: Bool) {
+        attempts[pid, default: 0] += 1
+        if success { enabled.insert(pid) }
+    }
+}
+
+/// 取字：先核对手势落点和焦点元素的关系，再读选中文字；没读到且能打开辅助功能树时，打开后按原按下坐标重新命中再读。
+public enum Capture {
+    public enum Outcome<T> {
+        case found(SelectionSnapshot<T>)
+        case enableAndRetry
+        case nothing
+    }
+    /// - down: 按下鼠标那一刻焦点元素及其选区位置（只读位置，不读文字），用来认出没变的旧选区。
+    public static func decide<T>(pid: Int32, focused: T?, chain: [(token: T, role: String?)], down: (element: T, range: NSRange)?,
+                                 canEnable: Bool, readRange: (T) -> NSRange?, readText: (T) -> String?,
+                                 same: (T, T) -> Bool) -> Outcome<T> {
+        guard let focused, Gesture.reaches(chain: chain, focused: focused, same: same) else {
+            return canEnable ? .enableAndRetry : .nothing
+        }
+        let range = readRange(focused)
+        if let down, let range, same(down.element, focused), down.range == range { return .nothing } // 选区没变：拖的是别的东西
+        guard let text = readText(focused), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return canEnable ? .enableAndRetry : .nothing
+        }
+        guard text.count <= 5000 else { return .nothing }
+        return .found(SelectionSnapshot(pid: pid, element: focused, range: range, text: text))
     }
 }
 
@@ -36,6 +87,24 @@ public struct SelectionSnapshot<Token> {
     }
 }
 
+/// 写回结果：只有「明确没写」才允许改走剪贴板；结果说不清时不补写，免得写两遍。
+public enum WriteOutcome: Equatable {
+    case written          // 原位置读回的正是译文
+    case changedUnconfirmed // 选区变了，但读不回原位置那一段
+    case notWritten       // 写入调用失败，选区和文字都没动
+    case noVisibleChange  // 写入调用报成功，选区和文字都没动（可能应用慢，也可能没接收）
+}
+
+public enum WriteCheck {
+    /// - textAtTarget: 写入后从原选区起点读回、长度等于译文的那一段（只读这一小段，不读整个输入框）。
+    public static func classify(setSucceeded: Bool, saved: NSRange, source: String, result: String,
+                                nowRange: NSRange?, nowSelected: String?, textAtTarget: String?) -> WriteOutcome {
+        let changed = nowRange != saved || nowSelected != source
+        if !changed { return setSucceeded ? .noVisibleChange : .notWritten }
+        return textAtTarget == result ? .written : .changedUnconfirmed
+    }
+}
+
 public enum ReplaceVerdict: Equatable {
     case ok
     case refused(String)
@@ -47,7 +116,9 @@ public enum ReplaceCheck {
         guard frontmostPid == saved.pid else { return .refused("已经切到别的应用，没替换。") }
         guard let now, now.pid == saved.pid else { return .refused("找不到原来的输入框，没替换。") }
         guard same(now.element, saved.element) else { return .refused("光标已经不在原来的输入框，没替换。") }
-        if let a = saved.range, let b = now.range, a != b { return .refused("选中的文字变了，没替换。") }
+        // 选区位置两次都要读得到且一致：同一输入框里两处相同文字，只凭文字分不出来
+        guard let a = saved.range, let b = now.range else { return .refused("读不到选区位置，没替换。") }
+        guard a == b else { return .refused("选中的文字变了，没替换。") }
         guard now.text == saved.text else { return .refused("选中的文字变了，没替换。") }
         return .ok
     }
@@ -89,28 +160,49 @@ public final class RequestBook<Context> {
     }
 }
 
-/// 结果小窗的页面：加载失败、页面进程被杀、迟迟不就绪都要重载；就绪后只重放当前请求的最新一条。
+/// 结果小窗的页面：每次加载一个导航编号，旧导航的失败、旧的重试定时器、旧的超时都不算；
+/// 当前请求最新一条显示内容一直留着，页面重载（含页面进程被杀）就绪后再补发，直到关小窗或换下一次。
 public final class PanelLoader {
     public enum State: Equatable { case loading(since: Double), ready, failed }
     public private(set) var state: State
+    public private(set) var navigation = 0
     public private(set) var latest: (id: Int, payload: String)?
     public let timeout: Double
     public init(now: Double, timeout: Double = 5) { state = .loading(since: now); self.timeout = timeout }
 
-    public func startLoad(now: Double) { state = .loading(since: now) }
-    public func failed() { state = .failed }
-    /// 页面报就绪：返回要补发的那一条（只在它还属于当前请求时）。
+    /// 开始一次加载，返回它的导航编号。
+    @discardableResult public func startLoad(now: Double) -> Int {
+        navigation += 1
+        state = .loading(since: now)
+        return navigation
+    }
+    /// 加载失败：只认当前导航，旧导航的失败返回 false 并忽略。
+    @discardableResult public func failed(navigation n: Int) -> Bool {
+        guard n == navigation, state != .ready else { return false }
+        state = .failed
+        return true
+    }
+    /// 当前导航失败（老写法）。
+    public func failed() { failed(navigation: navigation) }
+    /// 页面进程被杀：当前页面没了，不管是否就绪都要重载。
+    public func terminated() { state = .failed }
+    /// 重试定时器到点：只有它还是当前导航、而且仍是失败状态才重载。
+    public func shouldRetry(navigation n: Int) -> Bool { n == navigation && state == .failed }
+    /// 超时检查到点：当前导航还在加载且超过时限，算失败。
+    public func timedOut(navigation n: Int, now: Double) -> Bool {
+        guard n == navigation, case let .loading(since) = state else { return false }
+        return now - since >= timeout
+    }
+    /// 页面报就绪：返回要补发的那一条（只在它还属于当前请求时）；内容保留，页面再重载还能补发。
     public func ready(currentId: Int?) -> String? {
         state = .ready
-        defer { latest = nil }
         guard let latest, latest.id == currentId else { return nil }
         return latest.payload
     }
-    /// 送一条：就绪就直接发（返回 true），否则记下最新一条等就绪后补发。
+    /// 送一条：都记成最新一条；就绪就直接发（返回 true），否则等就绪后补发。
     public func deliver(id: Int, payload: String) -> Bool {
-        if state == .ready { return true }
         latest = (id, payload)
-        return false
+        return state == .ready
     }
     public func forget() { latest = nil }
     /// 弹出小窗时要不要立刻重载。

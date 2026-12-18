@@ -41,9 +41,10 @@ export const plutilBundleId = plutilReader();
 // 一处的结论："ours" 本外壳；"absent" 确定没有；"foreign" 同名别的应用；"unsure" 有包但认不出身份或读不了。
 export async function inspectApp(app, readId = plutilBundleId) {
   try { await stat(app); } catch (error) { return missing(error) ? "absent" : "unsure"; }
-  const id = await readId(join(app, "Contents/Info.plist"));
-  if (!id) return "unsure";
-  return id === BUNDLE_ID ? "ours" : "foreign";
+  const id = (await readId(join(app, "Contents/Info.plist")))?.trim();
+  // Bundle ID 只许字母、数字、点和连字符；不合法或空白都认不出。按 Apple 规定比较时不分大小写。
+  if (!id || !/^[A-Za-z0-9.-]+$/.test(id)) return "unsure";
+  return id.toLowerCase() === BUNDLE_ID.toLowerCase() ? "ours" : "foreign";
 }
 
 // true：任一处是本外壳；false：两处都确定不是；null：没配置，或有一处认不出、读不了。

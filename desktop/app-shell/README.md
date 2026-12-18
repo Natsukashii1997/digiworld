@@ -8,8 +8,8 @@
 
 - 常驻：关掉窗口不退出，菜单栏留图标（打开数码世界、划词翻译开关、授权辅助功能、开机自动打开、退出）。装在「应用程序」或「个人应用程序」里的正式版第一次启动登记开机自启、弹辅助功能授权；`work/app-shell` 里的试装副本不碰这两项。
 - 划词：别的应用里拖选或双击选中后，鼠标旁浮出小图标，点了才翻译（`Selection.swift`）。取字只用辅助功能读选中文字，不经剪贴板（`AXText.swift`）；Chrome、飞书这类 Chromium 应用第一次读不到时先打开它的辅助功能树再读一次。
-- 替换（`ResultPanel.swift`）：先核对原进程、原输入框、原选区都没变；优先经辅助功能直接写回；写不了才借剪贴板（只在本机），⌘V 只发给原进程，剪贴板没被别人改过才还原，原本为空就清空。
-- 判定逻辑（翻译方向、取字批次、请求编号、替换核对、剪贴板借用、小窗重载）在 `Sources/DigitalWorldCore`，`xcrun swift test --package-path desktop/app-shell` 跑单测（本机 Command Line Tools 只带 swift-testing）；`tests/app-shell-core.test.mjs` 在 macOS 上顺带跑它。
+- 替换（`ResultPanel.swift`）：先核对原进程、原输入框、原选区（位置和文字，位置读不到就不给替换）都没变；优先经辅助功能直接写回，并只读原位置那一小段核对结果；只有明确没写进去、原选区再核对一遍仍一致，才借剪贴板（只在本机），⌘V 只发给原进程，等输入框有反应、剪贴板没被别人改过才还原，原本为空就清空；结果说不清时不补写。
+- 判定逻辑（翻译方向、取字顺序与批次、辅助功能树、请求编号、替换核对、写回结果、剪贴板借用、小窗重载）在 `Sources/DigitalWorldCore`，`xcrun swift test --package-path desktop/app-shell` 跑单测（本机 Command Line Tools 只带 swift-testing）；`tests/app-shell-core.test.mjs` 在 macOS 上顺带跑它。
 - 翻译：只用 Apple 翻译（`Translator.swift`，macOS 26+，本机完成，要先在系统设置下载中文、英文语言包）。中文译成英文，其他语言译成中文。
 - 结果小窗：不抢焦点的浮窗加载本站 `#/translate`（`src/TranslatePopup.jsx`），按钮经 `dwTranslate` 消息交回外壳；只在选中时光标在输入框里才给「替换」。
 - `#selection` 页经 `dwNative` 消息读状态（权限、语言包、开机自启）。

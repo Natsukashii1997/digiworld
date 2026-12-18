@@ -20,3 +20,6 @@ docs/agents/handoffs/evidence-*/
 
 # 本机发布、采用与临时验证目录（约19G，从未入库）
 work/
+
+# SwiftPM 默认构建目录：手动构建和测试一律用 --scratch-path work/app-shell/…，万一落在包目录里也不入库
+.build/

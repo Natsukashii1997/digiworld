@@ -153,6 +153,11 @@ test('桌面外壳源码：没有第三方依赖，取字只用辅助功能、�
   assert.match(all, /book\.takeReplaceable\(id: id\)/, '替换按请求编号取，取出即作废');
   assert.match(all, /generation\.isCurrent\(ticket\)/, '异步取字回来先核对批次');
   assert.match(all, /webViewWebContentProcessDidTerminate/, '小窗页面进程被杀后重载');
+  assert.match(all, /AXText\.manual\.shouldTry\(pid: pid, chromiumLike: AXText\.chromiumLike\(pid: pid\)\)/, '只对 Chromium / Electron 系应用打开辅助功能树');
+  assert.match(all, /kAXStringForRangeParameterizedAttribute/, '替换后只读原位置那一小段核对');
+  assert.doesNotMatch(all, /value\([^)]*kAXValueAttribute\)/, '不读整个输入框的值');
+  assert.match(all, /case \.notWritten:\s*pasteFallback/, '只有明确没写进去才改走剪贴板');
+  assert.match(all, /loader\.shouldRetry\(navigation: n\)/, '旧的重试定时器不重载');
   assert.match(all, /url\.fragment = "\/translate"/);
   assert.match(all, /replaceTarget: nil, near: NSPoint\(x: 200, y: 700\)/, '--try-translate 没有真实选区，不给替换');
   assert.match(all, /applicationShouldTerminateAfterLastWindowClosed\(_ app: NSApplication\) -> Bool \{ false \}/);
@@ -282,6 +287,22 @@ test('桌面应用探测：按 Bundle ID 认身份；空包、残留目录认不
   finally { await fs.chmod(locked, 0o755); }
 });
 
+test('桌面应用身份：Bundle ID 去掉首尾空白、按 Apple 规定不分大小写比较；空白或含非法字符的认不出', async t => {
+  const { inspectApp } = await import('../server/desktop-app.mjs');
+  const dir = await fs.mkdtemp(join(tmpdir(), 'bundle-id-case-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const app = join(dir, '数码世界.app');
+  await fs.mkdir(join(app, 'Contents'), { recursive: true });
+  const as = id => inspectApp(app, async () => id);
+  assert.equal(await as('cn.personal-ai-workbench.app'), 'ours');
+  assert.equal(await as('CN.Personal-AI-Workbench.APP'), 'ours', '大小写不同也是同一个');
+  assert.equal(await as('  cn.personal-ai-workbench.app\n'), 'ours', '首尾空白去掉');
+  assert.equal(await as('   '), 'unsure', '全是空白：认不出');
+  assert.equal(await as('cn.personal ai/workbench'), 'unsure', '含非法字符：认不出');
+  assert.equal(await as('com.apple.Safari'), 'foreign');
+  assert.equal(await as(null), 'unsure');
+});
+
 test('HTTP 接线：正式入口配 desktopApp 时，AI 接入里划词一项按探测如实报已安装', async t => {
   const directory = await fs.realpath(await fs.mkdtemp(join(tmpdir(), 'selection-http-wired-')));
   const home = join(directory, 'home');
@@ -331,7 +352,7 @@ test('AI 接入三处一致：清单、AGENTS.md、设置抽屉都写明执行�
   const row = agents.split('\n').find(line => line.startsWith('| AI 划词助手'));
   const panel = renderToStaticMarkup(React.createElement(AiAccessPanel, { ai, onRetry() {}, onOpen() {} }));
   // 切换位置（菜单栏图标、#selection 页）、系统要求、替换怎么写回，三处都要写到
-  for (const fact of ['Apple 翻译（macOS 自带，本机）', '不调用在线 AI', '辅助功能', '不经剪贴板', '只在本机', '不保存文字和译文',
+  for (const fact of ['Apple 翻译（macOS 自带，本机）', '不调用在线 AI', '辅助功能', '不读整个输入框', '不经剪贴板', '只在本机', '不保存文字和译文',
     '菜单栏图标、#selection 页', 'macOS 26', '直接写回', '剪贴板没被别人改过才还原']) {
     assert.ok(Object.values(feature).join(' ').includes(fact), `清单缺 ${fact}`);
     assert.ok(row.includes(fact), `AGENTS.md 缺 ${fact}`);
