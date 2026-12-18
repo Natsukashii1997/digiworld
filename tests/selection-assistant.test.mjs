@@ -186,6 +186,11 @@ test('桌面应用身份按 plist 根字典的顶层字段认：注释、嵌套�
   assert.equal(topLevelString(`<array/><plist version="1.0"><dict>${ID}</dict></plist>`, 'CFBundleIdentifier'), null, 'plist 前多出元素的不算');
   assert.equal(topLevelString(`<plist version="1.0"><dict>${ID}</dict></plist><`, 'CFBundleIdentifier'), null, '末尾残缺「<」的不算');
   assert.equal(topLevelString(`<plist version="1.0"><dict/></plist>`, 'CFBundleIdentifier'), null, '空根字典没有身份');
+  assert.equal(topLevelString(wrap(`${ID}<key>Other</key>`), 'CFBundleIdentifier'), null, '末尾缺值的 key 不算');
+  assert.equal(topLevelString(wrap(`<key>A</key>${ID}`), 'CFBundleIdentifier'), null, 'key 后面又跟 key 不算');
+  assert.equal(topLevelString(wrap(`${ID}<string>多出来的值</string>`), 'CFBundleIdentifier'), null, '连着两个值不算');
+  assert.equal(topLevelString(wrap(`${ID}<true/>`), 'CFBundleIdentifier'), null, '没有 key 的空元素值不算');
+  assert.equal(topLevelString(wrap(`<key>Types</key><array><dict><key>A</key><string>b</string></dict></array>${ID}`), 'CFBundleIdentifier'), 'cn.personal-ai-workbench.app', '值是嵌套容器时照常往下读');
 });
 
 test('设置页「AI 接入」一行：数码世界不调用在线 AI；桌面应用装了写明 Apple 翻译（本机），没装、核实不了分别如实标', async () => {

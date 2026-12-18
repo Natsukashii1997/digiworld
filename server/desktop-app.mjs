@@ -40,7 +40,7 @@ export function topLevelString(xml, key) {
   const body = xml.replace(/<!--[\s\S]*?-->/g, "").replace(/<\?[\s\S]*?\?>/g, "").replace(/<!DOCTYPE[^>]*>/gi, "");
   const tokens = [...body.matchAll(/<(\/?)([A-Za-z]+)(?:\s[^>]*?)?(\/?)>|([^<]+)|(<)/g)];
   const stack = [];          // 打开着的元素名
-  let rootDone = false, plistClosed = false, pendingKey = null, found = null, value = null;
+  let rootDone = false, plistClosed = false, pendingKey = null, found = null, value = null, expectKey = true; // 根字典须 key、值严格交替
   for (const [, slash, name, selfClose, text, stray] of tokens) {
     if (stray) return null;                    // 不成标签的「<」：文件不完整
     if (text !== undefined) { if (value && stack.length === value.depth) value.text += text; else if (text.trim() && stack.length < 2) return null; continue; }
@@ -55,19 +55,24 @@ export function topLevelString(xml, key) {
     }
     if (selfClose) {
       if (stack.length <= 1) return null;      // plist 外或根位置上的空元素（如 <array/>）
-      if (stack.length === 2) pendingKey = null; // <true/> 之类的值
+      if (stack.length === 2) {                // <true/> 之类的值
+        if (expectKey || name === "key") return null;
+        pendingKey = null; expectKey = true;
+      }
       continue;
     }
     if (stack.at(-1) !== name) return null;   // 标签不配对
     stack.pop();
     if (stack.length === 2 && value) {
+      if ((name === "key") !== expectKey) return null; // 缺值的 key、连着两个值都不算
+      expectKey = name !== "key";
       if (name === "key") pendingKey = value.nested ? null : value.text;
       else {
         if (pendingKey === key && name === "string" && !value.nested && found === null) found = value.text;
         pendingKey = null;
       }
       value = null;
-    } else if (stack.length === 1 && name === "dict") rootDone = true;
+    } else if (stack.length === 1 && name === "dict") { if (!expectKey) return null; rootDone = true; }
     else if (stack.length === 0 && name === "plist") plistClosed = true;
   }
   return plistClosed && rootDone ? found : null;
