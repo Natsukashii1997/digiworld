@@ -178,14 +178,14 @@ final class SystemClipboard: Clipboard {
         let ok = board.setString(text, forType: .string) && board.string(forType: .string) == text
         return (count, ok)
     }
-    func restore(_ items: [[String: Data]]) -> Bool {
+    func restore(_ items: [[String: Data]]) -> (count: Int, ok: Bool) {
         let count = board.prepareForNewContents(with: .currentHostOnly)
         let ok = board.writeObjects(items.map { dict in
             let item = NSPasteboardItem()
             for (type, data) in dict { item.setData(data, forType: NSPasteboard.PasteboardType(type)) }
             return item
         })
-        return ok && board.changeCount == count && snapshot() == items
+        return (count, ok && board.changeCount == count && snapshot() == items)
     }
     func clear() { board.clearContents() }
 }

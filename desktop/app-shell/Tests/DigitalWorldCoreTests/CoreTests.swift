@@ -206,6 +206,79 @@ import Testing
     }
 }
 
+@Suite struct PasteGateTests {
+    // 第 5 轮 P1-02 ①：借剪贴板前「OK?」分得清，备份期间相邻的「?」被改成「!」，原选区不变；发 ⌘V 前必须再核一次
+    @Test func neighbourChangeDuringBackupAbortsPaste() {
+        var document = "OK? 好的"
+        let saved = NSRange(location: 0, length: 2), result = "OK!"
+        func before() -> String? { // 原位置起、最多译文长度、到文末为止
+            let ns = document as NSString
+            return ns.substring(with: NSRange(location: saved.location, length: min((result as NSString).length, ns.length - saved.location)))
+        }
+        #expect(PasteCheck.distinguishable(result: result, textBefore: before()), "借之前分得清")
+        document = "OK! 好的" // 备份期间别处改了相邻文字，原选区「OK」不变
+        let reason = PasteGate.abortReason(target: { nil }, distinguishable: { PasteCheck.distinguishable(result: result, textBefore: before()) }, owned: { true })
+        #expect(reason?.contains("没法确认粘贴结果") == true, "不再分得清：中止，不发 ⌘V")
+    }
+    @Test func gateOrder() {
+        #expect(PasteGate.abortReason(target: { "焦点变了" }, distinguishable: { true }, owned: { true }) == "焦点变了")
+        #expect(PasteGate.abortReason(target: { nil }, distinguishable: { true }, owned: { false })?.contains("新内容") == true)
+        #expect(PasteGate.abortReason(target: { nil }, distinguishable: { true }, owned: { true }) == nil)
+    }
+}
+
+@Suite struct PendingClipboardTests {
+    let image: [[String: Data]] = [["public.png": Data([1, 2, 3])]]
+    func failedHold() throws -> (FakeBoard, PendingClipboard) {
+        let board = FakeBoard(image)
+        let held = PendingClipboard(borrow: ClipboardBorrow(board: board))
+        held.hold(try held.borrow.begin("Tonight").get())
+        return (board, held)
+    }
+    @Test func menuRestoreFailureCanBeRetried() throws {
+        let (board, held) = try failedHold()
+        board.restoreFails = true
+        #expect(held.restore() == .restoreFailed)
+        #expect(held.isPending && held.restoreFailed, "菜单还原失败：原内容仍留着，菜单显示重试")
+        board.restoreFails = false
+        #expect(held.restore() == .restored)
+        #expect(!held.isPending)
+        #expect(board.items == image)
+    }
+    @Test func quitRestoreFailureAsksAgain() throws {
+        let (board, held) = try failedHold()
+        board.restoreFails = true
+        var asked: [Bool] = []
+        // 第一次选还原（失败）→ 再问，这次是失败后的问法；选取消 → 不退出，原内容仍留着
+        let quit = held.settleBeforeQuit { failed in asked.append(failed); return asked.count == 1 ? .restore : .cancel }
+        #expect(!quit)
+        #expect(asked == [false, true])
+        #expect(held.isPending)
+        // 再退出：重试还原成功 → 能退出
+        board.restoreFails = false
+        #expect(held.settleBeforeQuit { _ in .restore })
+        #expect(board.items == image)
+    }
+    @Test func quitCanExplicitlyGiveUp() throws {
+        let (board, held) = try failedHold()
+        board.restoreFails = true
+        held.restore()
+        #expect(held.settleBeforeQuit { failed in failed ? .keep : .restore }, "失败后明确放弃才退出")
+        #expect(!held.isPending && !held.borrow.busy)
+    }
+    @Test func userCopyAfterFailureIsKept() throws {
+        let (board, held) = try failedHold()
+        board.restoreFails = true
+        held.restore()
+        board.userCopies("失败后用户复制的")
+        #expect(!held.isPending, "剪贴板归用户的新内容：了结")
+        #expect(!held.borrow.busy)
+        #expect(held.restore() == nil)
+        #expect(board.items == [["public.utf8-plain-text": Data("失败后用户复制的".utf8)]], "新内容不被覆盖")
+        #expect(held.settleBeforeQuit { _ in .restore }, "退出时不再问")
+    }
+}
+
 @Suite struct PasteWaitTests {
     @Test func endsOnlyOnEvidenceOrUserChoice() {
         #expect(PasteWait.step(owned: false, appAlive: true, elementAlive: true, confirmed: { false }) == .letGo, "用户复制了新内容")
@@ -433,10 +506,10 @@ final class FakeBoard: Clipboard {
         items = [["public.utf8-plain-text": Data(text.utf8)]]
         return (count, true)
     }
-    func restore(_ items: [[String: Data]]) -> Bool {
+    func restore(_ items: [[String: Data]]) -> (count: Int, ok: Bool) {
         changeCount += 1; localOnly = true
-        if restoreFails { self.items = []; return false }
-        self.items = items; return true
+        if restoreFails { self.items = []; return (changeCount, false) } // 已清空、写入失败（prepareForNewContents 之后 writeObjects 失败）
+        self.items = items; return (changeCount, true)
     }
     func clear() { items = []; localOnly = false; changeCount += 1 }
     func userCopies(_ text: String) { items = [["public.utf8-plain-text": Data(text.utf8)]]; localOnly = false; changeCount += 1 }
@@ -496,12 +569,19 @@ final class FakeBoard: Clipboard {
         #expect(borrow.begin("Tonight") == .failure(.writeFailed))
         #expect(board.items == [["public.utf8-plain-text": Data("别的应用的内容".utf8)]], "别人的内容保留")
     }
-    @Test func restoreFailureIsReported() throws {
+    @Test func restoreFailureKeepsBackupForRetry() throws {
+        // 第 5 轮 P1-02 ②：还原失败不丢备份，借用不结束；所有权改认还原时的计数，重试能成功
         let board = FakeBoard(image)
         let borrow = ClipboardBorrow(board: board)
         let t = try borrow.begin("Tonight").get()
         board.restoreFails = true
         #expect(borrow.end(t) == .restoreFailed)
+        #expect(borrow.busy, "借用没结束")
+        #expect(borrow.stillOwned(t), "还原清空后剪贴板仍归这次借用")
+        board.restoreFails = false
+        #expect(borrow.end(t) == .restored)
+        #expect(board.items == image)
+        #expect(!borrow.busy)
     }
     @Test func copyDuringBackupIsNotCleared() {
         // 第 3 轮 P1-02：备份期间用户复制了新内容，不能接着清空剪贴板
@@ -510,9 +590,15 @@ final class FakeBoard: Clipboard {
         #expect(borrow.begin("Tonight") == .failure(.changedDuringBackup))
         #expect(board.items == [["public.utf8-plain-text": Data("备份期间复制的".utf8)]])
     }
-    @Test func failedWriteWithFailedPutBackIsReported() {
+    @Test func failedWriteWithFailedPutBackKeepsBackup() throws {
+        // 写入失败、放回也失败：备份照留，之后能重试还原
         let board = FakeBoard(image); board.writeFails = true; board.restoreFails = true
-        #expect(ClipboardBorrow(board: board).begin("Tonight") == .failure(.writeFailedNotRestored))
+        let borrow = ClipboardBorrow(board: board)
+        guard case let .failure(.writeFailedNotRestored(t)) = borrow.begin("Tonight") else { Issue.record("应报写入失败且没放回"); return }
+        #expect(borrow.busy)
+        board.restoreFails = false
+        #expect(borrow.end(t) == .restored)
+        #expect(board.items == image)
     }
     @Test func unconfirmedPasteKeepsBackupUntilUserCopies() throws {
         // 第 3 轮 P1-02：输入框没确认收下就不还原、也不丢备份；用户自己复制新内容后放手，新内容保留

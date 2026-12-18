@@ -11,52 +11,123 @@ public protocol Clipboard: AnyObject {
     func snapshot() -> [[String: Data]]?
     /// 清空并写入只在本机可用的文字：count 是清空那一刻取得所有权的计数，ok 是写入成功且回读一致。
     func writeLocalOnly(_ text: String) -> (count: Int, ok: Bool)
-    /// 还原（只在本机），回读与备份一致才返回 true。
-    func restore(_ items: [[String: Data]]) -> Bool
+    /// 还原（只在本机）：count 是清空那一刻取得所有权的计数，ok 是写入成功且回读与备份一致。
+    func restore(_ items: [[String: Data]]) -> (count: Int, ok: Bool)
     func clear()
 }
 
 public final class ClipboardBorrow {
-    public struct Ticket: Equatable { let backup: [[String: Data]]; let ownCount: Int }
-    public enum Refusal: Error, Equatable { case busy, unreadable, changedDuringBackup, writeFailed, writeFailedNotRestored }
-    public enum Outcome: Equatable { case restored, restoreFailed, clearedEmpty, keptUserCopy, keptTranslation }
+    /// 一次借用。所有权计数由 ClipboardBorrow 自己记（还原失败重试时会变），票据只认是哪一次。
+    public struct Ticket: Equatable { let id: Int; let backup: [[String: Data]] }
+    public enum Refusal: Error, Equatable {
+        case busy, unreadable, changedDuringBackup, writeFailed
+        /// 写入失败、放回也失败：备份还留着、借用没结束，可以用 end 重试还原或 release 放弃
+        case writeFailedNotRestored(Ticket)
+    }
+    public enum Outcome: Equatable {
+        case restored, clearedEmpty, keptUserCopy, keptTranslation
+        /// 还原没成功：备份还留着、借用没结束，剪贴板还归这次借用，可以再 end 重试或 release 放弃
+        case restoreFailed
+    }
     private let board: Clipboard
-    public private(set) var busy = false
+    private var active: Int?
+    private var ownCount = 0
+    private var nextId = 0
+    public var busy: Bool { active != nil }
     public init(board: Clipboard) { self.board = board }
 
-    /// 开始借用。借用中、备份读不全、写入没成功都不借（写入失败时剪贴板若还归自己，先放回备份）。
+    /// 开始借用。借用中、备份读不全、写入没成功都不借（写入失败时剪贴板若还归自己，先放回备份；放回也失败就把借用留着）。
     public func begin(_ text: String) -> Result<Ticket, Refusal> {
         guard !busy else { return .failure(.busy) }
         let before = board.changeCount
         guard let backup = board.snapshot() else { return .failure(.unreadable) }
         guard board.changeCount == before else { return .failure(.changedDuringBackup) } // 备份期间有人复制了新内容
+        nextId += 1
+        let ticket = Ticket(id: nextId, backup: backup)
         let write = board.writeLocalOnly(text)
+        active = ticket.id
+        ownCount = write.count
         guard write.ok, board.changeCount == write.count else {
-            guard board.changeCount == write.count else { return .failure(.writeFailed) } // 被别人抢先：保留别人的
-            return putBack(backup) == .restoreFailed ? .failure(.writeFailedNotRestored) : .failure(.writeFailed)
+            switch end(ticket) { // 被别人抢先时 end 会保留别人的内容
+            case .restoreFailed: return .failure(.writeFailedNotRestored(ticket))
+            default: return .failure(.writeFailed)
+            }
         }
-        busy = true
-        return .success(Ticket(backup: backup, ownCount: write.count))
+        return .success(ticket)
     }
 
     /// 剪贴板还归不归这次借用。
-    public func stillOwned(_ ticket: Ticket) -> Bool { board.changeCount == ticket.ownCount }
+    public func stillOwned(_ ticket: Ticket) -> Bool { active == ticket.id && board.changeCount == ownCount }
 
-    /// 目标应用已经收下粘贴、粘贴前发现目标变了要中止、或用户已复制新内容：剪贴板还归自己才还原。
+    /// 结束借用并还原：剪贴板还归自己才还原，否则保留别人（用户）新复制的内容。
+    /// 还原失败不丢备份：借用留着，所有权改认还原时取得的计数，可以再调 end 重试或 release 放弃。
     @discardableResult public func end(_ ticket: Ticket) -> Outcome {
-        defer { busy = false }
-        guard board.changeCount == ticket.ownCount else { return .keptUserCopy }
-        return putBack(ticket.backup)
+        guard active == ticket.id else { return .keptUserCopy } // 这次借用已经了结
+        guard board.changeCount == ownCount else { active = nil; return .keptUserCopy }
+        if ticket.backup.isEmpty { board.clear(); active = nil; return .clearedEmpty }
+        let put = board.restore(ticket.backup)
+        if put.ok { active = nil; return .restored }
+        guard board.changeCount == put.count else { active = nil; return .keptUserCopy } // 还原途中别人写了：保留别人的
+        ownCount = put.count
+        return .restoreFailed
     }
 
-    /// 用户选了「保留译文」：结束借用，不还原。
+    /// 用户选了「保留译文」或明确放弃原内容：结束借用，不还原。
     @discardableResult public func release(_ ticket: Ticket) -> Outcome {
-        busy = false
+        if active == ticket.id { active = nil }
         return .keptTranslation
     }
+}
 
-    @discardableResult private func putBack(_ backup: [[String: Data]]) -> Outcome {
-        if backup.isEmpty { board.clear(); return .clearedEmpty }
-        return board.restore(backup) ? .restored : .restoreFailed
+/// 借出去还没了结的那一次（等输入框确认、等用户选，或还原失败等重试）。菜单栏和退出前都经它了结。
+public final class PendingClipboard {
+    public enum QuitChoice { case restore, keep, cancel }
+    public let borrow: ClipboardBorrow
+    public private(set) var ticket: ClipboardBorrow.Ticket?
+    /// 还原试过没成功：原内容仍暂存着，等用户重试或放弃
+    public private(set) var restoreFailed = false
+    public init(borrow: ClipboardBorrow) { self.borrow = borrow }
+
+    public func hold(_ ticket: ClipboardBorrow.Ticket, restoreFailed: Bool = false) {
+        self.ticket = ticket
+        self.restoreFailed = restoreFailed
     }
+
+    /// 还有没了结的借用（剪贴板已被用户的新内容占了就了结，新内容保留）。
+    public var isPending: Bool { refresh(); return ticket != nil }
+
+    public func refresh() {
+        guard let t = ticket, !borrow.stillOwned(t) else { return }
+        borrow.end(t)
+        clear()
+    }
+
+    /// 还原原来的剪贴板。失败时照旧留着，可以再试。
+    @discardableResult public func restore() -> ClipboardBorrow.Outcome? {
+        guard let t = ticket else { return nil }
+        let outcome = borrow.end(t)
+        if outcome == .restoreFailed { restoreFailed = true } else { clear() }
+        return outcome
+    }
+
+    /// 保留译文（还原失败后则是明确放弃原内容）。
+    public func keep() {
+        guard let t = ticket else { return }
+        borrow.release(t)
+        clear()
+    }
+
+    /// 退出前了结：问用户（参数是上次还原是否失败），还原失败就再问，直到了结或取消退出。返回能否退出。
+    public func settleBeforeQuit(ask: (_ restoreFailed: Bool) -> QuitChoice) -> Bool {
+        while isPending {
+            switch ask(restoreFailed) {
+            case .restore: restore()
+            case .keep: keep()
+            case .cancel: return false
+            }
+        }
+        return true
+    }
+
+    private func clear() { ticket = nil; restoreFailed = false }
 }

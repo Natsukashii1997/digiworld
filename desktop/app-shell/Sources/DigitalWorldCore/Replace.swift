@@ -88,6 +88,16 @@ public enum PasteCheck {
     }
 }
 
+/// 借好剪贴板之后、发 ⌘V 之前的最后一道核对（备份可能要等别的应用交出数据，这期间什么都可能变）：
+/// 目标还对得上、原位置起那一段仍和译文分得清（相邻文字可能刚被改成译文的样子）、剪贴板仍归这次借用，三者都成立才粘贴。
+public enum PasteGate {
+    public static func abortReason(target: () -> String?, distinguishable: () -> Bool, owned: () -> Bool) -> String? {
+        if let reason = target() { return reason }
+        guard distinguishable() else { return "输入框里原来的文字刚好变了，没法确认粘贴结果，没替换；可以点「复制」后自己粘贴。" }
+        return owned() ? nil : "剪贴板刚好有新内容，没替换。"
+    }
+}
+
 /// 剪贴板借出去之后每次查看该怎么办。没确认就不会自动还原：晚到的粘贴会把旧内容粘进去。
 public enum PasteWait {
     public enum Step: Equatable {

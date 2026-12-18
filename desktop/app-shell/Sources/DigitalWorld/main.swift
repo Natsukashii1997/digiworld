@@ -75,20 +75,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if leaveConfirmed { return .terminateNow }
-        // 替换借的剪贴板还没了结：退出前问还原还是保留，备份不随退出静默丢掉
-        if resident.selection.result.hasPendingClipboard {
-            let alert = NSAlert()
-            alert.messageText = "替换还没确认完成"
-            alert.informativeText = "剪贴板里现在是译文，原来的剪贴板内容暂存在数码世界里，退出后就没了。"
-            alert.addButton(withTitle: "还原原来的剪贴板")
-            alert.addButton(withTitle: "保留译文")
-            alert.addButton(withTitle: "取消退出")
-            switch alert.runModal() {
-            case .alertFirstButtonReturn: resident.selection.result.restorePendingClipboard()
-            case .alertSecondButtonReturn: resident.selection.result.keepPendingTranslation()
-            default: return .terminateCancel
-            }
-        }
+        // 替换借的剪贴板还没了结：退出前问还原还是保留，还原失败再问，备份不随退出静默丢掉
+        guard resident.selection.result.settleBeforeQuit() else { return .terminateCancel }
         confirmLeave { ok in
             self.leaveConfirmed = ok
             NSApp.reply(toApplicationShouldTerminate: ok)

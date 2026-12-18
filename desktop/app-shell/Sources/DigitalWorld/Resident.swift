@@ -53,8 +53,10 @@ final class Resident: NSObject, WKScriptMessageHandlerWithReply, NSMenuDelegate 
         // 替换借了剪贴板、还没确认输入框收下：让用户自己选还原或保留（不按时间自动还原）
         if selection.result.hasPendingClipboard {
             menu.addItem(.separator())
-            add("还原替换前的剪贴板", #selector(restoreClipboard))
-            add("保留译文在剪贴板", #selector(keepTranslation))
+            let failed = selection.result.pendingRestoreFailed
+            add(failed ? "重试还原替换前的剪贴板" : "还原替换前的剪贴板", #selector(restoreClipboard))
+            add(failed ? "放弃替换前的剪贴板内容" : "保留译文在剪贴板", #selector(keepTranslation))
+            if !failed { menu.items.last(where: { $0.action == #selector(restoreClipboard) })?.toolTip = "输入框还没确认收下译文；如果它之后才处理粘贴，粘进去的会是原来的内容。" }
         }
         menu.addItem(.separator())
         let quit = NSMenuItem(title: "退出数码世界", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
@@ -64,7 +66,13 @@ final class Resident: NSObject, WKScriptMessageHandlerWithReply, NSMenuDelegate 
     @objc func open() { openWindow() }
     @objc func toggleSelection() { selection.enabled.toggle() }
     @objc func requestAccessibilityAction() { requestAccessibility() }
-    @objc func restoreClipboard() { selection.result.restorePendingClipboard() }
+    @objc func restoreClipboard() {
+        guard selection.result.restorePendingClipboard() == .restoreFailed else { return }
+        let alert = NSAlert()
+        alert.messageText = "还是没能还原剪贴板"
+        alert.informativeText = "原来的内容还暂存在数码世界里，可以稍后在菜单栏再试，或者选择放弃。"
+        alert.runModal()
+    }
     @objc func keepTranslation() { selection.result.keepPendingTranslation() }
     @objc func toggleLogin() { setLogin(SMAppService.mainApp.status != .enabled) }
 

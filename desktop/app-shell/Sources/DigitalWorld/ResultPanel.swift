@@ -19,12 +19,13 @@ final class ResultPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate,
     private let book = RequestBook<Snapshot>()
     private let loader: PanelLoader
     private let borrow = ClipboardBorrow(board: SystemClipboard())
+    private lazy var held = PendingClipboard(borrow: borrow)
     private var retry: Timer?
     private var watchdog: Timer?
     private var navigation: WKNavigation?
     /// 借出去还没了结的剪贴板（等输入框确认，或等用户选）。
-    private var pending: (ticket: ClipboardBorrow.Ticket, target: Snapshot, result: String)?
-    var hasPendingClipboard: Bool { pending != nil }
+    var hasPendingClipboard: Bool { held.isPending }
+    var pendingRestoreFailed: Bool { held.restoreFailed }
 
     init(home: URL) {
         self.home = home
@@ -210,11 +211,18 @@ final class ResultPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate,
         case .failure(.unreadable): return notify(&tx, target, "剪贴板里的内容读不全，为免弄丢它，没替换。", translation: result)
         case .failure(.changedDuringBackup): return notify(&tx, target, "剪贴板刚好有新内容，没替换，请再点一次。", translation: result)
         case .failure(.writeFailed): return notify(&tx, target, "没能把译文放进剪贴板，没替换。", translation: result)
-        case .failure(.writeFailedNotRestored): return notify(&tx, target, "没能把译文放进剪贴板，原来的剪贴板内容也没能放回。", translation: result)
+        case let .failure(.writeFailedNotRestored(t)):
+            held.hold(t, restoreFailed: true)
+            return notify(&tx, target, "没能把译文放进剪贴板，原来的剪贴板内容也没能放回；原内容还暂存在数码世界里，可以在菜单栏数码世界图标里重试还原。", translation: result)
         }
-        // 备份可能要等别的应用交出数据：借好后目标或所有权变了就中止，按所有权放回原内容
-        if let reason = recheck(target) ?? (borrow.stillOwned(ticket) ? nil : "剪贴板刚好有新内容，没替换。") {
-            if borrow.end(ticket) == .restoreFailed { return notify(&tx, target, "\(reason)原来的剪贴板内容没能放回。", translation: result) }
+        // 备份可能要等别的应用交出数据：借好后再核一遍目标、写前写后分不分得清、所有权，任一不成立就中止，按所有权放回原内容
+        if let reason = PasteGate.abortReason(target: { recheck(target) },
+                                              distinguishable: { AXText.confirmable(target, result: result) },
+                                              owned: { borrow.stillOwned(ticket) }) {
+            if borrow.end(ticket) == .restoreFailed {
+                held.hold(ticket, restoreFailed: true)
+                return notify(&tx, target, "\(reason)原来的剪贴板内容没能放回，还暂存在数码世界里，可以在菜单栏数码世界图标里重试还原。", translation: result)
+            }
             return notify(&tx, target, reason, translation: result)
         }
         KeyPost.paste(to: target.pid)
@@ -223,15 +231,16 @@ final class ResultPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate,
 
     /// 等输入框确认收下粘贴才还原剪贴板（不按时间自动还原：晚到的粘贴会把旧内容粘进去）。
     private func watchPaste(_ target: Snapshot, ticket: ClipboardBorrow.Ticket, result: String, tx: ReplaceTransaction, started: Double, warned: Bool) {
-        pending = (ticket, target, result)
+        held.hold(ticket)
         var tx = tx
         var warnedNow = warned
         let alive = NSRunningApplication(processIdentifier: target.pid).map { !$0.isTerminated } ?? false
         switch PasteWait.step(owned: borrow.stillOwned(ticket), appAlive: alive, elementAlive: AXText.alive(target),
                               confirmed: { AXText.pasteConfirmed(target, result: result) }) {
         case .restore, .letGo:
-            pending = nil
-            if borrow.end(ticket) == .restoreFailed { notify(&tx, target, "已替换，但原来的剪贴板内容没能还原。", translation: result) }
+            if held.restore() == .restoreFailed { // 还原失败：原内容留着，交给用户重试或放弃，不再轮询
+                notify(&tx, target, "已替换，但原来的剪贴板内容没能还原；原内容还暂存在数码世界里，可以在菜单栏数码世界图标里重试还原。", translation: result)
+            }
             return
         case .askUser:
             if !warned {
@@ -247,23 +256,34 @@ final class ResultPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate,
         }
         let waited = ProcessInfo.processInfo.systemUptime - started
         DispatchQueue.main.asyncAfter(deadline: .now() + (waited < 5 ? 0.1 : waited < 60 ? 0.5 : 2)) { [weak self] in
-            guard let self, self.pending?.ticket == ticket else { return } // 用户已经选了还原或保留
+            guard let self, self.held.ticket == ticket, !self.held.restoreFailed else { return } // 用户已经选了还原或保留
             self.watchPaste(target, ticket: ticket, result: result, tx: tx, started: started, warned: warnedNow)
         }
     }
 
-    /// 菜单栏或退出前：用户选还原原来的剪贴板（剪贴板还归这次借用才还原）。返回是否没出错。
-    @discardableResult func restorePendingClipboard() -> Bool {
-        guard let pending else { return true }
-        self.pending = nil
-        return borrow.end(pending.ticket) != .restoreFailed
-    }
+    /// 菜单栏：用户选还原原来的剪贴板。还原失败时原内容照旧留着，可以再试。
+    @discardableResult func restorePendingClipboard() -> ClipboardBorrow.Outcome? { held.restore() }
 
-    /// 菜单栏或退出前：用户选保留译文。
-    func keepPendingTranslation() {
-        guard let pending else { return }
-        self.pending = nil
-        borrow.release(pending.ticket)
+    /// 菜单栏：用户选保留译文（还原失败后则是明确放弃原内容）。
+    func keepPendingTranslation() { held.keep() }
+
+    /// 退出前了结未完成的借用：还原失败就再问（重试 / 放弃 / 取消退出），不让原内容随退出悄悄丢掉。返回 false 表示取消退出。
+    func settleBeforeQuit() -> Bool {
+        held.settleBeforeQuit { failed in
+            let alert = NSAlert()
+            alert.messageText = failed ? "原来的剪贴板内容没能还原" : "替换还没确认完成"
+            alert.informativeText = failed
+                ? "原来的内容还暂存在数码世界里，退出后就没了。可以再试一次还原，或者放弃它。"
+                : "剪贴板里现在是译文，原来的内容暂存在数码世界里，退出后就没了。输入框还没确认收下译文：现在还原的话，如果它之后才处理粘贴，粘进去的会是原来的内容。"
+            alert.addButton(withTitle: failed ? "重试还原" : "还原原来的剪贴板")
+            alert.addButton(withTitle: failed ? "放弃原来的内容" : "保留译文")
+            alert.addButton(withTitle: "取消退出")
+            switch alert.runModal() {
+            case .alertFirstButtonReturn: return .restore
+            case .alertSecondButtonReturn: return .keep
+            default: return .cancel
+            }
+        }
     }
 
     /// 替换的异步提示：小窗从替换开始到现在没换内容、没被关掉才显示，不覆盖新的翻译。
