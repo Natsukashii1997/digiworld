@@ -17,7 +17,7 @@ export default function TranslatePopup() {
     document.documentElement.classList.add("tp-root");
     const onData = event => { setCopied(false); setData(event.detail); };
     window.addEventListener("dw-translate", onData);
-    post({ action: "ready" });
+    post(readyMessage(window.location.search));
     return () => window.removeEventListener("dw-translate", onData);
   }, []);
   useEffect(() => {
@@ -26,6 +26,12 @@ export default function TranslatePopup() {
   return <main ref={box} className="tp" aria-live="polite">
     <PopupView data={data} copied={copied} onAction={action => { post(actionMessage(action, data)); if (action === "copy") setCopied(true); }} />
   </main>;
+}
+
+// 就绪消息带上外壳这次加载给的导航编号（地址里的 ?nav=），外壳只认当前这次加载的就绪。
+export function readyMessage(search) {
+  const nav = Number(new URLSearchParams(search).get("nav"));
+  return { action: "ready", nav: Number.isInteger(nav) && nav > 0 ? nav : null };
 }
 
 // 发回外壳的按钮消息：带上请求编号，旧请求的按钮不会作用到新的选区上。

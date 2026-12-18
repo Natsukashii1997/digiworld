@@ -2,6 +2,7 @@
 // 网页部分（#selection 状态页、#/translate 结果小窗）用合成数据渲染；原生部分只做源码静态核对，真机由常浩验收。
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -158,6 +159,14 @@ test('桌面外壳源码：没有第三方依赖，取字只用辅助功能、�
   assert.doesNotMatch(all, /value\([^)]*kAXValueAttribute\)/, '不读整个输入框的值');
   assert.match(all, /case \.notWritten:\s*pasteFallback/, '只有明确没写进去才改走剪贴板');
   assert.match(all, /loader\.shouldRetry\(navigation: n\)/, '旧的重试定时器不重载');
+  assert.match(all, /URLQueryItem\(name: "nav", value: String\(n\)\)/, '每次加载把导航编号带给页面');
+  assert.match(all, /guard let nav = body\["nav"\] as\? Int else \{ return \}/, '不带导航编号的就绪不算');
+  assert.match(all, /loader\.ready\(navigation: nav, currentId:/, '只认当前导航的就绪');
+  assert.match(all, /guard AXText\.confirmable\(target\) else/, '读不回原位置的输入框不走剪贴板');
+  assert.match(all, /borrow\.stillOwned\(ticket\) \? nil/, '借好后、发 ⌘V 前再核对所有权');
+  assert.match(all, /tx\.mayNotify\(currentEpoch: book\.epoch\)/, '替换的异步提示不覆盖新请求');
+  assert.match(all, /case \.attributeUnsupported, \.illegalArgument: return \.rejected/, '只有明确拒收才算没写');
+  assert.doesNotMatch(all, /abandon/, '没确认收下就不丢备份');
   assert.match(all, /url\.fragment = "\/translate"/);
   assert.match(all, /replaceTarget: nil, near: NSPoint\(x: 200, y: 700\)/, '--try-translate 没有真实选区，不给替换');
   assert.match(all, /applicationShouldTerminateAfterLastWindowClosed\(_ app: NSApplication\) -> Bool \{ false \}/);
@@ -167,8 +176,19 @@ test('桌面外壳源码：没有第三方依赖，取字只用辅助功能、�
   assert.match(buildScript, /<key>NSAccessibilityUsageDescription<\/key>/);
 });
 
+test('构建产物不进仓库：桌面外壳的 .build 目录被忽略、没有被跟踪的文件', () => {
+  const ignored = spawnSync('git', ['check-ignore', '-q', 'desktop/app-shell/.build/x'], { cwd: root });
+  assert.equal(ignored.status, 0, '.build 要在 .gitignore 里');
+  const tracked = spawnSync('git', ['ls-files', '--', 'desktop/app-shell/.build', 'desktop/app-shell/.swiftpm'], { cwd: root, encoding: 'utf8' });
+  assert.equal(tracked.status, 0);
+  assert.equal(tracked.stdout.trim(), '', '不能有已跟踪的构建产物');
+});
+
 test('结果小窗按钮消息带请求编号；没数据时不带编号', async () => {
-  const { actionMessage } = await load('src/TranslatePopup.jsx', 'TranslatePopup2.mjs');
+  const { actionMessage, readyMessage } = await load('src/TranslatePopup.jsx', 'TranslatePopup2.mjs');
+  assert.deepEqual(readyMessage('?nav=3'), { action: 'ready', nav: 3 }, '就绪消息带回外壳给的导航编号');
+  assert.deepEqual(readyMessage(''), { action: 'ready', nav: null });
+  assert.deepEqual(readyMessage('?nav=abc'), { action: 'ready', nav: null });
   assert.deepEqual(actionMessage('replace', { id: 7, state: 'done' }), { action: 'replace', id: 7 });
   assert.deepEqual(actionMessage('close', null), { action: 'close', id: undefined });
 });

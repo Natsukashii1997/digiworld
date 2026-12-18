@@ -41,12 +41,6 @@ enum AXText {
 
     static func selectedText(_ element: AXUIElement) -> String? { value(element, kAXSelectedTextAttribute) as? String }
 
-    /// 当前选区快照：焦点元素、选区范围、未裁剪的原文。读不到选中文字返回 nil。
-    static func snapshot(pid: Int32) -> Snapshot? {
-        guard let element = focused(pid: pid), let text = selectedText(element), !text.isEmpty else { return nil }
-        return Snapshot(pid: pid, element: AXToken(element: element), range: range(element), text: text)
-    }
-
     /// 只读一小段：从 location 起、length 个 UTF-16 单位。
     static func string(_ element: AXUIElement, location: Int, length: Int) -> String? {
         var cf = CFRange(location: location, length: length)
@@ -91,6 +85,8 @@ enum AXText {
     }
 
     static let manual = ManualAccessibilityBook()
+    /// 进程退出后清掉它的记录，免得进程号被复用时认错。
+    static func forget(pid: Int32) { manual.forget(pid: pid) }
     /// 打开辅助功能树，成功才记下；失败允许下次再试（最多 3 次，见 ManualAccessibilityBook）。
     static func enableManualAccessibility(pid: Int32) -> Bool {
         let ok = AXUIElementSetAttributeValue(AXUIElementCreateApplication(pid), "AXManualAccessibility" as CFString, kCFBooleanTrue) == .success
@@ -98,21 +94,55 @@ enum AXText {
         return ok
     }
 
-    /// 写回或粘贴之后在原位置核对：只读选区位置、选中文字和原位置起译文长度的那一小段。
-    static func check(_ target: Snapshot, source: String, result: String, setSucceeded: Bool) -> WriteOutcome {
-        let element = target.element.element
-        guard let saved = target.range else { return .changedUnconfirmed }
-        return WriteCheck.classify(setSucceeded: setSucceeded, saved: saved, source: source, result: result,
-                                   nowRange: range(element), nowSelected: selectedText(element),
-                                   textAtTarget: string(element, location: saved.location, length: (result as NSString).length))
+    /// 替换前核对：先核对前台、焦点元素和选区位置，对上了才读选中文字（读的仍是原来那一段）。
+    static func verify(_ target: Snapshot) -> ReplaceVerdict {
+        ReplaceCheck.verify(saved: target, frontmostPid: NSWorkspace.shared.frontmostApplication?.processIdentifier,
+                            focused: focused(pid: target.pid).map(AXToken.init),
+                            readRange: { range($0.element) }, readText: { selectedText($0.element) }, same: AXToken.same)
     }
 
-    /// 直接写回选中文字。不可写就不写（明确没写）；写了就按原位置核对结果。
-    static func writeSelected(_ target: Snapshot, source: String, result: String) -> WriteOutcome {
+    /// 原位置起、译文长度的那一小段。
+    private static func atTarget(_ element: AXUIElement, _ saved: NSRange, _ result: String) -> String? {
+        string(element, location: saved.location, length: (result as NSString).length)
+    }
+
+    /// 写回之后核对：位置没变才读原选区那一段，位置变了只读原位置起译文长度的一小段。
+    static func check(_ target: Snapshot, result: String, attempt: WriteAttempt) -> WriteOutcome {
+        let element = target.element.element
+        guard let saved = target.range else { return .uncertain }
+        return WriteCheck.classify(attempt: attempt, saved: saved, source: target.text, result: result,
+                                   readRange: { range(element) }, readSelected: { selectedText(element) },
+                                   readAtTarget: { atTarget(element, saved, result) })
+    }
+
+    /// 粘贴后确认输入框收下了：位置离开原选区、原位置读回正是译文。
+    static func pasteConfirmed(_ target: Snapshot, result: String) -> Bool {
+        let element = target.element.element
+        guard let saved = target.range else { return false }
+        return PasteCheck.confirmed(saved: saved, result: result, readRange: { range(element) }, readAtTarget: { atTarget(element, saved, result) })
+    }
+
+    /// 能不能可靠确认粘贴结果：原位置那一段（就是原选区本身）读得回来。读不回的输入框不走剪贴板。
+    static func confirmable(_ target: Snapshot) -> Bool {
+        guard let saved = target.range else { return false }
+        return string(target.element.element, location: saved.location, length: saved.length) == target.text
+    }
+
+    /// AX 写入调用的结果：只有属性不支持、参数不合法算明确拒收；通信失败、应用没响应等都算不明。
+    static func attempt(_ error: AXError) -> WriteAttempt {
+        switch error {
+        case .success: return .succeeded
+        case .attributeUnsupported, .illegalArgument: return .rejected
+        default: return .unknown
+        }
+    }
+
+    /// 直接写回选中文字。不可写就不调用（明确没写）；写了就按原位置核对结果。
+    static func writeSelected(_ target: Snapshot, result: String) -> WriteOutcome {
         let element = target.element.element
         guard settable(element, kAXSelectedTextAttribute) else { return .notWritten }
-        let ok = AXUIElementSetAttributeValue(element, kAXSelectedTextAttribute as CFString, result as CFString) == .success
-        return check(target, source: source, result: result, setSucceeded: ok)
+        let error = AXUIElementSetAttributeValue(element, kAXSelectedTextAttribute as CFString, result as CFString)
+        return check(target, result: result, attempt: attempt(error))
     }
 }
 

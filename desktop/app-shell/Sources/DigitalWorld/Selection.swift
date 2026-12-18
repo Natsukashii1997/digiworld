@@ -10,6 +10,8 @@ final class SelectionController {
     let result: ResultPanel
     private var monitors: [Any] = []
     private var activation: NSObjectProtocol?
+    private var termination: NSObjectProtocol?
+    private var downClicks = 1
     private let generation = Generation()
     private var downPoint: NSPoint = .zero
     private var downPid: Int32?
@@ -36,13 +38,17 @@ final class SelectionController {
             let pid = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.processIdentifier
             if pid != self?.selfPid { self?.cancel() }
         }
+        termination = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main) { note in
+            if let pid = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.processIdentifier { AXText.forget(pid: pid) }
+        }
     }
 
     func stop() {
         monitors.forEach(NSEvent.removeMonitor)
         monitors.removeAll()
-        if let activation { NSWorkspace.shared.notificationCenter.removeObserver(activation) }
+        for observer in [activation, termination].compactMap({ $0 }) { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
         activation = nil
+        termination = nil
         cancel()
     }
 
@@ -72,6 +78,7 @@ final class SelectionController {
         guard Gesture.qualifies(distance: hypot(up.x - downPoint.x, up.y - downPoint.y), clickCount: event.clickCount,
                                 downPid: downPid, upPid: upPid, selfPid: selfPid, enabled: enabled, trusted: AXIsProcessTrusted()),
               let pid = upPid else { return }
+        downClicks = event.clickCount
         let ticket = generation.next()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in self?.capture(ticket: ticket, pid: pid, at: up, retry: true) }
     }
@@ -80,7 +87,7 @@ final class SelectionController {
         guard generation.isCurrent(ticket), enabled, NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return }
         let canEnable = retry && AXText.manual.shouldTry(pid: pid, chromiumLike: AXText.chromiumLike(pid: pid))
         let outcome = Capture.decide(pid: pid, focused: AXText.focused(pid: pid).map(AXToken.init), chain: downChain,
-                                     down: downSelection, canEnable: canEnable,
+                                     down: downSelection, doubleClick: downClicks >= 2, canEnable: canEnable,
                                      readRange: { AXText.range($0.element) }, readText: { AXText.selectedText($0.element) },
                                      same: AXToken.same)
         switch outcome {

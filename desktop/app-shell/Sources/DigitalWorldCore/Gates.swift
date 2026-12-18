@@ -46,6 +46,7 @@ public final class ManualAccessibilityBook {
     public func shouldTry(pid: Int32, chromiumLike: Bool) -> Bool {
         chromiumLike && !enabled.contains(pid) && attempts[pid, default: 0] < maxAttempts
     }
+    public func forget(pid: Int32) { enabled.remove(pid); attempts[pid] = nil }
     public func record(pid: Int32, success: Bool) {
         attempts[pid, default: 0] += 1
         if success { enabled.insert(pid) }
@@ -60,14 +61,16 @@ public enum Capture {
         case nothing
     }
     /// - down: 按下鼠标那一刻焦点元素及其选区位置（只读位置，不读文字），用来认出没变的旧选区。
+    /// - doubleClick: 双击选词时目标应用可能在第二次按下时就选好了（全局监听是异步送达的），按下和抬起时位置相同不算残留。
     public static func decide<T>(pid: Int32, focused: T?, chain: [(token: T, role: String?)], down: (element: T, range: NSRange)?,
+                                 doubleClick: Bool = false,
                                  canEnable: Bool, readRange: (T) -> NSRange?, readText: (T) -> String?,
                                  same: (T, T) -> Bool) -> Outcome<T> {
         guard let focused, Gesture.reaches(chain: chain, focused: focused, same: same) else {
             return canEnable ? .enableAndRetry : .nothing
         }
         let range = readRange(focused)
-        if let down, let range, same(down.element, focused), down.range == range { return .nothing } // 选区没变：拖的是别的东西
+        if !doubleClick, let down, let range, same(down.element, focused), down.range == range { return .nothing } // 拖选后选区没变：拖的是别的东西
         guard let text = readText(focused), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return canEnable ? .enableAndRetry : .nothing
         }
@@ -87,43 +90,6 @@ public struct SelectionSnapshot<Token> {
     }
 }
 
-/// 写回结果：只有「明确没写」才允许改走剪贴板；结果说不清时不补写，免得写两遍。
-public enum WriteOutcome: Equatable {
-    case written          // 原位置读回的正是译文
-    case changedUnconfirmed // 选区变了，但读不回原位置那一段
-    case notWritten       // 写入调用失败，选区和文字都没动
-    case noVisibleChange  // 写入调用报成功，选区和文字都没动（可能应用慢，也可能没接收）
-}
-
-public enum WriteCheck {
-    /// - textAtTarget: 写入后从原选区起点读回、长度等于译文的那一段（只读这一小段，不读整个输入框）。
-    public static func classify(setSucceeded: Bool, saved: NSRange, source: String, result: String,
-                                nowRange: NSRange?, nowSelected: String?, textAtTarget: String?) -> WriteOutcome {
-        let changed = nowRange != saved || nowSelected != source
-        if !changed { return setSucceeded ? .noVisibleChange : .notWritten }
-        return textAtTarget == result ? .written : .changedUnconfirmed
-    }
-}
-
-public enum ReplaceVerdict: Equatable {
-    case ok
-    case refused(String)
-}
-
-public enum ReplaceCheck {
-    public static func verify<T>(saved: SelectionSnapshot<T>, frontmostPid: Int32?, now: SelectionSnapshot<T>?,
-                                 same: (T, T) -> Bool) -> ReplaceVerdict {
-        guard frontmostPid == saved.pid else { return .refused("已经切到别的应用，没替换。") }
-        guard let now, now.pid == saved.pid else { return .refused("找不到原来的输入框，没替换。") }
-        guard same(now.element, saved.element) else { return .refused("光标已经不在原来的输入框，没替换。") }
-        // 选区位置两次都要读得到且一致：同一输入框里两处相同文字，只凭文字分不出来
-        guard let a = saved.range, let b = now.range else { return .refused("读不到选区位置，没替换。") }
-        guard a == b else { return .refused("选中的文字变了，没替换。") }
-        guard now.text == saved.text else { return .refused("选中的文字变了，没替换。") }
-        return .ok
-    }
-}
-
 /// 翻译请求：每次一个编号，贯穿翻译、页面消息和替换；关小窗或开始下一次就作废旧编号，原文相同也不串。
 public final class RequestBook<Context> {
     public struct Request {
@@ -134,11 +100,14 @@ public final class RequestBook<Context> {
         public fileprivate(set) var result: String?
     }
     public private(set) var current: Request?
+    /// 每开始一次请求或关小窗就加一：异步的替换善后据此判断小窗是不是已经换了内容或被关掉。
+    public private(set) var epoch = 0
     private var counter = 0
     public init() {}
 
     public func begin(source: String, canReplace: Bool, context: Context?) -> Request {
         counter += 1
+        epoch += 1
         let request = Request(id: counter, source: source, canReplace: canReplace && context != nil, context: context, result: nil)
         current = request
         return request
@@ -150,7 +119,7 @@ public final class RequestBook<Context> {
         return current
     }
     public func isCurrent(_ id: Int) -> Bool { current?.id == id }
-    public func close() { current = nil }
+    public func close() { current = nil; epoch += 1 }
     public func copyable(id: Int) -> String? { current?.id == id ? current?.result : nil }
     /// 取出可替换的请求：当前、已译完、允许替换；取出即作废，防止重复替换。
     public func takeReplaceable(id: Int) -> Request? {
@@ -192,6 +161,11 @@ public final class PanelLoader {
     public func timedOut(navigation n: Int, now: Double) -> Bool {
         guard n == navigation, case let .loading(since) = state else { return false }
         return now - since >= timeout
+    }
+    /// 页面报就绪（带页面自己的导航编号）：不是当前导航的就绪不算，不改状态、不补发。
+    public func ready(navigation n: Int, currentId: Int?) -> (accepted: Bool, replay: String?) {
+        guard n == navigation, state != .failed else { return (false, nil) }
+        return (true, ready(currentId: currentId))
     }
     /// 页面报就绪：返回要补发的那一条（只在它还属于当前请求时）；内容保留，页面再重载还能补发。
     public func ready(currentId: Int?) -> String? {

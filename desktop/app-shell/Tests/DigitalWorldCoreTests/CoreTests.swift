@@ -1,4 +1,4 @@
-// 划词判定逻辑的回归（issue 190，ChatGPT 第 1、2 轮 P1-01～08 的失败路径）。
+// 划词判定逻辑的回归（issue 190，ChatGPT 第 1～3 轮 P1-01～11 的失败路径）。
 // 本机 Command Line Tools 只带 swift-testing，所以用 Testing 而不是 XCTest。
 import Foundation
 import Testing
@@ -111,6 +111,16 @@ import Testing
         #expect(refused(verify(10, SelectionSnapshot(pid: 10, element: "input-1", range: nil, text: "今晚八点开会"))))
     }
     @Test func lostFocusIsRefused() { #expect(refused(verify(10, nil))) }
+    @Test func textReadOnlyAfterElementAndRangeMatch() {
+        // 第 3 轮 P1-05：先核对元素和位置，对上了才读选中文字；用户全选了整篇正文时不读
+        var textReads = 0
+        let v = ReplaceCheck.verify(saved: saved, frontmostPid: 10, focused: "input-1", readRange: { _ in NSRange(location: 0, length: 5000) },
+                                    readText: { _ in textReads += 1; return "整篇正文" }, same: ==)
+        #expect(refused(v) && textReads == 0)
+        _ = ReplaceCheck.verify(saved: saved, frontmostPid: 10, focused: "input-2", readRange: { _ in saved.range },
+                                readText: { _ in textReads += 1; return "x" }, same: ==)
+        #expect(textReads == 0, "换了输入框也不读")
+    }
     @Test func missingRangeIsRefused() {
         // 第 2 轮反例：同一输入框两处「今晚七点开会」，键盘改选第二处后范围读不到，文字相同也不能放行
         #expect(refused(verify(10, SelectionSnapshot(pid: 10, element: "input-1", range: nil, text: "今晚七点开会"))))
@@ -121,30 +131,97 @@ import Testing
 
 @Suite struct WriteCheckTests {
     let saved = NSRange(location: 3, length: 6)
-    func classify(_ ok: Bool, _ range: NSRange?, _ selected: String?, _ at: String?, source: String = "今晚七点开会", result: String = "Meet at 7") -> WriteOutcome {
-        WriteCheck.classify(setSucceeded: ok, saved: saved, source: source, result: result, nowRange: range, nowSelected: selected, textAtTarget: at)
+    final class Reads { var selected = 0; var atTarget = 0 }
+    func classify(_ attempt: WriteAttempt, _ range: NSRange?, _ selected: String?, _ at: String?, source: String = "今晚七点开会",
+                  result: String = "Meet at 7", reads: Reads = Reads()) -> WriteOutcome {
+        WriteCheck.classify(attempt: attempt, saved: saved, source: source, result: result, readRange: { range },
+                            readSelected: { reads.selected += 1; return selected }, readAtTarget: { reads.atTarget += 1; return at })
     }
     @Test func confirmedWrite() {
-        #expect(classify(true, NSRange(location: 12, length: 0), "", "Meet at 7") == .written)
+        #expect(classify(.succeeded, NSRange(location: 12, length: 0), nil, "Meet at 7") == .written)
     }
     @Test func sameWordWrittenIsNotRetried() {
         // 第 2 轮 P1-08：专有名词译前译后相同，写成功后选区收起、输入框全文不变，不能当成没写再粘一次
-        #expect(classify(true, NSRange(location: 9, length: 0), "", "iPhone", source: "iPhone", result: "iPhone") == .written)
+        #expect(classify(.succeeded, NSRange(location: 9, length: 0), nil, "iPhone", source: "iPhone", result: "iPhone") == .written)
     }
     @Test func onlyCleanFailureAllowsFallback() {
-        #expect(classify(false, saved, "今晚七点开会", "今晚七点开会") == .notWritten, "调用失败且原样未动：可以改走剪贴板")
-        #expect(classify(true, saved, "今晚七点开会", "今晚七点开会") == .noVisibleChange, "报成功但看不到变化：说不清，不补写")
-        #expect(classify(false, NSRange(location: 12, length: 0), "", nil) == .changedUnconfirmed, "报失败但选区动了：说不清，不补写")
-        #expect(classify(true, NSRange(location: 12, length: 0), "", nil) == .changedUnconfirmed)
+        #expect(classify(.notAttempted, nil, nil, nil) == .notWritten, "属性不可写、根本没调用：可以改走剪贴板")
+        #expect(classify(.rejected, saved, "今晚七点开会", nil) == .notWritten, "目标明确拒收且原样未动：可以改走剪贴板")
+        #expect(classify(.succeeded, saved, "今晚七点开会", nil) == .noVisibleChange, "报成功但看不到变化：说不清，不补写")
+        #expect(classify(.rejected, NSRange(location: 12, length: 0), nil, nil) == .changedUnconfirmed, "报拒收但选区动了：说不清，不补写")
+        #expect(classify(.rejected, nil, nil, nil) == .uncertain, "读不到选区位置：说不清，不补写")
+    }
+    @Test func communicationFailureNeverFallsBack() {
+        // 第 3 轮 P1-08：AX 通信超时（kAXErrorCannotComplete），当下读到的还是旧选区，写入可能稍后才生效
+        #expect(classify(.unknown, saved, "今晚七点开会", nil) == .uncertain, "调用结果不明：不能当成没写")
+        #expect(classify(.unknown, NSRange(location: 12, length: 0), nil, "Meet at 7") == .written, "稍后生效也认得出")
+    }
+    @Test func movedSelectionIsNotReadInFull() {
+        // 第 3 轮 P1-05：等待期间用户 ⌘A 全选，位置变了就只读原位置那一小段，不读新选区全文
+        let reads = Reads()
+        _ = classify(.succeeded, NSRange(location: 0, length: 5000), "整篇正文……", "xx", reads: reads)
+        #expect(reads.selected == 0 && reads.atTarget == 1)
+    }
+}
+
+@Suite struct PasteCheckTests {
+    let saved = NSRange(location: 3, length: 6)
+    final class Reads { var atTarget = 0 }
+    func confirmed(_ range: NSRange?, _ at: String?, reads: Reads = Reads()) -> Bool {
+        PasteCheck.confirmed(saved: saved, result: "Meet at 7", readRange: { range }, readAtTarget: { reads.atTarget += 1; return at })
+    }
+    @Test func onlyConfirmedWhenTranslationLandsAtOriginalPlace() {
+        #expect(confirmed(NSRange(location: 12, length: 0), "Meet at 7"))
+        let reads = Reads()
+        #expect(!confirmed(saved, "Meet at 7", reads: reads), "还没处理粘贴：位置没变就不算，也不读文字")
+        #expect(reads.atTarget == 0)
+        #expect(!confirmed(nil, nil), "读不到：不算")
+        #expect(!confirmed(NSRange(location: 20, length: 0), "开会；明早"), "用户自己挪了光标：不算")
+    }
+    @Test func untrimmedSelectionIsNotMistakenForProcessed() {
+        // 第 3 轮 P1-02 反例：选中「 开会 」（带空格），选区原样未动，不能因为与去掉空白的原文比较不等就当成已处理
+        #expect(!PasteCheck.confirmed(saved: NSRange(location: 3, length: 4), result: " meeting ", readRange: { NSRange(location: 3, length: 4) }, readAtTarget: { " 开会 " }))
+    }
+}
+
+@Suite struct ReplaceTransactionTests {
+    @Test func lateNoticesDoNotOverrideNewTranslation() {
+        // 第 3 轮 P1-10：替换 A 在等反馈，用户开始翻译 B；A 的 0.3 秒、5 秒提示都不能覆盖 B
+        let book = RequestBook<String>()
+        let a = book.begin(source: "今晚", canReplace: true, context: "input")
+        _ = book.finish(id: a.id, result: "Tonight")
+        _ = book.takeReplaceable(id: a.id)
+        var tx = ReplaceTransaction(epoch: book.epoch)
+        #expect(tx.mayNotify(currentEpoch: book.epoch), "替换刚开始：可以提示")
+        _ = book.begin(source: "明早", canReplace: false, context: nil) // 翻译 B
+        #expect(!tx.mayNotify(currentEpoch: book.epoch), "B 开始后，A 的提示不再出现")
+        tx = ReplaceTransaction(epoch: book.epoch)
+        book.close()
+        #expect(!tx.mayNotify(currentEpoch: book.epoch), "小窗关了：不重新打开")
+    }
+    @Test func ownNoticeKeepsLaterNoticesAllowed() {
+        let book = RequestBook<String>()
+        var tx = ReplaceTransaction(epoch: book.epoch)
+        _ = book.begin(source: "x", canReplace: false, context: nil) // 自己的 5 秒提示
+        tx.noted(currentEpoch: book.epoch)
+        #expect(tx.mayNotify(currentEpoch: book.epoch), "自己发的提示之后，后续提示（如还原失败）照样能说")
+    }
+}
+
+@Suite struct ReplaceTextTests {
+    @Test func keepsOriginalEdges() {
+        #expect(ReplaceText.keepingEdges(of: " 开会 ", "meeting") == " meeting ")
+        #expect(ReplaceText.keepingEdges(of: "开会\n", "meeting") == "meeting\n")
+        #expect(ReplaceText.keepingEdges(of: "开会", "meeting") == "meeting")
     }
 }
 
 @Suite struct CaptureTests {
     typealias Link = (token: String, role: String?)
     final class Reads { var text = 0 }
-    func decide(focused: String?, chain: [Link], down: (element: String, range: NSRange)? = nil, canEnable: Bool,
+    func decide(focused: String?, chain: [Link], down: (element: String, range: NSRange)? = nil, doubleClick: Bool = false, canEnable: Bool,
                 range: NSRange? = NSRange(location: 0, length: 5), text: String? = "Hello", reads: Reads = Reads()) -> Capture.Outcome<String> {
-        Capture.decide(pid: 10, focused: focused, chain: chain, down: down, canEnable: canEnable,
+        Capture.decide(pid: 10, focused: focused, chain: chain, down: down, doubleClick: doubleClick, canEnable: canEnable,
                        readRange: { _ in range }, readText: { _ in reads.text += 1; return text }, same: ==)
     }
     func isRetry(_ o: Capture.Outcome<String>) -> Bool { if case .enableAndRetry = o { return true } else { return false } }
@@ -168,6 +245,12 @@ import Testing
         #expect(isNothing(o), "抬起后选区位置和按下时一样：拖的是别的东西，残留旧选区")
         #expect(reads.text == 0)
     }
+    @Test func doubleClickWhereAppSelectedBeforeMonitorSawDown() {
+        // 第 3 轮 P1-11：Chrome 在第二次按下时就选好了词，全局监听晚一步收到按下，记下的已是新选区；双击不能当残留
+        let o = decide(focused: "web", chain: [("w", "AXStaticText"), ("web", "AXWebArea")], down: ("web", NSRange(location: 0, length: 5)),
+                       doubleClick: true, canEnable: false)
+        guard case .found = o else { Issue.record("双击应读到选词"); return }
+    }
     @Test func notChromiumNeverEnables() {
         #expect(isNothing(decide(focused: nil, chain: [], canEnable: false)))
     }
@@ -185,6 +268,8 @@ import Testing
         #expect(!book.shouldTry(pid: 5, chromiumLike: true), "最多试 3 次")
         book.record(pid: 6, success: true)
         #expect(!book.shouldTry(pid: 6, chromiumLike: true), "成功后不再设")
+        book.forget(pid: 6)
+        #expect(book.shouldTry(pid: 6, chromiumLike: true), "进程退出后清掉，进程号复用时重新判断")
     }
 }
 
@@ -269,6 +354,18 @@ import Testing
         #expect(!loader.timedOut(navigation: n, now: 20), "旧导航的超时不算")
         #expect(loader.timedOut(navigation: m, now: 20))
     }
+    @Test func staleReadyDoesNotDisarmNewLoad() {
+        // 第 3 轮 P1-06：导航 A 超时后开了 B，A 晚到的就绪不能让 B 失去超时保护
+        let loader = PanelLoader(now: 0, timeout: 5)
+        let a = loader.startLoad(now: 0)
+        #expect(loader.timedOut(navigation: a, now: 6))
+        loader.failed(navigation: a)
+        let b = loader.startLoad(now: 6)
+        let late = loader.ready(navigation: a, currentId: nil)
+        #expect(!late.accepted, "旧页面的就绪不算")
+        #expect(loader.timedOut(navigation: b, now: 12), "B 仍会超时")
+        #expect(loader.ready(navigation: b, currentId: nil).accepted)
+    }
     @Test func stalePayloadNotReplayed() {
         let loader = PanelLoader(now: 0)
         _ = loader.deliver(id: 1, payload: "old")
@@ -286,8 +383,14 @@ final class FakeBoard: Clipboard {
     var writeFails = false
     var restoreFails = false
     var otherAppWritesDuringWrite = false
+    var copyDuringSnapshot: String?
     init(_ items: [[String: Data]]) { self.items = items }
-    func snapshot() -> [[String: Data]]? { unreadable ? nil : items }
+    func snapshot() -> [[String: Data]]? {
+        if unreadable { return nil }
+        let copy = items
+        if let text = copyDuringSnapshot { copyDuringSnapshot = nil; userCopies(text) }
+        return copy
+    }
     func writeLocalOnly(_ text: String) -> (count: Int, ok: Bool) {
         changeCount += 1; let count = changeCount; items = []; localOnly = true
         if otherAppWritesDuringWrite { userCopies("别的应用的内容"); return (count, false) }
@@ -365,13 +468,34 @@ final class FakeBoard: Clipboard {
         board.restoreFails = true
         #expect(borrow.end(t) == .restoreFailed)
     }
-    @Test func abandonedPasteDoesNotRestore() throws {
-        // 输入框一直没处理粘贴：不还原，免得它晚些把旧内容粘进去
+    @Test func copyDuringBackupIsNotCleared() {
+        // 第 3 轮 P1-02：备份期间用户复制了新内容，不能接着清空剪贴板
+        let board = FakeBoard(image); board.copyDuringSnapshot = "备份期间复制的"
+        let borrow = ClipboardBorrow(board: board)
+        #expect(borrow.begin("Tonight") == .failure(.changedDuringBackup))
+        #expect(board.items == [["public.utf8-plain-text": Data("备份期间复制的".utf8)]])
+    }
+    @Test func failedWriteWithFailedPutBackIsReported() {
+        let board = FakeBoard(image); board.writeFails = true; board.restoreFails = true
+        #expect(ClipboardBorrow(board: board).begin("Tonight") == .failure(.writeFailedNotRestored))
+    }
+    @Test func unconfirmedPasteKeepsBackupUntilUserCopies() throws {
+        // 第 3 轮 P1-02：输入框没确认收下就不还原、也不丢备份；用户自己复制新内容后放手，新内容保留
         let board = FakeBoard(image)
         let borrow = ClipboardBorrow(board: board)
         let t = try borrow.begin("Tonight").get()
-        #expect(borrow.abandon(t) == .abandoned)
-        #expect(board.items == [["public.utf8-plain-text": Data("Tonight".utf8)]])
+        #expect(borrow.stillOwned(t) && borrow.busy, "还在等：备份留着")
+        board.userCopies("用户新复制的")
+        #expect(!borrow.stillOwned(t))
+        #expect(borrow.end(t) == .keptUserCopy)
         #expect(!borrow.busy)
+    }
+    @Test func abortBeforePasteRestoresBackup() throws {
+        // 第 3 轮 P1-01：借好后发现目标变了，中止粘贴，按所有权放回原内容
+        let board = FakeBoard(image)
+        let borrow = ClipboardBorrow(board: board)
+        let t = try borrow.begin("Tonight").get()
+        #expect(borrow.end(t) == .restored)
+        #expect(board.items == image)
     }
 }

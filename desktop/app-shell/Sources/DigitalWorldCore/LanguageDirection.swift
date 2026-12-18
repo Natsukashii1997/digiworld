@@ -25,7 +25,8 @@ public enum LanguageDirection {
             // 繁体只在很有把握时才认（「好」这类简繁同形的字按简体）
             return (top.key.rawValue == "zh-Hant" && top.value >= sure ? "zh-Hant" : "zh-Hans", "en")
         }
-        let unsure = top == nil || (scalars.count <= shortLimit && top!.value < sure)
+        // 长文本一律照识别结果走（含识别不出的情况），兜底只给短文本
+        let unsure = scalars.count <= shortLimit && (top.map { $0.value < sure } ?? true)
         let han = scalars.filter { (0x4E00...0x9FFF).contains($0.value) || (0x3400...0x4DBF).contains($0.value) }.count
         if unsure, !scalars.isEmpty, Double(han) / Double(scalars.count) >= 0.3 { return ("zh-Hans", "en") }
         return (top?.key.rawValue ?? "en", "zh-Hans")
