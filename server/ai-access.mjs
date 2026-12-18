@@ -53,7 +53,7 @@ export function createAiAccess({ readState, modelStatus, modelHistory, mcp = () 
           reads: '数码世界：Easydict 的安装状态。Easydict：常浩当次选中的文字或截取的画面',
           writes: '数码世界不存翻译内容；结果显示在 Easydict 窗口，「使用译文替换」写回当前输入框；Easydict 默认在自己的日志目录留最近 10 张诊断截图（与历史记录开关无关）',
           trail: 'Easydict 结果卡片上显示是哪家服务译的',
-          supports: '翻译走 Easydict 里启用的服务：DeepL、Google、Bing 等在线服务和本机 Claude Code / Codex 命令行会把文字发出去；Apple 翻译在 macOS 15+ 打开离线选项并下好语言包后才在本机完成。截图识字默认用本机 Apple Vision，若在 Easydict「设置 → 截图」开了有道回退或换成支持图片的在线模型，截图会发出去',
+          supports: '翻译走 Easydict 里启用的服务：DeepL、Google、Bing 等在线服务和本机 Claude Code / Codex 命令行会把文字发出去；Apple 翻译在 macOS 15+ 打开离线选项并下好语言包后才在本机完成。截图识字默认用本机 Apple Vision，若在 Easydict「设置 → 截图」开了有道回退且本机识字失败触发回退，或换成支持图片的在线模型，截图会发出去',
           where: 'Easydict「设置 → 服务」', external: 'Easydict', installed: easydict,
           state: easydict === true ? 'Easydict 已安装' : easydict === false ? 'Easydict 未安装' : '安装状态未知' },
         { id: 'reverse', name: '逆向工程 · AI 逆推', decision: '已下线', ticket: '#111（应用内启动已下线；回执通道保留，产出改道见 I-DW-8）',
