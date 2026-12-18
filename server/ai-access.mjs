@@ -7,7 +7,7 @@ import { constants } from 'node:fs';
 import { resolveExecutable } from './executable.mjs';
 import { DESKTOP_CODEX } from './codex-native-transport.mjs';
 import { PROFILE_TOOLS, KNOWLEDGE_TOOLS, REVERSE_TOOLS } from './profile-mcp.mjs';
-import { easydictPaths } from './selection-assistant.mjs';
+import { readSelectionAssistant } from './selection-assistant.mjs';
 import { homedir } from 'node:os';
 
 const EXECUTOR_LABELS = { codex: 'Codex', claude: 'Claude Code', rea: '仅 REA 取证（不调用 AI）' };
@@ -19,7 +19,8 @@ const installed = check => check().then(() => true, () => false);
 export const defaultProbes = {
   claude: () => installed(() => resolveExecutable('claude')),
   codex: () => installed(() => access(DESKTOP_CODEX, constants.X_OK)),
-  easydict: () => Promise.all(easydictPaths(homedir()).map(path => installed(() => access(path)))).then(found => found.some(Boolean)),
+  // 与 #selection 页同一个判断（路径 + bundle id），两处不会说法相反。
+  easydict: () => readSelectionAssistant({ home: homedir() }).then(r => r.installed),
 };
 
 // 每个提供方只看最近一次连接写入的回执：成功=已配置，回滚=已撤回，没有=未配置。钥匙串现状仍要在「工具·模型」点核验。
