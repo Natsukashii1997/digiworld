@@ -19,7 +19,7 @@ import { seed } from '../src/store.js';
 const out = join(import.meta.dirname, '../test-results/selection-assistant'); await fs.mkdir(out, { recursive: true });
 await build({ absWorkingDir: join(import.meta.dirname, '..'), entryPoints: ['src/SelectionAssistant.jsx'], outfile: join(out, 'SelectionAssistant.mjs'),
   bundle: true, platform: 'node', format: 'esm', packages: 'external', loader: { '.css': 'empty' }, logLevel: 'silent' });
-const { SelectionView, statusLine, STEPS, PERMISSIONS } = await import(pathToFileURL(join(out, 'SelectionAssistant.mjs')));
+const { SelectionView, SelectionAssistantPage, statusLine, STEPS, PERMISSIONS } = await import(pathToFileURL(join(out, 'SelectionAssistant.mjs')));
 
 const NOW = Date.parse('2026-12-18T04:00:00.000Z');
 async function fakeApps(t, { bundleId = EASYDICT_BUNDLE, version = '2.30.0' } = {}) {
@@ -89,6 +89,12 @@ test('页面：三个场景只写怎么点，不教快捷键；权限给系统�
   assert.match(html, /不用记快捷键/);
   // 接入后不再出现占位页的未立项、候选文案，也不出现定稿砍掉的解释改写。
   assert.doesNotMatch(html, /还没立项|候选参考|不代表选定|PopClip|解释、改写|尚未实施/);
+  // 整页（含页头的标题、导语、阶段）同样不出现这些占位文案；服务端渲染不发请求，正文停在「正在读取」。
+  const full = renderToStaticMarkup(React.createElement(SelectionAssistantPage));
+  assert.match(full, /<h1[^>]*>AI 划词助手<\/h1>/);
+  assert.match(full, /选中文字点一下就翻译，选不中的字截图翻译。/);
+  assert.match(full, /正在读取 Easydict 状态/);
+  assert.doesNotMatch(full, /还没立项|候选参考|不代表选定|PopClip|解释|改写|提问|尚未实施|剪贴板翻译|快捷键划词/);
   const missing = renderToStaticMarkup(React.createElement(SelectionView, { read: { data: { ...installed, state: 'missing', installed: false, version: null, running: null }, error: '' } }));
   assert.match(missing, /还没装 Easydict/);
   assert.match(missing, /brew install --cask easydict/);
