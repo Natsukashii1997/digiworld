@@ -58,6 +58,41 @@ enum AXText {
     }
 
     /// 鼠标按下处的元素及其父元素（最多 12 层），带角色。
+    /// 鼠标所在处最上面那个普通窗口属于哪个进程（不看数码世界自己的窗口）：点在后台窗口上直接拖选时，按下那一刻前台还是别的应用。
+    static func pidUnderPointer(_ point: NSPoint, excluding selfPid: Int32) -> Int32? {
+        guard let screen = NSScreen.screens.first,
+              let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return nil }
+        let p = CGPoint(x: point.x, y: screen.frame.maxY - point.y) // 窗口列表用左上角为原点的坐标
+        for info in list { // 从前往后
+            guard let pid = info[kCGWindowOwnerPID as String] as? Int32, pid != selfPid,
+                  let layer = info[kCGWindowLayer as String] as? Int, layer >= 0, layer < Int(CGWindowLevelForKey(.dockWindow)), // 程序坞铺满全屏的透明窗口在 20 层，菜单栏、悬浮侧栏更高
+                  (info[kCGWindowAlpha as String] as? Double ?? 1) > 0,
+                  let b = info[kCGWindowBounds as String] as? NSDictionary, let rect = CGRect(dictionaryRepresentation: b), rect.contains(p) else { continue }
+            return pid
+        }
+        return nil
+    }
+
+    /// 屏幕上现在是不是文字光标（I 形）：各应用选字时都用系统自带的这个光标。
+    static func textCursorShown() -> Bool {
+        guard let current = NSCursor.currentSystem else { return false }
+        for beam in [NSCursor.iBeam, NSCursor.iBeamCursorForVerticalLayout] {
+            if current.hotSpot == beam.hotSpot, current.image.size == beam.image.size { return true }
+            if current.image.tiffRepresentation == beam.image.tiffRepresentation { return true }
+        }
+        return false
+    }
+
+    /// 原应用前台窗口的位置和大小（认出拖的是窗口）；读不到给 nil。
+    static func windowFrame(pid: Int32) -> CGRect? {
+        guard let ref = value(AXUIElementCreateApplication(pid), kAXFocusedWindowAttribute), CFGetTypeID(ref) == AXUIElementGetTypeID() else { return nil }
+        let window = ref as! AXUIElement
+        var origin = CGPoint.zero, size = CGSize.zero
+        guard let p = value(window, kAXPositionAttribute), CFGetTypeID(p) == AXValueGetTypeID(), AXValueGetValue(p as! AXValue, .cgPoint, &origin),
+              let s = value(window, kAXSizeAttribute), CFGetTypeID(s) == AXValueGetTypeID(), AXValueGetValue(s as! AXValue, .cgSize, &size) else { return nil }
+        return CGRect(origin: origin, size: size)
+    }
+
     static func chain(at point: NSPoint, pid: Int32) -> [(token: AXToken, role: String?)] {
         guard let screen = NSScreen.screens.first else { return [] }
         let y = screen.frame.maxY - point.y // AX 用左上角为原点的坐标
@@ -192,10 +227,21 @@ final class SystemClipboard: Clipboard {
 
 /// 把 ⌘V 只发给原应用进程，不发给届时的前台应用。
 enum KeyPost {
-    static func paste(to pid: Int32) {
+    static func paste(to pid: Int32) { command(9, to: pid) }   // ⌘V
+    /// 拷贝取字（#193）：只在用户点了图标、核对原应用仍在前台后发一次 ⌘C。
+    /// 走系统键盘事件通道（和真按键一样送到前台应用），不用 postToPid：有些应用只认这一路。
+    static func copyToFrontmost() {
         let source = CGEventSource(stateID: .combinedSessionState)
         for down in [true, false] {
-            guard let event = CGEvent(keyboardEventSource: source, virtualKey: 9, keyDown: down) else { continue }
+            guard let event = CGEvent(keyboardEventSource: source, virtualKey: 8, keyDown: down) else { continue }
+            event.flags = .maskCommand
+            event.post(tap: .cghidEventTap)
+        }
+    }
+    private static func command(_ key: CGKeyCode, to pid: Int32) {
+        let source = CGEventSource(stateID: .combinedSessionState)
+        for down in [true, false] {
+            guard let event = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: down) else { continue }
             event.flags = .maskCommand
             event.postToPid(pid)
         }

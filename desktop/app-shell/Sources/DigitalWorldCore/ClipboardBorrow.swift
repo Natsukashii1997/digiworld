@@ -32,6 +32,8 @@ public final class ClipboardBorrow {
     private let board: Clipboard
     private var active: Int?
     private var ownCount = 0
+    /// 拷贝取字：还没认领到原应用那一次拷贝（剪贴板还没被动过）
+    private var awaitingCopy = false
     private var nextId = 0
     public var busy: Bool { active != nil }
     public init(board: Clipboard) { self.board = board }
@@ -56,6 +58,47 @@ public final class ClipboardBorrow {
         return .success(ticket)
     }
 
+    /// 拷贝取字（#193）：辅助功能读不到选中文字的应用，用户点了图标才借用。先备份，不写入；之后原应用响应 ⌘C 写进剪贴板，
+    /// 由 claimCopy 认领那一次拷贝、读出文字，再经 end 按所有权还原（还原失败同样留着备份）。没等到拷贝就 cancelCopy，剪贴板一点没动。
+    public func beginCopy() -> Result<Ticket, Refusal> {
+        guard !busy else { return .failure(.busy) }
+        let before = board.changeCount
+        guard let backup = board.snapshot() else { return .failure(.unreadable) }
+        guard board.changeCount == before else { return .failure(.changedDuringBackup) }
+        nextId += 1
+        let ticket = Ticket(id: nextId, backup: backup)
+        active = ticket.id
+        ownCount = before
+        awaitingCopy = true
+        return .success(ticket)
+    }
+
+    public enum CopyState: Equatable {
+        case waiting
+        /// 原应用拷贝了：text 是剪贴板里的纯文字（拷贝来的不是文字时为 nil）
+        case copied(text: String?)
+        case notActive
+    }
+
+    /// 剪贴板变了就认领为原应用的这次拷贝，读出纯文字。
+    public func claimCopy(_ ticket: Ticket) -> CopyState {
+        guard active == ticket.id else { return .notActive }
+        guard awaitingCopy else { return .notActive }
+        let now = board.changeCount
+        guard now != ownCount else { return .waiting }
+        awaitingCopy = false
+        ownCount = now
+        let text = board.snapshot()?.lazy.compactMap { $0["public.utf8-plain-text"].flatMap { String(data: $0, encoding: .utf8) } }.first
+        return .copied(text: text)
+    }
+
+    /// 没等到拷贝：结束借用，剪贴板没动过所以不还原。
+    public func cancelCopy(_ ticket: Ticket) {
+        guard active == ticket.id, awaitingCopy else { return }
+        awaitingCopy = false
+        active = nil
+    }
+
     /// 剪贴板还归不归这次借用。
     public func stillOwned(_ ticket: Ticket) -> Bool { active == ticket.id && board.changeCount == ownCount }
 
@@ -63,6 +106,7 @@ public final class ClipboardBorrow {
     /// 还原失败不丢备份：借用留着，所有权改认还原时取得的计数，可以再调 end 重试或 release 放弃。
     @discardableResult public func end(_ ticket: Ticket) -> Outcome {
         guard active == ticket.id else { return .keptUserCopy } // 这次借用已经了结
+        if awaitingCopy { cancelCopy(ticket); return .keptUserCopy } // 拷贝取字还没认领到拷贝：剪贴板没动过
         guard board.changeCount == ownCount else { active = nil; return .keptUserCopy }
         if ticket.backup.isEmpty { board.clear(); active = nil; return .clearedEmpty }
         let put = board.restore(ticket.backup)
@@ -74,7 +118,7 @@ public final class ClipboardBorrow {
 
     /// 用户选了「保留译文」或明确放弃原内容：结束借用，不还原。
     @discardableResult public func release(_ ticket: Ticket) -> Outcome {
-        if active == ticket.id { active = nil }
+        if active == ticket.id { active = nil; awaitingCopy = false }
         return .keptTranslation
     }
 }

@@ -7,7 +7,7 @@
 ## 划词翻译（#190）
 
 - 常驻：关掉窗口不退出，菜单栏留图标（打开数码世界、划词翻译开关、授权辅助功能、开机自动打开、退出）。装在「应用程序」或「个人应用程序」里的正式版第一次启动登记开机自启、弹辅助功能授权；`work/app-shell` 里的试装副本不碰这两项。
-- 划词：别的应用里拖选或双击选中后，鼠标旁浮出小图标，点了才翻译（`Selection.swift`）。取字只用辅助功能读选中文字，不经剪贴板（`AXText.swift`）；Chrome、飞书这类 Chromium 应用第一次读不到时先打开它的辅助功能树再读一次。
+- 划词：别的应用里拖选或双击选中后，鼠标旁浮出小图标，点了才翻译（`Selection.swift`）。取字先用辅助功能读选中文字，不经剪贴板（`AXText.swift`）；Chrome 这类 Chromium 应用第一次读不到时先打开它的辅助功能树再读一次。辅助功能说不清的应用（微信、飞书，#193）：拖的不是窗口、不是滚动条之类的控件就照样浮出图标，点了图标才给原应用发一次 ⌘C，最多等 0.8 秒认领这次拷贝、读出文字，再按所有权还原剪贴板（`ClipboardBorrow.beginCopy` / `claimCopy`）；这类应用只给复制、不给替换。辅助功能只当加分项、不当门槛：它说没选中但按下时鼠标是文字光标（I 形），也照样浮出图标走拷贝；原应用按鼠标所在的窗口认（`AXText.pidUnderPointer`，跳过程序坞铺满全屏的透明窗口），点在后台窗口上直接拖选也算；按住 Shift 点击扩展选区也算。拷贝的 ⌘C 在核对原应用仍在前台后走系统键盘通道（`.cghidEventTap`）。
 - 替换（`ResultPanel.swift`）：先核对原进程、原输入框、原选区（位置和文字，位置读不到就不给替换）都没变；优先经辅助功能直接写回，并只读原位置那一小段核对结果；只有明确没写进去、原选区再核对一遍仍一致，才借剪贴板（只在本机），⌘V 只发给原进程，等输入框有反应、剪贴板没被别人改过才还原，原本为空就清空；结果说不清时不补写。
 - 判定逻辑（翻译方向、取字顺序与批次、辅助功能树、请求编号、替换核对、写回结果、粘贴确认、替换提示、剪贴板借用、小窗重载）在 `Sources/DigitalWorldCore`，`xcrun swift test --package-path desktop/app-shell --scratch-path work/app-shell/spm-test`（手动构建、测试都带 `--scratch-path work/app-shell/…`，和 `npm test`、`build.sh` 共用 `work/`，不在包目录里生成 `.build`） 跑单测（本机 Command Line Tools 只带 swift-testing）；`tests/app-shell-core.test.mjs` 在 macOS 上顺带跑它。
 - 翻译：只用 Apple 翻译（`Translator.swift`，macOS 26+，本机完成，要先在系统设置下载中文、英文语言包）。中文译成英文，其他语言译成中文。

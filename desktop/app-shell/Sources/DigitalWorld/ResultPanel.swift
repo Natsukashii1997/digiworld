@@ -100,7 +100,7 @@ final class ResultPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate,
     }
 
     /// replaceTarget 为 nil（网页正文、只读框、核对用的 --try-translate）就不给「替换」。
-    func show(text: String, replaceTarget: Snapshot?, near point: NSPoint) {
+    func show(text: String, replaceTarget: Snapshot?, near point: NSPoint, notice: String? = nil) {
         let source = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let request = book.begin(source: source, canReplace: replaceTarget != nil, context: replaceTarget)
         if loader.needsReload(now: ProcessInfo.processInfo.systemUptime) { load() }
@@ -114,12 +114,64 @@ final class ResultPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate,
             switch outcome {
             case let .done(result, from, to):
                 guard let done = self.book.finish(id: id, result: result) else { return }
-                self.send(id, ["state": "done", "source": source, "result": result, "from": from, "to": to, "canReplace": done.canReplace])
+                var payload: [String: Any] = ["state": "done", "source": source, "result": result, "from": from, "to": to, "canReplace": done.canReplace]
+                if let notice { payload["notice"] = notice }
+                self.send(id, payload)
             case let .failed(message):
                 guard self.book.isCurrent(id) else { return }
                 self.send(id, ["state": "error", "source": source, "message": message, "canReplace": false])
             }
         }
+    }
+
+    /// 拷贝取字（#193）：备份剪贴板 → 给原应用发 ⌘C → 等剪贴板变了认领这次拷贝、读出文字 → 按所有权还原 → 翻译。
+    /// 最多等 0.8 秒；没等到就说明没取到，剪贴板一点没动。这类应用不给「替换」（没法核对原输入框）。
+    func translateByCopy(pid: Int32, near point: NSPoint) {
+        guard !held.isPending else { return showMessage("上一次替换还在等输入框接收，稍后再试。", near: point) }
+        let ticket: ClipboardBorrow.Ticket
+        switch borrow.beginCopy() {
+        case let .success(t): ticket = t
+        case .failure(.busy): return showMessage("上一次替换还在等输入框接收，稍后再试。", near: point)
+        case .failure(.unreadable): return showMessage("剪贴板里的内容读不全，为免弄丢它，没取字。", near: point)
+        case .failure(.changedDuringBackup): return showMessage("剪贴板刚好有新内容，请再点一次。", near: point)
+        case .failure: return showMessage("没取到选中的文字。", near: point)
+        }
+        // 发 ⌘C 前最后核对一次原应用还在前台：这一路送到前台应用
+        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { borrow.cancelCopy(ticket); return }
+        KeyPost.copyToFrontmost()
+        waitCopy(ticket, near: point, deadline: ProcessInfo.processInfo.systemUptime + 0.8)
+    }
+
+    private func waitCopy(_ ticket: ClipboardBorrow.Ticket, near point: NSPoint, deadline: Double) {
+        switch borrow.claimCopy(ticket) {
+        case .notActive: return
+        case .waiting:
+            guard ProcessInfo.processInfo.systemUptime < deadline else {
+                borrow.cancelCopy(ticket)
+                return showMessage("没取到选中的文字：这个应用没响应「拷贝」，或者其实没选中文字。", near: point)
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) { [weak self] in self?.waitCopy(ticket, near: point, deadline: deadline) }
+        case let .copied(text):
+            var notice: String?
+            if borrow.end(ticket) == .restoreFailed {
+                held.hold(ticket, restoreFailed: true)
+                notice = "取字时借用的剪贴板没能还原；原内容还暂存在数码世界里，可以在菜单栏数码世界图标里重试还原。"
+            }
+            guard let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                return showMessage(notice ?? "拷贝到的不是文字，没法翻译。", near: point)
+            }
+            guard text.count <= 5000 else { return showMessage("选中的文字太长（超过 5000 字），没翻译。", near: point) }
+            show(text: text, replaceTarget: nil, near: point, notice: notice)
+        }
+    }
+
+    /// 只显示一句说明（没取到字等），没有译文。
+    private func showMessage(_ message: String, near point: NSPoint) {
+        let request = book.begin(source: "", canReplace: false, context: nil)
+        if loader.needsReload(now: ProcessInfo.processInfo.systemUptime) { load() }
+        send(request.id, ["state": "error", "source": "", "message": message, "canReplace": false])
+        place(near: point)
+        panel.orderFrontRegardless()
     }
 
     private func place(near point: NSPoint) {

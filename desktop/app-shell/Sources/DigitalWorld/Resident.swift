@@ -27,7 +27,7 @@ final class Resident: NSObject, WKScriptMessageHandlerWithReply, NSMenuDelegate 
         item.menu = menu
         status = item
         // 开机自启：没登记过、常浩也没在菜单里关掉，才登记；登记失败下次启动再试（不写成功标记）
-        if installed, !UserDefaults.standard.bool(forKey: Self.loginOffKey), SMAppService.mainApp.status == .notRegistered {
+        if installed, !UserDefaults.standard.bool(forKey: Self.loginOffKey), [.notRegistered, .notFound].contains(SMAppService.mainApp.status) { // 没登记过的应用有时报 notFound（#193 实机：系统登录项里没有记录）
             setLogin(true)
         }
         if installed, !UserDefaults.standard.bool(forKey: "axPrompted"), !AXIsProcessTrusted() {
