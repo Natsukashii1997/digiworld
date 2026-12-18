@@ -254,6 +254,9 @@ test('桌面应用探测：按 Bundle ID 认身份；空包、残留目录认不
   // 个人目录里是本外壳：装了
   const mine = probe('mine'); await fakeApp(join(mine.home, 'Applications'), PLIST('cn.personal-ai-workbench.app'));
   assert.equal(await desktopAppProbe(mine)(), true);
+  // 只装在系统「应用程序」目录里：同样算装了
+  const system = probe('system'); await fakeApp(system.systemApps, PLIST('cn.personal-ai-workbench.app')); await fs.mkdir(system.home, { recursive: true });
+  assert.equal(await desktopAppProbe(system)(), true);
   // 系统目录残留空包（无 Info.plist）、个人目录是本外壳：继续找到，算装了
   const residue = probe('residue'); await fakeApp(residue.systemApps); await fakeApp(join(residue.home, 'Applications'), PLIST('cn.personal-ai-workbench.app'));
   assert.equal(await desktopAppProbe(residue)(), true);
