@@ -1,0 +1,97 @@
+// 常驻：关掉窗口不退出，菜单栏留一个图标（打开数码世界、划词翻译开关、开机自启、退出）；第一次启动登记开机自启。
+// #selection 页经 dwNative 消息读划词状态、请求辅助功能授权。PRD v2 第 4 节第 2 条（常浩 12-18「都按推荐」）。
+import AppKit
+import ApplicationServices
+import ServiceManagement
+import WebKit
+
+final class Resident: NSObject, WKScriptMessageHandlerWithReply, NSMenuDelegate {
+    let selection: SelectionController
+    let openWindow: () -> Void
+    private var status: NSStatusItem?
+
+    init(selection: SelectionController, openWindow: @escaping () -> Void) {
+        self.selection = selection
+        self.openWindow = openWindow
+    }
+
+    func start() {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        item.button?.image = NSImage(systemSymbolName: "character.bubble", accessibilityDescription: "数码世界")
+        let menu = NSMenu()
+        menu.delegate = self
+        item.menu = menu
+        status = item
+        // 只有装在「应用程序」或「个人应用程序」里的正式版才登记开机自启、弹授权：试装副本（work/app-shell）不碰这两项
+        let installed = ["/Applications/", NSHomeDirectory() + "/Applications/"].contains { Bundle.main.bundlePath.hasPrefix($0) }
+        if installed, !UserDefaults.standard.bool(forKey: "loginItemRegistered") {
+            try? SMAppService.mainApp.register()
+            UserDefaults.standard.set(true, forKey: "loginItemRegistered")
+        }
+        if installed, !UserDefaults.standard.bool(forKey: "axPrompted"), !AXIsProcessTrusted() {
+            UserDefaults.standard.set(true, forKey: "axPrompted")
+            requestAccessibility()
+        }
+        selection.start()
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        func add(_ title: String, _ action: Selector, on: Bool? = nil) {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+            item.target = self
+            if let on { item.state = on ? .on : .off }
+            menu.addItem(item)
+        }
+        add("打开数码世界", #selector(open))
+        menu.addItem(.separator())
+        add("划词翻译", #selector(toggleSelection), on: selection.enabled)
+        if !AXIsProcessTrusted() { add("授权辅助功能（划词要用）…", #selector(requestAccessibilityAction)) }
+        add("开机自动打开", #selector(toggleLogin), on: SMAppService.mainApp.status == .enabled)
+        menu.addItem(.separator())
+        let quit = NSMenuItem(title: "退出数码世界", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(quit)
+    }
+
+    @objc func open() { openWindow() }
+    @objc func toggleSelection() { selection.enabled.toggle() }
+    @objc func requestAccessibilityAction() { requestAccessibility() }
+    @objc func toggleLogin() {
+        if SMAppService.mainApp.status == .enabled { try? SMAppService.mainApp.unregister() } else { try? SMAppService.mainApp.register() }
+    }
+
+    func requestAccessibility() {
+        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+        _ = AXIsProcessTrustedWithOptions(options)
+    }
+
+    func statusPayload() async -> [String: Any] {
+        let login: String
+        switch SMAppService.mainApp.status {
+        case .enabled: login = "enabled"
+        case .requiresApproval: login = "requiresApproval"
+        default: login = "off"
+        }
+        return ["shell": true, "enabled": selection.enabled, "accessibility": AXIsProcessTrusted(),
+                "languagePacks": await Translator.packStatus(), "loginItem": login,
+                "build": Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""]
+    }
+
+    // 页面调用：window.webkit.messageHandlers.dwNative.postMessage({action}) → 返回划词状态
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
+                               replyHandler: @escaping (Any?, String?) -> Void) {
+        let action = (message.body as? [String: Any])?["action"] as? String ?? "status"
+        Task { @MainActor in
+            switch action {
+            case "requestAccessibility": self.requestAccessibility()
+            case "openAccessibilitySettings":
+                NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+            case "enable": self.selection.enabled = true
+            case "disable": self.selection.enabled = false
+            case "loginOn": try? SMAppService.mainApp.register()
+            default: break
+            }
+            replyHandler(await self.statusPayload(), nil)
+        }
+    }
+}

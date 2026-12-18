@@ -60,13 +60,13 @@ test('切换默认执行方后，跟随默认的逆向功能随之变化；未�
 
 test('功能清单每行都写清谁做、怎么接、读什么、写到哪、去留；只支持单家的写明原因', async () => {
   const result = await access({ model: { enabled: true, provider: 'anthropic', model: 'claude-haiku-4-5-20251001' } }).status();
-  // 2026-12-18（#185）：最前面加 AI 划词助手（外部应用 Easydict 调用 AI），其余五项仍是 #111 下线的追溯清单。
+  // 2026-12-18（#185 接入、#190 做进桌面应用）：最前面是 AI 划词助手（Apple 翻译本机完成），其余五项仍是 #111 下线的追溯清单。
   assert.deepEqual(result.features.map(f => f.id), ['selection', 'reverse', 'book-model', 'night-v1', 'night-v2', 'knowledge-compilation']);
   assert.equal(result.callsAi, false, '数码世界自己仍不调用 AI');
   for (const f of result.features) {
     for (const key of ['name', 'decision', 'ticket', 'executor', 'follows', 'access', 'reads', 'writes', 'trail', 'supports'])
       assert.ok(typeof f[key] === 'string' && f[key].length > 0, `${f.id}.${key}`);
-    assert.equal(f.decision, f.id === 'selection' ? '在用（外部应用）' : '已下线', '#111 起应用内不再调用 AI');
+    assert.equal(f.decision, f.id === 'selection' ? '在用（数码世界桌面应用内置）' : '已下线', '#111 起应用内不再调用在线 AI');
     if (f.supports.startsWith('仅支持')) assert.match(f.supports, /：.+/);
   }
   const book = result.features.find(f => f.id === 'book-model');

@@ -1,6 +1,7 @@
 // 数码世界：原生窗口壳，加载 launchd 常驻服务提供的本地页面（地址取 Info.plist 的 WorkbenchURL）。
 // 照牛马之家（work-desk desktop/macos/NiumaHome.swift）：本站链接留在窗口内；外部链接、新窗口交给默认浏览器；补齐 alert/confirm/prompt、文件选择和下载。
 // 比牛马之家多一处：WKWebView 退出、关窗不触发 beforeunload，重新载入也不替页面弹离开确认，所以这几处先在页面里派发一次，页面拦下来再问。
+// 划词翻译（#190）：常驻菜单栏，关窗只隐藏、页面留着不丢内容；退出仍先问离开确认。划词见 Selection.swift，常驻见 Resident.swift。
 import AppKit
 import WebKit
 
@@ -10,11 +11,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     var web: WKWebView!
     var downloads: [ObjectIdentifier: URL] = [:]
     var leaveConfirmed = false
+    var resident: Resident!
 
     func applicationDidFinishLaunching(_ note: Notification) {
         buildMenu()
+        let result = ResultPanel(home: home)
+        let selection = SelectionController(result: result)
+        resident = Resident(selection: selection) { [weak self] in self?.showWindow() }
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
+        config.userContentController.addScriptMessageHandler(resident, contentWorld: .page, name: "dwNative")
         web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = self
         web.uiDelegate = self
@@ -24,14 +30,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         window.title = "数码世界"
         window.contentView = web
         window.delegate = self
+        window.isReleasedWhenClosed = false
         window.center()
         window.setFrameAutosaveName("DigitalWorldMain")
         window.makeKeyAndOrderFront(nil)
         web.load(URLRequest(url: home))
         NSApp.activate(ignoringOtherApps: true)
+        resident.start()
+        // 核对用：open 数码世界.app --args --try-translate "文字"，不经划词直接弹结果小窗（不读别的应用）
+        if let i = CommandLine.arguments.firstIndex(of: "--try-translate"), i + 1 < CommandLine.arguments.count {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                result.show(text: CommandLine.arguments[i + 1], canReplace: true, near: NSPoint(x: 200, y: 700))
+            }
+        }
     }
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { true }
+    // 常驻：关掉最后一个窗口不退出；窗口关着时收起程序坞图标，只留菜单栏
+    func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { false }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        showWindow()
+        return false
+    }
+
+    func showWindow() {
+        NSApp.setActivationPolicy(.regular)
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
 
     // 离开确认：页面的 beforeunload 监听调用了 preventDefault 就问一次，选「离开」才继续
     func confirmLeave(_ then: @escaping (Bool) -> Void) {
@@ -56,13 +82,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         return .terminateLater
     }
 
+    // 关窗只是隐藏，页面和未保存内容都还在，所以不再问离开确认；退出（⌘Q、菜单栏「退出」）照旧先问
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        if leaveConfirmed { return true }
-        confirmLeave { ok in
-            guard ok else { return }
-            self.leaveConfirmed = true
-            sender.close()
-        }
+        sender.orderOut(nil)
+        NSApp.setActivationPolicy(.accessory)
         return false
     }
 

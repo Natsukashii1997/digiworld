@@ -1,8 +1,18 @@
 # 数码世界桌面应用（原生外壳）
 
-`数码世界.app` 是一个 Swift + WKWebView 窗口壳，只加载常驻服务 `cn.personal-ai-workbench.server` 提供的 http://127.0.0.1:5178/，不自己拉起服务。写法照牛马之家（work-desk `desktop/macos/NiumaHome.swift`）。bundle id `cn.personal-ai-workbench.app`。
+`数码世界.app` 是一个 Swift + WKWebView 窗口壳（SwiftPM 构建），只加载常驻服务 `cn.personal-ai-workbench.server` 提供的 http://127.0.0.1:5178/，不自己拉起服务。写法照牛马之家（work-desk `desktop/macos/NiumaHome.swift`）。bundle id `cn.personal-ai-workbench.app`。
 
 替代原来的 Safari「添加到程序坞」网页应用：网页应用打开会用磁盘里的旧首页，发布后黑屏（全局 G-16）；包内文件不能改（G-15）；Safari 不给网页用按需下载的系统字体。
+
+## 划词翻译（#190）
+
+- 常驻：关掉窗口不退出，菜单栏留图标（打开数码世界、划词翻译开关、授权辅助功能、开机自动打开、退出）。装在「应用程序」或「个人应用程序」里的正式版第一次启动登记开机自启、弹辅助功能授权；`work/app-shell` 里的试装副本不碰这两项。
+- 划词：别的应用里拖选或双击选中后，鼠标旁浮出小图标，点了才翻译（`Selection.swift`）。取字与替换用 [SelectedTextKit](https://github.com/tisfeng/SelectedTextKit)（MIT，版本锁在 `Package.swift`、`Package.resolved`）。
+- 翻译：只用 Apple 翻译（`Translator.swift`，macOS 26+，本机完成，要先在系统设置下载中文、英文语言包）。中文译成英文，其他语言译成中文。
+- 结果小窗：不抢焦点的浮窗加载本站 `#/translate`（`src/TranslatePopup.jsx`），按钮经 `dwTranslate` 消息交回外壳；只在选中时光标在输入框里才给「替换」。
+- `#selection` 页经 `dwNative` 消息读状态（权限、语言包、开机自启）。
+- 核对：`open work/app-shell/test/数码世界.app --args --try-translate "文字"` 不经划词直接弹结果小窗。
+- 外壳是临时签名：重新打包外壳后，系统会把它当新应用，辅助功能要重新勾一次。
 
 ## 构建
 

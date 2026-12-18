@@ -91,7 +91,7 @@ export function selfTestRows({ state, settings, history, calendar, usage, aihot,
       const live = (ai.features || []).filter((f) => f.decision !== "已下线");
       const ext = live.map((f) => `${f.name.split("（")[0]} → ${f.external || f.executor}（${f.state || "状态未知"}）`).join("；");
       const mark = live.some((f) => f.installed == null) ? "unknown" : live.some((f) => f.installed === true) ? "ok" : "idle";
-      rows.push({ id: "ai", label, mark, result: `数码世界不调用 AI${ext ? ` · 外部：${ext}` : ""}${mark === "ok" ? " · 是否外发看它选的服务" : ""}` });
+      rows.push({ id: "ai", label, mark, result: `数码世界不调用在线 AI${ext ? ` · ${ext}` : ""}` });
     }
   }
   // 项目设置（名册只读，#71：扫描目录已下线）。资产交付目标已下线（#111）。
