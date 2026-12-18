@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowUpRight, Languages, RefreshCw, Replace } from "lucide-react";
+import { ArrowUpRight, Copy, Languages, Link, RefreshCw, SquareArrowRight, Volume2 } from "lucide-react";
 import { request } from "./api.js";
 import { Button, PageHeading, SourceReadError } from "./components.jsx";
 import { fmtTime } from "./cockpit-ui.jsx";
@@ -9,10 +9,12 @@ import "./selection-assistant.css";
 // AI 划词助手（#185，PRD docs/product/2026-12-18-AI划词助手-PRD.md，常浩 12-18 定稿）。
 // 划词、截图翻译由开源应用 Easydict 完成；数码世界只看它装没装、给用法速查、权限入口和「试一下」，不调用 AI、不经手翻译文字。
 // 交互不用快捷键（常浩：「我不要快捷键，我就是划词，划到了就点击按钮可以翻译」），速查里只写怎么点。
+// 替换按钮（上游 EZReplaceTextButton，图标 arrow.forward.square，悬停提示「使用译文替换」）排在译文下方按钮行最后，
+// 只在选中时焦点在可编辑输入框里才出现（上游 QueryService 的 showReplaceButton = isSelectedTextEditable）。
 // 设置项名称取自 Easydict 2.30.0 的中文界面文案；上游代码里只有「隐藏主窗口」且「点击才查询」同时成立时，鼠标划过图标才不查。
 export const STEPS = [
   { id: "read", title: "看不懂的外文", how: ["选中文字", "旁边浮出 Easydict 小图标", "点一下，弹出中文"] },
-  { id: "reply", title: "中文要发成英文", how: ["选中自己写的中文", "点浮出的图标", "结果窗里点「使用译文替换」按钮，原地换成英文"] },
+  { id: "reply", title: "中文要发成英文", how: ["在输入框里选中自己写的中文", "点浮出的图标", "点译文下方那排小按钮的最后一个（方框里一个向右箭头），原地换成英文"] },
   { id: "shot", title: "选不中的字（图片、视频画面、禁止复制的网页）", how: ["点屏幕顶部菜单栏的 Easydict 图标", "选「截图翻译」", "框住那块区域，弹出中文"] },
 ];
 export const CLICK_ONLY = ["关掉「启用主窗口」", "打开「点击划词查询图标时才查询（需隐藏主窗口）」"];
@@ -23,12 +25,18 @@ function Figure({ id }) {
     <p className="sa-fig-text">The quick <mark>brown fox jumps</mark><span className="sa-fig-pop"><Languages size={12} aria-hidden="true" /></span> over</p>
     <figcaption>选中后浮出的小图标</figcaption>
   </figure>;
-  if (id === "reply") return <figure className="sa-fig" aria-label="示意：结果窗里的使用译文替换按钮">
+  if (id === "reply") return <figure className="sa-fig" aria-label="示意：译文下方按钮行最后的使用译文替换图标">
     <div className="sa-fig-win">
       <span className="sa-fig-src">今晚七点开会</span>
-      <span className="sa-fig-out">The meeting is at 7 pm tonight.<span className="sa-fig-btn" title="使用译文替换"><Replace size={12} aria-hidden="true" /></span></span>
+      <span className="sa-fig-out">The meeting is at 7 pm tonight.</span>
+      <span className="sa-fig-row">
+        <span className="sa-fig-dim"><Volume2 size={12} aria-hidden="true" /></span>
+        <span className="sa-fig-dim"><Copy size={12} aria-hidden="true" /></span>
+        <span className="sa-fig-dim"><Link size={12} aria-hidden="true" /></span>
+        <span className="sa-fig-btn" title="使用译文替换"><SquareArrowRight size={12} aria-hidden="true" /></span>
+      </span>
     </div>
-    <figcaption>结果窗译文旁的「使用译文替换」按钮</figcaption>
+    <figcaption>译文下方按钮行的最后一个；只在输入框里选中时出现</figcaption>
   </figure>;
   return <figure className="sa-fig" aria-label="示意：菜单栏 Easydict 图标里的截图翻译">
     <div className="sa-fig-bar"><span className="sa-fig-pop on"><Languages size={12} aria-hidden="true" /></span><span className="sa-fig-dim">Wi-Fi</span><span className="sa-fig-dim">12:00</span></div>
@@ -46,7 +54,7 @@ const RELEASES = "https://github.com/tisfeng/Easydict/releases";
 export function statusLine(data) {
   if (!data) return "";
   if (data.state === "unconfigured") return "本服务没有配置读取本机应用，看不到 Easydict 的状态。";
-  if (data.state === "unknown") return `找到 ${data.path || "Easydict.app"}，但核实不了它是不是 Easydict（读不到身份或没有权限），先当作状态未知。`;
+  if (data.state === "unknown") return `无法核实 ${data.path || "Easydict.app"} 是不是 Easydict（读不到身份或没有权限），先当作状态未知。`;
   if (!data.installed) return "这台电脑上还没装 Easydict（应用程序或个人应用程序文件夹里都没有）。";
   const version = data.version ? `Easydict ${data.version}` : "Easydict（版本号读不到）";
   const running = data.running === true ? "正在运行" : data.running === false ? "没在运行，划词前先打开它" : "运行状态读不到";
@@ -111,6 +119,7 @@ export function SelectionView({ read }) {
           <Figure id={step.id} />
         </li>)}
       </ol>
+      <p className="sa-note">「使用译文替换」只在输入框里选中文字时才出现；在网页正文、聊天记录里选中的文字只能看译文、不能替换。它是个没有文字的小图标，鼠标停在上面才显示名字。</p>
       <p className="sa-note">不用记快捷键。要「点一下才查、鼠标划过不查」，在 Easydict 设置里{CLICK_ONLY.join("，再")}；只开后一项不够，主窗口开着时划过图标照样会查。</p>
     </section>
     <section className="sa-card" aria-labelledby="sa-perm-title">
@@ -127,7 +136,7 @@ export function SelectionView({ read }) {
       <h2 id="sa-ai-title" className="sa-h">谁在翻译</h2>
       <ul className="sa-facts">
         <li>翻译由 Easydict 里启用的服务完成，在 Easydict「设置 → 服务」切换，结果卡片上写着是哪家译的。DeepL、Google、Bing 等在线服务和本机 Claude Code、Codex 命令行会把文字发出去；Apple 翻译要 macOS 15 以上、打开离线选项并下好语言包，才在本机完成。</li>
-        <li>截图识字默认用本机的 Apple Vision；在 Easydict「设置 → 截图」开了有道回退，或换成支持图片的在线模型时，截图会发出去。</li>
+        <li>截图识字默认用本机的 Apple Vision；在 Easydict「设置 → 截图」开了有道回退且本机识字失败触发回退时，或换成支持图片的在线模型时，截图会发出去。</li>
         <li>Easydict 默认在自己的日志目录留最近 10 张诊断截图，和「历史记录」开关无关；截过敏感内容可以去那里清掉。</li>
         <li>数码世界只读 Easydict 装没装、版本、在不在运行，不经手、不保存翻译文字和截图。</li>
       </ul>
