@@ -37,10 +37,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         web.load(URLRequest(url: home))
         NSApp.activate(ignoringOtherApps: true)
         resident.start()
-        // 核对用：open 数码世界.app --args --try-translate "文字"，不经划词直接弹结果小窗（不读别的应用）
+        // 核对用：open 数码世界.app --args --try-translate "文字"，不经划词直接弹结果小窗（不读别的应用，没有选区所以不给替换）
         if let i = CommandLine.arguments.firstIndex(of: "--try-translate"), i + 1 < CommandLine.arguments.count {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-                result.show(text: CommandLine.arguments[i + 1], canReplace: true, near: NSPoint(x: 200, y: 700))
+                result.show(text: CommandLine.arguments[i + 1], replaceTarget: nil, near: NSPoint(x: 200, y: 700))
             }
         }
     }

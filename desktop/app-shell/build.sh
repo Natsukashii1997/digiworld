@@ -17,7 +17,7 @@ fi
 work="$project_dir/work/app-shell/build"
 rm -rf "$work"
 mkdir -p "$work/数码世界.app/Contents/MacOS" "$work/数码世界.app/Contents/Resources" "$work/AppIcon.iconset"
-# SwiftPM 构建：划词取字与替换依赖 SelectedTextKit（版本锁在 Package.swift、Package.resolved）。中间产物放 work/，不进仓库。
+# SwiftPM 构建：划词逻辑在 DigitalWorldCore（swift test 覆盖），取字与替换直接用系统辅助功能，无第三方依赖。中间产物放 work/，不进仓库。
 /usr/bin/xcrun swift build -c release --package-path "$project_dir/desktop/app-shell" --scratch-path "$project_dir/work/app-shell/spm"
 cp "$project_dir/work/app-shell/spm/release/DigitalWorld" "$work/数码世界.app/Contents/MacOS/DigitalWorld"
 for size in 16 32 128 256 512; do

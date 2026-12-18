@@ -4,7 +4,7 @@ import { Button, PageHeading } from "./components.jsx";
 import "./selection-assistant.css";
 
 // AI 划词助手 v2（#190，PRD docs/product/2026-12-18-AI划词助手-PRD-v2.md，常浩 12-18 定稿）。
-// 划词翻译、译文替换做在数码世界桌面外壳里（desktop/app-shell）：取字和替换用 SelectedTextKit，翻译只用 Apple 翻译（本机）。
+// 划词翻译、译文替换做在数码世界桌面外壳里（desktop/app-shell）：取字和替换用系统辅助功能，翻译只用 Apple 翻译（本机）。
 // 这一页只显示外壳报来的状态（dwNative 消息），先写个大概，UI 由常浩后续精修。
 
 export const STEPS = [
@@ -13,6 +13,7 @@ export const STEPS = [
 ];
 export const PACK_HINT = "系统设置 → 通用 → 语言与地区 → 翻译语言，下载「中文（简体）」和「英语」";
 const AX_SETTINGS = "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility";
+export const LANGUAGE_SETTINGS = "x-apple.systempreferences:com.apple.Localization-Settings.extension";
 
 function native() {
   return typeof window !== "undefined" ? window.webkit?.messageHandlers?.dwNative : undefined;
@@ -39,16 +40,24 @@ export function statusRows(s) {
   ];
 }
 
+// 请求先后：只认最后发出的那一次（先点「关掉」、早先的「读取」后回来，不会把状态盖回「开着」）。
+export function latestOnly() {
+  let seq = 0;
+  return { start: () => ++seq, isLatest: token => token === seq };
+}
+
 function useNativeStatus() {
   const [state, setState] = useState({ status: null, inShell: !!native(), busy: true, error: "" });
   const live = useRef(true);
+  const order = useRef(latestOnly());
   const run = useCallback(async action => {
+    const mine = order.current.start();
     setState(prev => ({ ...prev, busy: true }));
     try {
       const status = await askNative(action);
-      if (live.current) setState({ status, inShell: !!native(), busy: false, error: "" });
+      if (live.current && order.current.isLatest(mine)) setState({ status, inShell: !!native(), busy: false, error: "" });
     } catch (error) {
-      if (live.current) setState(prev => ({ ...prev, busy: false, error: error?.message || "读不到桌面应用的状态" }));
+      if (live.current && order.current.isLatest(mine)) setState(prev => ({ ...prev, busy: false, error: error?.message || "读不到桌面应用的状态" }));
     }
   }, []);
   useEffect(() => {
@@ -63,7 +72,10 @@ function useNativeStatus() {
 
 export function SelectionView({ read }) {
   const { status, inShell, error, run } = read;
-  const packsMissing = status && Object.values(status.languagePacks || {}).some(v => v !== "installed");
+  const packs = Object.values(status?.languagePacks || {});
+  // 「没下载」才给下载入口；「系统不支持」（macOS 26 以下）下载也没用，单独说明
+  const packsMissing = packs.includes("supported");
+  const packsUnsupported = packs.includes("unsupported");
   return <>
     <section className="sa-card" aria-labelledby="sa-status-title">
       <h2 id="sa-status-title" className="sa-h">状态</h2>
@@ -75,7 +87,8 @@ export function SelectionView({ read }) {
         {!status.accessibility && <a className="sa-link" href={AX_SETTINGS} rel="noopener">打开系统设置 <ArrowUpRight size={14} aria-hidden="true" /></a>}
         <Button secondary onClick={() => run(status.enabled ? "disable" : "enable")}>{status.enabled ? "关掉划词翻译" : "打开划词翻译"}</Button>
       </div>}
-      {packsMissing && <p className="sa-note">语言包要自己下载一次：{PACK_HINT}。</p>}
+      {packsMissing && <p className="sa-note">语言包要自己下载一次：{PACK_HINT}。 <a className="sa-link" href={LANGUAGE_SETTINGS} rel="noopener">打开语言与地区 <ArrowUpRight size={14} aria-hidden="true" /></a></p>}
+      {packsUnsupported && <p className="sa-note">这台电脑的系统不支持 Apple 翻译的这个方向（要 macOS 26 或更新），下载语言包也用不了。</p>}
     </section>
     <section className="sa-card" aria-labelledby="sa-how-title">
       <h2 id="sa-how-title" className="sa-h">怎么用</h2>
@@ -86,7 +99,7 @@ export function SelectionView({ read }) {
         </li>)}
       </ol>
       <p className="sa-note">鼠标划过图标不翻译，点了才翻译。「替换」只在选中时光标在输入框里才出现；网页正文、聊天记录里选中的文字只看译文。中文译成英文，其他语言译成中文。</p>
-      <p className="sa-note">翻译用 macOS 自带的 Apple 翻译，在本机完成，文字不出这台电脑；数码世界不保存选中的文字和译文。替换时会临时借用剪贴板，粘贴后还原。</p>
+      <p className="sa-note">翻译用 macOS 自带的 Apple 翻译，在本机完成，文字不出这台电脑；数码世界不保存选中的文字和译文。选中的文字用辅助功能读取，不经剪贴板。替换优先直接写回输入框；写不了才临时借用剪贴板（只在本机），粘贴后还原，期间你自己复制的新内容不会被覆盖。</p>
     </section>
   </>;
 }

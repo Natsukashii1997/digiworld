@@ -10,6 +10,10 @@ final class Resident: NSObject, WKScriptMessageHandlerWithReply, NSMenuDelegate 
     let openWindow: () -> Void
     private var status: NSStatusItem?
 
+    static let loginOffKey = "loginItemUserOff"
+    /// 只有装在「应用程序」或「个人应用程序」里的正式版才登记开机自启、弹授权：试装副本（work/app-shell）不碰这两项
+    let installed = ["/Applications/", NSHomeDirectory() + "/Applications/"].contains { Bundle.main.bundlePath.hasPrefix($0) }
+
     init(selection: SelectionController, openWindow: @escaping () -> Void) {
         self.selection = selection
         self.openWindow = openWindow
@@ -22,11 +26,9 @@ final class Resident: NSObject, WKScriptMessageHandlerWithReply, NSMenuDelegate 
         menu.delegate = self
         item.menu = menu
         status = item
-        // 只有装在「应用程序」或「个人应用程序」里的正式版才登记开机自启、弹授权：试装副本（work/app-shell）不碰这两项
-        let installed = ["/Applications/", NSHomeDirectory() + "/Applications/"].contains { Bundle.main.bundlePath.hasPrefix($0) }
-        if installed, !UserDefaults.standard.bool(forKey: "loginItemRegistered") {
-            try? SMAppService.mainApp.register()
-            UserDefaults.standard.set(true, forKey: "loginItemRegistered")
+        // 开机自启：没登记过、常浩也没在菜单里关掉，才登记；登记失败下次启动再试（不写成功标记）
+        if installed, !UserDefaults.standard.bool(forKey: Self.loginOffKey), SMAppService.mainApp.status == .notRegistered {
+            setLogin(true)
         }
         if installed, !UserDefaults.standard.bool(forKey: "axPrompted"), !AXIsProcessTrusted() {
             UserDefaults.standard.set(true, forKey: "axPrompted")
@@ -47,7 +49,7 @@ final class Resident: NSObject, WKScriptMessageHandlerWithReply, NSMenuDelegate 
         menu.addItem(.separator())
         add("划词翻译", #selector(toggleSelection), on: selection.enabled)
         if !AXIsProcessTrusted() { add("授权辅助功能（划词要用）…", #selector(requestAccessibilityAction)) }
-        add("开机自动打开", #selector(toggleLogin), on: SMAppService.mainApp.status == .enabled)
+        if installed { add("开机自动打开", #selector(toggleLogin), on: SMAppService.mainApp.status == .enabled) }
         menu.addItem(.separator())
         let quit = NSMenuItem(title: "退出数码世界", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         menu.addItem(quit)
@@ -56,8 +58,17 @@ final class Resident: NSObject, WKScriptMessageHandlerWithReply, NSMenuDelegate 
     @objc func open() { openWindow() }
     @objc func toggleSelection() { selection.enabled.toggle() }
     @objc func requestAccessibilityAction() { requestAccessibility() }
-    @objc func toggleLogin() {
-        if SMAppService.mainApp.status == .enabled { try? SMAppService.mainApp.unregister() } else { try? SMAppService.mainApp.register() }
+    @objc func toggleLogin() { setLogin(SMAppService.mainApp.status != .enabled) }
+
+    /// 登记或取消开机自启；常浩主动关掉的记下来，以后启动不再自动登记。失败写进系统日志，不假装成功。
+    func setLogin(_ on: Bool) {
+        guard installed else { return }
+        do {
+            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+            UserDefaults.standard.set(!on, forKey: Self.loginOffKey)
+        } catch {
+            NSLog("数码世界：开机自启%@失败：%@", on ? "登记" : "取消", error.localizedDescription)
+        }
     }
 
     func requestAccessibility() {
@@ -70,7 +81,7 @@ final class Resident: NSObject, WKScriptMessageHandlerWithReply, NSMenuDelegate 
         switch SMAppService.mainApp.status {
         case .enabled: login = "enabled"
         case .requiresApproval: login = "requiresApproval"
-        default: login = "off"
+        default: login = installed ? "off" : "notInstalled"
         }
         return ["shell": true, "enabled": selection.enabled, "accessibility": AXIsProcessTrusted(),
                 "languagePacks": await Translator.packStatus(), "loginItem": login,
@@ -88,7 +99,7 @@ final class Resident: NSObject, WKScriptMessageHandlerWithReply, NSMenuDelegate 
                 NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
             case "enable": self.selection.enabled = true
             case "disable": self.selection.enabled = false
-            case "loginOn": try? SMAppService.mainApp.register()
+            case "loginOn": self.setLogin(true)
             default: break
             }
             replyHandler(await self.statusPayload(), nil)

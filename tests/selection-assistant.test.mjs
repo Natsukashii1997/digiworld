@@ -23,7 +23,7 @@ async function load(entry, name) {
     packages: 'external', loader: { '.css': 'empty' }, logLevel: 'silent' });
   return import(pathToFileURL(join(out, name)));
 }
-const { SelectionView, SelectionAssistantPage, statusRows, askNative, STEPS, PACK_HINT } = await load('src/SelectionAssistant.jsx', 'SelectionAssistant.mjs');
+const { SelectionView, SelectionAssistantPage, statusRows, askNative, latestOnly, STEPS, PACK_HINT } = await load('src/SelectionAssistant.jsx', 'SelectionAssistant.mjs');
 const { PopupView } = await load('src/TranslatePopup.jsx', 'TranslatePopup.mjs');
 const { AiAccessPanel } = await load('src/AiAccessPanel.jsx', 'AiAccessPanel.mjs');
 const swift = async name => fs.readFile(join(root, 'desktop/app-shell', name), 'utf8');
@@ -42,6 +42,8 @@ test('页面：两个场景只写怎么点，不再提 Easydict、截图翻译�
   assert.match(html, /Apple 翻译，在本机完成，文字不出这台电脑/);
   assert.match(html, /「替换」只在选中时光标在输入框里才出现/);
   assert.match(html, /鼠标划过图标不翻译，点了才翻译/);
+  assert.match(html, /选中的文字用辅助功能读取，不经剪贴板/);
+  assert.match(html, /期间你自己复制的新内容不会被覆盖/);
   const page = renderToStaticMarkup(React.createElement(SelectionAssistantPage));
   assert.match(page, /<h1[^>]*>AI 划词助手<\/h1>/);
   assert.match(page, /选中文字点一下就翻译，输入框里的中文一键换成英文。/);
@@ -60,12 +62,29 @@ test('状态：桌面应用报来的每一项如实显示；缺权限给授权�
   assert.match(html, /打开划词翻译/);
   assert.equal(PACK_HINT, '系统设置 → 通用 → 语言与地区 → 翻译语言，下载「中文（简体）」和「英语」');
   assert.ok(html.includes(PACK_HINT));
+  assert.match(html, /href="x-apple\.systempreferences:com\.apple\.Localization-Settings\.extension"/, '没下载的给下载入口');
+  assert.match(html, /系统不支持 Apple 翻译的这个方向/);
+  const oldMac = view({ status: { ...STATUS, languagePacks: { 'zh-en': 'unsupported', 'en-zh': 'unsupported' } }, inShell: true });
+  assert.doesNotMatch(oldMac, /Localization-Settings|下载「中文/, '系统不支持时不叫人去下载');
+  assert.match(oldMac, /要 macOS 26 或更新/);
   const ok = view({ status: STATUS, inShell: true });
   assert.doesNotMatch(ok, /授权辅助功能|下载「中文/);
   assert.match(ok, /关掉划词翻译/);
   const browser = view({ status: null, inShell: false });
   assert.match(browser, /用桌面应用打开这一页，才看得到状态/);
   assert.match(view({ status: null, inShell: true, error: '读不到桌面应用的状态' }), /role="alert">读不到桌面应用的状态/);
+});
+
+test('页面请求乱序：先点「关掉」、早先的「读取」后回来，只认最后发出的那次', async () => {
+  const order = latestOnly();
+  const shown = [];
+  const run = async (reply, delay) => {
+    const mine = order.start();
+    await new Promise(r => setTimeout(r, delay));
+    if (order.isLatest(mine)) shown.push(reply);
+  };
+  await Promise.all([run('读取：开着', 30), run('关掉：关着', 5)]);
+  assert.deepEqual(shown, ['关掉：关着']);
 });
 
 test('页面消息：网页里没有 dwNative 返回 null；桌面应用里把动作原样交给外壳', async () => {
@@ -108,25 +127,51 @@ test('入口：#/translate 只渲染结果小窗，不起整套应用；侧栏�
   assert.doesNotMatch(page.lead, /截图|解释|改写|提问/);
 });
 
-test('桌面外壳源码：取词替换只依赖 SelectedTextKit 锁定版本，翻译只走系统 Translation 不联网，不搬 Easydict 代码；常驻与权限说明齐全', async () => {
+test('桌面外壳源码：没有第三方依赖，取字只用辅助功能、不经剪贴板，替换先核对再写回，翻译只走系统 Translation 不联网，不搬 Easydict 代码；常驻与权限说明齐全', async () => {
   const pkg = await swift('Package.swift');
-  assert.match(pkg, /SelectedTextKit\.git", exact: "2\.6\.7"/);
-  const resolved = JSON.parse(await swift('Package.resolved'));
-  assert.deepEqual(resolved.pins.map(p => p.identity).sort(), ['axswift', 'keysender', 'selectedtextkit']);
-  const sources = await Promise.all(['main.swift', 'Selection.swift', 'ResultPanel.swift', 'Translator.swift', 'Resident.swift'].map(f => swift(`Sources/DigitalWorld/${f}`)));
-  const all = sources.join('\n');
+  assert.doesNotMatch(pkg, /\.package\(url:/, '不再引入第三方包');
+  assert.match(pkg, /testTarget\(name: "DigitalWorldCoreTests"/);
+  await assert.rejects(swift('Package.resolved'), /ENOENT/, '没有第三方依赖就没有锁文件');
+  const files = ['main.swift', 'Selection.swift', 'ResultPanel.swift', 'Translator.swift', 'Resident.swift', 'AXText.swift'];
+  const sources = await Promise.all(files.map(f => swift(`Sources/DigitalWorld/${f}`)));
+  const core = await Promise.all(['LanguageDirection.swift', 'Gates.swift', 'ClipboardBorrow.swift'].map(f => swift(`Sources/DigitalWorldCore/${f}`)));
+  const all = [...sources, ...core].join('\n');
   assert.doesNotMatch(all, /URLSession|NSURLConnection|https?:\/\/(?!127\.0\.0\.1:5178\/)/, '原生部分不自己联网：只有本机页面地址的默认值');
-  assert.doesNotMatch(all, /\bEZ[A-Z]\w+|Easydict/, '不复制 Easydict（GPL-3.0）代码');
+  assert.doesNotMatch(all, /\bEZ[A-Z]\w+|Easydict|SelectedTextKit|PasteboardManager|menuAction/, '不复制 Easydict（GPL-3.0）代码，也不走菜单拷贝取字');
+  assert.doesNotMatch(core.join('\n'), /import AppKit/, '判定逻辑不碰 AppKit，便于单测');
   assert.match(all, /TranslationSession\(installedSource: source, target: target\)/);
-  assert.match(all, /getSelectedText\(strategies: \[\.accessibility, \.menuAction\]\)/);
-  assert.match(all, /PasteboardManager\.shared\.pasteText\(result\)/);
+  assert.match(all, /catch where TranslationError\.notInstalled ~= error/, '按正式错误类型判断没下语言包');
+  assert.match(all, /kAXSelectedTextAttribute/);
+  assert.match(all, /prepareForNewContents\(with: \.currentHostOnly\)/, '借用剪贴板的临时内容只在本机');
+  assert.match(all, /event\.postToPid\(pid\)/, '⌘V 只发给原进程');
+  assert.match(all, /ReplaceCheck\.verify\(saved: target/, '替换前核对原输入框和选区');
+  assert.match(all, /book\.takeReplaceable\(id: id\)/, '替换按请求编号取，取出即作废');
+  assert.match(all, /generation\.isCurrent\(ticket\)/, '异步取字回来先核对批次');
+  assert.match(all, /webViewWebContentProcessDidTerminate/, '小窗页面进程被杀后重载');
   assert.match(all, /url\.fragment = "\/translate"/);
+  assert.match(all, /replaceTarget: nil, near: NSPoint\(x: 200, y: 700\)/, '--try-translate 没有真实选区，不给替换');
   assert.match(all, /applicationShouldTerminateAfterLastWindowClosed\(_ app: NSApplication\) -> Bool \{ false \}/);
-  assert.match(all, /SMAppService\.mainApp\.register\(\)/);
-  assert.match(all, /canReplace: pending\.editable/);
+  assert.match(all, /SMAppService\.mainApp\.status == \.notRegistered/, '没登记过才自动登记，失败下次再试');
   const buildScript = await swift('build.sh');
   assert.match(buildScript, /swift build -c release --package-path/);
   assert.match(buildScript, /<key>NSAccessibilityUsageDescription<\/key>/);
+});
+
+test('结果小窗按钮消息带请求编号；没数据时不带编号', async () => {
+  const { actionMessage } = await load('src/TranslatePopup.jsx', 'TranslatePopup2.mjs');
+  assert.deepEqual(actionMessage('replace', { id: 7, state: 'done' }), { action: 'replace', id: 7 });
+  assert.deepEqual(actionMessage('close', null), { action: 'close', id: undefined });
+});
+
+test('桌面应用身份按 plist 根字典的顶层字段认：注释、嵌套字典、截断、二进制都不算', async () => {
+  const { topLevelString } = await import('../server/desktop-app.mjs');
+  const wrap = body => `<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "x"><plist version="1.0"><dict>${body}</dict></plist>`;
+  assert.equal(topLevelString(wrap('<key>CFBundleName</key><string>数码世界</string><key>CFBundleIdentifier</key><string>cn.personal-ai-workbench.app</string>'), 'CFBundleIdentifier'), 'cn.personal-ai-workbench.app');
+  assert.equal(topLevelString(wrap('<!-- <key>CFBundleIdentifier</key><string>cn.personal-ai-workbench.app</string> -->'), 'CFBundleIdentifier'), null, '注释里的不算');
+  assert.equal(topLevelString(wrap('<key>Other</key><dict><key>CFBundleIdentifier</key><string>cn.personal-ai-workbench.app</string></dict>'), 'CFBundleIdentifier'), null, '嵌套字典里的不算');
+  assert.equal(topLevelString(wrap('<key>LSUIElement</key><true/><key>CFBundleIdentifier</key><string>x.y</string>'), 'CFBundleIdentifier'), 'x.y');
+  assert.equal(topLevelString('<plist><dict><key>CFBundleIdentifier</key><string>cn.personal-ai-workbench.app</string>', 'CFBundleIdentifier'), null, '截断的不算');
+  assert.equal(topLevelString('bplist00\u0000\u0001', 'CFBundleIdentifier'), null, '二进制 plist 认不出');
 });
 
 test('设置页「AI 接入」一行：数码世界不调用在线 AI；桌面应用装了写明 Apple 翻译（本机），没装、核实不了分别如实标', async () => {
@@ -237,12 +282,12 @@ test('AI 接入三处一致：清单、AGENTS.md、设置抽屉都写明执行�
   const agents = await fs.readFile(join(root, 'AGENTS.md'), 'utf8');
   const row = agents.split('\n').find(line => line.startsWith('| AI 划词助手'));
   const panel = renderToStaticMarkup(React.createElement(AiAccessPanel, { ai, onRetry() {}, onOpen() {} }));
-  for (const fact of ['Apple 翻译（macOS 自带，本机）', '不调用在线 AI', '剪贴板', '不保存文字和译文', 'SelectedTextKit']) {
+  for (const fact of ['Apple 翻译（macOS 自带，本机）', '不调用在线 AI', '辅助功能', '不经剪贴板', '只在本机', '不保存文字和译文']) {
     assert.ok(Object.values(feature).join(' ').includes(fact), `清单缺 ${fact}`);
     assert.ok(row.includes(fact), `AGENTS.md 缺 ${fact}`);
     assert.ok(panel.includes(fact), `抽屉缺 ${fact}`);
   }
-  for (const text of [row, Object.values(feature).join(' '), panel]) assert.doesNotMatch(text, /Easydict|截图|外部应用|它自己的设置/);
+  for (const text of [row, Object.values(feature).join(' '), panel]) assert.doesNotMatch(text, /Easydict|截图|外部应用|它自己的设置|SelectedTextKit|菜单「拷贝」，剪贴板随即还原/);
   assert.match(panel, /数码世界不调用在线 AI/);
   assert.match(panel, /另有 5 项功能已下线/);
   for (const label of ['谁来做', '在哪切换', '怎么接', '读什么', '写到哪', '留痕']) assert.match(panel, new RegExp(`<dt>${label}</dt>`));

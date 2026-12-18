@@ -48,9 +48,9 @@ export function createAiAccess({ readState, modelStatus, modelHistory, mcp = () 
       const features = [
         { id: 'selection', name: 'AI 划词助手（划词翻译、译文替换）', decision: '在用（数码世界桌面应用内置）', ticket: '#183 立项、#190 做进数码世界',
           executor: 'Apple 翻译（macOS 自带，本机）', follows: '固定（PRD v2 只用 Apple 翻译）',
-          access: '数码世界桌面应用调用系统 Translation 框架，在本机完成；取字与替换用 SelectedTextKit（MIT）；不调用在线 AI、不联网',
-          reads: '常浩当次选中并点了翻译的文字（桌面应用经辅助功能读取，读不到时借菜单「拷贝」，剪贴板随即还原）',
-          writes: '不保存文字和译文；结果只显示在小窗里；点「替换」时临时借用剪贴板粘贴到原输入框，随后还原',
+          access: '数码世界桌面应用调用系统 Translation 框架，在本机完成；取字与替换用系统辅助功能；不调用在线 AI、不联网',
+          reads: '常浩拖选或双击选中的文字：桌面应用经辅助功能读取，只留在内存里，点了图标才翻译；不经剪贴板、不借菜单「拷贝」',
+          writes: '不保存文字和译文；结果只显示在小窗里；点「替换」先核对原输入框和选区没变，优先经辅助功能直接写回，写不了才临时借用剪贴板（只在本机）粘贴，剪贴板没被别人改过才还原',
           trail: '结果小窗写明「Apple 翻译（本机）」',
           supports: '只支持 Apple 翻译：要 macOS 26+，并在系统设置下载中文、英文语言包',
           where: '数码世界桌面应用菜单栏图标、#selection 页', external: '数码世界桌面应用', installed: desktop,

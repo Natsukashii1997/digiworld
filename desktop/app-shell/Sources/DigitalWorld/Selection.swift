@@ -1,17 +1,22 @@
 // 划词：在别的应用里拖选或双击选中文字后，鼠标旁浮出数码世界小图标；点了才翻译（鼠标划过不查）。
-// 取字用 SelectedTextKit（先辅助功能，读不到再走菜单「拷贝」，剪贴板会还原）。PRD v2 第 1、2 节。
+// 取字只用辅助功能读选中文字，不碰剪贴板；每次取字有批次号，按下鼠标、关掉划词、切换应用、按键滚动都作废旧批次。PRD v2 第 1、2 节。
 import AppKit
 import ApplicationServices
-import SelectedTextKit
+import DigitalWorldCore
 
 final class SelectionController {
     static let enabledKey = "selectionEnabled"
     let result: ResultPanel
     private var monitors: [Any] = []
+    private var activation: NSObjectProtocol?
+    private let generation = Generation()
     private var downPoint: NSPoint = .zero
-    private var pending: (text: String, editable: Bool)?
+    private var downPid: Int32?
+    private var downChain: [AXToken] = []
+    private var pending: (snapshot: Snapshot, editable: Bool)?
     private var hideTimer: Timer?
     private lazy var icon: NSPanel = makeIcon()
+    private let selfPid = ProcessInfo.processInfo.processIdentifier
 
     init(result: ResultPanel) { self.result = result }
 
@@ -24,51 +29,62 @@ final class SelectionController {
         guard monitors.isEmpty, enabled else { return }
         if let m = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDown, handler: { [weak self] e in self?.mouseDown(e) }) { monitors.append(m) }
         if let m = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseUp, handler: { [weak self] e in self?.mouseUp(e) }) { monitors.append(m) }
-        if let m = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown, .scrollWheel], handler: { [weak self] _ in self?.hideIcon() }) { monitors.append(m) }
+        if let m = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown, .scrollWheel], handler: { [weak self] _ in self?.cancel() }) { monitors.append(m) }
+        activation = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
+            let pid = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.processIdentifier
+            if pid != self?.selfPid { self?.cancel() }
+        }
     }
 
     func stop() {
         monitors.forEach(NSEvent.removeMonitor)
         monitors.removeAll()
+        if let activation { NSWorkspace.shared.notificationCenter.removeObserver(activation) }
+        activation = nil
+        cancel()
+    }
+
+    /// 作废正在进行的取字并收起图标。
+    private func cancel() {
+        generation.invalidate()
+        pending = nil
         hideIcon()
     }
 
     private func mouseDown(_ event: NSEvent) {
         downPoint = NSEvent.mouseLocation
-        if !icon.frame.contains(downPoint) { hideIcon() }
+        guard !icon.frame.contains(downPoint) else { return }
+        cancel()
         if result.isVisible, !result.frame.contains(downPoint) { result.hide() }
+        downPid = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        downChain = downPid.map { AXText.chain(at: downPoint, pid: $0) } ?? []
     }
 
     private func mouseUp(_ event: NSEvent) {
         let up = NSEvent.mouseLocation
-        let dragged = hypot(up.x - downPoint.x, up.y - downPoint.y) > 6
-        guard dragged || event.clickCount >= 2, AXIsProcessTrusted() else { return }
-        guard NSWorkspace.shared.frontmostApplication?.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in self?.capture(at: up) }
+        let upPid = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        guard Gesture.qualifies(distance: hypot(up.x - downPoint.x, up.y - downPoint.y), clickCount: event.clickCount,
+                                downPid: downPid, upPid: upPid, selfPid: selfPid, enabled: enabled, trusted: AXIsProcessTrusted()),
+              let pid = upPid else { return }
+        let ticket = generation.next()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in self?.capture(ticket: ticket, pid: pid, at: up, retry: true) }
     }
 
-    private func capture(at point: NSPoint) {
-        Task { @MainActor in
-            let text = (try? await SelectedTextManager.shared.getSelectedText(strategies: [.accessibility, .menuAction]))?
-                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            guard !text.isEmpty, text.count <= 5000 else { return }
-            self.pending = (text, Self.focusedIsEditable())
-            self.showIcon(at: point)
+    private func capture(ticket: Int, pid: Int32, at point: NSPoint, retry: Bool) {
+        guard generation.isCurrent(ticket), enabled, NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return }
+        guard let snapshot = AXText.snapshot(pid: pid) else {
+            // Chromium / Electron 系应用第一次读不到：打开辅助功能树后再读一次
+            if retry, AXText.enableManualAccessibility(pid: pid) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in self?.capture(ticket: ticket, pid: pid, at: point, retry: false) }
+            }
+            return
         }
-    }
-
-    /// 当前焦点是不是能写的输入框：看辅助功能角色，或值能不能改。只有这时结果小窗才给「替换」。
-    static func focusedIsEditable() -> Bool {
-        let system = AXUIElementCreateSystemWide()
-        var focused: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(system, kAXFocusedUIElementAttribute as CFString, &focused) == .success,
-              let value = focused, CFGetTypeID(value) == AXUIElementGetTypeID() else { return false }
-        let element = value as! AXUIElement
-        var role: CFTypeRef?
-        AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &role)
-        if let role = role as? String, ["AXTextField", "AXTextArea", "AXComboBox", "AXSearchField"].contains(role) { return true }
-        var settable: DarwinBoolean = false
-        return AXUIElementIsAttributeSettable(element, kAXValueAttribute as CFString, &settable) == .success && settable.boolValue
+        // 鼠标按下处得在焦点元素里，否则是拖窗口、拖滚动条时残留的旧选区
+        guard Gesture.pointerInside(chain: downChain, focused: snapshot.element, same: AXToken.same) else { return }
+        let trimmed = snapshot.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, snapshot.text.count <= 5000 else { return }
+        pending = (snapshot, AXText.editable(snapshot.element.element))
+        showIcon(at: point)
     }
 
     private func makeIcon() -> NSPanel {
@@ -90,7 +106,10 @@ final class SelectionController {
     }
 
     private func showIcon(at point: NSPoint) {
-        icon.setFrameOrigin(NSPoint(x: point.x + 8, y: point.y - 38))
+        let screen = NSScreen.screens.first { $0.frame.contains(point) }?.visibleFrame ?? NSScreen.main?.visibleFrame ?? .zero
+        let x = min(max(point.x + 8, screen.minX + 4), screen.maxX - 34)
+        let y = min(max(point.y - 38, screen.minY + 4), screen.maxY - 34)
+        icon.setFrameOrigin(NSPoint(x: x, y: y))
         icon.orderFrontRegardless()
         hideTimer?.invalidate()
         hideTimer = Timer.scheduledTimer(withTimeInterval: 6, repeats: false) { [weak self] _ in self?.hideIcon() }
@@ -104,7 +123,8 @@ final class SelectionController {
     @objc private func iconClicked() {
         guard let pending else { return }
         let origin = icon.frame.origin
+        self.pending = nil
         hideIcon()
-        result.show(text: pending.text, canReplace: pending.editable, near: origin)
+        result.show(text: pending.snapshot.text, replaceTarget: pending.editable ? pending.snapshot : nil, near: origin)
     }
 }

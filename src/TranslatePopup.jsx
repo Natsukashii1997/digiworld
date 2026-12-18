@@ -3,7 +3,7 @@ import { Button } from "./components.jsx";
 import "./selection-assistant.css";
 
 // 划词翻译结果小窗（#190）：桌面外壳的浮窗加载 #/translate，翻译在原生那边做完，经 dw-translate 事件送过来。
-// 按钮经 dwTranslate 消息交回外壳：复制、替换（只在输入框里选中时给）、关闭。先写个大概，UI 由常浩后续精修。
+// 按钮经 dwTranslate 消息交回外壳：复制、替换（只在输入框里选中时给）、关闭；每条都带上这次请求的编号，外壳只认当前请求。先写个大概，UI 由常浩后续精修。
 
 function post(message) {
   window.webkit?.messageHandlers?.dwTranslate?.postMessage(message);
@@ -24,8 +24,13 @@ export default function TranslatePopup() {
     if (box.current) post({ action: "height", value: Math.ceil(box.current.getBoundingClientRect().height) });
   }, [data, copied]);
   return <main ref={box} className="tp" aria-live="polite">
-    <PopupView data={data} copied={copied} onAction={action => { post({ action }); if (action === "copy") setCopied(true); }} />
+    <PopupView data={data} copied={copied} onAction={action => { post(actionMessage(action, data)); if (action === "copy") setCopied(true); }} />
   </main>;
+}
+
+// 发回外壳的按钮消息：带上请求编号，旧请求的按钮不会作用到新的选区上。
+export function actionMessage(action, data) {
+  return { action, id: data?.id };
 }
 
 export function PopupView({ data, copied = false, onAction }) {
