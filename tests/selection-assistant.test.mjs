@@ -172,6 +172,12 @@ test('桌面应用身份按 plist 根字典的顶层字段认：注释、嵌套�
   assert.equal(topLevelString(wrap('<key>LSUIElement</key><true/><key>CFBundleIdentifier</key><string>x.y</string>'), 'CFBundleIdentifier'), 'x.y');
   assert.equal(topLevelString('<plist><dict><key>CFBundleIdentifier</key><string>cn.personal-ai-workbench.app</string>', 'CFBundleIdentifier'), null, '截断的不算');
   assert.equal(topLevelString('bplist00\u0000\u0001', 'CFBundleIdentifier'), null, '二进制 plist 认不出');
+  const ID = '<key>CFBundleIdentifier</key><string>cn.personal-ai-workbench.app</string>';
+  assert.equal(topLevelString(`<plist version="1.0"><array><dict>${ID}</dict></array></plist>`, 'CFBundleIdentifier'), null, '根是数组的不算');
+  assert.equal(topLevelString(wrap('<key>CFBundleIdentifier</key><array><string>cn.personal-ai-workbench.app</string></array>'), 'CFBundleIdentifier'), null, '值是数组的不算');
+  assert.equal(topLevelString(`<plist version="1.0"><dict>${ID}</dict>`, 'CFBundleIdentifier'), null, '缺 </plist> 的不算');
+  assert.equal(topLevelString(`<plist version="1.0"><dict>${ID}</dict></plist><dict>${ID}</dict>`, 'CFBundleIdentifier'), null, '收尾后还有内容的不算');
+  assert.equal(topLevelString(`<plist version="1.0"><dict>${ID}</string></dict></plist>`, 'CFBundleIdentifier'), null, '标签不配对的不算');
 });
 
 test('设置页「AI 接入」一行：数码世界不调用在线 AI；桌面应用装了写明 Apple 翻译（本机），没装、核实不了分别如实标', async () => {
@@ -282,7 +288,9 @@ test('AI 接入三处一致：清单、AGENTS.md、设置抽屉都写明执行�
   const agents = await fs.readFile(join(root, 'AGENTS.md'), 'utf8');
   const row = agents.split('\n').find(line => line.startsWith('| AI 划词助手'));
   const panel = renderToStaticMarkup(React.createElement(AiAccessPanel, { ai, onRetry() {}, onOpen() {} }));
-  for (const fact of ['Apple 翻译（macOS 自带，本机）', '不调用在线 AI', '辅助功能', '不经剪贴板', '只在本机', '不保存文字和译文']) {
+  // 切换位置（菜单栏图标、#selection 页）、系统要求、替换怎么写回，三处都要写到
+  for (const fact of ['Apple 翻译（macOS 自带，本机）', '不调用在线 AI', '辅助功能', '不经剪贴板', '只在本机', '不保存文字和译文',
+    '菜单栏图标、#selection 页', 'macOS 26', '直接写回', '剪贴板没被别人改过才还原']) {
     assert.ok(Object.values(feature).join(' ').includes(fact), `清单缺 ${fact}`);
     assert.ok(row.includes(fact), `AGENTS.md 缺 ${fact}`);
     assert.ok(panel.includes(fact), `抽屉缺 ${fact}`);

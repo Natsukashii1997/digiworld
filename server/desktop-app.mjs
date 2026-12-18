@@ -23,30 +23,6 @@ export async function inspectApp(app) {
   return id === BUNDLE_ID ? "ours" : "foreign";
 }
 
-// 只认结构完整的 XML plist 根字典里的顶层字段：注释、嵌套字典里的同名键、截断或二进制文件都不算（返回 null）。
-export function topLevelString(xml, key) {
-  if (typeof xml !== "string" || !xml.includes("<plist")) return null;
-  const body = xml.replace(/<!--[\s\S]*?-->/g, "");
-  const tokens = [...body.matchAll(/<(\/?)([A-Za-z]+)(\s[^>]*)?(\/?)>|([^<]+)/g)];
-  let depth = 0, inRoot = false, closed = false, pendingKey = null, capture = null, found = null;
-  for (const [, slash, name, , selfClose, text] of tokens) {
-    if (text !== undefined) { if (capture) capture.text += text; continue; }
-    if (name === "plist" || name === "xml") continue;
-    if (!slash && name === "dict" && !selfClose) { depth++; if (depth === 1) { if (inRoot || closed) return null; inRoot = true; } continue; }
-    if (slash && name === "dict") { if (depth === 1) closed = true; depth--; continue; }
-    if (depth !== 1) continue;
-    if (!slash && !selfClose) { capture = { name, text: "" }; continue; }
-    if (slash && capture && capture.name === name) {
-      if (name === "key") pendingKey = capture.text;
-      else { if (pendingKey === key && name === "string" && found === null) found = capture.text; pendingKey = null; }
-      capture = null;
-      continue;
-    }
-    if (selfClose) pendingKey = null;
-  }
-  return closed && depth === 0 ? found : null;
-}
-
 // true：任一处是本外壳；false：两处都确定不是；null：没配置，或有一处认不出、读不了。
 export function desktopAppProbe(config) {
   if (!config?.home) return async () => null;
@@ -55,4 +31,43 @@ export function desktopAppProbe(config) {
     if (found.includes("ours")) return true;
     return found.includes("unsure") ? null : false;
   };
+}
+
+// 只认结构完整的 XML plist 根字典里的顶层字段：根必须是 dict、以 </plist> 收尾；注释、嵌套容器、数组里的同名值、
+// 截断或二进制文件都不算（返回 null）。
+export function topLevelString(xml, key) {
+  if (typeof xml !== "string") return null;
+  const body = xml.replace(/<!--[\s\S]*?-->/g, "").replace(/<\?[\s\S]*?\?>/g, "").replace(/<!DOCTYPE[^>]*>/gi, "");
+  const tokens = [...body.matchAll(/<(\/?)([A-Za-z]+)(?:\s[^>]*?)?(\/?)>|([^<]+)/g)];
+  const stack = [];          // 打开着的元素名
+  let rootDone = false, plistClosed = false, pendingKey = null, found = null, value = null;
+  for (const [, slash, name, selfClose, text] of tokens) {
+    if (text !== undefined) { if (value && stack.length === value.depth) value.text += text; else if (text.trim() && stack.length < 2) return null; continue; }
+    if (plistClosed) return null;
+    if (!slash && !selfClose) {
+      if (stack.length === 0 && name !== "plist") return null;
+      if (stack.length === 1 && (name !== "dict" || rootDone)) return null; // 根只能是一个 dict
+      stack.push(name);
+      if (stack.length === 3) value = { name, depth: 3, text: "", nested: false };   // 根字典的一个值（或 key）
+      else if (stack.length > 3 && value) value.nested = true;
+      continue;
+    }
+    if (selfClose) {
+      if (stack.length === 1) return null;
+      if (stack.length === 2) pendingKey = null; // <true/> 之类的值
+      continue;
+    }
+    if (stack.at(-1) !== name) return null;   // 标签不配对
+    stack.pop();
+    if (stack.length === 2 && value) {
+      if (name === "key") pendingKey = value.nested ? null : value.text;
+      else {
+        if (pendingKey === key && name === "string" && !value.nested && found === null) found = value.text;
+        pendingKey = null;
+      }
+      value = null;
+    } else if (stack.length === 1 && name === "dict") rootDone = true;
+    else if (stack.length === 0 && name === "plist") plistClosed = true;
+  }
+  return plistClosed && rootDone ? found : null;
 }
