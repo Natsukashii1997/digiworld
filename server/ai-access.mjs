@@ -91,6 +91,7 @@ export function createAiAccess({ readState, modelStatus, modelHistory, mcp = () 
         { name: 'MCP 使用统计', source: '个人说明 MCP 的调用记录' },
         { name: 'Agent 发现与清单', source: '本机已安装的 Agent 程序与配置目录（只读）' },
         { name: 'MCP 注册自检', source: '调用 codex / claude / hermes 的 mcp 查询命令' },
+        { name: '超级剪贴板', source: '数码世界桌面应用读系统剪贴板，历史只存在本机外壳自己的库（~/Library/Application Support/digiworld/clipboard/），服务端不读、不进完整备份；不调用 AI、不联网（#195）' },
         { name: 'AI HOT 资讯', source: '外部资讯源，不是 AI 替本应用产出的内容' },
         { name: '驾驶舱 Agent 页', source: '4 个 Agent 的全局指令（疑似密钥打码）、模型名、Skill 目录、MCP 与 hook 名字、网关状态、驿窗额度快照；只读，不读凭据与会话（#74）' },
         { name: '项目关系页', source: '名册 type / relations、各项目 AGENTS.md 对底座的引用、Skill 使用统计、近 30 天提交与状态；只读（GET /api/projects-space/relations，#78）' },

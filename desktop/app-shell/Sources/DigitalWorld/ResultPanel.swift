@@ -18,7 +18,9 @@ final class ResultPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate,
     private let home: URL
     private let book = RequestBook<Snapshot>()
     private let loader: PanelLoader
-    private let borrow = ClipboardBorrow(board: SystemClipboard())
+    let borrow = ClipboardBorrow(board: SystemClipboard())
+    /// 借剪贴板之前先让剪贴板历史记下用户刚复制的内容（#195）：借用一开始计数就变了，晚了会漏记。
+    var beforeBorrow: () -> Void = {}
     private lazy var held = PendingClipboard(borrow: borrow)
     private var retry: Timer?
     private var watchdog: Timer?
@@ -128,6 +130,7 @@ final class ResultPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate,
     /// 最多等 0.8 秒；没等到就说明没取到，剪贴板一点没动。这类应用不给「替换」（没法核对原输入框）。
     func translateByCopy(pid: Int32, near point: NSPoint) {
         guard !held.isPending else { return showMessage("上一次替换还在等输入框接收，稍后再试。", near: point) }
+        beforeBorrow()
         let ticket: ClipboardBorrow.Ticket
         switch borrow.beginCopy() {
         case let .success(t): ticket = t
@@ -256,6 +259,7 @@ final class ResultPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate,
             return notify(&tx, target, "这个输入框没法确认粘贴结果，没有自动替换；可以点「复制」后自己粘贴。", translation: result)
         }
         if let reason = recheck(target) { return notify(&tx, target, reason, translation: result) }
+        beforeBorrow()
         let ticket: ClipboardBorrow.Ticket
         switch borrow.begin(result) {
         case let .success(t): ticket = t

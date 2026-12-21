@@ -10,11 +10,6 @@ export const PENDING_DETAIL = {
     refs: "Eagle（采集与图片管理）、Color Thief（配色提取）、VisBug（样式检查，仓库已归档）",
     note: "开工前先盘点资产仓库里已有的 Design 类型和逆向工程能做什么，能接着用的不另起一套。",
   },
-  clipboard: {
-    split: "随手记是主动记下的想法，提示词管长期复用的 Prompt；剪贴板只自动留复制历史，好内容一键转存过去。",
-    refs: "Maccy（轻量、键盘操作）、PasteBar（分类与片段管理）、Paste（浏览体验）",
-    note: "默认只存在本机，要能排除密码管理器等应用、设保留期限、暂停记录。",
-  },
   organizer: {
     split: "磁盘清理处理没用的文件；这里整理有用的文件。",
     refs: "Hazel（目录监控与规则）、organize（开源规则引擎，MIT）",

@@ -10,7 +10,7 @@
 
 ## 持续约束
 
-- 产品是常浩的**小工具合集**（[产品定义 v3.0](docs/product/2026-12-17-产品定义-v3.0-小工具合集.md)，2026-12-17，取代 2026-11-07 的[信息驾驶舱 v2.0](docs/product/2026-11-07-产品定义-v2.0-信息驾驶舱.md)）：台面上只有随手记、个人收藏、提示词、磁盘清理和设置，另有 12-17 选定的五个新工具在侧栏「新工具」组：AI 划词助手 12-18 做进数码世界桌面应用（划词翻译、译文替换，Apple 翻译本机完成；`#selection` 页显示桌面应用报来的状态和用法，#190），其余四个仍是标「待定」的占位页（只有占位页、没有功能，见产品定义第 7 节）；项目空间、Agent、规则、资产仓库、逆向工程隐藏不删（一处配置 `src/pages.js` 的 `LAYOUT` 可恢复），代码、接口、数据都保留，以后可能迁往 Personal AI OS。不做电商收藏。v2.0 的权限约束继续有效：项目、自建 Skill、Agent 只读，只有 Prompt、普通规则模板、工作流/设计素材、随手记等自有数据可写；不写真实 Agent 配置与正式指令，不生产 Skill，不改造成另一个聊天工作台或执行器。
+- 产品是常浩的**小工具合集**（[产品定义 v3.0](docs/product/2026-12-17-产品定义-v3.0-小工具合集.md)，2026-12-17，取代 2026-11-07 的[信息驾驶舱 v2.0](docs/product/2026-11-07-产品定义-v2.0-信息驾驶舱.md)）：台面上只有随手记、个人收藏、提示词、磁盘清理和设置，另有 12-17 选定的五个新工具在侧栏「新工具」组：AI 划词助手 12-18 做进数码世界桌面应用（划词翻译、译文替换，Apple 翻译本机完成；`#selection` 页显示桌面应用报来的状态和用法，#190），超级剪贴板 12-21 做进桌面应用（菜单栏图标点开小窗、复制历史只存本机，#195），其余三个仍是标「待定」的占位页（只有占位页、没有功能，见产品定义第 7 节）；项目空间、Agent、规则、资产仓库、逆向工程隐藏不删（一处配置 `src/pages.js` 的 `LAYOUT` 可恢复），代码、接口、数据都保留，以后可能迁往 Personal AI OS。不做电商收藏。v2.0 的权限约束继续有效：项目、自建 Skill、Agent 只读，只有 Prompt、普通规则模板、工作流/设计素材、随手记等自有数据可写；不写真实 Agent 配置与正式指令，不生产 Skill，不改造成另一个聊天工作台或执行器。
 - 当前视觉是“数码世界”UI v4（2026-09-28 用户决定并全权委托 Claude 实现，见 `PRD.md` §10.5）。设计令牌在 `src/tokens.css`（UI v18 阶段 1 起唯一定义处，基础件在 `src/components.jsx` 与 `src/base.css`），像素素材在 `src/pixel.jsx`，页头文案在 `src/pages.js`。`UI-ROLLBACK.md` 与数码 v1/线稿版只作历史参考。动效按 [动效语言](docs/design/motion.md) 的状态矩阵和令牌做（#127）。功能任务不顺带改视觉；控件至少 44px、窄屏无溢出、outline 焦点等可访问性约束由浏览器回归脚本守护。
 - 工作台保存资产及关联；项目 Current、Obsidian 正文、Agent 原生配置各有事实源，不静默复制出第二套权威。
 - 保留固定版本、来源追溯、revision 冲突、权限和目录身份校验、预览确认、写后回读、未知结果先查询及恢复留痕。不能以“简化”为由移除这些业务语义。
@@ -64,7 +64,7 @@ git config core.hooksPath scripts/hooks   # 装提交、推送前的必经检查
 | 个人说明 MCP（HTTP，仅 127.0.0.1:5179） | 本机已注册的 Codex、Claude Code、Hermes、OpenClaw | `read_profile`、`search_knowledge`、`read_note` | `propose_profile_change`（只进待采纳）、`reverse_report`（回执只进待过目） | 环境变量 `WORKBENCH_MCP_PORT=off` 后重启 |
 | 收藏集 MCP（stdio） | 本人注册了它的 Agent | `search_saved_notes`、`read_saved_note` | 无 | 在对应 Agent 里注销 |
 
-**数据对象**（只读，不进切换）：本机会话（接力用）、Skill 使用统计、MCP 使用统计、Agent 发现与清单、MCP 注册自检、AI HOT 资讯、驾驶舱 Agent 页与规则页（`GET /api/cockpit/agents`、`/api/cockpit/rules`，只读本机 Agent 配置摘要与规则来源，#74）、项目关系页（`GET /api/projects-space/relations`，只读名册 type / relations、各项目 AGENTS.md 对底座的引用、Skill 使用统计与近 30 天提交，#78）、资产仓库 Skill 页（`GET /api/my-skills`，只读 my-skills 的 links.tsv、各 SKILL.md 头部与 git 提交日期，以及 agent-kit 的 skill-usage.jsonl 调用记录（只记 Claude 端）；不写 my-skills，#93）。
+**数据对象**（只读，不进切换）：本机会话（接力用）、Skill 使用统计、MCP 使用统计、Agent 发现与清单、MCP 注册自检、超级剪贴板（数码世界桌面应用读系统剪贴板，历史只存在本机外壳自己的库，服务端不读、不进完整备份；不调用 AI、不联网，#195）、AI HOT 资讯、驾驶舱 Agent 页与规则页（`GET /api/cockpit/agents`、`/api/cockpit/rules`，只读本机 Agent 配置摘要与规则来源，#74）、项目关系页（`GET /api/projects-space/relations`，只读名册 type / relations、各项目 AGENTS.md 对底座的引用、Skill 使用统计与近 30 天提交，#78）、资产仓库 Skill 页（`GET /api/my-skills`，只读 my-skills 的 links.tsv、各 SKILL.md 头部与 git 提交日期，以及 agent-kit 的 skill-usage.jsonl 调用记录（只记 Claude 端）；不写 my-skills，#93）。
 
 Agent 配置、模型配置、Skill 启停、迁移、挂载修复、交付目标改的是外部 Agent 的文件，不属于本节；写接口已在 #111 封口（v2.0 D-A）。
 
