@@ -16,8 +16,9 @@ const {PendingToolPage,PENDING_DETAIL}=await import(pathToFileURL(join(out,'Pend
 test('五个新工具按常浩给的编号排，在侧栏单独一组；没立项的标待定',()=>{
   assert.deepEqual(NEW_TOOLS.map(id=>page(id).label),['设计灵感采集器','超级剪贴板','AI 文件整理器','万物悬浮窗','AI 划词助手']);
   // 12-18（#185）：AI 划词助手立项接入，不再待定；组名去掉「·待定」。
-  assert.deepEqual(PENDING_TOOLS,NEW_TOOLS.filter(id=>id!=='selection'));
-  assert.equal(page('selection').maturity,'ready');
+  // 12-21（#195）：超级剪贴板接入，不再待定。
+  assert.deepEqual(PENDING_TOOLS,NEW_TOOLS.filter(id=>!['selection','clipboard'].includes(id)));
+  for(const id of ['selection','clipboard'])assert.equal(page(id).maturity,'ready',id);
   const group=TOOLSET_NAV.find(g=>g.heading==='新工具');
   assert.deepEqual(group.items,NEW_TOOLS);
   assert.equal(MATURITY.pending,'待定');

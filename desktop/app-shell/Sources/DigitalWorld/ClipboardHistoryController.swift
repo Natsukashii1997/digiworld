@@ -8,7 +8,12 @@ import ImageIO
 import WebKit
 
 final class ClipboardHistoryController: NSObject, WKScriptMessageHandlerWithReply {
-    private let board = NSPasteboard.general
+    /// 核对用的试装副本可以用 --clipboard-board、--clipboard-store 换成单独的剪贴板和历史库，不碰正式的
+    private static func argument(_ name: String) -> String? {
+        let args = CommandLine.arguments
+        return args.firstIndex(of: name).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil }
+    }
+    private let board = argument("--clipboard-board").map { NSPasteboard(name: NSPasteboard.Name($0)) } ?? NSPasteboard.general
     private let borrow: ClipboardBorrow
     private let watch: ClipWatch
     private let home: URL
@@ -38,24 +43,24 @@ final class ClipboardHistoryController: NSObject, WKScriptMessageHandlerWithRepl
         self.home = home
         self.borrow = borrow
         self.openPage = openPage
-        watch = ClipWatch(seen: NSPasteboard.general.changeCount)
+        watch = ClipWatch(seen: board.changeCount)
         super.init()
     }
 
     func start() {
-        // 核对用的试装副本可以用 --clipboard-store 指到别处，不碰正式历史
-        let args = CommandLine.arguments
-        let path = args.firstIndex(of: "--clipboard-store").flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil }
+        let path = Self.argument("--clipboard-store")
             ?? URL.applicationSupportDirectory.appending(path: "digiworld/clipboard/history.sqlite").path
         do { store = try ClipStore(path: path) } catch {
             storeError = "剪贴板历史打不开：\(error)"
             NSLog("数码世界：%@", storeError!)
         }
+        NSLog("数码世界：读剪贴板的系统授权 %@", access.rawValue)
         panel.install()
         let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in self?.poll() }
         timer.tolerance = 0.1
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
+        if CommandLine.arguments.contains("--try-clipboard") { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.openPanel() } }
     }
 
     func openPanel() { panel.open() }
@@ -83,7 +88,12 @@ final class ClipboardHistoryController: NSObject, WKScriptMessageHandlerWithRepl
         let types = Set((board.types ?? []).map(\.rawValue))
         guard ClipRules.skip(types: types, app: app?.bundleIdentifier, paused: paused, excluded: Set(excluded)) == nil else { return }
         let items = (board.pasteboardItems ?? []).map { item in
-            (types: item.types.map(\.rawValue), data: { (type: String) in item.data(forType: NSPasteboard.PasteboardType(type)) })
+            // 有的应用复制图片只给不压缩的 TIFF，一张全屏图就几十 MB：转成 PNG 再按 5MB 判
+            let onlyTIFF = item.types.contains(.tiff) && !item.types.contains(.png)
+            return (types: item.types.map { onlyTIFF && $0 == .tiff ? ClipType.png : $0.rawValue }, data: { (type: String) -> Data? in
+                if onlyTIFF, type == ClipType.png { return item.data(forType: .tiff).flatMap(NSBitmapImageRep.init(data:))?.representation(using: .png, properties: [:]) }
+                return item.data(forType: NSPasteboard.PasteboardType(type))
+            })
         }
         guard let capture = ClipRules.capture(items: items), board.changeCount == count else { return } // 读到一半又变了：下一轮记新的
         let thumb = capture.kind == .image ? capture.contents.first { [ClipType.png, ClipType.tiff].contains($0.type) }.flatMap { Self.thumbnail($0.value) } : nil
@@ -144,6 +154,8 @@ final class ClipboardHistoryController: NSObject, WKScriptMessageHandlerWithRepl
         return out
     }
     private static func appName(_ id: String) -> String {
+        // 外壳没有中文本地化，系统会给英文名：默认排除的两个直接写中文
+        if let name = ["com.apple.Passwords": "密码", "com.apple.keychainaccess": "钥匙串访问"][id] { return name }
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return id }
         return FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
     }

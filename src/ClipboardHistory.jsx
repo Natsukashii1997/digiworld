@@ -63,7 +63,7 @@ export function ClipRow({ item, selected = false, busy = false, onUse, useLabel,
       <span className="cb-body">
         {item.thumb && <img className="cb-thumb" src={item.thumb} alt="" />}
         <span className="cb-title">{name}</span>
-        <span className="cb-meta">{[KIND[item.kind], item.appName, ago(item.at), item.copies > 1 && `复制过 ${item.copies} 次`, item.pinned && "已固定"].filter(Boolean).join(" · ")}</span>
+        <span className="cb-meta">{[KIND[item.kind], item.appName, ago(new Date(item.at).toISOString()), item.copies > 1 && `复制过 ${item.copies} 次`, item.pinned && "已固定"].filter(Boolean).join(" · ")}</span>
       </span>
     </button>
     <span className="cb-tools">
@@ -149,7 +149,7 @@ export function ClipboardPopup() {
     if (step.type === "use") void use(clip.items[step.index]);
   };
   return <main className="cb-popup" onKeyDown={onKeyDown}>
-    <input ref={input} className="cb-search" type="search" autoFocus aria-label="搜索剪贴板历史" placeholder="搜索复制过的内容" value={clip.query} onChange={e => { setQuery(e.target.value); setIndex(0); }} />
+    <input ref={input} className="cb-search" type="search" autoCorrect="off" autoCapitalize="off" spellCheck={false} autoFocus aria-label="搜索剪贴板历史" placeholder="搜索复制过的内容" value={clip.query} onChange={e => { setQuery(e.target.value); setIndex(0); }} />
     <Problem clip={clip} />
     {clip.items.length ? <ul className="cb-list" ref={list}>
       {clip.items.map((item, i) => <ClipRow key={item.id} item={item} selected={i === at} busy={busy} useLabel="粘贴" onHover={() => setIndex(i)}
@@ -180,7 +180,7 @@ export function ClipboardView({ clip, shell, busy, onTransfer, onMore }) {
         {!clearing && <Button secondary disabled={!s.total} onClick={() => setClearing(true)}>清空历史</Button>}
         {clearing && <>
           <span className="cb-line" role="alert">{s.total} 条全部删掉，包括固定的，不能恢复。</span>
-          <Button variant="danger" onClick={async () => { await clip.act("clear"); setClearing(false); }}>确认清空</Button>
+          <Button onClick={async () => { await clip.act("clear"); setClearing(false); }}>确认清空</Button>
           <Button secondary onClick={() => setClearing(false)}>取消</Button>
         </>}
       </div>}
@@ -188,7 +188,7 @@ export function ClipboardView({ clip, shell, busy, onTransfer, onMore }) {
     </section>
     <section className="cb-card cb-history" aria-labelledby="cb-history">
       <h2 id="cb-history" className="cb-h">历史</h2>
-      <input className="cb-search" type="search" aria-label="搜索剪贴板历史" placeholder="搜索内容或来源应用" value={clip.query} onChange={e => clip.setQuery(e.target.value)} />
+      <input className="cb-search" type="search" autoCorrect="off" autoCapitalize="off" spellCheck={false} aria-label="搜索剪贴板历史" placeholder="搜索内容或来源应用" value={clip.query} onChange={e => clip.setQuery(e.target.value)} />
       {clip.items.length ? <ul className="cb-list">
         {clip.items.map(item => <ClipRow key={item.id} item={item} busy={busy} useLabel="复制"
           onUse={async () => { if ((await clip.act("copy", { id: item.id }))?.ok) clip.setNote({ tone: "success", text: "已复制，到要用的地方按 ⌘V。" }); }}
