@@ -18,8 +18,7 @@ final class ClipboardHistoryController: NSObject, WKScriptMessageHandlerWithRepl
     private let watch: ClipWatch
     private let home: URL
     private let openPage: () -> Void
-    private var store: ClipStore?
-    private var storeError: String?
+    private var vault: ClipVault?
     private var timer: Timer?
     private var lastPrune = 0.0
     private lazy var panel = ClipboardPanel(home: home, history: self, openPage: openPage)
@@ -50,10 +49,8 @@ final class ClipboardHistoryController: NSObject, WKScriptMessageHandlerWithRepl
     func start() {
         let path = Self.argument("--clipboard-store")
             ?? URL.applicationSupportDirectory.appending(path: "digiworld/clipboard/history.sqlite").path
-        do { store = try ClipStore(path: path) } catch {
-            storeError = "剪贴板历史打不开：\(error)"
-            NSLog("数码世界：%@", storeError!)
-        }
+        vault = ClipVault(path: path)
+        logError()
         NSLog("数码世界：读剪贴板的系统授权 %@", access.rawValue)
         panel.install()
         let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in self?.poll() }
@@ -80,7 +77,7 @@ final class ClipboardHistoryController: NSObject, WKScriptMessageHandlerWithRepl
 
     func poll() {
         let now = Date.now.timeIntervalSince1970
-        if now - lastPrune > 3600 { lastPrune = now; attempt { try $0.prune(now: now) } }
+        if now - lastPrune > 3600 { lastPrune = now; write { try $0.prune(now: now) } }
         let count = board.changeCount
         guard watch.step(count: count, claim: borrow.claim(on: count)) == .capture, access.records else { return }
         let app = NSWorkspace.shared.frontmostApplication
@@ -98,7 +95,7 @@ final class ClipboardHistoryController: NSObject, WKScriptMessageHandlerWithRepl
         }
         guard let capture = ClipRules.capture(items: items), board.changeCount == count else { return } // 读到一半又变了：下一轮记新的
         let thumb = capture.kind == .image ? capture.contents.first { [ClipType.png, ClipType.tiff].contains($0.type) }.flatMap { Self.thumbnail($0.value) } : nil
-        attempt { try $0.add(capture, app: app?.bundleIdentifier, appName: app?.localizedName, thumb: thumb, at: now) }
+        write { try $0.add(capture, app: app?.bundleIdentifier, appName: app?.localizedName, thumb: thumb, at: now) }
         panel.changed()
     }
 
@@ -110,21 +107,24 @@ final class ClipboardHistoryController: NSObject, WKScriptMessageHandlerWithRepl
         return NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
     }
 
-    /// 存储出错记下来给页面看，不闷声丢。
-    @discardableResult private func attempt<T>(_ body: (ClipStore) throws -> T) -> T? {
-        guard let store else { return nil }
-        do { let value = try body(store); storeError = nil; return value } catch {
-            storeError = "剪贴板历史读写出错：\(error)"
-            NSLog("数码世界：%@", storeError!)
-            return nil
-        }
+    // 存储出错由 ClipVault 记着给页面看，不闷声丢
+    private func read<T>(_ body: (ClipStore) throws -> T) -> T? {
+        let value = vault?.read(body)
+        if value == nil { logError() }
+        return value
     }
+    @discardableResult private func write(_ body: (ClipStore) throws -> Void) -> Bool {
+        let ok = vault?.write(body) ?? false
+        if !ok { logError() }
+        return ok
+    }
+    private func logError() { if let error = vault?.error { NSLog("数码世界：%@", error) } }
 
     // MARK: 写回
 
     /// 把一条历史放回剪贴板（只在本机，不经通用剪贴板同步到别的设备）。自己写的不再记，但移到最前。
     func putBack(id: Int64) -> Bool {
-        guard let contents = attempt({ try $0.contents(id: id) }), !contents.isEmpty else { return false }
+        guard let contents = read({ try $0.contents(id: id) }), !contents.isEmpty else { return false }
         poll() // 写之前先把用户刚复制的记下
         let files = contents.filter { $0.type == ClipType.fileURL }, others = contents.filter { $0.type != ClipType.fileURL }
         var items: [NSPasteboardItem] = files.map { file in // 几个文件要分成几项，贴的时候才是几个（同 Maccy）
@@ -140,18 +140,18 @@ final class ClipboardHistoryController: NSObject, WKScriptMessageHandlerWithRepl
         let count = board.prepareForNewContents(with: .currentHostOnly)
         let ok = board.writeObjects(items)
         watch.markOwn(count)
-        if ok { attempt { try $0.touch(id: id, at: Date.now.timeIntervalSince1970) } }
+        if ok { write { try $0.touch(id: id, at: Date.now.timeIntervalSince1970) } }
         return ok
     }
 
     // MARK: 网页消息
 
     private func status() -> [String: Any] {
-        let counts: (total: Int, pinned: Int) = attempt { try $0.counts() } ?? (0, 0)
+        let counts: (total: Int, pinned: Int) = read { try $0.counts() } ?? (0, 0)
         var out: [String: Any] = ["shell": true, "paused": paused, "access": access.rawValue, "accessibility": AXIsProcessTrusted(),
                                   "total": counts.total, "pinned": counts.pinned, "maxItems": ClipRules.maxItems, "maxDays": Int(ClipRules.maxAge / 86400),
                                   "excluded": excluded.map { ["id": $0, "name": Self.appName($0)] }]
-        if let storeError { out["error"] = storeError }
+        if let error = vault?.error { out["error"] = error }
         return out
     }
     private static func appName(_ id: String) -> String {
@@ -184,17 +184,17 @@ final class ClipboardHistoryController: NSObject, WKScriptMessageHandlerWithRepl
         case "list":
             poll()
             let limit = min(max(body["limit"] as? Int ?? 50, 1), ClipRules.maxItems * 2)
-            if let page = attempt({ try $0.list(query: body["query"] as? String ?? "", limit: limit) }) {
+            if let page = read({ try $0.list(query: body["query"] as? String ?? "", limit: limit) }) {
                 reply["items"] = page.items.map(Self.row)
                 reply["found"] = page.total
             }
         case "text": // 转存用：给完整文字
-            if let contents = attempt({ try $0.contents(id: id) }) { reply["text"] = ClipRules.string(contents) }
+            if let contents = read({ try $0.contents(id: id) }) { reply["text"] = ClipRules.string(contents) }
         case "copy": reply["ok"] = putBack(id: id)
         case "paste": reply["ok"] = panel.paste(id: id)
-        case "pin", "unpin": attempt { try $0.pin(id: id, action == "pin") }
-        case "delete": attempt { try $0.delete(id: id) }
-        case "clear": attempt { try $0.clear() }
+        case "pin", "unpin": reply["ok"] = write { try $0.pin(id: id, action == "pin") }
+        case "delete": reply["ok"] = write { try $0.delete(id: id) }
+        case "clear": reply["ok"] = write { try $0.clear() }
         case "pause": paused = true
         case "resume": paused = false
         case "exclude":

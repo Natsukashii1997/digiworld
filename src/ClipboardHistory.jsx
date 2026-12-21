@@ -37,7 +37,8 @@ export function useClipboard(limit) {
     setNote(null);
     try {
       const reply = await askClipboard(action, detail);
-      if (reply?.ok === false) setNote({ tone: "error", text: "没成功：这条可能已经被清掉了，请重新选。" });
+      // 历史库出错时状态里已经带着原因，不再说是被清掉了
+      if (reply?.ok === false && !reply.status?.error) setNote({ tone: "error", text: "没成功：这条可能已经被清掉了，请重新选。" });
       await load();
       return reply;
     } catch (error) {
