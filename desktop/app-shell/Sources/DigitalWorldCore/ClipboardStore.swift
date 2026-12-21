@@ -173,3 +173,29 @@ public final class ClipStore {
         return Data(bytes: p, count: Int(sqlite3_column_bytes(s, i)))
     }
 }
+
+/// 历史库加上出错记录（#195）：写不进、删不掉的说明一直留到下一次写成功，不会被紧接着的一次读取成功盖掉。
+public final class ClipVault {
+    private var store: ClipStore?
+    private var openError: String?, writeError: String?, readError: String?
+    public var error: String? { openError ?? writeError ?? readError }
+
+    public init(path: String) {
+        do { store = try ClipStore(path: path) } catch { openError = "剪贴板历史打不开：\(error)" }
+    }
+    public func read<T>(_ body: (ClipStore) throws -> T) -> T? {
+        guard let store else { return nil }
+        do { let value = try body(store); readError = nil; return value } catch {
+            readError = "剪贴板历史读取出错：\(error)"
+            return nil
+        }
+    }
+    /// 返回写成功没有。
+    @discardableResult public func write(_ body: (ClipStore) throws -> Void) -> Bool {
+        guard let store else { return false }
+        do { try body(store); writeError = nil; return true } catch {
+            writeError = "剪贴板历史写入出错：\(error)"
+            return false
+        }
+    }
+}
