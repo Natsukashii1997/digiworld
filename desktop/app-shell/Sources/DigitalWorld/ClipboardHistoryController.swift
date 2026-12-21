@@ -1,0 +1,202 @@
+// 剪贴板历史（#195）：每半秒查一次剪贴板变化计数，变了才判断要不要记；历史存本机 SQLite，不进 5178 服务、不联网。
+// 监听、来源应用、写回的做法移植自 Maccy（MIT，见 THIRD_PARTY_NOTICES.md）；该不该记、怎么去重在 DigitalWorldCore。
+// 网页（菜单栏小窗 #/clipboard、#clipboard 页）经 dwClipboard 消息读写；只认本站主页面，历史里可能有隐私内容。
+import AppKit
+import ApplicationServices
+import DigitalWorldCore
+import ImageIO
+import WebKit
+
+final class ClipboardHistoryController: NSObject, WKScriptMessageHandlerWithReply {
+    private let board = NSPasteboard.general
+    private let borrow: ClipboardBorrow
+    private let watch: ClipWatch
+    private let home: URL
+    private let openPage: () -> Void
+    private var store: ClipStore?
+    private var storeError: String?
+    private var timer: Timer?
+    private var lastPrune = 0.0
+    private lazy var panel = ClipboardPanel(home: home, history: self, openPage: openPage)
+
+    private static let pausedKey = "clipboardPaused", excludedKey = "clipboardExcluded"
+    private let defaults = UserDefaults.standard
+    var paused: Bool {
+        get { defaults.bool(forKey: Self.pausedKey) }
+        set {
+            poll() // 切换前先把已经复制的结掉：暂停前复制的照记，暂停期间复制的不补记
+            defaults.set(newValue, forKey: Self.pausedKey)
+            panel.updateIcon()
+        }
+    }
+    private var excluded: [String] {
+        get { defaults.stringArray(forKey: Self.excludedKey) ?? ClipRules.defaultExcluded }
+        set { defaults.set(newValue, forKey: Self.excludedKey) }
+    }
+
+    init(home: URL, borrow: ClipboardBorrow, openPage: @escaping () -> Void) {
+        self.home = home
+        self.borrow = borrow
+        self.openPage = openPage
+        watch = ClipWatch(seen: NSPasteboard.general.changeCount)
+        super.init()
+    }
+
+    func start() {
+        // 核对用的试装副本可以用 --clipboard-store 指到别处，不碰正式历史
+        let args = CommandLine.arguments
+        let path = args.firstIndex(of: "--clipboard-store").flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil }
+            ?? URL.applicationSupportDirectory.appending(path: "digiworld/clipboard/history.sqlite").path
+        do { store = try ClipStore(path: path) } catch {
+            storeError = "剪贴板历史打不开：\(error)"
+            NSLog("数码世界：%@", storeError!)
+        }
+        panel.install()
+        let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in self?.poll() }
+        timer.tolerance = 0.1
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+    }
+
+    func openPanel() { panel.open() }
+
+    private var access: ClipAccess {
+        guard #available(macOS 15.4, *) else { return .allowed }
+        switch board.accessBehavior {
+        case .alwaysAllow: return .allowed
+        case .default: return .untested
+        case .ask: return .ask
+        case .alwaysDeny: return .denied
+        @unknown default: return .ask
+        }
+    }
+
+    // MARK: 监听
+
+    func poll() {
+        let now = Date.now.timeIntervalSince1970
+        if now - lastPrune > 3600 { lastPrune = now; attempt { try $0.prune(now: now) } }
+        let count = board.changeCount
+        guard watch.step(count: count, claim: borrow.claim(on: count)) == .capture, access.records else { return }
+        let app = NSWorkspace.shared.frontmostApplication
+        // 先只看类型：带密码类标记、被排除的应用、暂停时都不去读内容
+        let types = Set((board.types ?? []).map(\.rawValue))
+        guard ClipRules.skip(types: types, app: app?.bundleIdentifier, paused: paused, excluded: Set(excluded)) == nil else { return }
+        let items = (board.pasteboardItems ?? []).map { item in
+            (types: item.types.map(\.rawValue), data: { (type: String) in item.data(forType: NSPasteboard.PasteboardType(type)) })
+        }
+        guard let capture = ClipRules.capture(items: items), board.changeCount == count else { return } // 读到一半又变了：下一轮记新的
+        let thumb = capture.kind == .image ? capture.contents.first { [ClipType.png, ClipType.tiff].contains($0.type) }.flatMap { Self.thumbnail($0.value) } : nil
+        attempt { try $0.add(capture, app: app?.bundleIdentifier, appName: app?.localizedName, thumb: thumb, at: now) }
+        panel.changed()
+    }
+
+    private static func thumbnail(_ data: Data) -> Data? {
+        let options = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 240,
+                       kCGImageSourceCreateThumbnailWithTransform: true] as CFDictionary
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options) else { return nil }
+        return NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
+    }
+
+    /// 存储出错记下来给页面看，不闷声丢。
+    @discardableResult private func attempt<T>(_ body: (ClipStore) throws -> T) -> T? {
+        guard let store else { return nil }
+        do { let value = try body(store); storeError = nil; return value } catch {
+            storeError = "剪贴板历史读写出错：\(error)"
+            NSLog("数码世界：%@", storeError!)
+            return nil
+        }
+    }
+
+    // MARK: 写回
+
+    /// 把一条历史放回剪贴板（只在本机，不经通用剪贴板同步到别的设备）。自己写的不再记，但移到最前。
+    func putBack(id: Int64) -> Bool {
+        guard let contents = attempt({ try $0.contents(id: id) }), !contents.isEmpty else { return false }
+        poll() // 写之前先把用户刚复制的记下
+        let files = contents.filter { $0.type == ClipType.fileURL }, others = contents.filter { $0.type != ClipType.fileURL }
+        var items: [NSPasteboardItem] = files.map { file in // 几个文件要分成几项，贴的时候才是几个（同 Maccy）
+            let item = NSPasteboardItem()
+            item.setData(file.value, forType: .fileURL)
+            return item
+        }
+        if !others.isEmpty {
+            let item = items.first ?? NSPasteboardItem()
+            for c in others { item.setData(c.value, forType: NSPasteboard.PasteboardType(c.type)) }
+            if items.isEmpty { items = [item] }
+        }
+        let count = board.prepareForNewContents(with: .currentHostOnly)
+        let ok = board.writeObjects(items)
+        watch.markOwn(count)
+        if ok { attempt { try $0.touch(id: id, at: Date.now.timeIntervalSince1970) } }
+        return ok
+    }
+
+    // MARK: 网页消息
+
+    private func status() -> [String: Any] {
+        let counts: (total: Int, pinned: Int) = attempt { try $0.counts() } ?? (0, 0)
+        var out: [String: Any] = ["shell": true, "paused": paused, "access": access.rawValue, "accessibility": AXIsProcessTrusted(),
+                                  "total": counts.total, "pinned": counts.pinned, "maxItems": ClipRules.maxItems, "maxDays": Int(ClipRules.maxAge / 86400),
+                                  "excluded": excluded.map { ["id": $0, "name": Self.appName($0)] }]
+        if let storeError { out["error"] = storeError }
+        return out
+    }
+    private static func appName(_ id: String) -> String {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return id }
+        return FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
+    }
+    private static func row(_ item: ClipItem) -> [String: Any] {
+        var out: [String: Any] = ["id": Int(item.id), "kind": item.kind.rawValue, "title": item.title, "at": item.lastAt * 1000, "copies": item.copies, "pinned": item.pinned]
+        if let app = item.app { out["app"] = app }
+        if let name = item.appName { out["appName"] = name }
+        if let thumb = item.thumb { out["thumb"] = "data:image/png;base64,\(thumb.base64EncodedString())" }
+        return out
+    }
+
+    /// 只认本站主页面：内嵌框架、别的来源发来的一律不答。
+    func trusted(_ message: WKScriptMessage) -> Bool {
+        let origin = message.frameInfo.securityOrigin
+        return message.frameInfo.isMainFrame && origin.protocol == home.scheme && origin.host == home.host && origin.port == (home.port ?? 0)
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
+                               replyHandler: @escaping (Any?, String?) -> Void) {
+        guard trusted(message), let body = message.body as? [String: Any], let action = body["action"] as? String else { return replyHandler(nil, "不认识的请求") }
+        let id = (body["id"] as? NSNumber)?.int64Value ?? -1
+        var reply: [String: Any] = [:]
+        switch action {
+        case "status": break
+        case "list":
+            poll()
+            let limit = min(max(body["limit"] as? Int ?? 50, 1), ClipRules.maxItems * 2)
+            if let page = attempt({ try $0.list(query: body["query"] as? String ?? "", limit: limit) }) {
+                reply["items"] = page.items.map(Self.row)
+                reply["found"] = page.total
+            }
+        case "text": // 转存用：给完整文字
+            if let contents = attempt({ try $0.contents(id: id) }) { reply["text"] = ClipRules.string(contents) }
+        case "copy": reply["ok"] = putBack(id: id)
+        case "paste": reply["ok"] = panel.paste(id: id)
+        case "pin", "unpin": attempt { try $0.pin(id: id, action == "pin") }
+        case "delete": attempt { try $0.delete(id: id) }
+        case "clear": attempt { try $0.clear() }
+        case "pause": paused = true
+        case "resume": paused = false
+        case "exclude":
+            if let app = body["app"] as? String, !app.isEmpty, !excluded.contains(app) { excluded.append(app) }
+        case "include":
+            if let app = body["app"] as? String { excluded.removeAll { $0 == app } }
+        case "allowAccess": // 读一次让系统弹授权，再打开设置里的开关
+            _ = board.string(forType: .string)
+            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Pasteboard")!)
+        case "openPage": panel.close(); openPage()
+        case "ready": panel.pageReady(navigation: body["nav"] as? Int)
+        case "close": panel.close()
+        default: return replyHandler(nil, "不认识的请求")
+        }
+        reply["status"] = status()
+        replyHandler(reply, nil)
+    }
+}

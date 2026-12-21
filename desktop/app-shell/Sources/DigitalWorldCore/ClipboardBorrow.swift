@@ -35,8 +35,24 @@ public final class ClipboardBorrow {
     /// 拷贝取字：还没认领到原应用那一次拷贝（剪贴板还没被动过）
     private var awaitingCopy = false
     private var nextId = 0
+    /// 数码世界自己造成的剪贴板变化（写入的临时译文、拷贝取字那一次、事后还原）：剪贴板历史据此跳过（#195）。
+    private var ownChanges: [Int] = []
     public var busy: Bool { active != nil }
     public init(board: Clipboard) { self.board = board }
+
+    public enum Claim: Equatable {
+        case none
+        /// 这个计数是借用自己造成的
+        case own
+        /// 正等着认领拷贝取字的那一次，现在还说不准是谁的
+        case undecided
+    }
+    /// 剪贴板历史问：这个变化计数是不是数码世界借用剪贴板造成的。
+    public func claim(on count: Int) -> Claim {
+        if ownChanges.contains(count) { return .own }
+        return awaitingCopy && count != ownCount ? .undecided : .none
+    }
+    private func own(_ count: Int) { ownChanges = ownChanges.suffix(31) + [count] }
 
     /// 开始借用。借用中、备份读不全、写入没成功都不借（写入失败时剪贴板若还归自己，先放回备份；放回也失败就把借用留着）。
     public func begin(_ text: String) -> Result<Ticket, Refusal> {
@@ -49,6 +65,7 @@ public final class ClipboardBorrow {
         let write = board.writeLocalOnly(text)
         active = ticket.id
         ownCount = write.count
+        own(write.count)
         guard write.ok, board.changeCount == write.count else {
             switch end(ticket) { // 被别人抢先时 end 会保留别人的内容
             case .restoreFailed: return .failure(.writeFailedNotRestored(ticket))
@@ -88,6 +105,7 @@ public final class ClipboardBorrow {
         guard now != ownCount else { return .waiting }
         awaitingCopy = false
         ownCount = now
+        own(now)
         let text = board.snapshot()?.lazy.compactMap { $0["public.utf8-plain-text"].flatMap { String(data: $0, encoding: .utf8) } }.first
         return .copied(text: text)
     }
@@ -110,6 +128,7 @@ public final class ClipboardBorrow {
         guard board.changeCount == ownCount else { active = nil; return .keptUserCopy }
         if ticket.backup.isEmpty { board.clear(); active = nil; return .clearedEmpty }
         let put = board.restore(ticket.backup)
+        own(put.count)
         if put.ok { active = nil; return .restored }
         guard board.changeCount == put.count else { active = nil; return .keptUserCopy } // 还原途中别人写了：保留别人的
         ownCount = put.count

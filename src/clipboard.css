@@ -1,0 +1,32 @@
+/* 超级剪贴板页与菜单栏小窗（issue 195）。颜色、字号、圆角只用 tokens.css 里的令牌；只做电脑版，不加窄屏断点。先写个大概。 */
+.cb-card { display:grid; gap:var(--s-3); max-width:920px; padding:var(--s-5); border:1px solid var(--line); border-radius:var(--r-l); background:var(--panel); }
+.cb-card + .cb-card { margin-top:var(--s-4); }
+.cb-h { margin:0; color:var(--text); font-size:var(--fs-title); font-weight:600; }
+.cb-line { margin:0; color:var(--text-2); font-size:var(--fs-caption); line-height:1.6; }
+.cb-note { margin:0; padding-top:var(--s-3); border-top:1px solid var(--line); color:var(--muted); font-size:var(--fs-small); line-height:1.6; }
+.cb-alert { margin:0; padding:var(--s-2) var(--s-3); border:1px solid var(--line-2); border-radius:var(--r-s); background:var(--panel-2); color:var(--text); font-size:var(--fs-caption); line-height:1.6; }
+.cb-actions { display:flex; flex-wrap:wrap; align-items:center; gap:var(--s-3); }
+.cb-apps { display:flex; flex-wrap:wrap; gap:var(--s-1) var(--s-4); margin:var(--s-1) 0 0; padding:0; list-style:none; color:var(--text); }
+.cb-search { width:100%; min-height:40px; padding:0 var(--s-3); border:1px solid var(--line-2); border-radius:var(--r-s); background:var(--bg-2); color:var(--text); font-size:var(--fs-body); }
+.cb-list { display:grid; gap:2px; margin:0; padding:0; list-style:none; }
+.cb-row { display:grid; border-radius:var(--r-s); }
+.cb-history .cb-row { grid-template-columns:minmax(0,1fr) auto; align-items:center; }
+.cb-row:hover, .cb-row.is-selected { background:var(--panel-3); }
+.cb-main { display:flex; align-items:flex-start; gap:var(--s-2); min-width:0; min-height:44px; padding:var(--s-2) var(--s-3); border:0; background:none; color:var(--text); text-align:left; cursor:pointer; }
+.cb-main > svg { flex:none; margin-top:2px; color:var(--muted); }
+.cb-body { display:grid; gap:2px; min-width:0; }
+.cb-title { display:-webkit-box; overflow:hidden; -webkit-box-orient:vertical; -webkit-line-clamp:2; font-size:var(--fs-caption); line-height:1.5; overflow-wrap:anywhere; }
+.cb-meta { color:var(--muted); font-size:var(--fs-micro); }
+.cb-thumb { max-width:180px; max-height:90px; border-radius:var(--r-xs); object-fit:contain; justify-self:start; }
+.cb-tools { display:flex; flex-wrap:wrap; align-items:center; gap:var(--s-1); padding:0 var(--s-2); }
+.cb-tool { display:inline-flex; align-items:center; min-height:28px; padding:0 var(--s-2); border:0; border-radius:var(--r-badge); background:none; color:var(--text-2); font-size:var(--fs-small); cursor:pointer; }
+.cb-tool:hover:not(:disabled), .cb-tool:focus-visible { background:var(--line-2); color:var(--text); }
+.cb-tool:disabled { opacity:.5; cursor:default; }
+.cb-empty { margin:0; padding:var(--s-5) 0; color:var(--muted); font-size:var(--fs-caption); text-align:center; }
+.cb-root, .cb-root body { overflow:hidden; background:var(--panel); }
+.cb-popup { display:grid; grid-template-rows:auto auto minmax(0,1fr) auto; gap:var(--s-2); height:100vh; padding:var(--s-3); color:var(--text); }
+.cb-popup > .cb-alert { grid-row:auto; }
+.cb-popup .cb-list, .cb-popup .cb-empty { grid-row:3; align-content:start; overflow:auto; }
+.cb-popup .cb-tools { display:none; padding:0 var(--s-2) var(--s-2) 32px; }
+.cb-popup .cb-row.is-selected .cb-tools, .cb-popup .cb-row:focus-within .cb-tools { display:flex; }
+.cb-foot { display:flex; grid-row:4; align-items:center; justify-content:space-between; gap:var(--s-2); color:var(--muted); font-size:var(--fs-micro); }

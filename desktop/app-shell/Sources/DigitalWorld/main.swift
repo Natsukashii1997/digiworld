@@ -12,15 +12,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     var downloads: [ObjectIdentifier: URL] = [:]
     var leaveConfirmed = false
     var resident: Resident!
+    var clipboard: ClipboardHistoryController!
 
     func applicationDidFinishLaunching(_ note: Notification) {
         buildMenu()
         let result = ResultPanel(home: home)
         let selection = SelectionController(result: result)
-        resident = Resident(selection: selection) { [weak self] in self?.showWindow() }
+        clipboard = ClipboardHistoryController(home: home, borrow: result.borrow) { [weak self] in
+            self?.showWindow()
+            self?.web.evaluateJavaScript("location.hash='#clipboard'")
+        }
+        result.beforeBorrow = { [weak self] in self?.clipboard.poll() }
+        resident = Resident(selection: selection, clipboard: clipboard) { [weak self] in self?.showWindow() }
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
         config.userContentController.addScriptMessageHandler(resident, contentWorld: .page, name: "dwNative")
+        config.userContentController.addScriptMessageHandler(clipboard, contentWorld: .page, name: "dwClipboard")
         web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = self
         web.uiDelegate = self

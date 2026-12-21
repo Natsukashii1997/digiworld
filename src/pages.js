@@ -151,9 +151,9 @@ export const PAGES = [
     "label": "超级剪贴板",
     "title": "超级剪贴板",
     "eyebrow": "CLIPBOARD",
-    "maturity": "pending",
+    "maturity": "ready",
     "lead": "复制过的文字、图片、代码和链接都留着，随时搜出来再粘贴。",
-    "stage": "待定"
+    "stage": "桌面应用 · 只存本机"
   },
   {
     "id": "organizer",
@@ -198,8 +198,9 @@ export const NAV_COCKPIT = [
 // 小工具合集（12-17）：四个工具按常浩给的顺序，设置沉底；世界总览（首页）由左上角标志进入，不占导航。
 // 2026-12-17 常浩选定再纳入五个新工具（#181）：另起一组「新工具·待定」，按常浩给的编号排；上面四个工具和设置不动。
 // 2026-12-18 AI 划词助手立项并接入（#183、#185），不再待定；组名去掉「·待定」，还没立项的四个各自带「待定」标记。
+// 2026-12-21 超级剪贴板接入（#195），待定的剩三个。
 export const NEW_TOOLS = ["inspiration", "clipboard", "organizer", "overlay", "selection"];
-export const PENDING_TOOLS = ["inspiration", "clipboard", "organizer", "overlay"];
+export const PENDING_TOOLS = ["inspiration", "organizer", "overlay"];
 export const TOOLSET_NAV = [
   {heading: "小工具", items: ["notes", "learning", "prompts", "diskslim"]},
   {heading: "新工具", items: NEW_TOOLS},

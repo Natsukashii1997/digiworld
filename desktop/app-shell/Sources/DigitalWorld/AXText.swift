@@ -230,10 +230,13 @@ enum KeyPost {
     static func paste(to pid: Int32) { command(9, to: pid) }   // ⌘V
     /// 拷贝取字（#193）：只在用户点了图标、核对原应用仍在前台后发一次 ⌘C。
     /// 走系统键盘事件通道（和真按键一样送到前台应用），不用 postToPid：有些应用只认这一路。
-    static func copyToFrontmost() {
+    static func copyToFrontmost() { frontmost(8) }
+    /// 剪贴板历史贴回（#195）：小窗收起、核对原应用仍在前台后发一次 ⌘V，同样走系统键盘通道。
+    static func pasteToFrontmost() { frontmost(9) }
+    private static func frontmost(_ key: CGKeyCode) {
         let source = CGEventSource(stateID: .combinedSessionState)
         for down in [true, false] {
-            guard let event = CGEvent(keyboardEventSource: source, virtualKey: 8, keyDown: down) else { continue }
+            guard let event = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: down) else { continue }
             event.flags = .maskCommand
             event.post(tap: .cghidEventTap)
         }
