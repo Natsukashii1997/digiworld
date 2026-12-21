@@ -85,9 +85,10 @@ final class ClipboardHistoryController: NSObject, WKScriptMessageHandlerWithRepl
         guard watch.step(count: count, claim: borrow.claim(on: count)) == .capture, access.records else { return }
         let app = NSWorkspace.shared.frontmostApplication
         // 先只看类型：带密码类标记、被排除的应用、暂停时都不去读内容
-        let types = Set((board.types ?? []).map(\.rawValue))
+        let boardItems = board.pasteboardItems ?? []
+        let types = Set(((board.types ?? []) + boardItems.flatMap(\.types)).map(\.rawValue)) // 任何一项带标记都算
         guard ClipRules.skip(types: types, app: app?.bundleIdentifier, paused: paused, excluded: Set(excluded)) == nil else { return }
-        let items = (board.pasteboardItems ?? []).map { item in
+        let items = boardItems.map { item in
             // 有的应用复制图片只给不压缩的 TIFF，一张全屏图就几十 MB：转成 PNG 再按 5MB 判
             let onlyTIFF = item.types.contains(.tiff) && !item.types.contains(.png)
             return (types: item.types.map { onlyTIFF && $0 == .tiff ? ClipType.png : $0.rawValue }, data: { (type: String) -> Data? in

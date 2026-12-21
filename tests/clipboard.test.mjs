@@ -139,7 +139,7 @@ test('外壳源码：不联网、没有快捷键；先看类型再读内容；�
   assert.doesNotMatch(all, /URLSession|NSURLConnection|import Network/);
   assert.doesNotMatch(all, /RegisterEventHotKey|addGlobalMonitorForEvents|CGEvent\.tapCreate/, '不要快捷键（常浩 12-21）');
   assert.doesNotMatch(core + store, /import AppKit/);
-  assert.ok(history.indexOf('ClipRules.skip(types: types') < history.indexOf('board.pasteboardItems'), '判过标记和应用才读内容');
+  assert.ok(history.indexOf('ClipRules.skip(types: types') < history.indexOf('item.data(forType:'), '判过标记和应用才读内容');
   assert.match(history, /guard trusted\(message\)/);
   assert.match(history, /message\.frameInfo\.isMainFrame && origin\.protocol == home\.scheme && origin\.host == home\.host/);
   assert.match(history, /borrow\.claim\(on: count\)/);
