@@ -103,4 +103,21 @@ try{
   await button(p,'返回失败输入').click();await editor175(p).press('Escape');await editor175(p).waitFor({state:'detached'});await kept(p).waitFor();
   await p.unroute('**/api/workspace');await button(p,'核对并重试').click();await draftKept(p,app,'甲：我的改写');
  });
+ await run('另存其实已写入但报失败，点开那张卡片：没写完的新草稿还在',async(p,app)=>{
+  await conflictWithDraft(p,app);
+  await p.route('**/api/workspace',async r=>{if(r.request().method()!=='PUT')return r.continue();await r.fetch();await r.fulfill({status:503,json:{error:'合成未知结果'}});});
+  await button(p,'另存为新便签').click();await editor175(p).waitFor({state:'detached'});await button(p,'返回失败输入').click();await editor175(p).waitFor();
+  await p.evaluate(()=>window.dispatchEvent(new Event('focus')));await card(p,'甲：我的改写').and(p.locator(':not(.editing)')).locator('.sn-body').click();
+  await p.locator('.sn.editing[data-note-id]').waitFor();await editor175(p).press('Escape');await editor175(p).waitFor({state:'detached'});
+  await p.unroute('**/api/workspace');await button(p,'核对并重试').click();await draftKept(p,app,'甲：我的改写');
+ });
+ await run('另存为新便签：普通和待办两份没写完的草稿都还在',async(p,app)=>{
+  const create=async type=>{await button(p,type).click();await editor175(p).waitFor();};
+  await create('新建普通便签');await replace175(p,'甲：原文');await button(p,'贴上').click();await card(p,'甲：原文').waitFor();
+  await create('新建普通便签');await replace175(p,'丙：普通草稿');await create('新建待办事项');await replace175(p,'丁：待办草稿');
+  await card(p,'甲：原文').locator('.sn-body').click();await p.locator('.sn.editing[data-note-id]').waitFor();await replace175(p,'甲：我的改写');await changeElsewhere(app,'甲：别处已改');
+  await button(p,'保存修改').click();await button(p,'返回失败输入').click();await button(p,'另存为新便签').click();await editor175(p).waitFor({state:'detached'});
+  await create('新建待办事项');assert.equal(await visible175(p),'丁：待办草稿');await create('新建普通便签');assert.equal(await visible175(p),'丙：普通草稿');
+  assert.deepEqual(await texts(app),['甲：别处已改','甲：我的改写'].sort());
+ });
 }finally{await browser.close();}
