@@ -405,6 +405,7 @@ try {
   await second.waitForURL(/#prompts/);
   await second.locator(".nav-item", { hasText: "随手记" }).click();
   await second.waitForURL(/#notes/);
+  await second.getByRole("alert").filter({ hasText: "这条记录已被其他页面修改或删除，当前输入已保留" }).waitFor();
   assert.equal(await visible175(second), "旧内容未保存：不能覆盖");
   await second.close();
   // 编辑权用浏览器锁交接，等关掉的窗口放开后第一个窗口再进来：没保存成的输入和冲突说明都要接得回来。

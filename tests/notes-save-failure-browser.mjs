@@ -24,7 +24,7 @@ async function leaveAndReturn(p,input){
  await p.locator('.nav-item',{hasText:'提示词'}).click();await p.waitForURL(/#prompts/);
  await p.locator('.nav-item',{hasText:'随手记'}).click();await p.waitForURL(/#notes/);
  await kept(p).waitFor();
- if(!await editor175(p).count())await button(p,'返回失败输入').click();
+ await button(p,'返回失败输入').click();await editor175(p).waitFor();
  assert.equal(await visible175(p),input);
 }
 async function conflict(p,app){
