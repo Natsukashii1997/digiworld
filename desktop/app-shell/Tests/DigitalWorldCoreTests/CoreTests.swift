@@ -431,6 +431,29 @@ import Testing
     }
 }
 
+@Suite struct TargetTests {
+    // #214：划词落在哪个元素上，决定给不给「替换」
+    typealias Link = (token: String, role: String?)
+    let fields: Set<String> = ["AXTextArea", "AXTextField"]
+    func pick(_ focused: String?, isField: Bool = false, _ chain: [Link], selected: Bool = true) -> String? {
+        Target.pick(focused: focused, focusIsField: isField, chain: chain, fieldRoles: fields, hasSelection: { _ in selected }, same: ==)
+    }
+    @Test func pageLevelFocusFindsInnerField() {
+        // 飞书：焦点只报到整页 AXWebArea，按下处往上能找到消息输入框
+        let composer: [Link] = [("line", "AXGroup"), ("composer", "AXTextArea"), ("box", "AXGroup"), ("page", "AXWebArea")]
+        #expect(pick("page", composer) == "composer")
+        #expect(pick(nil, composer) == "composer", "读不到焦点元素也认得出")
+        #expect(pick("page", composer, selected: false) == "page", "输入框里没选中：不认")
+    }
+    @Test func messagesAndPagesStayReadOnly() {
+        let message: [Link] = [("text", "AXStaticText"), ("list", "AXTable"), ("page", "AXWebArea")]
+        #expect(pick("page", message) == "page", "聊天记录、网页正文里没有输入框")
+        #expect(pick("composer", isField: true, message) == "composer", "焦点是输入框就只认它，够不够得着由取字那一步判")
+        #expect(pick("inner", [("t", "AXStaticText"), ("inner", "AXGroup"), ("outer", "AXTextArea")]) == "inner", "先碰到焦点元素就不再往外找")
+        #expect(pick("page", [("bar", "AXScrollBar"), ("composer", "AXTextArea"), ("page", "AXWebArea")]) == "page", "拖的是输入框里的滚动条")
+    }
+}
+
 @Suite struct CaptureTests {
     typealias Link = (token: String, role: String?)
     final class Reads { var text = 0 }

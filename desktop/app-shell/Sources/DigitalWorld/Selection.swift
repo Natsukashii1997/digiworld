@@ -118,7 +118,9 @@ final class SelectionController {
         let canEnable = retry && AXText.manual.shouldTry(pid: pid, chromiumLike: AXText.chromiumLike(pid: pid))
         let background = Gesture.wasInBackground(pid: pid, frontAtDown: downFront, downTime: downTime, activated: activated)
         let textCursor = Gesture.onText(atDown: downTextCursor, wasInBackground: background, now: AXText.textCursorShown)
-        let outcome = Capture.decide(pid: pid, focused: AXText.focused(pid: pid).map(AXToken.init), chain: downChain,
+        // Chromium 系应用的命中测试先给上一次的旧结果，按下那一刻问到的可能是别处：抬起后按原坐标再问一次（#214）
+        if AXText.chromiumLike(pid: pid) { downChain = AXText.chain(at: downPoint, pid: pid) }
+        let outcome = Capture.decide(pid: pid, focused: AXText.target(pid: pid, chain: downChain), chain: downChain,
                                      down: downSelection, doubleClick: downClicks >= 2, textCursor: textCursor, canEnable: canEnable,
                                      isField: { AXText.isField($0.element) }, markerChanged: { [downMarker] in Self.markerChanged(from: downMarker, now: $0) },
                                      readRange: { AXText.range($0.element) }, readText: { AXText.selectedText($0.element) },
