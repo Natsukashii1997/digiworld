@@ -23,6 +23,10 @@ final class SelectionController {
     private var pending: Pending?
     private var downWindow: CGRect?
     private var downTextCursor = false
+    private var downMarker: (element: AXToken, marker: CFTypeRef)?
+    private var downFront: Int32?
+    private var downTime = 0.0
+    private var activated: (pid: Int32, time: Double)?
     private var hideTimer: Timer?
     private lazy var eggView: FloatingEggButton = {
         let view = FloatingEggButton(frame: NSRect(x: 0, y: 0, width: 38, height: 38))
@@ -46,6 +50,7 @@ final class SelectionController {
         if let m = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown, .scrollWheel], handler: { [weak self] _ in self?.cancel() }) { monitors.append(m) }
         activation = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
             let pid = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.processIdentifier
+            if let pid { self?.activated = (pid, ProcessInfo.processInfo.systemUptime) }
             // 点在后台窗口上直接拖选会激活那个应用：正在跟踪的就是它，不作废
             if pid != self?.selfPid, pid != self?.downPid { self?.cancel() }
         }
@@ -77,13 +82,15 @@ final class SelectionController {
         cancel()
         if result.isVisible, !result.frame.contains(downPoint) { result.hide() }
         downTextCursor = AXText.textCursorShown()
+        downFront = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        downTime = event.timestamp
         downPid = AXText.pidUnderPointer(downPoint, excluding: selfPid) ?? NSWorkspace.shared.frontmostApplication?.processIdentifier
         downChain = downPid.map { AXText.chain(at: downPoint, pid: $0) } ?? []
         downWindow = downPid.flatMap { AXText.windowFrame(pid: $0) }
-        // 按下那一刻焦点元素的选区位置（只读位置，不读文字），抬起后没变就是拖了别的东西
-        downSelection = downPid.flatMap { pid in
-            AXText.focused(pid: pid).flatMap { el in AXText.range(el).map { (AXToken(element: el), $0) } }
-        }
+        // 按下那一刻焦点元素的选区位置或标记（不读文字），抬起后没变就是拖了别的东西
+        let focused = downPid.flatMap { AXText.focused(pid: $0) }
+        downSelection = focused.flatMap { el in AXText.range(el).map { (AXToken(element: el), $0) } }
+        downMarker = downSelection == nil ? focused.flatMap { el in AXText.selectionMarker(el).map { (AXToken(element: el), $0) } } : nil
     }
 
     private func mouseUp(_ event: NSEvent) {
@@ -109,12 +116,15 @@ final class SelectionController {
             return
         }
         let canEnable = retry && AXText.manual.shouldTry(pid: pid, chromiumLike: AXText.chromiumLike(pid: pid))
+        let background = Gesture.wasInBackground(pid: pid, frontAtDown: downFront, downTime: downTime, activated: activated)
+        let textCursor = Gesture.onText(atDown: downTextCursor, wasInBackground: background, now: AXText.textCursorShown)
         let outcome = Capture.decide(pid: pid, focused: AXText.focused(pid: pid).map(AXToken.init), chain: downChain,
-                                     down: downSelection, doubleClick: downClicks >= 2, textCursor: downTextCursor, canEnable: canEnable,
-                                     isField: { AXText.isField($0.element) }, readRange: { AXText.range($0.element) }, readText: { AXText.selectedText($0.element) },
+                                     down: downSelection, doubleClick: downClicks >= 2, textCursor: textCursor, canEnable: canEnable,
+                                     isField: { AXText.isField($0.element) }, markerChanged: { [downMarker] in Self.markerChanged(from: downMarker, now: $0) },
+                                     readRange: { AXText.range($0.element) }, readText: { AXText.selectedText($0.element) },
                                      same: AXToken.same)
         let touchedControl = Gesture.touchesControl(chain: downChain, focused: nil, same: AXToken.same)
-        if Gesture.offersCopy(outcome, textCursor: downTextCursor, touchedControl: touchedControl) { return offerCopy(pid: pid, at: point) }
+        if Gesture.offersCopy(outcome, textCursor: textCursor, touchedControl: touchedControl) { return offerCopy(pid: pid, at: point) }
         switch outcome {
         case .nothing, .unknown: return
         case .emptyField:
@@ -124,7 +134,7 @@ final class SelectionController {
         case .enableAndRetry:
             // Chromium / Electron 系应用第一次读不到：打开辅助功能树，按原按下坐标重新命中后再读一次；打不开（飞书报不支持）就走拷贝兜底
             guard AXText.enableManualAccessibility(pid: pid) else {
-                if Gesture.offersCopy(Capture.Outcome<AXToken>.unknown, textCursor: downTextCursor, touchedControl: touchedControl) { offerCopy(pid: pid, at: point) }
+                if Gesture.offersCopy(Capture.Outcome<AXToken>.unknown, textCursor: textCursor, touchedControl: touchedControl) { offerCopy(pid: pid, at: point) }
                 return
             }
             let down = downPoint
@@ -132,6 +142,7 @@ final class SelectionController {
                 guard let self, self.generation.isCurrent(ticket) else { return }
                 self.downChain = AXText.chain(at: down, pid: pid)
                 self.downSelection = nil // 打开前读到的位置不可靠
+                self.downMarker = nil
                 self.capture(ticket: ticket, pid: pid, at: point, retry: false)
             }
         case let .found(snapshot):
@@ -140,6 +151,11 @@ final class SelectionController {
             pending = .read(snapshot, editable: editable)
             showIcon(at: point, editable: editable)
         }
+    }
+
+    private static func markerChanged(from down: (element: AXToken, marker: CFTypeRef)?, now element: AXToken) -> Bool? {
+        guard let down, AXToken.same(down.element, element), let marker = AXText.selectionMarker(element.element) else { return nil }
+        return !CFEqual(down.marker, marker)
     }
 
     /// 辅助功能没读到、但按在文字上：拖的不是窗口就浮出图标，先不读任何东西，点了才拷贝。

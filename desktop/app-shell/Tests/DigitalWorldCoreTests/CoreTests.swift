@@ -234,6 +234,21 @@ import Testing
         #expect(!Gesture.qualifies(distance: 0, clickCount: 1, downPid: 5, upPid: 5, selfPid: 1, enabled: true, trusted: true), "单击不算")
         #expect(!Gesture.qualifies(distance: 0, clickCount: 1, downPid: 5, upPid: 5, selfPid: 1, enabled: true, trusted: false, extend: true), "没权限不算")
     }
+    @Test func backgroundWindowChecksCursorAfterActivation() {
+        // #211 审查：点在后台窗口上直接拖选，按下那一刻光标还不归它管，激活后再看；前台应用只认按下那一刻
+        #expect(Gesture.onText(atDown: true, wasInBackground: false, now: { false }))
+        #expect(Gesture.onText(atDown: false, wasInBackground: true, now: { true }), "后台窗口：激活后是文字光标就算")
+        #expect(!Gesture.onText(atDown: false, wasInBackground: true, now: { false }))
+        #expect(!Gesture.onText(atDown: false, wasInBackground: false, now: { true }), "前台应用里拖别的东西、松手时停在文字上不算")
+        func bg(_ front: Int32?, _ activated: (pid: Int32, time: Double)?) -> Bool {
+            Gesture.wasInBackground(pid: 5, frontAtDown: front, downTime: 100, activated: activated)
+        }
+        #expect(bg(9, nil))
+        #expect(bg(5, (5, 100.05)), "监听送达晚，前台已经切过来，但激活发生在按下之后")
+        #expect(!bg(5, (5, 90)), "早就在前台")
+        #expect(!bg(5, (9, 100.05)))
+        #expect(!bg(5, nil))
+    }
     @Test func copyFallbackNeedsTextCursor() {
         // #211：辅助功能说不清时，拖过、连点都不够，按下那一刻得是文字光标，才算划词
         for outcome in [Capture.Outcome<String>.unknown, .nothing] {
@@ -419,10 +434,10 @@ import Testing
 @Suite struct CaptureTests {
     typealias Link = (token: String, role: String?)
     final class Reads { var text = 0 }
-    func decide(focused: String?, chain: [Link], down: (element: String, range: NSRange)? = nil, doubleClick: Bool = false, textCursor: Bool = true, field: Bool = false, canEnable: Bool,
+    func decide(focused: String?, chain: [Link], down: (element: String, range: NSRange)? = nil, doubleClick: Bool = false, textCursor: Bool = true, field: Bool = false, marker: Bool? = nil, canEnable: Bool,
                 range: NSRange? = NSRange(location: 0, length: 5), text: String? = "Hello", reads: Reads = Reads()) -> Capture.Outcome<String> {
         Capture.decide(pid: 10, focused: focused, chain: chain, down: down, doubleClick: doubleClick, textCursor: textCursor, canEnable: canEnable,
-                       isField: { _ in field }, readRange: { _ in range }, readText: { _ in reads.text += 1; return text }, same: ==)
+                       isField: { _ in field }, markerChanged: { _ in marker }, readRange: { _ in range }, readText: { _ in reads.text += 1; return text }, same: ==)
     }
     func isRetry(_ o: Capture.Outcome<String>) -> Bool { if case .enableAndRetry = o { return true } else { return false } }
     func isNothing(_ o: Capture.Outcome<String>) -> Bool { if case .nothing = o { return true } else { return false } }
@@ -451,6 +466,16 @@ import Testing
         let o = decide(focused: "web", chain: [("w", "AXStaticText"), ("web", "AXWebArea")], down: ("web", NSRange(location: 0, length: 5)),
                        doubleClick: true, canEnable: false)
         guard case .found = o else { Issue.record("双击应读到选词"); return }
+    }
+    @Test func dragOffTextIgnoresOldSelection() {
+        // #211 审查：读不到选区位置的网页里留着旧选区，点按钮手抖或拖图片，也不能读到旧文字就浮出
+        let chain: [Link] = [("img", "AXImage"), ("web", "AXWebArea")]
+        let reads = Reads()
+        #expect(isNothing(decide(focused: "web", chain: chain, textCursor: false, canEnable: false, range: nil, reads: reads)), "比不出变没变")
+        #expect(isNothing(decide(focused: "web", chain: chain, textCursor: false, marker: false, canEnable: false, range: nil, reads: reads)), "选区标记没变")
+        #expect(reads.text == 0)
+        guard case .found = decide(focused: "web", chain: chain, textCursor: false, marker: true, canEnable: false, range: nil)
+        else { Issue.record("从空白处拖选、选区标记变了：是真划词"); return }
     }
     @Test func doubleClickOnButtonIgnoresOldSelection() {
         // #211：网页里留着旧选区，连点页面上的按钮，不能把旧选区当成新选中

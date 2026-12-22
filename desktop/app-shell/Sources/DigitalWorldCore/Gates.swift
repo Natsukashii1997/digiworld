@@ -44,6 +44,18 @@ public enum Gesture {
         return down != up
     }
 
+    /// 是不是按在文字上：按下那一刻是文字光标；按下前应用还在后台时光标不归它管（多半还是箭头），激活后再看一次（#211）。
+    public static func onText(atDown: Bool, wasInBackground: Bool, now: () -> Bool) -> Bool {
+        atDown || (wasInBackground && now())
+    }
+
+    /// 按下前应用是不是在后台：按下时前台是别的应用，或者它在按下之后才被激活（全局监听送达较晚，前台可能已经切过来了）。
+    public static func wasInBackground(pid: Int32, frontAtDown: Int32?, downTime: Double, activated: (pid: Int32, time: Double)?) -> Bool {
+        if frontAtDown != pid { return true }
+        guard let activated, activated.pid == pid else { return false }
+        return activated.time >= downTime
+    }
+
     /// 辅助功能没读到新选中文字时要不要仍浮出图标（点了才拷贝）：说不清（微信、飞书）或报得不准（网页正文、自绘文字）的应用，
     /// 按下那一刻鼠标是文字光标（I 形）才算划词；点按钮手抖、连点、拖滑块或文件时不是文字光标，不浮出（#211）。
     public static func offersCopy<T>(_ outcome: Capture.Outcome<T>, textCursor: Bool, touchedControl: Bool) -> Bool {
@@ -97,10 +109,11 @@ public enum Capture {
     /// - down: 按下鼠标那一刻焦点元素及其选区位置（只读位置，不读文字），用来认出没变的旧选区。
     /// - doubleClick: 双击选词时目标应用可能在第二次按下时就选好了（全局监听是异步送达的），按下和抬起时位置相同不算残留；
     ///   但得按在文字上（textCursor），否则是连点按钮时读到了别处的旧选区。
-    /// - isField: 是不是文字输入框（只看角色）。
+    /// - isField: 是不是能打字的输入框（只看角色和可不可写）。
+    /// - markerChanged: 网页正文读不到选区位置时，用选区标记比较和按下时变了没有；比不了给 nil。
     public static func decide<T>(pid: Int32, focused: T?, chain: [(token: T, role: String?)], down: (element: T, range: NSRange)?,
                                  doubleClick: Bool = false, textCursor: Bool,
-                                 canEnable: Bool, isField: (T) -> Bool, readRange: (T) -> NSRange?, readText: (T) -> String?,
+                                 canEnable: Bool, isField: (T) -> Bool, markerChanged: (T) -> Bool? = { _ in nil }, readRange: (T) -> NSRange?, readText: (T) -> String?,
                                  same: (T, T) -> Bool) -> Outcome<T> {
         if Gesture.touchesControl(chain: chain, focused: focused, same: same) { return .nothing }
         guard let focused, Gesture.reaches(chain: chain, focused: focused, same: same) else {
@@ -108,8 +121,8 @@ public enum Capture {
         }
         let range = readRange(focused)
         var changed: Bool? // 选区和按下时比变了没有；读不到位置或换了元素时不知道
-        if let down, let range, same(down.element, focused) { changed = down.range != range }
-        if doubleClick, !textCursor, changed != true { return .nothing } // 连点的不是文字
+        if let range { if let down, same(down.element, focused) { changed = down.range != range } } else { changed = markerChanged(focused) }
+        if !textCursor, changed != true { return .nothing } // 按的不是文字，也看不出选区变了：别把旧选区当成新选中
         if !doubleClick, changed == false { return isField(focused) ? .emptyField : .nothing } // 拖选后选区没变：拖的是别的东西
         guard let text = readText(focused) else { return canEnable ? .enableAndRetry : .unknown }
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
