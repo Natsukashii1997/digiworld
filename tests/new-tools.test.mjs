@@ -637,9 +637,10 @@ test('外壳源码：悬浮窗画面不存盘、不联网；只认本站主页�
   assert.match(main, /name: "dwOverlay"/);
 });
 
-test('登记三处一致：文件整理器、悬浮窗、采集器在清单和 AGENTS.md 都写清', async () => {
-  const [access, agents] = await Promise.all(['server/ai-access.mjs', 'AGENTS.md'].map(f => fs.readFile(join(root, f), 'utf8')));
+test('登记三处一致：文件整理器、悬浮窗、采集器在清单和 docs/AI接入.md 都写清，AGENTS.md 留着明细的链接', async () => {
+  const [access, detail, agents] = await Promise.all(['server/ai-access.mjs', 'docs/AI接入.md', 'AGENTS.md'].map(f => fs.readFile(join(root, f), 'utf8')));
   for (const fact of ['AI 文件整理器（改名、归档方案）', '不能读文件、跑命令或联网查东西', '最多 300 字', '疑似密钥打码', '不删除、不覆盖', '不自动换另一家', '只在内存里显示', '点保存才写进 Design 资产'])
-    for (const [name, text] of [['清单', access], ['AGENTS.md', agents]]) assert.ok(text.includes(fact), `${name} 缺 ${fact}`);
-  assert.doesNotMatch(agents, /本应用当前不调用 AI/);
+    for (const [name, text] of [['清单', access], ['docs/AI接入.md', detail]]) assert.ok(text.includes(fact), `${name} 缺 ${fact}`);
+  for (const text of [detail, agents]) assert.doesNotMatch(text, /本应用当前不调用 AI/);
+  assert.ok(agents.includes('](docs/AI接入.md)'), 'AGENTS.md「AI 接入」一节要留着明细的链接');
 });

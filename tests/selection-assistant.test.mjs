@@ -410,18 +410,18 @@ test('HTTP：旧的 Easydict 状态接口已删；AI 接入里的划词一项不
   assert.equal(selection.state, '安装状态未知');
 });
 
-test('AI 接入三处一致：清单、AGENTS.md、设置抽屉都写明执行方、本机完成、剪贴板借用与不保存；抽屉读失败给原因和重试', async () => {
+test('AI 接入三处一致：清单、docs/AI接入.md、设置抽屉都写明执行方、本机完成、剪贴板借用与不保存；抽屉读失败给原因和重试', async () => {
   const ai = await createAiAccess({ readState: async () => ({}), modelStatus: async () => ({}), modelHistory: async () => [],
     probes: { claude: async () => false, codex: async () => false, desktop: async () => true } }).status();
   const feature = ai.features.find(f => f.id === 'selection');
-  const agents = await fs.readFile(join(root, 'AGENTS.md'), 'utf8');
-  const row = agents.split('\n').find(line => line.startsWith('| AI 划词助手'));
+  const detail = await fs.readFile(join(root, 'docs/AI接入.md'), 'utf8');
+  const row = detail.split('\n').find(line => line.startsWith('| AI 划词助手'));
   const panel = renderToStaticMarkup(React.createElement(AiAccessPanel, { ai, onRetry() {}, onOpen() {} }));
   // 切换位置（菜单栏图标、#selection 页）、系统要求、替换怎么写回，三处都要写到
   for (const fact of ['Apple 翻译（macOS 自带，本机）', '不调用在线 AI', '辅助功能', '不读整个输入框', '不经剪贴板', '只在本机', '不保存文字和译文',
     '菜单栏图标、#selection 页', 'macOS 26', '直接写回', '剪贴板没被别人改过才还原', '点了图标才对原应用发一次「拷贝」取字']) {
     assert.ok(Object.values(feature).join(' ').includes(fact), `清单缺 ${fact}`);
-    assert.ok(row.includes(fact), `AGENTS.md 缺 ${fact}`);
+    assert.ok(row.includes(fact), `docs/AI接入.md 缺 ${fact}`);
     assert.ok(panel.includes(fact), `抽屉缺 ${fact}`);
   }
   for (const text of [row, Object.values(feature).join(' '), panel]) assert.doesNotMatch(text, /Easydict|截图|外部应用|它自己的设置|SelectedTextKit|菜单「拷贝」，剪贴板随即还原/);

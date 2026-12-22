@@ -151,6 +151,6 @@ test('外壳源码：不联网、没有快捷键；先看类型再读内容；�
   assert.match(notices, /4f63376/); assert.match(notices, /Copyright \(c\) 2025 Alex Rodionov/); assert.match(notices, /THE SOFTWARE IS PROVIDED "AS IS"/);
 });
 
-test('数据登记两处一致：设置页清单和 AGENTS.md 都写只存本机、不调用 AI', async () => {
-  for (const file of ['server/ai-access.mjs', 'AGENTS.md']) assert.match(await fs.readFile(join(root, file), 'utf8'), /超级剪贴板.{0,40}读系统剪贴板，历史只存在本机外壳自己的库.{0,120}不调用 AI、不联网/, file);
+test('数据登记两处一致：设置页清单和 docs/AI接入.md 都写只存本机、不调用 AI', async () => {
+  for (const file of ['server/ai-access.mjs', 'docs/AI接入.md']) assert.match(await fs.readFile(join(root, file), 'utf8'), /超级剪贴板.{0,40}读系统剪贴板，历史只存在本机外壳自己的库.{0,120}不调用 AI、不联网/, file);
 });
