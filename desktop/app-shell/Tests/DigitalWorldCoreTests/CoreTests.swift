@@ -445,6 +445,17 @@ import Testing
         #expect(pick(nil, composer) == "composer", "读不到焦点元素也认得出")
         #expect(pick("page", composer, selected: false) == "page", "输入框里没选中：不认")
     }
+    @Test func replaceOnlyWhereTheKeyboardGoes() {
+        let up = ["composer": "box", "box": "page", "page": "window"]
+        func now(_ focused: String, isField: Bool = false, original: Bool? = nil) -> String {
+            Target.current(original: "composer", focused: focused, focusIsField: isField, originalFocused: original, parent: { up[$0] }, same: ==)
+        }
+        #expect(now("composer", isField: true) == "composer")
+        #expect(now("page") == "composer" && now("page", original: true) == "composer", "焦点只报到整页")
+        #expect(now("page", original: false) == "page", "原输入框说自己没有焦点：不替换")
+        #expect(now("address", isField: true, original: true) == "address", "按 ⌘L 到了地址栏：原输入框还报有焦点也不替换")
+        #expect(now("button", original: true) == "button", "焦点在同页别的元素上")
+    }
     @Test func messagesAndPagesStayReadOnly() {
         let message: [Link] = [("text", "AXStaticText"), ("list", "AXTable"), ("page", "AXWebArea")]
         #expect(pick("page", message) == "page", "聊天记录、网页正文里没有输入框")

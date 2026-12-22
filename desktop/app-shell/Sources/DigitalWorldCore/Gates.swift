@@ -107,6 +107,21 @@ public enum Target {
         }
         return focused
     }
+
+    /// 替换前，键盘会打进哪个元素：返回原输入框才能替换。
+    /// - focusIsField: 现在的焦点元素能不能打字；能打字又不是原输入框，就是换了地方。
+    /// - originalFocused: 原输入框报不报自己有焦点；读不到给 nil。
+    public static func current<T>(original: T, focused: T, focusIsField: Bool, originalFocused: Bool?, parent: (T) -> T?, same: (T, T) -> Bool) -> T {
+        if same(focused, original) { return original }
+        guard !focusIsField, originalFocused != false else { return focused }
+        var link = original
+        for _ in 0..<60 {
+            guard let up = parent(link) else { break }
+            if same(up, focused) { return original }
+            link = up
+        }
+        return focused
+    }
 }
 
 /// 取字：先核对手势落点和焦点元素的关系，再读选中文字；没读到且能打开辅助功能树时，打开后按原按下坐标重新命中再读。

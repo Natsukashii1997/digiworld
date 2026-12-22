@@ -39,18 +39,23 @@ enum AXText {
                            hasSelection: { (range($0.element)?.length ?? 0) > 0 }, same: AXToken.same)
     }
 
-    /// 替换前核对用：原输入框还是不是键盘会打进去的地方。焦点元素就是它；或它自己报有焦点；或焦点只报到包着它的整页。
+    /// 替换前核对用：键盘现在会打进哪个元素。焦点元素就是原输入框，或焦点只报到包着它的整页且它没说自己失焦，才算还在原处；
+    /// 焦点到了地址栏、另一个输入框或别的窗口，一律按现在的焦点算，核对就通不过。
     static func stillTarget(_ element: AXUIElement, pid: Int32) -> AXToken? {
         guard let focus = focused(pid: pid) else { return nil }
-        if CFEqual(focus, element) || value(element, kAXFocusedAttribute) as? Bool == true { return AXToken(element: element) }
-        guard !isField(focus), !settable(focus, kAXSelectedTextAttribute) else { return AXToken(element: focus) }
-        var current = element
-        for _ in 0..<60 {
-            guard let parent = value(current, kAXParentAttribute), CFGetTypeID(parent) == AXUIElementGetTypeID() else { break }
-            current = parent as! AXUIElement
-            if CFEqual(current, focus) { return AXToken(element: element) }
-        }
-        return AXToken(element: focus)
+        let typing = isField(focus) || settable(focus, kAXSelectedTextAttribute)
+        return Target.current(original: AXToken(element: element), focused: AXToken(element: focus), focusIsField: typing,
+                              originalFocused: value(element, kAXFocusedAttribute) as? Bool, parent: {
+            guard let up = value($0.element, kAXParentAttribute), CFGetTypeID(up) == AXUIElementGetTypeID() else { return nil }
+            return AXToken(element: up as! AXUIElement)
+        }, same: AXToken.same)
+    }
+
+    /// 键盘焦点是不是明确在别的应用手里：聚焦搜索这类浮窗不改变前台应用，却会收走按键。系统说不清时给 false。
+    static func keyboardElsewhere(pid: Int32) -> Bool {
+        guard let app = value(AXUIElementCreateSystemWide(), kAXFocusedApplicationAttribute), CFGetTypeID(app) == AXUIElementGetTypeID() else { return false }
+        var owner: pid_t = 0
+        return AXUIElementGetPid(app as! AXUIElement, &owner) == .success && owner != pid
     }
 
     static func range(_ element: AXUIElement) -> NSRange? {

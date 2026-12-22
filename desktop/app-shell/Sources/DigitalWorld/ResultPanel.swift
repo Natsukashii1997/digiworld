@@ -280,6 +280,12 @@ final class ResultPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate,
         return AXText.editable(target.element.element) ? nil : "这个输入框现在不能写，没替换。"
     }
 
+    /// ⌘V 会送到收键盘的那个窗口：别的浮窗或数码世界自己的小窗还占着键盘就不发。
+    private func keyboardReason(_ pid: Int32) -> String? {
+        let own = NSApp.windows.contains { $0.isVisible && $0.isKeyWindow && $0.styleMask.contains(.nonactivatingPanel) }
+        return own || AXText.keyboardElsewhere(pid: pid) ? "键盘焦点不在原来的输入框，没替换；可以点「复制」后自己粘贴。" : nil
+    }
+
     /// 直接写回明确没写进去：只对能读回原位置的输入框借剪贴板；借好后、发 ⌘V 前再核对一遍目标和所有权。
     private func pasteFallback(_ target: Snapshot, result: String, tx: ReplaceTransaction) {
         var tx = tx
@@ -307,10 +313,13 @@ final class ResultPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate,
     /// 剪贴板已借好：最后核对一遍，对得上才发 ⌘V。
     private func pasteNow(_ target: Snapshot, ticket: ClipboardBorrow.Ticket, result: String, tx: ReplaceTransaction) {
         var tx = tx
+        guard held.ticket == ticket else { // 这一会儿里用户在菜单栏选了还原或保留
+            return notify(&tx, target, "剪贴板刚处理过，没替换；可以点「复制」后自己粘贴。", translation: result)
+        }
         // 备份可能要等别的应用交出数据：借好后再核一遍目标、写前写后分不分得清、所有权，任一不成立就中止，按所有权放回原内容
         if let reason = PasteGate.abortReason(target: { recheck(target) },
                                               distinguishable: { AXText.confirmable(target, result: result) },
-                                              owned: { borrow.stillOwned(ticket) }) {
+                                              owned: { borrow.stillOwned(ticket) }) ?? keyboardReason(target.pid) {
             if held.restore() == .restoreFailed {
                 return notify(&tx, target, "\(reason)原来的剪贴板内容没能放回，还暂存在数码世界里，可以在菜单栏数码世界图标里重试还原。", translation: result)
             }
