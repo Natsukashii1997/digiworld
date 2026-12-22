@@ -120,10 +120,19 @@ enum AXText {
     /// 原应用前台窗口的位置和大小（认出拖的是窗口）；读不到给 nil。
     static func windowFrame(pid: Int32) -> CGRect? {
         guard let ref = value(AXUIElementCreateApplication(pid), kAXFocusedWindowAttribute), CFGetTypeID(ref) == AXUIElementGetTypeID() else { return nil }
-        let window = ref as! AXUIElement
+        return frame(ref as! AXUIElement)
+    }
+
+    /// 按下处在不在输入框里或紧挨着它（外沿 16 点以内）。
+    static func near(_ point: NSPoint, _ element: AXUIElement) -> Bool {
+        guard let screen = NSScreen.screens.first, let box = frame(element) else { return false }
+        return box.insetBy(dx: -16, dy: -16).contains(CGPoint(x: point.x, y: screen.frame.maxY - point.y)) // AX 用左上角为原点的坐标
+    }
+
+    private static func frame(_ element: AXUIElement) -> CGRect? {
         var origin = CGPoint.zero, size = CGSize.zero
-        guard let p = value(window, kAXPositionAttribute), CFGetTypeID(p) == AXValueGetTypeID(), AXValueGetValue(p as! AXValue, .cgPoint, &origin),
-              let s = value(window, kAXSizeAttribute), CFGetTypeID(s) == AXValueGetTypeID(), AXValueGetValue(s as! AXValue, .cgSize, &size) else { return nil }
+        guard let p = value(element, kAXPositionAttribute), CFGetTypeID(p) == AXValueGetTypeID(), AXValueGetValue(p as! AXValue, .cgPoint, &origin),
+              let s = value(element, kAXSizeAttribute), CFGetTypeID(s) == AXValueGetTypeID(), AXValueGetValue(s as! AXValue, .cgSize, &size) else { return nil }
         return CGRect(origin: origin, size: size)
     }
 

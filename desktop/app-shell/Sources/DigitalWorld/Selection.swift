@@ -122,7 +122,8 @@ final class SelectionController {
         if AXText.chromiumLike(pid: pid) { downChain = AXText.chain(at: downPoint, pid: pid) }
         let outcome = Capture.decide(pid: pid, focused: AXText.target(pid: pid, chain: downChain), chain: downChain,
                                      down: downSelection, doubleClick: downClicks >= 2, textCursor: textCursor, canEnable: canEnable,
-                                     isField: { AXText.isField($0.element) }, markerChanged: { [downMarker] in Self.markerChanged(from: downMarker, now: $0) },
+                                     isField: { AXText.isField($0.element) }, near: { [downPoint] in AXText.near(downPoint, $0.element) },
+                                     markerChanged: { [downMarker] in Self.markerChanged(from: downMarker, now: $0) },
                                      readRange: { AXText.range($0.element) }, readText: { AXText.selectedText($0.element) },
                                      same: AXToken.same)
         let touchedControl = Gesture.touchesControl(chain: downChain, focused: nil, same: AXToken.same)
