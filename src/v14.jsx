@@ -178,7 +178,8 @@ export function Motes() {
     let W = 0,
       H = 0,
       last = 0,
-      raf = 0;
+      raf = 0,
+      timer = 0;
     const size = () => {
       W = canvas.width = innerWidth;
       H = canvas.height = innerHeight;
@@ -199,10 +200,14 @@ export function Motes() {
           g.fillRect(Math.round(d.x * W), Math.round(d.y * H), d.s, d.s);
         }
       }
-      raf = requestAnimationFrame(frame);
+      // 间隔不到 33ms 不画：睡到快到点再要下一帧，不跟着屏幕刷新率空转（#207）
+      timer = setTimeout(() => {
+        raf = requestAnimationFrame(frame);
+      }, Math.max(0, 29 - (performance.now() - last)));
     };
     raf = requestAnimationFrame(frame);
     return () => {
+      clearTimeout(timer);
       cancelAnimationFrame(raf);
       removeEventListener("resize", size);
       g.clearRect(0, 0, W, H);

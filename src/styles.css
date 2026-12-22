@@ -3216,7 +3216,15 @@ details.scan-notice {
 .digivice-art {
   position: relative;
   flex: none;
-  filter: drop-shadow(0 0 26px rgba(77, 227, 255, 0.22));
+}
+.dv-base {
+  will-change: transform;
+}
+.digivice-art .dv-over {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  pointer-events: none;
 }
 .digivice-art svg {
   display: block;
@@ -3239,8 +3247,9 @@ details.scan-notice {
   stroke-width: 5;
   stroke-dasharray: 2 3 5 2 1 4 3 2 6 3 1 2;
   opacity: 0.5;
-  transform-box: fill-box;
-  transform-origin: center;
+}
+.dv-code {
+  will-change: transform;
   animation: spin 80s linear infinite;
 }
 .dv-arrows {
@@ -3279,6 +3288,7 @@ details.scan-notice {
   stroke-width: 0.9;
 }
 .digivice-lcd {
+  will-change: transform;
   position: absolute;
   left: 50%;
   top: 50%;
