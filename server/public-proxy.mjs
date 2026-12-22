@@ -81,6 +81,7 @@ export async function startPublicProxy({ isPrivate, env = process.env, resolve =
         answer.pipe(response);
       });
       onward.on('error', () => response.destroy());
+      onward.on('close', () => { if (!response.headersSent) response.destroy(); }); // 对方要换协议（101）之类没有正常回应的，不留着干等
       response.on('close', () => onward.destroy());
       request.pipe(onward);
     } catch { socket?.destroy(); response.destroy(); }

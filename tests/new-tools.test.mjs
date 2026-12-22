@@ -18,7 +18,7 @@ import { runChild } from '../server/run-child.mjs';
 import { claudeArguments, codexArguments, createAiRunner } from '../server/ai-runner.mjs';
 import { createAiSettings } from '../server/ai-settings.mjs';
 import { createInspiration, explainOpen, pageProblem, publicUrl } from '../server/inspiration.mjs';
-import { neverClick, summary } from '../server/inspiration-worker.mjs';
+import { neverClick, refusedCode, summary } from '../server/inspiration-worker.mjs';
 import { startPublicProxy } from '../server/public-proxy.mjs';
 import { checkFolder, cleanExcerpt, freeName, listFolder, looksSecret, nameProblem, readExcerpts } from '../server/organizer-files.mjs';
 import { locate, moveFile, openMover, volumeOf } from '../server/organizer-move.mjs';
@@ -183,6 +183,10 @@ test('采集结果：要登录、报错、空白页不给半成品；打不开�
   const misled = createInspiration({ worker: async () => ({ ok: false, code: 'resolved' }) });
   assert.match((await done(misled, misled.start({ url: 'example.com' }))).error, /本机.*解析.*内网.*代理/);
   await misled.close();
+  const proxied = createInspiration({ worker: async () => ({ ok: false, code: 'open', viaUpstream: true, detail: 'net::ERR_NAME_NOT_RESOLVED' }) });
+  assert.match((await done(proxied, proxied.start({ url: 'example.com' }))).error, /找不到这个网站.*代理.*解析不准/);
+  await proxied.close();
+  assert.deepEqual([refusedCode('PRIVATE', 'a.com', true), refusedCode('PRIVATE', 'a.com', false), refusedCode('PRIVATE', '10.0.0.1', true), refusedCode('PRIVATE', '[::1]', true), refusedCode('FAKE', 'a.com', true)], ['resolved', 'address', 'address', 'address', 'fake']);
   assert.throws(() => blocked.start({ url: 'example.com' }), { status: 503 });
 });
 
@@ -248,6 +252,8 @@ test('采集出口：内网和虚拟地址不连；直连就连核对过的地�
   const broken = net.createServer(socket => { socket.on('error', () => {}); socket.once('data', () => socket.end('HTTP/1.1 099 Bad\r\ncontent-length: 0\r\n\r\n')); });
   const odd = await listen(broken);
   await assert.rejects(get(direct2, `http://odd.example.com:${odd}/`));
+  const switching = await listen(net.createServer(socket => { socket.on('error', () => {}); socket.once('data', () => socket.write('HTTP/1.1 101 Switching Protocols\r\nupgrade: x\r\nconnection: upgrade\r\n\r\n')); }));
+  await assert.rejects(get(direct2, `http://odd.example.com:${switching}/`));
   assert.equal(await get(direct2, `http://site.example.com:${site}/ok`), `site.example.com:${site}/ok`);
   await assert.rejects(startPublicProxy({ isPrivate: isPrivateAddress, env: { ALL_PROXY: 'socks5://127.0.0.1:1' } }));
 });
@@ -286,7 +292,7 @@ test('列文件：跳过隐藏、密钥、没下完的和快捷方式，只报�
 });
 
 test('像密钥、密码的名字不列不发；普通文件名不误伤', () => {
-  for (const name of ['密钥.txt', 'api_key.txt', 'apiKey.json', 'accessKeys.csv', 'putty.ppk', 'client_secret.json', 'github-token.txt', 'aws-credentials.csv', 'service account key.json', 'passwords.xlsx', '登录凭证.docx', '恢复码.txt', '令牌.md', 'key.txt', 'keys.txt', 'gcp-key.json', 'service-account.json', 'auth.json', 'wallet.dat', 'Bitwarden export.json', 'cookies.txt', 'session.txt', 'jwt.txt', 'env.production', 'terraform.tfvars', 'terraform.tfstate.backup', 'kubeconfig', 'wallet seed phrase.txt', 'x.jks', '2fa.txt', 'backup-codes.txt'])
+  for (const name of ['密钥.txt', 'api_key.txt', 'apiKey.json', 'accessKeys.csv', 'putty.ppk', 'client_secret.json', 'github-token.txt', 'aws-credentials.csv', 'service account key.json', 'passwords.xlsx', '登录凭证.docx', '恢复码.txt', '令牌.md', 'key.txt', 'keys.txt', 'key (1).txt', 'key 2.txt', 'keys.xlsx', 'cookies (1).txt', 'www.example.com_cookies.txt', 'auth 副本.json', 'LastPass export.xlsx', 'gcp-key.json', 'service-account.json', 'auth.json', 'wallet.dat', 'Bitwarden export.json', 'cookies.txt', 'session.txt', 'jwt.txt', 'env.production', 'terraform.tfvars', 'terraform.tfstate.backup', 'kubeconfig', 'wallet seed phrase.txt', 'x.jks', '2fa.txt', 'backup-codes.txt'])
     assert.ok(looksSecret(name), name);
   for (const name of ['记账凭证.pdf', 'keynote 讲稿.pdf', 'monkey.jpg', 'key points.docx', 'secretary.docx', 'tokenizer 论文.pdf', '发票.pdf', 'backup 2026.zip', '会议 session 1.md', 'cookies 食谱.docx', 'wallet 设计稿.pdf', 'environment.md', 'author.json', 'hotkeys.txt', 'LastPass 使用说明.pdf']) assert.ok(!looksSecret(name), name);
 });
@@ -344,7 +350,10 @@ test('挪文件：已有同名绝不覆盖；原文件换过、改过就不动�
 
 test('源码：整理器没有任何删除文件、覆盖、复制的调用', async () => {
   for (const name of ['organizer-move.mjs', 'organizer-files.mjs']) assert.doesNotMatch(await fs.readFile(join(root, 'server', name), 'utf8'), /\bunlink\b|\brm\(|copyFile|writeFile|\blink\(|\brename\(/, name);
-  assert.equal((await fs.readFile(join(root, 'server/organizer.mjs'), 'utf8')).match(/\bunlink\b|\brm\(|copyFile|\blink\(/), null);
+  const main = await fs.readFile(join(root, 'server/organizer.mjs'), 'utf8');
+  assert.equal(main.match(/\bunlink\b|\brm\(|copyFile|\blink\(/), null);
+  // 断电没法在测试里演：守住「记录和所在目录都等落盘」这两步还在
+  assert.match(main, /await handle\.sync\(\)/); assert.match(main, /await flushed\(runsDirectory, 'r'\)/);
 });
 
 async function organizerFor(t, reply, extra = {}) {
@@ -480,10 +489,17 @@ test('外接硬盘重新接上后设备号变了：磁盘编号和文件夹都�
   assert.deepEqual([undone.undone, undone.canUndo], [2, false]);
   assert.deepEqual(await tree(folder), before);
 
-  // 设备号碰巧一样，但已经是另一块盘
+  // 设备号碰巧一样，但已经是另一块盘，或者这次认不出是哪块
   const same = await organizerFor(t, REPLY, { volume: async () => disk }), kept = await same.tool.apply(await planned(same.tool, same.folder, ['f1']));
-  disk = '盘乙';
-  await assert.rejects(same.tool.undo(kept.id), /外接硬盘/);
+  const still = await tree(same.folder);
+  for (const other of ['盘乙', null]) { disk = other; await assert.rejects(same.tool.undo(kept.id), /外接硬盘/); }
+  assert.deepEqual(await tree(same.folder), still);
+  // 没读成编号不等于没有编号：先重试一次，还不行就停下
+  let tries = 0;
+  const flaky = failures => (_command, _args, _options, reply) => reply(tries++ < failures ? new Error('超时') : null, 'ABC\n');
+  assert.equal(await volumeOf('/x', { run: flaky(1), platform: 'darwin' }), 'ABC');
+  tries = 0;
+  await assert.rejects(volumeOf('/x', { run: flaky(2), platform: 'darwin' }), /没读到.*没有动任何文件/);
 });
 
 test('刚挪完、还没来得及记账就断电：动手前的记录已经写清归档夹是哪一个，照样能撤销', async t => {

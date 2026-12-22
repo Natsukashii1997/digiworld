@@ -59,6 +59,9 @@ export function watchPage(context, seen) {
   };
 }
 
+/** 被出口拦下的原因。平时靠代理上网的，本机直接解析可能拿到错的内网地址：别一口咬定对方是内网。 */
+export const refusedCode = (reason, host, viaUpstream) => reason === 'FAKE' ? 'fake' : viaUpstream && !isIP(host.replace(/^\[|\]$/g, '')) ? 'resolved' : 'address';
+
 export async function extract(url, { env = process.env } = {}) {
   const [{ extractBranding }, { generateDesignMd }, { isPrivateAddress }] = await Promise.all([import('dembrandt/extractors'), import('dembrandt/markdown'), lib('public-fetch')]);
   // dembrandt 在浏览器读不到图片时会改由本进程去下载，绕开浏览器那条路：整个关掉，配色少一个图标来源而已
@@ -80,9 +83,8 @@ export async function extract(url, { env = process.env } = {}) {
   } catch (error) {
     const host = (() => { try { return new URL(seen.asked).hostname; } catch { return ''; } })();
     const why = guard.failed.get(host), detail = String(error?.message || error).split('\n')[0].slice(0, 300);
-    // 平时靠代理上网的，本机直接解析可能拿到错的内网地址：别一口咬定对方是内网
-    if (guard.refused.has(host)) return { ok: false, code: guard.refused.get(host) === 'FAKE' ? 'fake' : guard.viaUpstream && !isIP(host.replace(/^\[|\]$/g, '')) ? 'resolved' : 'address' };
-    return { ok: false, code: 'open', detail: ['ENOTFOUND', 'EAI_AGAIN'].includes(why) ? 'net::ERR_NAME_NOT_RESOLVED' : detail };
+    if (guard.refused.has(host)) return { ok: false, code: refusedCode(guard.refused.get(host), host, guard.viaUpstream) };
+    return { ok: false, code: 'open', viaUpstream: guard.viaUpstream, detail: ['ENOTFOUND', 'EAI_AGAIN'].includes(why) ? 'net::ERR_NAME_NOT_RESOLVED' : detail };
   } finally {
     await browser?.close().catch(() => {});
     await guard.close();

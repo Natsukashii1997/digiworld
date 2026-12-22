@@ -33,6 +33,7 @@ const REASON = {
   proxy: '本机设的代理用不了（只支持 HTTP 代理），没有打开。',
   browser: '采集用的浏览器还没装好。在项目目录运行 npx playwright-core install chromium，再试一次。',
 };
+const VIA = ' 这台电脑走代理上网，而采集时域名在本机解析，也可能是解析不准，这种网站采集不了。';
 export function explainOpen(detail = '') {
   if (/ERR_NAME_NOT_RESOLVED/.test(detail)) return '找不到这个网站，检查一下网址有没有写错。';
   if (/timeout/i.test(detail)) return '网页一分钟没打开，可能网络不通或网站太慢。';
@@ -67,7 +68,7 @@ export function createInspiration({ worker = runWorker } = {}) {
       const url = publicUrl(input?.url);
       return jobs.start('extract', async signal => {
         const reply = await worker(url, signal);
-        if (!reply.ok) throw fail(REASON[reply.code] || explainOpen(reply.detail));
+        if (!reply.ok) throw fail(REASON[reply.code] || explainOpen(reply.detail) + (reply.viaUpstream ? VIA : ''));
         const problem = pageProblem(reply.result, url);
         if (problem) throw fail(problem);
         const { title, password, ...kept } = reply.result;

@@ -18,8 +18,8 @@ const SECRET = new RegExp([
   String.raw`\.(pem|key|ppk|p12|pfx|p8|p7b|pkcs12|cer|crt|der|jks|jwk|jceks|keystore|keytab|kdbx?|agilekeychain|1pux|keychain(-db)?|ovpn|mobileprovision|asc|gpg|pgp|age|wallet|env)$|\.env(\.|$)`,
   String.raw`(api|app|access|secret|private|ssh|gpg|pgp|rsa|aws|encryption|decryption|master|recovery|backup|signing|session|auth|bearer|service[ _.-]?account)[ _.-]?(keys?|tokens?|codes?)(?![a-z])`,
   String.raw`secret(?!ar)|credential|passw(or)?d|passphrase|passcode|mnemonic|seed[ _.-]?phrase|(^|[^a-z])(tokens?|pwd|otp|2fa|totp)([^a-z]|$)`,
-  String.raw`^(keys?|sessions?|auth|cookies?|wallet)\.(txt|json|csv|xml|ya?ml|dat|db|sqlite)$|[ _.-]keys?\.(txt|json|csv|xml|ya?ml)$|(^|[^a-z])jwt([^a-z]|$)`,
-  String.raw`service[ _.-]?account|adminsdk|^env\.|\.(tfvars|tfstate)(\.|$)|^(bitwarden|1password|lastpass|keepass|dashlane|enpass|nordpass|proton[ _-]?pass|roboform).*\.(csv|json|xml|txt|html|zip)$`,
+  String.raw`(^(keys?|sessions?|auth|cookies?|wallet)|[ _.-](keys?|cookies))( ?\(\d+\)| \d+| ?副本| copy)*\.(txt|json|csv|xlsx?|xml|ya?ml|dat|db|sqlite)$|(^|[^a-z])jwt([^a-z]|$)`,
+  String.raw`service[ _.-]?account|adminsdk|^env\.|\.(tfvars|tfstate)(\.|$)|^(bitwarden|1password|lastpass|keepass|dashlane|enpass|nordpass|proton[ _-]?pass|roboform).*\.(csv|json|xlsx?|xml|txt|html|zip)$`,
   '密码|密钥|秘钥|密匙|私钥|公私钥|口令|令牌|助记词|验证码|恢复(密钥|代码|码)|备用(代码|码)|(访问|登录|身份)凭[证据]|账号信息',
 ].join('|'), 'i');
 export const looksSecret = name => SECRET.test(name);

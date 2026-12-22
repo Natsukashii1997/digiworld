@@ -32,9 +32,12 @@ function run(){
 }`;
 
 const VOLUME = `function run(argv){ObjC.import('Foundation');const r=Ref();$.NSURL.fileURLWithPath(argv[0]).getResourceValueForKeyError(r,$.NSURLVolumeUUIDStringKey,null);const v=ObjC.unwrap(r[0]);return typeof v==='string'?v:''}`;
-/** 文件夹所在磁盘自己的编号；拔下重插、重启都不变，设备号（dev）会变。认不出返回 null。 */
-export const volumeOf = folder => process.platform !== 'darwin' ? Promise.resolve(null) : new Promise(resolve =>
-  execFile('/usr/bin/osascript', ['-l', 'JavaScript', '-e', VOLUME, folder], { timeout: 10_000 }, (error, stdout) => resolve(error ? null : stdout.trim() || null)));
+/** 文件夹所在磁盘自己的编号；拔下重插、重启都不变，设备号（dev）会变。磁盘本来就没有编号返回 null；没读成就抛错，不当成没有。 */
+export async function volumeOf(folder, { run = execFile, platform = process.platform } = {}) {
+  if (platform !== 'darwin') return null;
+  const read = () => new Promise((resolve, reject) => run('/usr/bin/osascript', ['-l', 'JavaScript', '-e', VOLUME, folder], { timeout: 10_000 }, (error, stdout) => error ? reject(error) : resolve(stdout.trim() || null)));
+  return read().catch(read).catch(() => { throw fail('没读到这块磁盘的编号，没有动任何文件，请再试一次', { status: 503 }); });
+}
 
 /** 打开一个钉在 folder 上的改名进程。move 返回 0 或系统错误号；进程没了就抛错（sent 表示那一条发出去过，结果不明）。 */
 export async function openMover(folder, { timeoutMs = 15_000 } = {}) {
@@ -72,7 +75,7 @@ export async function openMover(folder, { timeoutMs = 15_000 } = {}) {
 }
 
 const REASON = { 1: '系统不让改这个文件，没有动', 2: '原文件不在了，没有动', 13: '系统不让改这个文件，没有动', 17: '那里已经有同名文件，没有动', 18: '那里是另一块磁盘，没有动',
-  30: '这个磁盘是只读的，没有动', 45: '这个磁盘做不到不覆盖地改名，没有动', 62: '路径中间被换成了快捷方式，没有动', 63: '名字太长，没有动' };
+  30: '这个磁盘是只读的，没有动', 45: '这个磁盘的格式做不到不覆盖地改名（常见于 ExFAT、FAT32），没有动', 62: '路径中间被换成了快捷方式，没有动', 63: '名字太长，没有动' };
 
 /**
  * 挪一个文件。step 记着它的身份（ino、dev），fresh 时还要求大小和修改时间没变。

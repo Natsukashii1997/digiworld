@@ -85,7 +85,8 @@ export function createOrganizer({ directory, home, ask, executor, choose = choos
     if (now === null) throw fail('整理过的文件夹不在原来的位置。如果在外接硬盘上，接好硬盘再点撤销；如果挪走或改了名，放回去再撤销', 409);
     if (!now) return;
     const disk = await volume(record.folder), before = record.root.dev;
-    if (disk && record.volume && disk !== record.volume || now.dev !== before && !(disk && disk === record.volume)) throw fail(ELSEWHERE, 409);
+    // 设备号和文件号在两块盘上都可能碰巧一样：编号对不上就不动；本来就没有编号的盘，只在设备号没变时放行
+    if (disk !== (record.volume ?? null) || now.dev !== before && !disk) throw fail(ELSEWHERE, 409);
     if (now.dev !== before) for (const one of [record.root, ...Object.values(record.folders), ...record.steps]) if (one.dev === before) one.dev = now.dev;
   }
   /** 打开改名工具并确认它就站在当初那个文件夹里，用完关掉。 */
