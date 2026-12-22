@@ -74,9 +74,11 @@ export async function startPublicProxy({ isPrivate, env = process.env, resolve =
       const headers = {};
       for (const [name, value] of Object.entries(request.headers)) if (!HOP.has(name)) headers[name] = value;
       const onward = http.request({ createConnection: () => socket, method: request.method, path: url.pathname + url.search, headers: { ...headers, connection: 'close' }, setHost: false }, answer => {
-        response.writeHead(answer.statusCode, Object.fromEntries(Object.entries(answer.headers).filter(([name]) => !HOP.has(name))));
-        answer.pipe(response);
         answer.on('error', () => response.destroy());
+        // 对方的状态码或响应头不合法时这里会抛错：只断这一个请求，不能让整个采集跟着退出
+        try { response.writeHead(answer.statusCode, Object.fromEntries(Object.entries(answer.headers).filter(([name]) => !HOP.has(name)))); }
+        catch { onward.destroy(); response.destroy(); return; }
+        answer.pipe(response);
       });
       onward.on('error', () => response.destroy());
       response.on('close', () => onward.destroy());
@@ -98,6 +100,6 @@ export async function startPublicProxy({ isPrivate, env = process.env, resolve =
   server.on('connection', track);
   server.on('clientError', (_error, socket) => socket.destroy());
   await new Promise((ok, bad) => { server.once('error', bad); server.listen(0, '127.0.0.1', ok); });
-  return { server: `http://127.0.0.1:${server.address().port}`, refused, failed,
+  return { server: `http://127.0.0.1:${server.address().port}`, refused, failed, viaUpstream: Boolean(upstream),
     close: () => new Promise(ok => { server.close(() => ok()); for (const socket of open) socket.destroy(); }) };
 }

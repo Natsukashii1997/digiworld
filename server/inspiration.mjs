@@ -29,6 +29,7 @@ export function publicUrl(value) {
 const REASON = {
   address: `${LOCAL}。`,
   fake: '本机的代理软件给这个网站用了虚拟地址，核对不了它真实在哪，没有打开。',
+  resolved: '本机把这个网站解析到了内网地址，没有打开。它可能真是内网网站；也可能本机解析不准，平时要靠代理才打得开，这种网站采集不了。',
   proxy: '本机设的代理用不了（只支持 HTTP 代理），没有打开。',
   browser: '采集用的浏览器还没装好。在项目目录运行 npx playwright-core install chromium，再试一次。',
 };

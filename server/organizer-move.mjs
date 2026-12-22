@@ -1,7 +1,7 @@
 // AI 文件整理器（#199）唯一会动文件的地方：只做「改名」，没有删除旧名字、复制、覆盖任何一步。
 // 用系统的排他改名：目标已有同名就由系统拒绝，路径上有符号链接也拒绝；检查和动手是同一步，中间插不进别的程序。
 // Node 没有这个接口，所以开一个系统自带的脚本进程，工作目录钉在选定的文件夹上，逐条收发。
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { lstat, mkdir, readdir, rmdir } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -31,6 +31,11 @@ function run(){
   }
 }`;
 
+const VOLUME = `function run(argv){ObjC.import('Foundation');const r=Ref();$.NSURL.fileURLWithPath(argv[0]).getResourceValueForKeyError(r,$.NSURLVolumeUUIDStringKey,null);const v=ObjC.unwrap(r[0]);return typeof v==='string'?v:''}`;
+/** 文件夹所在磁盘自己的编号；拔下重插、重启都不变，设备号（dev）会变。认不出返回 null。 */
+export const volumeOf = folder => process.platform !== 'darwin' ? Promise.resolve(null) : new Promise(resolve =>
+  execFile('/usr/bin/osascript', ['-l', 'JavaScript', '-e', VOLUME, folder], { timeout: 10_000 }, (error, stdout) => resolve(error ? null : stdout.trim() || null)));
+
 /** 打开一个钉在 folder 上的改名进程。move 返回 0 或系统错误号；进程没了就抛错（sent 表示那一条发出去过，结果不明）。 */
 export async function openMover(folder, { timeoutMs = 15_000 } = {}) {
   if (process.platform !== 'darwin') throw fail('文件整理只支持 macOS');
@@ -49,16 +54,19 @@ export async function openMover(folder, { timeoutMs = 15_000 } = {}) {
   };
   const here = await answer();
   if (!here) throw fail('系统的改名工具没起来，没有动任何文件');
+  const send = async (from, to) => {
+    if (dead) throw fail('系统的改名工具中途停了，没有动');
+    const reply = answer();
+    child.stdin.write(JSON.stringify([from, to]) + '\n');
+    const value = await reply;
+    if (!value) { await gone; throw fail('系统的改名工具中途停了', { sent: true }); }
+    return value.code;
+  };
+  let turn = Promise.resolve();
   return {
     here,
-    async move(from, to) {
-      if (dead) throw fail('系统的改名工具中途停了，没有动');
-      const reply = answer();
-      child.stdin.write(JSON.stringify([from, to]) + '\n');
-      const value = await reply;
-      if (!value) { await gone; throw fail('系统的改名工具中途停了', { sent: true }); }
-      return value.code;
-    },
+    // 一次只发一条：回音里不带编号，同时发就分不清是谁的
+    move(from, to) { const next = turn.then(() => send(from, to)); turn = next.catch(() => {}); return next; },
     async close() { child.stdin.end(); const timer = setTimeout(() => child.kill('SIGKILL'), 2000); await gone; clearTimeout(timer); },
   };
 }

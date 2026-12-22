@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import http from 'node:http';
+import net from 'node:net';
 import { execFile } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -20,7 +21,7 @@ import { createInspiration, explainOpen, pageProblem, publicUrl } from '../serve
 import { neverClick, summary } from '../server/inspiration-worker.mjs';
 import { startPublicProxy } from '../server/public-proxy.mjs';
 import { checkFolder, cleanExcerpt, freeName, listFolder, looksSecret, nameProblem, readExcerpts } from '../server/organizer-files.mjs';
-import { locate, moveFile, openMover } from '../server/organizer-move.mjs';
+import { locate, moveFile, openMover, volumeOf } from '../server/organizer-move.mjs';
 import { buildPrompt, createOrganizer, normalizePlan, SYSTEM } from '../server/organizer.mjs';
 import { startServer } from '../server/http.mjs';
 import { openRepository } from '../server/repository.mjs';
@@ -179,6 +180,9 @@ test('采集结果：要登录、报错、空白页不给半成品；打不开�
   const blocked = createInspiration({ worker: async () => ({ ok: false, code: 'address' }) });
   assert.match((await done(blocked, blocked.start({ url: 'example.com' }))).error, /本机和内网/);
   await blocked.close();
+  const misled = createInspiration({ worker: async () => ({ ok: false, code: 'resolved' }) });
+  assert.match((await done(misled, misled.start({ url: 'example.com' }))).error, /本机.*解析.*内网.*代理/);
+  await misled.close();
   assert.throws(() => blocked.start({ url: 'example.com' }), { status: 503 });
 });
 
@@ -231,12 +235,20 @@ test('采集出口：内网和虚拟地址不连；直连就连核对过的地�
   assert.equal(await get(direct, `http://site.example.com:${site}/a?b=1`), `site.example.com:${site}/a?b=1`);
   assert.equal(asked, 1);
 
+  const direct2 = await startPublicProxy({ isPrivate: () => false, env: {}, resolve: async () => [{ address: '127.0.0.1' }] });
+  t.after(() => direct2.close());
   const seen = [], upstream = http.createServer(); upstream.on('connect', (req, socket) => { seen.push([req.url, req.headers.host]); socket.end('HTTP/1.1 200 OK\r\n\r\n'); });
   const port = await listen(upstream);
   const chained = await startPublicProxy({ isPrivate: isPrivateAddress, env: { HTTPS_PROXY: `http://127.0.0.1:${port}` }, resolve: async () => [{ address: '2606:2800:220::1' }, { address: '93.184.216.34' }] });
   t.after(() => chained.close());
   assert.equal(await connect(chained, 'site.example.com:443'), 200);
   assert.deepEqual(seen, [['93.184.216.34:443', '93.184.216.34:443']]);
+  assert.deepEqual([chained.viaUpstream, direct.viaUpstream], [true, false]);
+  // 对方回了不合法的状态码：只断这一个请求，出口照常
+  const broken = net.createServer(socket => { socket.on('error', () => {}); socket.once('data', () => socket.end('HTTP/1.1 099 Bad\r\ncontent-length: 0\r\n\r\n')); });
+  const odd = await listen(broken);
+  await assert.rejects(get(direct2, `http://odd.example.com:${odd}/`));
+  assert.equal(await get(direct2, `http://site.example.com:${site}/ok`), `site.example.com:${site}/ok`);
   await assert.rejects(startPublicProxy({ isPrivate: isPrivateAddress, env: { ALL_PROXY: 'socks5://127.0.0.1:1' } }));
 });
 
@@ -274,9 +286,9 @@ test('列文件：跳过隐藏、密钥、没下完的和快捷方式，只报�
 });
 
 test('像密钥、密码的名字不列不发；普通文件名不误伤', () => {
-  for (const name of ['密钥.txt', 'api_key.txt', 'apiKey.json', 'accessKeys.csv', 'putty.ppk', 'client_secret.json', 'github-token.txt', 'aws-credentials.csv', 'service account key.json', 'passwords.xlsx', '登录凭证.docx', '恢复码.txt', '令牌.md', 'kubeconfig', 'wallet seed phrase.txt', 'x.jks', '2fa.txt', 'backup-codes.txt'])
+  for (const name of ['密钥.txt', 'api_key.txt', 'apiKey.json', 'accessKeys.csv', 'putty.ppk', 'client_secret.json', 'github-token.txt', 'aws-credentials.csv', 'service account key.json', 'passwords.xlsx', '登录凭证.docx', '恢复码.txt', '令牌.md', 'key.txt', 'keys.txt', 'gcp-key.json', 'service-account.json', 'auth.json', 'wallet.dat', 'Bitwarden export.json', 'cookies.txt', 'session.txt', 'jwt.txt', 'env.production', 'terraform.tfvars', 'terraform.tfstate.backup', 'kubeconfig', 'wallet seed phrase.txt', 'x.jks', '2fa.txt', 'backup-codes.txt'])
     assert.ok(looksSecret(name), name);
-  for (const name of ['记账凭证.pdf', 'keynote 讲稿.pdf', 'monkey.jpg', 'key points.docx', 'secretary.docx', 'tokenizer 论文.pdf', '发票.pdf', 'backup 2026.zip', '会议 session 1.md']) assert.ok(!looksSecret(name), name);
+  for (const name of ['记账凭证.pdf', 'keynote 讲稿.pdf', 'monkey.jpg', 'key points.docx', 'secretary.docx', 'tokenizer 论文.pdf', '发票.pdf', 'backup 2026.zip', '会议 session 1.md', 'cookies 食谱.docx', 'wallet 设计稿.pdf', 'environment.md', 'author.json', 'hotkeys.txt', 'LastPass 使用说明.pdf']) assert.ok(!looksSecret(name), name);
 });
 
 test('读开头：列完之后换成快捷方式或别的文件，不会读到所选文件夹外面', async t => {
@@ -444,6 +456,53 @@ test('动到一半：改名成功但没收到回音，照实记成已挪、能�
   const whole = await tool.undo(cut.id);
   assert.deepEqual([whole.canUndo, whole.steps.map(s => s.state)], [false, ['undone', 'skipped']]);
   assert.deepEqual(await all(folder), ['甲', '乙', '丙', '占了原位'].sort());
+});
+
+test('外接硬盘重新接上后设备号变了：磁盘编号和文件夹都没变就照样撤销；换了一块盘、认不出盘就不动，并说清怎么办', async t => {
+  let disk = '盘甲';
+  const { tool, folder, directory } = await organizerFor(t, REPLY, { volume: async () => disk }), before = await tree(folder);
+  const run = await tool.apply(await planned(tool, folder)), file = join(directory, 'organizer', `${run.id}.json`);
+  const record = JSON.parse(await fs.readFile(file, 'utf8')), old = record.root.dev + 1000;
+  assert.equal(record.volume, '盘甲');
+  for (const one of [record.root, ...Object.values(record.folders), ...record.steps]) one.dev = old;
+  await fs.writeFile(file, JSON.stringify(record));
+  const after = await tree(folder);
+  for (const other of ['盘乙', null]) {
+    disk = other;
+    await assert.rejects(tool.undo(run.id), error => error.status === 409 && /外接硬盘/.test(error.message) && !/重新读取/.test(error.message));
+    assert.deepEqual(await tree(folder), after);
+  }
+  disk = '盘甲';
+  await fs.rename(folder, `${folder}-拔掉`);
+  await assert.rejects(tool.undo(run.id), /接好硬盘/);
+  await fs.rename(`${folder}-拔掉`, folder);
+  const undone = await tool.undo(run.id);
+  assert.deepEqual([undone.undone, undone.canUndo], [2, false]);
+  assert.deepEqual(await tree(folder), before);
+
+  // 设备号碰巧一样，但已经是另一块盘
+  const same = await organizerFor(t, REPLY, { volume: async () => disk }), kept = await same.tool.apply(await planned(same.tool, same.folder, ['f1']));
+  disk = '盘乙';
+  await assert.rejects(same.tool.undo(kept.id), /外接硬盘/);
+});
+
+test('刚挪完、还没来得及记账就断电：动手前的记录已经写清归档夹是哪一个，照样能撤销', async t => {
+  let first;
+  const { tool, folder, directory } = await organizerFor(t, REPLY, { mover: meddling({ before: async () => { const [name] = await fs.readdir(join(directory, 'organizer')); first ??= [name, await fs.readFile(join(directory, 'organizer', name), 'utf8')]; } }) });
+  const run = await tool.apply(await planned(tool, folder, ['f1']));
+  await fs.writeFile(join(directory, 'organizer', first[0]), first[1]);
+  assert.equal(JSON.parse(first[1]).steps[0].state, 'waiting');
+  const undone = await tool.undo(run.id);
+  assert.deepEqual([undone.undone, undone.canUndo], [1, false]);
+  assert.equal(await fs.readFile(join(folder, 'a.txt'), 'utf8'), '甲');
+});
+
+test('改名工具：同时来两条就排队，各得各的结果', { skip: process.platform === 'darwin' ? false : '系统改名接口只在 macOS 有' }, async t => {
+  const dir = await temp(t), tool = await openMover(dir); t.after(() => tool.close());
+  await fs.writeFile(join(dir, 'a'), 'A'); await fs.writeFile(join(dir, 'b'), 'B');
+  assert.deepEqual(await Promise.all([tool.move('没有', 'x'), tool.move('a', 'a2'), tool.move('b', 'a2')]), [2, 0, 17]);
+  assert.match(await volumeOf(dir), /^[0-9A-F-]{36}$/);
+  assert.equal(await volumeOf(join(dir, '不存在')), null);
 });
 
 test('只发给页面写明的那一家：别处换过执行方就先停下，一个字都不发；整理多次后最早那次仍能撤销', async t => {

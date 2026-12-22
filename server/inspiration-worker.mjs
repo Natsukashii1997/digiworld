@@ -3,6 +3,7 @@
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { isIP } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
@@ -79,7 +80,8 @@ export async function extract(url, { env = process.env } = {}) {
   } catch (error) {
     const host = (() => { try { return new URL(seen.asked).hostname; } catch { return ''; } })();
     const why = guard.failed.get(host), detail = String(error?.message || error).split('\n')[0].slice(0, 300);
-    if (guard.refused.has(host)) return { ok: false, code: guard.refused.get(host) === 'FAKE' ? 'fake' : 'address' };
+    // 平时靠代理上网的，本机直接解析可能拿到错的内网地址：别一口咬定对方是内网
+    if (guard.refused.has(host)) return { ok: false, code: guard.refused.get(host) === 'FAKE' ? 'fake' : guard.viaUpstream && !isIP(host.replace(/^\[|\]$/g, '')) ? 'resolved' : 'address' };
     return { ok: false, code: 'open', detail: ['ENOTFOUND', 'EAI_AGAIN'].includes(why) ? 'net::ERR_NAME_NOT_RESOLVED' : detail };
   } finally {
     await browser?.close().catch(() => {});

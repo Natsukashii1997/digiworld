@@ -2,15 +2,16 @@
 // AI 只出方案，碰文件的全是这里和 organizer-move.mjs 的确定程序；执行按页面交回来的确认清单，逐条重新核对。
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises';
+import { mkdir, open, readFile, readdir, rename } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
 import { createJobs } from './jobs.mjs';
-import { checkFolder, folderProblem, freeName, listFolder, nameProblem, placeKey, readExcerpts, recheckFolder } from './organizer-files.mjs';
-import { checkSubfolder, createSubfolder, dropEmptyFolder, locate, moveFile, openMover, same } from './organizer-move.mjs';
+import { CHANGED, checkFolder, folderProblem, freeName, listFolder, nameProblem, placeKey, readExcerpts, recheckFolder } from './organizer-files.mjs';
+import { checkSubfolder, createSubfolder, dropEmptyFolder, exists, locate, moveFile, openMover, same, volumeOf } from './organizer-move.mjs';
 import { AI_LABELS } from './ai-runner.mjs';
 
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
 const ID = /^[a-f0-9-]{36}$/;
+const ELSEWHERE = '这里已经不是当时整理的那个文件夹，没有动。如果在外接硬盘上，接回原来那块硬盘再点撤销';
 export const PLAN_SCHEMA = { type: 'object', additionalProperties: false, required: ['items'], properties: { items: { type: 'array', items: {
   type: 'object', additionalProperties: false, required: ['id', 'folder', 'name', 'reason'],
   properties: { id: { type: 'string' }, folder: { type: 'string' }, name: { type: 'string' }, reason: { type: 'string' } } } } } };
@@ -57,7 +58,7 @@ export const chooseFolder = signal => new Promise((resolve, reject) =>
   execFile('/usr/bin/osascript', ['-l', 'JavaScript', '-e', CHOOSE], { signal, timeout: 600_000 }, (error, stdout) =>
     error ? reject(fail('打不开选择窗口，可以直接把文件夹路径粘贴进来')) : resolve(stdout.replace(/\n$/, ''))));
 
-export function createOrganizer({ directory, home, ask, executor, choose = chooseFolder, excerpts = readExcerpts, mover = openMover, now = Date.now }) {
+export function createOrganizer({ directory, home, ask, executor, choose = chooseFolder, excerpts = readExcerpts, mover = openMover, volume = volumeOf, now = Date.now }) {
   const runsDirectory = join(directory, 'organizer');
   const jobs = createJobs(), scans = new Map(), plans = new Map();
   let queue = Promise.resolve(), closed = false;
@@ -69,17 +70,29 @@ export function createOrganizer({ directory, home, ask, executor, choose = choos
   async function saveRun(record) {
     await mkdir(runsDirectory, { recursive: true, mode: 0o700 });
     const file = fileOf(record.id);
-    await writeFile(file + '.tmp', JSON.stringify(record), { mode: 0o600 });
+    // 每次都等真正落盘：不然断电时文件已经挪了，记录却还没写进去，就没有撤销入口了
+    const flushed = async (path, flags, work) => { const handle = await open(path, flags, 0o600); try { await work?.(handle); await handle.sync(); } finally { await handle.close(); } };
+    await flushed(file + '.tmp', 'w', handle => handle.writeFile(JSON.stringify(record)));
     await rename(file + '.tmp', file);
+    await flushed(runsDirectory, 'r');
   }
   const loadRun = async id => { try { return JSON.parse(await readFile(fileOf(id), 'utf8')); } catch (error) { if (error.code === 'ENOENT') throw fail('找不到这次整理的记录', 404); throw error; } };
   const own = (map, name) => Object.hasOwn(map, name) ? map[name] : undefined; // 文件夹可以叫 constructor 这类名字
   const pathOf = step => step.folder ? join(step.folder, step.name) : step.name;
+  /** 外接硬盘重新接上（重启也可能）后设备号会变。磁盘自己的编号没变，就把记录里的设备号换成现在的，文件夹和文件仍逐个核对。 */
+  async function reattach(record) {
+    const now = await exists(record.folder).catch(() => undefined); // 没权限之类的问题留给后面统一说明
+    if (now === null) throw fail('整理过的文件夹不在原来的位置。如果在外接硬盘上，接好硬盘再点撤销；如果挪走或改了名，放回去再撤销', 409);
+    if (!now) return;
+    const disk = await volume(record.folder), before = record.root.dev;
+    if (disk && record.volume && disk !== record.volume || now.dev !== before && !(disk && disk === record.volume)) throw fail(ELSEWHERE, 409);
+    if (now.dev !== before) for (const one of [record.root, ...Object.values(record.folders), ...record.steps]) if (one.dev === before) one.dev = now.dev;
+  }
   /** 打开改名工具并确认它就站在当初那个文件夹里，用完关掉。 */
-  async function withMover(folder, known, work) {
+  async function withMover(folder, known, work, changed = CHANGED) {
     const tool = await mover(folder);
     try {
-      if (!same(tool.here, known)) throw fail('这个文件夹已经换成另一个了，请重新读取', 409);
+      if (!same(tool.here, known)) throw fail(changed, 409);
       return await work(tool);
     } finally { await tool.close(); }
   }
@@ -143,16 +156,19 @@ export function createOrganizer({ directory, home, ask, executor, choose = choos
         }
         if (!steps.length) throw fail('没有要改的文件');
         await recheckFolder(scan.folder, scan.root, home); // 等确认这段时间里文件夹可能变了
-        const record = { id: randomUUID(), at: new Date(now()).toISOString(), folder: scan.folder, root: scan.root, folders: Object.create(null), created: [], by: plan.by, steps };
+        // 已有的归档夹是哪一个，动手前就记下：刚挪完就断电，撤销时也认得出
+        const into = Object.create(null);
+        for (const { folder } of steps) if (own(scan.folderIds, folder)) into[folder] = scan.folderIds[folder];
+        const record = { id: randomUUID(), at: new Date(now()).toISOString(), folder: scan.folder, root: scan.root, volume: await volume(scan.folder), folders: into, created: [], by: plan.by, steps };
         return withMover(scan.folder, scan.root, async tool => {
           plans.delete(plan.id);
           await saveRun(record); // 先记账再动手，每动一个记一次：中途断电也知道动过哪些
           for (const step of steps) {
             try {
               if (step.folder && !own(record.folders, step.folder)) {
-                const known = own(scan.folderIds, step.folder);
-                record.folders[step.folder] = known ?? await createSubfolder(scan.folder, step.folder);
-                if (!known) { record.created.push(step.folder); await saveRun(record); }
+                record.folders[step.folder] = await createSubfolder(scan.folder, step.folder);
+                record.created.push(step.folder);
+                await saveRun(record);
               }
               if (step.folder) await checkSubfolder(scan.folder, step.folder, record.folders[step.folder]);
               Object.assign(step, await moveFile(tool, scan.folder, step.from, pathOf(step), step, { fresh: true }), { state: 'moved' });
@@ -173,7 +189,8 @@ export function createOrganizer({ directory, home, ask, executor, choose = choos
       ready();
       return exclusive(async () => {
         const record = await loadRun(id);
-        await recheckFolder(record.folder, record.root, home);
+        await reattach(record);
+        await recheckFolder(record.folder, record.root, home, ELSEWHERE);
         return withMover(record.folder, record.root, async tool => {
           for (const step of [...record.steps].reverse()) {
             if (!['moved', 'waiting'].includes(step.state)) continue;
@@ -202,7 +219,7 @@ export function createOrganizer({ directory, home, ask, executor, choose = choos
           if (!record.steps.some(step => ['moved', 'waiting'].includes(step.state))) record.undoneAt = new Date(now()).toISOString();
           await saveRun(record);
           return view(record);
-        });
+        }, ELSEWHERE);
       });
     },
     async close() { closed = true; await jobs.close(); await queue; },

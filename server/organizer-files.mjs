@@ -18,6 +18,8 @@ const SECRET = new RegExp([
   String.raw`\.(pem|key|ppk|p12|pfx|p8|p7b|pkcs12|cer|crt|der|jks|jwk|jceks|keystore|keytab|kdbx?|agilekeychain|1pux|keychain(-db)?|ovpn|mobileprovision|asc|gpg|pgp|age|wallet|env)$|\.env(\.|$)`,
   String.raw`(api|app|access|secret|private|ssh|gpg|pgp|rsa|aws|encryption|decryption|master|recovery|backup|signing|session|auth|bearer|service[ _.-]?account)[ _.-]?(keys?|tokens?|codes?)(?![a-z])`,
   String.raw`secret(?!ar)|credential|passw(or)?d|passphrase|passcode|mnemonic|seed[ _.-]?phrase|(^|[^a-z])(tokens?|pwd|otp|2fa|totp)([^a-z]|$)`,
+  String.raw`^(keys?|sessions?|auth|cookies?|wallet)\.(txt|json|csv|xml|ya?ml|dat|db|sqlite)$|[ _.-]keys?\.(txt|json|csv|xml|ya?ml)$|(^|[^a-z])jwt([^a-z]|$)`,
+  String.raw`service[ _.-]?account|adminsdk|^env\.|\.(tfvars|tfstate)(\.|$)|^(bitwarden|1password|lastpass|keepass|dashlane|enpass|nordpass|proton[ _-]?pass|roboform).*\.(csv|json|xml|txt|html|zip)$`,
   '密码|密钥|秘钥|密匙|私钥|公私钥|口令|令牌|助记词|验证码|恢复(密钥|代码|码)|备用(代码|码)|(访问|登录|身份)凭[证据]|账号信息',
 ].join('|'), 'i');
 export const looksSecret = name => SECRET.test(name);
@@ -50,9 +52,10 @@ export async function checkFolder(value, home) {
     if (at === dirname(at)) return folder;
   }
 }
+export const CHANGED = '这个文件夹已经换成另一个了，请重新读取';
 /** 还是不是当初那个文件夹：路径没变样、没换成别的、没变成 Git 项目。发给 AI、执行、撤销之前都要过一遍。 */
-export async function recheckFolder(folder, known, home) {
-  if (await checkFolder(folder, home) !== folder || !same(await exists(folder), known)) throw fail('这个文件夹已经换成另一个了，请重新读取', 409);
+export async function recheckFolder(folder, known, home, changed = CHANGED) {
+  if (await checkFolder(folder, home) !== folder || !same(await exists(folder), known)) throw fail(changed, 409);
 }
 
 /** 列这一层的普通文件和可以归进去的子文件夹；跳过的只报数量，不报名字。 */
