@@ -29,3 +29,15 @@ test('翻译服务刚被拉起时语言包会短暂报「没装」：再试几�
 test('多行译文按原文的换行还原，显示、复制和替换用同一份', async () => {
   assert.match(await swift('Translator.swift'), /return \.done\(text: LineBreaks\.restore\(source: text, result: response\.targetText\)/);
 });
+
+test('无边框小窗能接收键盘（Esc 关闭），弹出时不抢焦点', async () => {
+  const panel = await swift('ResultPanel.swift');
+  assert.match(panel, /class ResultWindow: NSPanel \{\s*override var canBecomeKey: Bool \{ true \}/);
+  assert.match(panel, /panel = ResultWindow\(/);
+  assert.doesNotMatch(panel, /panel\.makeKey/, '弹出小窗不拿键盘焦点');
+});
+
+test('多行译文照样分行', async () => {
+  const css = await fs.readFile(join(root, 'src/selection-assistant.css'), 'utf8');
+  assert.match(css.match(/\.tp-out \{[^}]*\}/)[0], /white-space: pre-line/);
+});

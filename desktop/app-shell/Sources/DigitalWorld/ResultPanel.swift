@@ -11,6 +11,11 @@ import AppKit
 import DigitalWorldCore
 import WebKit
 
+/// 无边框窗口默认收不到键盘：点过小窗后 Esc 要能关。只在被点时才拿键盘，弹出时不抢原应用的焦点。
+private final class ResultWindow: NSPanel {
+    override var canBecomeKey: Bool { true }
+}
+
 final class ResultPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate, NSWindowDelegate {
     private let panel: NSPanel
     private let web: WKWebView
@@ -38,7 +43,7 @@ final class ResultPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate,
         config.userContentController = controller
         web = WKWebView(frame: NSRect(x: 0, y: 0, width: 356, height: 132), configuration: config)
         web.setValue(false, forKey: "drawsBackground")
-        panel = NSPanel(contentRect: web.frame, styleMask: [.borderless, .nonactivatingPanel],
+        panel = ResultWindow(contentRect: web.frame, styleMask: [.borderless, .nonactivatingPanel],
                         backing: .buffered, defer: true)
         super.init()
         controller.add(self, name: "dwTranslate")
