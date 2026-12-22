@@ -14,7 +14,9 @@ async function scanChildren(roots) {
       .map((e) => join(root, e.name))
       .sort();
     for (const path of children) {
-      const o = await inspectProjectLocation(roots, path);
+      let o = await inspectProjectLocation(roots, path);
+      // 目录身份由带 2.5 秒超时的子进程读取，机器忙时会超时成 unknown：重读，免得项目悄悄没登记上。
+      for (let i = 0; i < 20 && o.status === "unknown"; i++) o = await inspectProjectLocation(roots, path);
       if (o.status !== "present") continue;
       items.push({
         id: `local-${digest(path).slice(0, 24)}`,

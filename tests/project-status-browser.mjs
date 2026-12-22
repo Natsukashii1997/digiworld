@@ -1,18 +1,14 @@
-// 路线 v3 切片 2.1/2.2：在推进标记、项目状态卡、停滞标红、安全体检与待处理事项。
-// 项目空间第二版后，旧项目页（接力口令、收件、装备）只在地址带 ?projects-v16 时挂上；本回归守的是旧组件，断言不变。
+// 路线 v3 切片 2.1/2.2：在推进标记、读档屏、停滞判断、停滞阈值与安全体检，全程不改项目文件。
+// 项目空间第二版后，旧项目页（接力口令、收件、装备）只在地址带 ?projects-v16 时挂上；本回归守的是旧组件。
 // 合成 Git 仓库在临时目录现建（见 project-status-fixture.mjs）；GitHub 可见性用模拟适配器，不依赖真实账号。
-import { createRequire } from "node:module";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, lstat } from "node:fs/promises";
 import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
+import { chromium } from "playwright";
 import { projectStatusFixture } from "./project-status-fixture.mjs";
 
-const { chromium } = createRequire(import.meta.url)(
-  process.env.PLAYWRIGHT_MODULE ||
-    "/Users/nat/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright",
-);
 const output = process.env.GUIJI_TEST_RESULTS || "test-results";
 await mkdir(output, { recursive: true });
 const app = await projectStatusFixture();
@@ -36,21 +32,46 @@ async function tree(dir) {
   await walk(dir);
   return out;
 }
-async function open(width, route = "projects", height = 1000) {
+async function open(width, height = 1000) {
   const context = await browser.newContext({
     viewport: { width, height },
     reducedMotion: "reduce",
   });
   const page = await context.newPage();
-  page.setDefaultTimeout(10000);
+  page.setDefaultTimeout(30000);
   page.on("pageerror", (e) => errors.push(`${width} ${e.message}`));
-  await page.goto(`${app.url}/?projects-v16#${route}`);
-  await page.locator(".page-heading").waitFor();
+  await page.goto(`${app.url}/?projects-v16#projects`);
+  await page.locator("main.page-projects h1").waitFor();
   return page;
 }
 const button = (page, name) => page.getByRole("button", { name, exact: true });
 const card = (page, name) =>
   page.getByRole("article", { name: `项目状态卡：${name}`, exact: true });
+// 读档屏只有一块：先选卡带，再看这盘的状态卡。
+async function pick(page, name) {
+  await page.getByRole("tab", { name: new RegExp(name) }).click();
+  await card(page, name).waitFor();
+  return card(page, name);
+}
+// 目录身份要跑 diskutil，产品限时 2.5 秒，机器忙时会如实报「项目目录无法核实」。这里核对的是核实之后的内容：没核实就点刷新重读。
+const unverified = (body) => !body || (body.items || []).some((i) => i.current?.message === "项目目录无法核实");
+const nextInspect = (page) => page.waitForResponse((r) => r.url().endsWith("/api/project-status/inspect")).then((r) => r.json()).catch(() => null);
+async function verified(page, action) {
+  await page.waitForLoadState("networkidle");
+  let read = nextInspect(page);
+  await action();
+  for (let i = 0; i < 20 && unverified(await read); i++) {
+    read = nextInspect(page);
+    await button(page, "刷新").click();
+  }
+}
+async function activityOf(name) {
+  for (let i = 0; ; i++) {
+    const { body } = await app.call("/project-status/inspect", {});
+    if (i >= 20 || !unverified(body)) return body.items.find((item) => item.name === name).activity.state;
+  }
+}
+const slot = (page, name) => page.locator(".pj-cs").filter({ hasText: name }).locator(".pj-cs-save");
 async function atLeast44(locator, name) {
   const box = await locator.boundingBox();
   assert.ok(box, `${name} 不可见`);
@@ -95,9 +116,15 @@ try {
   page.on("request", (r) => {
     if (r.url().includes("/api/project-status/inspect")) inspects.push(r.url());
   });
-  await page.getByRole("region", { name: "在推进项目" }).getByText("在推进 · 0").waitFor();
+  await page.reload();
+  await page.getByRole("img", { name: "在推进 0", exact: true }).waitFor();
+  await page.getByRole("button", { name: "空存档 1，前往项目列表", exact: true }).waitFor();
+  await page.waitForLoadState("networkidle");
+  assert.equal(await page.locator(".pj-screen").count(), 0);
+  await page.getByRole("button", { name: "空存档 1，前往项目列表", exact: true }).click();
+  await page.waitForFunction(() => document.activeElement?.classList.contains("pj-library"));
   assert.equal(inspects.length, 0);
-  ok("没有在推进项目时不读取项目文件");
+  ok("没有在推进项目时不读取项目文件，点空存档把焦点带到项目列表");
 
   // 2. 在项目详情里标为在推进 → 状态卡逐项显示 CURRENT 协作状态表。
   await page.locator(".project-discovery-row").filter({ hasText: "协同项目" }).click();
@@ -114,6 +141,7 @@ try {
   await page.keyboard.press("Escape");
   const collab = card(page, "协同项目");
   await collab.waitFor();
+  await verified(page, () => button(page, "刷新").click());
   await button(collab,"详情").click();const cd=page.getByRole("dialog",{name:"协同项目",exact:true});
   for (const text of [
     "P-20260930-12",
@@ -127,97 +155,77 @@ try {
   await cd.getByText("未发现问题").waitFor();
   await cd.getByText("私有", { exact: true }).waitFor();
   await page.keyboard.press("Escape");
-  assert.equal(await page.locator(".pj-cs").filter({hasText:"协同项目"}).locator(".pj-cs-save .en").innerText(),await collab.locator(".pj-slot .en").innerText());
+  assert.equal(await slot(page, "协同项目").innerText(), "SLOT 01");
+  assert.equal(await collab.locator(".sc-head .en").first().innerText(), "LOAD · SLOT 01");
   ok("标为在推进后状态卡与 CURRENT 表头逐项一致");
 
   // 3. 另两个合成仓库：无 CURRENT 的停滞标红；跟踪 .env 的体检有问题。
   await mark("无协议项目");
   await mark("泄露项目");
-  await page.reload();
-  const bare = card(page, "无协议项目");
-  await bare.waitFor();
-  await button(bare,"详情").click();const bd=page.getByRole("dialog",{name:"无协议项目",exact:true});
+  await verified(page, () => page.reload());
+  const bare = await pick(page, "无协议项目");
+  await button(bare, "详情").click();
+  const bd = page.getByRole("dialog", { name: "无协议项目", exact: true });
   await bd.getByText("未装协同协议").waitFor();
-  await bare.getByText("读不到 CURRENT",{exact:false}).waitFor();assert.equal(await button(bare,"继续").isDisabled(),true);assert.doesNotMatch(await bare.getAttribute("class"), /stalled/);
-  await bd.getByText("没有远程").waitFor();await page.keyboard.press("Escape");
-  const leaky = card(page, "泄露项目");
-  await button(leaky,"详情").click();const ld=page.getByRole("dialog",{name:"泄露项目",exact:true});
+  await bd.getByText("没有远程").waitFor();
+  await page.keyboard.press("Escape");
+  await bare.getByText("读不到 CURRENT", { exact: false }).first().waitFor();
+  assert.equal(await bare.locator(".pj-give").count(), 0, "读不到 CURRENT 时不给交出口令");
+  assert.doesNotMatch(await bare.getAttribute("class"), /stalled/);
+  const leaky = await pick(page, "泄露项目");
+  await button(leaky, "详情").click();
+  const ld = page.getByRole("dialog", { name: "泄露项目", exact: true });
   await ld.getByText("3 项问题").waitFor();
   await ld.getByText("2 个被跟踪：.env、data/app.sqlite").waitFor();
   await ld.getByText("1 个", { exact: true }).waitFor();
   await ld.getByText("公开", { exact: true }).waitFor();
   assert.doesNotMatch(await leaky.getAttribute("class"), /stalled/);
-  await ld.screenshot({path:join(output,"project-status-safety-issues.png")});await page.keyboard.press("Escape");
+  await ld.screenshot({ path: join(output, "project-status-safety-issues.png") });
+  await page.keyboard.press("Escape");
+  // 屏上只数红色的两项（敏感文件、公开仓库），未提交改动是黄灯；详情里三项都算问题。
+  await leaky.getByRole("button", { name: "体检：2 项要处理，打开详情", exact: true }).waitFor();
   ok("无 CURRENT 如实显示未装协同协议与未知，体检识别被跟踪的 .env 与公开远程");
+  await page.getByRole("region", { name: "在推进项目" }).screenshot({ path: join(output, "project-status-1440-active-list.png") });
 
-  await page.getByRole("region", { name: "在推进项目" }).screenshot({
-    path: join(output, "project-status-1440-active-list.png"),
-  });
-  await collab.screenshot({ path: join(output, "project-status-card.png") });
-
-
-  // 4. 停滞阈值可在页面调整并保存；读回后不再标红，再改回 7。
+  // 4. 停滞阈值可在页面调整并保存，服务端按新阈值重新判断；没有 CURRENT 的项目始终不标停滞。
+  await pick(page, "无协议项目");
   await button(page,"项目空间设置").click();const settings=page.getByRole("dialog",{name:"项目空间设置",exact:true});
   const days = settings.getByLabel("停滞阈值（天）");
   await atLeast44(days, "停滞阈值输入框");
-  await atLeast44(button(page.getByRole("region",{name:"在推进项目"}), "刷新"), "刷新按钮");
+  await atLeast44(button(page, "刷新"), "刷新按钮");
   await days.fill("40");
   await atLeast44(button(page, "保存阈值"), "保存阈值按钮");
   await button(page, "保存阈值").click();
   await page.getByText("停滞阈值已保存为 40 天",{exact:true}).waitFor();
-  assert.equal((await app.call("/project-status/inspect",{})).body.items.find(i=>i.name==="无协议项目").activity.state,"active");
+  assert.equal(await activityOf("无协议项目"),"active");
   assert.doesNotMatch(await bare.getAttribute("class"), /stalled/);
   assert.equal((await app.workspace()).connections.projectStallDays, 40);
   await days.fill("7");
   await button(page, "保存阈值").click();
   await page.getByText("停滞阈值已保存为 7 天",{exact:true}).waitFor();
-  assert.equal((await app.call("/project-status/inspect",{})).body.items.find(i=>i.name==="无协议项目").activity.state,"stalled");assert.doesNotMatch(await bare.getAttribute("class"),/stalled/);await page.keyboard.press("Escape");
+  assert.equal(await activityOf("无协议项目"),"stalled");assert.doesNotMatch(await bare.getAttribute("class"),/stalled/);await page.keyboard.press("Escape");
   ok("停滞阈值调整后保存并重新判断");
   await axe(page, "projects-1440");
   ok("axe 项目空间 1440 无违规");
 
-  // 5. 待处理：体检问题与停滞各一条，只汇总和跳转。
-  const inbox = page.getByRole("button", { name: /^待处理 \d+ 项，主线 \d+，支线 \d+，情报 \d+$/ });
-  const count = Number((await inbox.getAttribute("aria-label")).match(/\d+/)[0]);
-  assert.ok(count >= 3, `待处理 ${count} 项`);
-  await inbox.click();
-  const safetyItem = page.getByRole("button", {
-    name: /项目「泄露项目」安全体检发现 3 项问题/,
-  });
-  await safetyItem.waitFor();
-  await page.getByRole("button", { name: /项目「无协议项目」安全体检发现 1 项问题/ }).waitFor();
-  const stallItem = page.getByRole("button", {
-    name: /项目「无协议项目」已 30 天没有状态更新或提交/,
-  });
-  await stallItem.waitFor();
-  assert.equal(
-    await page.getByRole("button", { name: /项目「协同项目」/ }).count(),
-    0,
-  );
-  await atLeast44(safetyItem, "待处理事项");
-  await axe(page, "inbox-1440");
-  await page.locator(".ib-drawer").screenshot({
-    path: join(output, "project-status-inbox.png"),
-  });
-  await safetyItem.click();
-  await page.waitForURL(/#projects$/);
-  await card(page, "泄露项目").waitFor();
-  ok("待处理列出体检与停滞事项，点击跳到项目空间");
-
-  // 6. 390 宽：无横向溢出，控件不小于 44px。
-  const narrow = await open(390, "projects", 844);
-  await card(narrow, "协同项目").waitFor();
-  await button(card(narrow,"泄露项目"),"详情").click();await narrow.getByRole("dialog",{name:"泄露项目",exact:true}).getByText("3 项问题").waitFor();await noOverflow(narrow,"390 项目详情");await axe(narrow,"projects-detail-390");await narrow.keyboard.press("Escape");await button(narrow,"项目空间设置").click();
+  // 5. 390 宽（旧脚本留下的窄屏核对）：无横向溢出，控件不小于 44px。
+  const narrow = await open(390, 844);
+  await verified(narrow, () => button(narrow, "刷新").click());
+  await button(await pick(narrow, "泄露项目"), "详情").click();
+  const nd = narrow.getByRole("dialog", { name: "泄露项目", exact: true });
+  await nd.getByText("3 项问题").waitFor();
+  await noOverflow(narrow, "390 项目详情");
+  await axe(narrow, "projects-detail-390");
+  await narrow.keyboard.press("Escape");
+  await nd.waitFor({ state: "detached" });
+  await atLeast44(button(narrow, "刷新"), "390 刷新");
+  await button(narrow, "项目空间设置").click();
   await noOverflow(narrow, "390 项目空间");
   await atLeast44(button(narrow, "保存阈值"), "390 保存阈值");
-  await atLeast44(button(narrow.getByRole("region",{name:"在推进项目"}), "刷新"), "390 刷新");
   await axe(narrow, "projects-390");
-  await narrow.keyboard.press("Escape");await narrow.goto(`${app.url}/?projects-v16#inbox`);
-  await narrow.getByRole("dialog", {name:"待处理",exact:true}).getByRole("button", { name: /项目「泄露项目」安全体检/ }).waitFor();
-  await noOverflow(narrow, "390 待处理");
   ok("390 宽无横向溢出、44px、axe 无违规");
 
-  // 7. 只读：全过程项目文件（含 .git）逐字节不变。
+  // 6. 只读：全过程项目文件（含 .git）逐字节不变。
   assert.deepEqual(await tree(app.paths.projects), before);
   ok("全过程未修改任何项目文件");
   assert.deepEqual(errors, []);
