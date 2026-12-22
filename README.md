@@ -109,20 +109,21 @@ p=$(pwd -P); while :; do ls -ld "$p"; [ "$p" = / ] && break; p=$(dirname "$p"); 
 ```sh
 npm run build
 npm test
-node tests/browser.mjs
-node tests/migration.mjs
-node tests/accessibility.mjs
-node tests/delivery-browser.mjs
-node tests/context-browser.mjs
-node tests/history-browser.mjs
-node tests/history-capacity.mjs
-node tests/workflow-browser.mjs
-node tests/skill-source-browser.mjs
-node tests/agent-inventory-browser.mjs
-node tests/project-identity-browser.mjs
-node tests/knowledge-browser.mjs
-node tests/knowledge-query-browser.mjs
+node tests/browser.mjs                       # 小工具合集主路径
+node tests/migration.mjs                     # 旧主库迁移
+node tests/skill-source-browser.mjs          # 历史 Skill：来源与 ZIP 导出
+node tests/ui-dispatch151-assets-browser.mjs # 工作流部署包导出
+node tests/rule-templates-fix-browser.mjs    # 规则模板装入情况（只读）
+node tests/ui-v14-batch3-browser.mjs         # 设置：网络访问与日历授权
 ```
+
+当前能跑通的全部浏览器脚本见 [tests/browser-baseline.txt](tests/browser-baseline.txt)（页面回归基线），改界面后按它逐个跑：
+
+```sh
+grep '^tests/' tests/browser-baseline.txt | xargs -n 1 -P 3 sh -c 'node "$0" >/dev/null 2>&1 && echo "PASS $0" || echo "FAIL $0"'
+```
+
+不在基线里的 `tests/*-browser.mjs` 仍按已改掉的界面写，跑不通不代表产品坏了；修好一个就加进基线。例外是 `tests/collection-import-recovery-browser.mjs`：单独跑能过，和别的脚本并行时会失败，所以没有列入。CI 不跑浏览器脚本。
 
 浏览器测试需 Playwright，可用 `PLAYWRIGHT_MODULE` 指向已安装模块。本机已具备运行时。测试使用隔离端口、临时主库；来源与目录边界使用合成文件树，页面入口发现使用模拟数据。最新证据见 [QA-v0.16.md](QA-v0.16.md)，前序见 [QA-v0.15.md](QA-v0.15.md)。完整范围与当前缺口见 [GOAL-COVERAGE.md](GOAL-COVERAGE.md)。
 

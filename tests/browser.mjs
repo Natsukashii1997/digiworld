@@ -1,13 +1,32 @@
 import {enterNew175,replace175,visible175} from "./notes-editor-helpers175.mjs";
 import {openReferenceTools} from './reverse-v16-helpers.mjs';
-import {openManualRelay} from "./agents-v16-helpers.mjs";
 import { fixture } from "./fixture.mjs";
-const app = await fixture();
 import { createRequire } from "node:module";
-import { mkdir, writeFile, readFile } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile, readFile, realpath, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import assert from "node:assert/strict";
 import { zipSync, strToU8, unzipSync, strFromU8 } from "fflate";
-import { openSettingsDrawer, openCapabilityMore, capabilitySwitch } from "./settings-entry.mjs";
+import { openSettingsDrawer } from "./settings-entry.mjs";
+import { readSkillZip } from "../src/skill-package.js";
+import { makeAsset } from "../src/store.js";
+import { readCockpitAgents } from "../server/cockpit-agents.mjs";
+// 小工具合集（#178）主路径回归：台面上的页面，加上隐藏但直接输入地址仍能打开的页面。
+// 名册、Agent 配置都是临时目录里的合成内容，不读本机真实数据。
+const synthetic = await realpath(await mkdtemp(join(tmpdir(), "browser-main-")));
+const agentHome = join(synthetic, "home");
+await mkdir(join(agentHome, ".claude"), { recursive: true });
+await writeFile(join(agentHome, ".claude", "CLAUDE.md"), "# 合成指令\n\n## 1. 合成章节\n只用于浏览器测试。\n");
+for (const name of ["作品集", "知识编译器"]) await mkdir(join(synthetic, name));
+const rosterPath = join(synthetic, "projects.json");
+await writeFile(rosterPath, JSON.stringify({ projects: [
+  { id: "portfolio", name: "作品集", path: join(synthetic, "作品集") },
+  { id: "compiler", name: "知识编译器", path: join(synthetic, "知识编译器") },
+] }));
+const app = await fixture({ discovery: {
+  projectsSpace: { rosterPath },
+  cockpitAgents: () => readCockpitAgents({ home: agentHome }),
+} });
 const require = createRequire(import.meta.url);
 const { chromium } = require(
   process.env.PLAYWRIGHT_MODULE ||
@@ -30,36 +49,68 @@ const ok = (s) => {
 };
 const go = async (id) => {
   await page.goto(app.url + "/#" + id);
-  await page.locator(".page-heading").waitFor();
+  await page.locator(`main.page-${id} h1`).first().waitFor({ state: "attached" });
 };
+const cards = () => page.locator(".asset-card");
+const nav = page.getByRole("navigation", { name: "主导航" });
 const close = async () =>
   page.getByRole("button", { name: "关闭", exact: true }).first().click();
 try {
-  await go("assets");
-  assert.equal(await page.locator(".asset-card").count(), 6);
+  await go("prompts");
+  // 演示数据仍是六份；「提示词」页只放其中两份 Prompt，没有类型页签。
+  await cards().first().waitFor();
+  assert.equal((await app.repository.read()).assets.filter((a) => !a.archived).length, 6);
+  assert.equal(await cards().count(), 2);
+  assert.equal(await page.getByRole("group", { name: "资产类型" }).count(), 0);
+  assert.deepEqual(await nav.locator(".nav-item > span").allTextContents(), [
+    "随手记", "个人收藏", "提示词", "磁盘清理",
+    "设计灵感采集器", "超级剪贴板", "AI 文件整理器", "万物悬浮窗", "AI 划词助手", "设置",
+  ]);
   await page.screenshot({
-    path: "test-results/01-assets-desktop.png",
+    path: "test-results/01-prompts-desktop.png",
     fullPage: true,
   });
-  ok("冷启动：六份演示资产、无控制台异常");
-  await page.getByRole("button", { name: "Prompts 2", exact: true }).click();
-  assert.equal(await page.locator(".asset-card").count(), 2);
-  await page.getByRole("button", { name: "全部 6", exact: true }).click();
-  // 切片 1.1：收藏改为置顶。置顶项排第一、数量行计数；取消后恢复，不影响后续步骤。
-  await page.getByRole("button", { name: "置顶 把经验，留在知识里", exact: true }).click();
-  await page.getByRole("button", { name: "取消置顶 把经验，留在知识里", exact: true }).waitFor();
-  assert.equal(await page.locator(".asset-card").count(), 6);
-  assert.equal(await page.locator(".asset-card h3").first().innerText(), "把经验，留在知识里");
+  // 资产仓库不进导航，直接输入地址仍能打开：三个页签，默认 Prompt；Skill 页只读 my-skills，不显示演示 Skill。
+  await go("assets");
+  const types = page.getByRole("group", { name: "资产类型" });
+  await cards().first().waitFor();
+  assert.deepEqual((await types.getByRole("button").allTextContents()).map((t) => t.replace(/\s+/g, "")), ["Prompt2", "Design0", "Skill0"]);
+  assert.equal(await cards().count(), 2);
+  await types.getByRole("button", { name: /^Skill/ }).click();
+  await page.getByText("读不到 my-skills", { exact: true }).waitFor();
+  assert.equal(await cards().count(), 0);
+  await types.getByRole("button", { name: /^Design/ }).click();
+  await page.getByText("还没有符合条件的资产", { exact: true }).waitFor();
+  assert.equal(await cards().count(), 0);
+  ok("冷启动：提示词页两份 Prompt、侧栏只有台面上的工具；资产仓库三页签直接输入地址可开");
+  await go("prompts");
+  const chips = page.getByRole("group", { name: "按分类筛选" });
+  await chips.getByRole("button", { name: /^思考决策\s*1$/ }).click();
+  assert.deepEqual(await cards().locator("h3").allInnerTexts(), ["把模糊想法，变成清晰问题"]);
+  await chips.getByRole("button", { name: /^全部\s*2$/ }).click();
+  assert.equal(await cards().count(), 2);
+  // 置顶项排第一、数量行计数；取消后恢复原顺序，不影响后续步骤。
+  const order = await cards().locator("h3").allInnerTexts();
+  const last = order.at(-1);
+  await page.getByRole("button", { name: `置顶 ${last}`, exact: true }).click();
+  await page.getByRole("button", { name: `取消置顶 ${last}`, exact: true }).waitFor();
+  assert.deepEqual(await cards().locator("h3").allInnerTexts(), [last, ...order.slice(0, -1)]);
   assert.match(await page.locator(".collection-meta").innerText(), /置顶 1/);
-  await page.getByRole("button", { name: "取消置顶 把经验，留在知识里", exact: true }).click();
-  await page.getByRole("button", { name: "置顶 把经验，留在知识里", exact: true }).waitFor();
+  await page.getByRole("button", { name: `取消置顶 ${last}`, exact: true }).click();
+  await page.getByRole("button", { name: `置顶 ${last}`, exact: true }).waitFor();
+  assert.deepEqual(await cards().locator("h3").allInnerTexts(), order);
   assert.doesNotMatch(await page.locator(".collection-meta").innerText(), /置顶/);
+  // 搜索覆盖标题和正文：「复盘」命中标题，「补充背景」只出现在另一份的正文里。
   await page.getByLabel("在资产中搜索").fill("复盘");
-  // 1.3 起搜索覆盖正文：标题命中「一次真正有用的复盘」，正文命中「把经验，留在知识里」。
-  assert.equal(await page.locator(".asset-card").count(), 2);
+  assert.deepEqual(await cards().locator("h3").allInnerTexts(), ["一次真正有用的复盘"]);
+  await page.getByLabel("在资产中搜索").fill("补充背景");
+  assert.deepEqual(await cards().locator("h3").allInnerTexts(), ["把模糊想法，变成清晰问题"]);
   await page.getByLabel("在资产中搜索").fill("");
+  assert.equal(await cards().count(), 2);
   ok("分类、置顶和搜索过滤");
   await page.getByRole("button", { name: "新建", exact: true }).click();
+  // 新建只给 Prompt / Design：自建 Skill 以 my-skills 为准，这里不再收录 ZIP。
+  assert.deepEqual(await page.getByRole("radiogroup", { name: "资产类型" }).getByRole("radio").allInnerTexts(), ["Prompt", "设计"]);
   await page.getByRole("radio", { name: "Prompt", exact: true }).click();
   await page.getByLabel("名称", { exact: true }).fill("测试：我的提示词");
   await page.getByLabel("一句话说明").fill("验证创建、版本和持久化");
@@ -105,28 +156,23 @@ try {
   await page.getByRole('button',{name:'删除 测试：我的提示词',exact:true}).waitFor();
   await page.getByRole('button',{name:'查看 测试：我的提示词',exact:true}).waitFor();
   ok("资产卡提供直接删除入口，历史版本仍可查看");
+  // 旧 Skill 的 ZIP 收录入口已下线（#111、#93），历史数据保留：往测试主库放一份早先收录的完整包，从首页打开只读详情再导出。
   const packageBytes = zipSync({
     "sample/SKILL.md": strToU8("# Sample\n完整包测试"),
     "sample/references/中文.md": strToU8("参考文件"),
     "sample/assets/binary.bin": new Uint8Array([0, 1, 2, 255]),
   });
-  await page.getByRole("button", { name: "新建", exact: true }).click();
-  await page.getByRole("radio", { name: "Skill", exact: true }).click();
-  await page.getByLabel("名称", { exact: true }).fill("测试完整 Skill");
-  await page.locator("input[type=file]").setInputFiles({
-    name: "sample.zip",
-    mimeType: "application/zip",
-    buffer: Buffer.from(packageBytes),
-  });
-  await page.getByText("已包含 3 个文件", { exact: true }).waitFor();
-  await page.getByRole("button", { name: "保存资产", exact: true }).click();
-  await page
-    .getByRole("button", { name: "查看 测试完整 Skill", exact: true })
-    .click();
+  const legacy = makeAsset({ type: "Skill", title: "测试完整 Skill", ...readSkillZip(packageBytes) });
+  await app.repository.updateAssets((assets) => [...assets, legacy], { expectedRevision: (await app.repository.read()).revision });
+  await go("home");
+  await page.reload();
+  await page.locator(".hx-mod-a").getByRole("button", { name: /测试完整 Skill/ }).first().click();
+  const legacyDetail = page.getByRole("dialog", { name: "资产详情" });
+  await legacyDetail.getByRole("region", { name: "只读收录" }).waitFor();
+  assert.equal(await legacyDetail.getByRole("button", { name: "编辑资产", exact: true }).count(), 0);
+  assert.equal(await legacyDetail.getByRole("button", { name: /复制/ }).count(), 0);
   const downloaded = page.waitForEvent("download");
-  await page
-    .getByRole("button", { name: "导出完整 Skill 包", exact: true })
-    .click();
+  await legacyDetail.getByRole("button", { name: "导出 ZIP", exact: true }).click();
   const d = await downloaded;
   const bytes = await readFile(await d.path());
   const output = unzipSync(bytes);
@@ -137,21 +183,8 @@ try {
     [0, 1, 2, 255],
   );
   await close();
-  ok("ZIP 导入导出：中文路径与二进制文件完整往返");
-  await page.getByRole("button", { name: "新建", exact: true }).click();
-  await page.getByRole("radio", { name: "Skill", exact: true }).click();
-  const invalid = zipSync({ "README.md": strToU8("no skill") });
-  await page.locator("input[type=file]").setInputFiles({
-    name: "bad.zip",
-    mimeType: "application/zip",
-    buffer: Buffer.from(invalid),
-  });
-  await page
-    .getByRole("alert")
-    .getByText(/没有找到/)
-    .waitFor();
-  await close();
-  ok("缺少 SKILL.md 的包明确拒绝");
+  await legacyDetail.waitFor({ state: "detached" });
+  ok("旧 Skill 只读详情导出 ZIP：中文路径与二进制文件完整往返");
   await go("notes");
   await enterNew175(page);
   await replace175(page,"一个值得保留的想法。");
@@ -169,129 +202,103 @@ try {
   await page.getByRole("button", { name: "保存修改", exact: true }).click();
   await page.getByText("修改后的想法。", { exact: true }).waitFor();
   ok("随手记创建、编辑、刷新持久化");
+  // 项目空间不进导航，直接输入地址可开；项目只来自名册，打开和刷新都不改本机登记。
+  const connectionsBefore = JSON.stringify((await app.repository.read()).connections || null);
   await go("projects");
-
-  await page.getByRole("radio", { name: /^GIT\s*2$/ }).waitFor();
-  const sourceProjectsBefore = JSON.stringify((await app.repository.read()).connections.projects);
-  assert.equal(await page.getByRole("radiogroup", { name: "项目来源筛选" }).getByRole("radio").count(), 3);
-  assert.equal(await page.locator(".project-discovery-row").count(), 3);
-  assert.equal(app.calls.projects, 1);
-  await page.getByRole("radio", { name: /^GIT\s*2$/ }).click();
-  assert.deepEqual(await page.locator(".pj-cs-code").allTextContents(), ["GIT", "GIT"]);
-  await page.getByRole("radio", { name: /^LOCAL\s*1$/ }).click();
-  assert.deepEqual(await page.locator(".pj-cs-code").allTextContents(), ["LOCAL"]);
-  assert.equal(await page.getByRole("button", { name: "项目：知识编译器", exact: true }).count(), 1);
-  await page.getByRole("radio", { name: /^全部\s*3$/ }).click();
-  assert.equal(await page.locator(".project-discovery-row").count(), 3);
-  assert.equal(JSON.stringify((await app.repository.read()).connections.projects), sourceProjectsBefore);
+  const carts = page.locator("[data-ps-cart]");
+  await carts.first().waitFor();
+  assert.deepEqual(await carts.evaluateAll((els) => els.map((e) => e.dataset.psCart)), ["portfolio", "compiler"]);
+  await page.locator('[data-ps-cart="compiler"]').click();
+  await page.getByRole("region", { name: "知识编译器 档案", exact: true }).waitFor();
   await page.screenshot({
     path: "test-results/03-projects.png",
     fullPage: true,
   });
   await page.reload();
-  await page.getByRole("radio", { name: /^GIT\s*2$/ }).waitFor();
-  assert.equal(app.calls.projects, 1);
-  await page.getByRole("button", { name: "项目空间设置", exact: true }).click();
-  await page.getByLabel("本地项目目录（每行一个绝对路径）").waitFor();
-  assert.match(
-    await page.getByLabel("本地项目目录（每行一个绝对路径）").inputValue(),
-    /fixture/,
-  );
+  await carts.first().waitFor();
+  assert.equal(await carts.count(), 2);
+  assert.equal(JSON.stringify((await app.repository.read()).connections || null), connectionsBefore);
+  await page.getByRole("button", { name: "设置", exact: true }).last().click();
+  await page.locator("main.page-settings").waitFor();
+  await openSettingsDrawer(page, "项目设置");
+  const projectDrawer = page.getByRole("dialog", { name: "项目空间设置", exact: true });
+  assert.equal(await projectDrawer.getByLabel("本地项目目录（每行一个绝对路径）").count(), 0, "扫描目录已下线");
+  assert.match(await projectDrawer.innerText(), /名册/);
   await close();
-  ok("项目首次自动扫描、同源关联、LOCAL/GIT互斥计数与筛选、数据保持；刷新不重复扫描");
+  ok("项目空间按名册列出、选中看档案，刷新不改本机登记；设置里不再有扫描目录");
   await go("agents");
-  await page.getByRole("button", {name:"这页怎么用",exact:true}).click();
-  await page.getByRole("button", {name:"全部本机入口",exact:true}).click();
-  await page.getByRole("button", { name: /已检测 2/ }).waitFor();
-  assert.equal(await page.locator(".agent-discovery-card").count(), 2);
-  assert.equal(app.calls.agents, 1);
-  await page.getByRole("button", { name: /配置痕迹 1/ }).click();
-  assert.equal(await page.locator(".agent-discovery-card").count(), 1);
-  await page.getByRole("button", { name: /已检测 2/ }).click();
-  await close();
-  await openManualRelay(page);
-  await page.getByLabel("当前目标").fill("接续测试");
-  await page.getByLabel("已确认事实与成果指针").fill("测试通过");
-  await page.getByLabel("唯一下一步").fill("检查报告");
-  await page.getByRole("button", { name: "复制接力包" }).click();
-  assert.match(
-    await page.evaluate(() => navigator.clipboard.readText()),
-    /检查报告/,
-  );
-  await close();
+  const roster = page.getByRole("tablist", { name: "选择 Agent" });
+  await roster.waitFor();
+  assert.equal(await roster.getByRole("tab").count(), 4);
+  await page.getByRole("region", { name: "Claude Code 档案" }).waitFor();
+  assert.match(await page.getByLabel("Claude Code 全局指令全文").innerText(), /只用于浏览器测试/);
+  await roster.getByRole("tab", { name: /Codex/ }).click();
+  await page.getByRole("region", { name: "Codex 档案" }).waitFor();
+  await page.getByText(/未知：本机读不到\s*~\/\.codex\/AGENTS\.md/).waitFor();
   await page.screenshot({ path: "test-results/04-agents.png", fullPage: true });
-  ok("Agent 自动检测、配置痕迹区分与人工编写接力包");
-  await go("night");
-  await page.locator('[data-testid="night-v2"]').waitFor();
-  await page.locator('[data-testid="night-loading"]').waitFor({ state: "hidden" });
-  assert.equal(await page.locator('[data-testid="night-library"] [data-chip-id]').count(), 7);
-  assert.equal(await page.locator('[data-testid^="night-slot-"]').count(), 4);
-  assert.equal(await page.locator('.night-v1-legacy, .night-v14, .nv-legacy').count(), 0);
-  assert.equal(await page.getByRole("button", { name: "编辑夜巡草稿", exact: true }).count(), 0);
-  await page.screenshot({ path: "test-results/05-night.png", fullPage: true });
-  ok("夜巡新版芯片与四槽可见，旧版草稿入口已移除");
-  await go("knowledge");
-  await page.getByRole("button", { name: "接入第一个知识库", exact: true }).waitFor();
-  await page.getByRole("button", { name: "接入知识库", exact: true }).first().click();
-  await page.getByLabel("目录绝对路径", { exact: true }).waitFor();
-  assert.equal(
-    await page
-      .getByRole("checkbox", { name: "我确认仅只读访问此目录" })
-      .isChecked(),
-    false,
-  );
-  assert.equal(
-    await page
-      .getByRole("button", { name: "确认连接", exact: true })
-      .isDisabled(),
-    true,
-  );
-  await close();
+  ok("Agent 只读档案：四个 Agent，读到的指令照实显示，读不到的写未知");
+  // 夜巡、知识库、版本归档、日历的独立页面已删除：旧地址回世界总览。
+  for (const id of ["night", "knowledge", "history", "calendar"]) {
+    await page.goto(app.url + "/#" + id);
+    await page.reload();
+    await page.locator("main.page-home h1").waitFor({ state: "attached" });
+    assert.equal(new URL(page.url()).hash, "#home", id);
+  }
+  await go("settings");
+  await openSettingsDrawer(page, "知识与 MCP");
+  const knowledgeDrawer = page.getByRole("dialog", { name: "知识开放", exact: true });
+  await knowledgeDrawer.getByText("尚未连接来源", { exact: true }).waitFor();
   await page.screenshot({
     path: "test-results/06-knowledge.png",
     fullPage: true,
   });
-  ok("知识库未连接状态、明确目录与未勾选的只读确认");
+  await close();
+  ok("已删除页面的旧地址回世界总览；未连接知识来源在设置里如实显示");
   await go("references");
   await openReferenceTools(page);
   await page.getByRole("button", { name: "保存参考", exact: true }).click();
-  await page.getByLabel("参考名称").fill("Apple 设计参考");
+  await page.getByRole("dialog").getByLabel("标题", { exact: true }).fill("Apple 设计参考");
   await page.getByLabel("来源链接").fill("https://www.apple.com/");
-  await page.getByLabel("值得学习的地方").fill("留白与排版层级");
+  await page.getByLabel("好在哪里（选填）").fill("留白与排版层级");
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "保存参考", exact: true })
     .click();
-  await page.getByRole("heading", { name: "Apple 设计参考" }).waitFor();
+  const saved = page.getByRole("link", { name: /Apple 设计参考/ });
+  await saved.waitFor();
+  assert.equal(await saved.getAttribute("href"), "https://www.apple.com/");
+  assert.match(await saved.getAttribute("rel"), /noreferrer/);
+  await page.locator("details.rf-tools").getByText("留白与排版层级", { exact: true }).waitFor();
   ok("参考资料本地保存与安全链接");
   await page.keyboard.press("Meta+k");
+  // 隐藏页面的内容不进搜索：演示 Skill 搜不到，Prompt 搜得到。
+  await page.getByLabel("全局搜索").fill("有依据的深度研究");
+  await page.getByText("没有匹配“有依据的深度研究”的记录。", { exact: true }).waitFor();
   await page.getByLabel("全局搜索").fill("我的提示词");
   await page
     .getByRole("dialog")
     .getByRole("button", { name: /测试：我的提示词/ })
     .click();
   await page.getByRole("dialog", { name: "资产详情" }).waitFor();
+  assert.equal(new URL(page.url()).hash, "#prompts");
   await page.keyboard.press("Escape");
   assert.equal(await page.getByRole("dialog").count(), 0);
   ok("全局搜索快捷键、详情跳转、Escape 关闭");
   await go("settings");
-  assert.equal(await page.locator("[data-line]").count(),10);
-  await openCapabilityMore(page,"model");
-  assert.equal(await page.getByText("模型连接意向草稿",{exact:true}).count(),0);
-  await page.getByRole("region",{name:"真实模型连接",exact:true}).waitFor();
-  await page.reload();
-  await openCapabilityMore(page,"model");
-  await page.getByRole("region",{name:"真实模型连接",exact:true}).waitFor();
-  await page.getByRole("dialog").getByRole("button",{name:"关闭",exact:true}).click();
+  // 应用内模型连接已下线（#111），自检行里没有它；其余 7 行照实列出。
+  await page.getByText("自检完成 · 7 项", { exact: true }).waitFor();
+  assert.deepEqual((await page.locator("[data-line]").evaluateAll((els) => els.map((e) => e.dataset.line))).sort(),
+    ["ai", "aihot", "backup", "calendar", "daemon", "knowledge", "scan"]);
+  assert.equal(await page.getByRole("region", { name: "真实模型连接", exact: true }).count(), 0);
   await openSettingsDrawer(page,"数据与备份");
   assert.equal(await page.getByRole("button", { name: "移除示例", exact: true }).count(), 0);
   const beforeHideDemos = await app.repository.read();
   await app.repository.write({ ...beforeHideDemos, assets: beforeHideDemos.assets.map(asset => asset.demo ? { ...asset, archived: true } : asset) });
-  await go("assets");
+  await go("prompts");
   await page.reload();
-  await page.locator('.asset-card').first().waitFor();
-  assert.equal(await page.locator(".asset-card").count(), 2);
-  ok("授权默认分类与真实模型入口；旧示例归档数据不进入仓库列表");
+  await page.getByRole("button", { name: "查看 测试：我的提示词", exact: true }).waitFor();
+  assert.equal(await cards().count(), 1);
+  ok("设置自检行与数据抽屉；旧示例归档后不进入提示词列表");
   const fresh = await browser.newContext({
     viewport: { width: 390, height: 844 },
     reducedMotion: "reduce",
@@ -301,25 +308,26 @@ try {
   });
   const mobile = await fresh.newPage();
   mobile.on("pageerror", (e) => errors.push(e.message));
-  await mobile.goto(app.url + "/#assets");
-  await mobile.getByRole("heading", { name: /^资产仓库/ }).waitFor();
+  await mobile.goto(app.url + "/#prompts");
+  await mobile.getByRole("heading", { name: /^提示词/ }).waitFor();
   await mobile.screenshot({
-    path: "test-results/07-assets-mobile.png",
+    path: "test-results/07-prompts-mobile.png",
     fullPage: true,
   });
   for (const id of [
+    "home",
+    "notes",
+    "learning",
+    "prompts",
+    "diskslim",
+    "settings",
     "assets",
     "agents",
     "projects",
-    "knowledge",
-    "notes",
-    "night",
     "references",
-    "history",
-    "settings",
   ]) {
     await mobile.goto(app.url + "/#" + id);
-    await mobile.locator(".page-heading").waitFor();
+    await mobile.locator(`main.page-${id} h1`).first().waitFor({ state: "attached" });
     assert.equal(
       await mobile.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
@@ -329,7 +337,7 @@ try {
     );
   }
   await mobile.getByRole("button", { name: "打开导航" }).click();
-  await mobile.getByRole("button", { name: /^资产仓库/ }).click();
+  await mobile.getByRole("button", { name: /^提示词/ }).click();
   await mobile.getByRole("button", { name: "新建", exact: true }).click();
   assert.equal(
     await mobile.evaluate(
@@ -342,8 +350,8 @@ try {
     fullPage: false,
   });
   await mobile.keyboard.press("Escape");
-  ok("390px 窄屏：九个页面无横向溢出，移动导航与弹窗可用");
-  await go("assets");
+  ok("390px 窄屏：十个页面无横向溢出，移动导航与弹窗可用");
+  await go("prompts");
   await page.getByRole("button", { name: "新建", exact: true }).click();
   await page.getByLabel("名称", { exact: true }).fill("未保存的草稿");
   await page.keyboard.press("Meta+k");
@@ -362,39 +370,53 @@ try {
   await page.keyboard.press("Escape");
   ok("编辑弹窗内 Cmd+K 不叠开搜索，焦点保留在单一弹窗");
   await go("notes");
-  const stale = await context.newPage();
-  stale.on("pageerror", (e) => errors.push(e.message));
-  await stale.goto(app.url + "/#notes");
-  await enterNew175(stale);
+  // 随手记同一时间只让一个窗口编辑：第二个窗口说明原因、不能新建；第一个窗口照常保存。
+  const second = await context.newPage();
+  second.on("pageerror", (e) => errors.push(e.message));
+  await second.goto(app.url + "/#notes");
+  await second.getByText(/这个入口正在另一窗口编辑/).waitFor();
+  assert.equal(await second.getByRole("button", { name: "新建普通便签", exact: true }).isDisabled(), true);
   await enterNew175(page);
   await replace175(page,"主标签新增：必须保留");
   await page.getByRole("button", { name: "贴上" }).click();
-  await page
-    .getByRole("status")
-    .filter({ hasText: "已保存本地随手记" })
-    .waitFor();
-  await replace175(stale,"旧标签未保存：不能覆盖");
-  await stale.getByRole("button", { name: "贴上" }).click();
-  await stale
-    .getByRole("alert")
-    .filter({ hasText: "另一个页面已更新" })
-    .waitFor();
-  await stale.getByRole("button",{name:"返回失败输入",exact:true}).click();
-  assert.equal(
-    await visible175(stale),
-    "旧标签未保存：不能覆盖",
-  );
-  await page.reload();
-  await page
-    .locator(".sn[data-note-id]")
-    .filter({ hasText: "主标签新增：必须保留" })
-    .waitFor();
-  await stale.close();
-  ok("多标签冲突阻止覆盖，失败时保留表单，已保存数据不丢失");
+  const kept = page.locator(".sn[data-note-id]").filter({ hasText: "主标签新增：必须保留" });
+  await kept.waitFor();
+  // 第一个窗口离开后由第二个窗口接手；它编辑期间同一条便签在别处改过：保存被拒绝，不覆盖对方，自己的输入可以找回。
+  await go("prompts");
+  await second.reload();
+  await second.locator(".sn[data-note-id]").filter({ hasText: "主标签新增：必须保留" }).locator(".sn-body").click();
+  await replace175(second,"旧内容未保存：不能覆盖");
+  const elsewhere = await app.repository.read();
+  await app.repository.write({
+    ...elsewhere,
+    notes: elsewhere.notes.map((n) => n.text === "主标签新增：必须保留" ? { ...n, text: "别处已更新：必须保留" } : n),
+  }, { expectedRevision: elsewhere.revision });
+  await second.getByRole("button", { name: "保存修改", exact: true }).click();
+  await second.getByRole("alert").filter({ hasText: "这项内容已在别处修改，当前输入已保留，请核对后再保存。" }).waitFor();
+  await second.getByRole("alert").filter({ hasText: "保存结果待核对，输入仍保留" }).waitFor();
+  await second.getByRole("button", { name: "返回失败输入", exact: true }).click();
+  assert.equal(await visible175(second), "旧内容未保存：不能覆盖");
+  const afterConflict = (await app.repository.read()).notes.map((n) => n.text);
+  assert.ok(afterConflict.includes("别处已更新：必须保留"));
+  assert.ok(!afterConflict.some((text) => text.includes("不能覆盖")));
+  await second.close();
+  // 编辑权用浏览器锁交接，等关掉的窗口放开后第一个窗口再进来：没保存成的输入和冲突说明都要接得回来。
+  await page.waitForFunction(async () => !(await navigator.locks.query()).held.some((lock) => lock.name.endsWith(":notes")));
+  await go("notes");
+  await page.getByRole("alert").filter({ hasText: "这条记录已被其他页面修改或删除，当前输入已保留" }).waitFor();
+  assert.equal(await visible175(page), "旧内容未保存：不能覆盖");
+  // 没有这份草稿的浏览器看到的是别处保存的内容。
+  const clean = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const wall = await clean.newPage();
+  await wall.goto(app.url + "/#notes");
+  await wall.locator(".sn[data-note-id]").filter({ hasText: "别处已更新：必须保留" }).waitFor();
+  assert.equal(await wall.locator(".sn[data-note-id]").filter({ hasText: "不能覆盖" }).count(), 0);
+  await clean.close();
+  ok("第二个窗口不能同时编辑；同一条被别处改过时拒绝覆盖，对方内容保留，未保存的输入换窗口也能找回");
   await go("references");
   await openReferenceTools(page);
   await page.getByRole("button", { name: "保存参考", exact: true }).click();
-  await page.getByLabel("参考名称").fill("存储失败验证");
+  await page.getByRole("dialog").getByLabel("标题", { exact: true }).fill("存储失败验证");
   await page.getByLabel("来源链接").fill("https://example.com");
   await page.route("**/api/workspace", (route) =>
     route.request().method() === "PUT"
@@ -411,7 +433,7 @@ try {
     .click();
   await page.getByRole("alert").filter({ hasText: "保存失败" }).waitFor();
   assert.equal(await page.getByRole("dialog").count(), 1);
-  assert.equal(await page.getByLabel("参考名称").inputValue(), "存储失败验证");
+  assert.equal(await page.getByRole("dialog").getByLabel("标题", { exact: true }).inputValue(), "存储失败验证");
   assert.equal(
     await page.getByRole("status").filter({ hasText: "请填写有效" }).count(),
     0,
@@ -426,4 +448,5 @@ try {
 } finally {
   await browser.close();
   await app.close();
+  await rm(synthetic, { recursive: true, force: true });
 }
