@@ -8,6 +8,7 @@ import WebKit
 final class Resident: NSObject, WKScriptMessageHandlerWithReply, NSMenuDelegate {
     let selection: SelectionController
     let clipboard: ClipboardHistoryController
+    let overlay: OverlayController
     let openWindow: () -> Void
     private var status: NSStatusItem?
     /// 这次运行里有过没授权的时候：之后再授权，这个进程仍读不到别的应用（#214 实测），要重启才生效。
@@ -20,9 +21,10 @@ final class Resident: NSObject, WKScriptMessageHandlerWithReply, NSMenuDelegate 
     /// 只有装在「应用程序」或「个人应用程序」里的正式版才登记开机自启、弹授权：试装副本（work/app-shell）不碰这两项
     let installed = ["/Applications/", NSHomeDirectory() + "/Applications/"].contains { Bundle.main.bundlePath.hasPrefix($0) }
 
-    init(selection: SelectionController, clipboard: ClipboardHistoryController, openWindow: @escaping () -> Void) {
+    init(selection: SelectionController, clipboard: ClipboardHistoryController, overlay: OverlayController, openWindow: @escaping () -> Void) {
         self.selection = selection
         self.clipboard = clipboard
+        self.overlay = overlay
         self.openWindow = openWindow
     }
 
@@ -82,6 +84,7 @@ final class Resident: NSObject, WKScriptMessageHandlerWithReply, NSMenuDelegate 
         }
         add("打开数码世界", #selector(open))
         add("剪贴板历史…", #selector(openClipboard)) // 菜单栏太挤、剪贴板图标被挡住时从这里开（#195）
+        menu.addItem(overlay.menuItem()) // 万物悬浮窗（#199）
         menu.addItem(.separator())
         add("划词翻译", #selector(toggleSelection), on: selection.enabled)
         if !AXIsProcessTrusted() { add("授权辅助功能（划词要用）…", #selector(requestAccessibilityAction)) }

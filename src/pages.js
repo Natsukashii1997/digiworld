@@ -140,9 +140,9 @@ export const PAGES = [
     "label": "设计灵感采集器",
     "title": "设计灵感采集器",
     "eyebrow": "DESIGN INSPIRATION",
-    "maturity": "pending",
-    "lead": "采集网页设计，拆出配色字体布局，存成 AI 能用的参考。",
-    "stage": "待定"
+    "maturity": "ready",
+    "lead": "贴一个网址，拆出配色、字体和间距，存成 AI 能用的参考。",
+    "stage": "公开网页 · 存进 Design 资产"
   },
   {
     "id": "clipboard",
@@ -162,9 +162,9 @@ export const PAGES = [
     "label": "AI 文件整理器",
     "title": "AI 文件整理器",
     "eyebrow": "FILE ORGANIZER",
-    "maturity": "pending",
+    "maturity": "ready",
     "lead": "让 AI 看懂文件、给出改名和归档方案，确认后再动手。",
-    "stage": "待定"
+    "stage": "AI 出方案 · 确认后执行 · 可撤销"
   },
   {
     "id": "overlay",
@@ -173,9 +173,9 @@ export const PAGES = [
     "label": "万物悬浮窗",
     "title": "万物悬浮窗",
     "eyebrow": "FLOATING WINDOWS",
-    "maturity": "pending",
-    "lead": "把窗口、网页、指定区域或图片悬浮在最上层，跨应用一直看得见。",
-    "stage": "待定"
+    "maturity": "ready",
+    "lead": "把窗口、屏幕区域或图片悬浮在最上层，跨应用一直看得见。",
+    "stage": "桌面应用 · 只显示画面"
   },
   {
     "id": "selection",
@@ -199,8 +199,9 @@ export const NAV_COCKPIT = [
 // 2026-12-17 常浩选定再纳入五个新工具（#181）：另起一组「新工具·待定」，按常浩给的编号排；上面四个工具和设置不动。
 // 2026-12-18 AI 划词助手立项并接入（#183、#185），不再待定；组名去掉「·待定」，还没立项的四个各自带「待定」标记。
 // 2026-12-21 超级剪贴板接入（#195），待定的剩三个。
+// 2026-12-22 万物悬浮窗、设计灵感采集器、AI 文件整理器一起接入（#199），没有待定的了；以后再加新工具仍先进 PENDING_TOOLS。
 export const NEW_TOOLS = ["inspiration", "clipboard", "organizer", "overlay", "selection"];
-export const PENDING_TOOLS = ["inspiration", "organizer", "overlay"];
+export const PENDING_TOOLS = [];
 export const TOOLSET_NAV = [
   {heading: "小工具", items: ["notes", "learning", "prompts", "diskslim"]},
   {heading: "新工具", items: NEW_TOOLS},

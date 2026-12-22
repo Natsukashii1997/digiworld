@@ -1,7 +1,8 @@
-// 「AI 接入」只读登记（全局规则 P-13，第 1 批）：本应用每个 AI 功能谁做、怎么接、读什么、写到哪、现在能不能用。
-// 只汇总已有事实源，不另存第二份设置：默认执行方读逆向设置，API Key 只看模型能力的写入回执，不碰钥匙串、不联网、不启动 CLI。
+// 「AI 接入」登记（全局规则 P-13，第 1 批）：本应用每个 AI 功能谁做、怎么接、读什么、写到哪、现在能不能用。
+// 只汇总已有事实源，不另存第二份设置：默认执行方读 ai-settings.json，API Key 只看模型能力的写入回执，不碰钥匙串、不联网、不启动 CLI。
 // 2026-11-20（#111）起本应用不再调用 AI：下面五项功能的启动与写入接口已下线（server/retired-writes.mjs），清单保留作追溯，去留一栏写「已下线」。
-// 2026-12-18（#185）起登记 AI 划词助手：AI 由外部应用 Easydict 调用，数码世界只读它装没装，自己仍不调用 AI（callsAi 仍为 false）。
+// 2026-12-22（#199）起 AI 文件整理器调用在线 AI（callsAi 为 true），默认执行方存 ai-settings.json，可在设置里切换。
+// 2026-12-18 起登记 AI 划词助手：由桌面应用调用 macOS 自带的 Apple 翻译，在本机完成（#190）。
 import { access } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { resolveExecutable } from './executable.mjs';
@@ -30,11 +31,11 @@ export function credentialStates(history = []) {
   return out;
 }
 
-export function createAiAccess({ readState, modelStatus, modelHistory, mcp = () => ({ url: null, error: '' }), probes = defaultProbes, now = Date.now }) {
+export function createAiAccess({ readState, aiSettings = async () => ({ executor: 'claude' }), modelStatus, modelHistory, mcp = () => ({ url: null, error: '' }), probes = defaultProbes, now = Date.now }) {
   return {
     async status() {
-      const [state, model, history, claude, codex, desktop] = await Promise.all([
-        readState(), modelStatus(), modelHistory(), probes.claude(), probes.codex(),
+      const [state, chosen, model, history, claude, codex, desktop] = await Promise.all([
+        readState(), aiSettings(), modelStatus(), modelHistory(), probes.claude(), probes.codex(),
         probes.desktop ? probes.desktop().catch(() => null) : Promise.resolve(null)]);
       const credentials = credentialStates(history);
       const cliState = ok => ok ? '已安装（登录与额度未检查）' : '未安装';
@@ -45,7 +46,15 @@ export function createAiAccess({ readState, modelStatus, modelHistory, mcp = () 
         { id: 'openai', name: API_LABELS.openai, model: 'gpt-6.1-sol', access: '官方 API', detail: 'Key 存 macOS 钥匙串', state: `Key ${credentials.openai}`, available: credentials.openai === '已配置' },
       ];
       const reverseExecutor = state?.reverseSettings?.executor || 'codex';
+      const picked = { claude, codex }[chosen.executor];
       const features = [
+        { id: 'organizer', name: 'AI 文件整理器（改名、归档方案）', decision: '在用（在线 AI）', ticket: '#199',
+          executor: EXECUTOR_LABELS[chosen.executor], follows: '默认执行方',
+          access: '本机 CLI，用本机登录的订阅；调用时不给任何工具：不能读文件、跑命令或联网查东西',
+          reads: '你选的那一个文件夹里、发送前列给你看的文件：文件名、大小、日期，以及文本、Word、PDF 开头最多 300 字（疑似密钥打码）；另有这个文件夹和已有子文件夹的名字；不进子文件夹，跳过隐藏文件、密钥类文件和 Git 项目',
+          writes: 'AI 只出方案；你确认后由程序改名和归档，不删除、不覆盖，可以撤销；每次的记录存数据目录 organizer/，会进完整备份',
+          trail: '每份方案和每次整理都写明执行方、接入方式、模型和时间', supports: 'Claude、Codex；选定的那家不能用就报错，不自动换另一家',
+          where: '设置 → AI 接入', installed: Boolean(picked), state: picked ? `${EXECUTOR_LABELS[chosen.executor]} 已安装（登录与额度未检查）` : `${EXECUTOR_LABELS[chosen.executor]} 未安装` },
         { id: 'selection', name: 'AI 划词助手（划词翻译、译文替换）', decision: '在用（数码世界桌面应用内置）', ticket: '#183 立项、#190 做进数码世界',
           executor: 'Apple 翻译（macOS 自带，本机）', follows: '固定（PRD v2 只用 Apple 翻译）',
           access: '数码世界桌面应用调用系统 Translation 框架，在本机完成；取字与替换用系统辅助功能；不调用在线 AI、不联网',
@@ -56,7 +65,7 @@ export function createAiAccess({ readState, modelStatus, modelHistory, mcp = () 
           where: '数码世界桌面应用菜单栏图标、#selection 页', external: '数码世界桌面应用', installed: desktop,
           state: desktop === true ? '桌面应用已安装 · Apple 翻译（本机），文字不出本机' : desktop === false ? '桌面应用未安装' : '安装状态未知' },
         { id: 'reverse', name: '逆向工程 · AI 逆推', decision: '已下线', ticket: '#111（应用内启动已下线；回执通道保留，产出改道见 I-DW-8）',
-          executor: EXECUTOR_LABELS[reverseExecutor], follows: '默认执行方',
+          executor: EXECUTOR_LABELS[reverseExecutor], follows: '逆向设置里的历史值',
           access: reverseExecutor === 'claude' ? '本机 CLI（claude -p，Seatbelt 只读）' : reverseExecutor === 'codex' ? '本机 CLI（桌面版 Codex app-server）' : '不调用 AI',
           reads: '用户授权的目标路径、REA 只读取证、已有逆向摘要', writes: '工作台私有运行目录 → 逆向记录（结论、未知项、复刻任务包）',
           trail: '每条运行记录执行方', supports: 'Claude、Codex' },
@@ -92,6 +101,8 @@ export function createAiAccess({ readState, modelStatus, modelHistory, mcp = () 
         { name: 'Agent 发现与清单', source: '本机已安装的 Agent 程序与配置目录（只读）' },
         { name: 'MCP 注册自检', source: '调用 codex / claude / hermes 的 mcp 查询命令' },
         { name: '超级剪贴板', source: '数码世界桌面应用读系统剪贴板，历史只存在本机外壳自己的库（~/Library/Application Support/digiworld/clipboard/），服务端不读、不进完整备份；不调用 AI、不联网（#195）' },
+        { name: '万物悬浮窗', source: '数码世界桌面应用读你选中的窗口、区域或图片的画面，只在内存里显示，不保存、不联网、不调用 AI（#199）' },
+        { name: '设计灵感采集器', source: '用本机浏览器打开你贴的公开网址，量出配色、字体、间距；点保存才写进 Design 资产；不调用 AI（#199）' },
         { name: 'AI HOT 资讯', source: '外部资讯源，不是 AI 替本应用产出的内容' },
         { name: '驾驶舱 Agent 页', source: '4 个 Agent 的全局指令（疑似密钥打码）、模型名、Skill 目录、MCP 与 hook 名字、网关状态、驿窗额度快照；只读，不读凭据与会话（#74）' },
         { name: '项目关系页', source: '名册 type / relations、各项目 AGENTS.md 对底座的引用、Skill 使用统计、近 30 天提交与状态；只读（GET /api/projects-space/relations，#78）' },
@@ -104,9 +115,9 @@ export function createAiAccess({ readState, modelStatus, modelHistory, mcp = () 
       ];
       return {
         checkedAt: new Date(now()).toISOString(),
-        defaultExecutor: { value: reverseExecutor, label: EXECUTOR_LABELS[reverseExecutor], options: ['codex', 'claude', 'rea'],
-          where: '已下线：应用内不再启动 AI（#111），这个值只是历史设置', appliesTo: ['reverse'] },
-        callsAi: false,
+        defaultExecutor: { value: chosen.executor, label: EXECUTOR_LABELS[chosen.executor], options: ['claude', 'codex'],
+          where: '设置 → AI 接入', appliesTo: ['organizer'] },
+        callsAi: true,
         executors, features, exposures, dataObjects, localModels,
       };
     },

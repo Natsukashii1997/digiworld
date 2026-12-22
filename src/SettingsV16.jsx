@@ -125,6 +125,7 @@ export function SettingsV16({ state, save, notify, adoptState, navigate }) {
     [usage, setUsage] = useState(null),
     [storage, setStorage] = useState(null),
     [aiAccess, setAiAccess] = useState(null),
+    [aiSwitch, setAiSwitch] = useState({ busy: false, error: "" }),
     [readAt, setReadAt] = useState(null),
     [acks, setAcks] = useState(() => readAcks()),
     [backupBusy, setBackupBusy] = useState(false),
@@ -155,6 +156,17 @@ export function SettingsV16({ state, save, notify, adoptState, navigate }) {
     ]);
     if (n === generation.current) setReadAt(new Date());
   }, []);
+  // 切换在线 AI 的执行方（#199）：存好再重读登记，界面以服务端回的为准
+  const switchExecutor = async (executor) => {
+    setAiSwitch({ busy: true, error: "" });
+    try {
+      await request("/ai-settings", { executor });
+      await refresh();
+      setAiSwitch({ busy: false, error: "" });
+    } catch (e) {
+      setAiSwitch({ busy: false, error: `没换成：${e.message}` });
+    }
+  };
   useEffect(() => {
     refresh();
     const focus = () => refresh();
@@ -447,7 +459,7 @@ export function SettingsV16({ state, save, notify, adoptState, navigate }) {
             </Button>
           )}
           {panel.type === "ai" && (
-            <AiAccessPanel ai={aiAccess} onRetry={refresh} onOpen={() => { setPanel(null); navigate?.("selection"); }} />
+            <AiAccessPanel ai={aiAccess} switching={aiSwitch.busy} switchError={aiSwitch.error} onSwitch={switchExecutor} onRetry={refresh} onOpen={() => { setPanel(null); navigate?.("selection"); }} />
           )}
           {panel.type === "calendar" && (
             <div className="st-panel">

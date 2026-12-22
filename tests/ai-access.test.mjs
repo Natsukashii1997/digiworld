@@ -10,8 +10,8 @@ import { startServer } from '../server/http.mjs';
 import { seed } from '../src/store.js';
 
 const probes = (claude, codex) => ({ claude: async () => claude, codex: async () => codex });
-const access = ({ state = {}, model = {}, history = [], claude = true, codex = true } = {}) => createAiAccess({
-  readState: async () => state, modelStatus: async () => model, modelHistory: async () => history,
+const access = ({ state = {}, executor = 'claude', model = {}, history = [], claude = true, codex = true } = {}) => createAiAccess({
+  readState: async () => state, aiSettings: async () => ({ executor }), modelStatus: async () => model, modelHistory: async () => history,
   probes: probes(claude, codex), now: () => Date.parse('2026-11-07T12:00:00.000Z') });
 
 test('API Key 只按最近一次连接写入回执判断：已配置 / 已撤回 / 结果未知 / 未配置', () => {
@@ -43,15 +43,21 @@ test('执行方状态：CLI 只查是否安装，不冒充已登录；Key 只显
   for (const e of result.executors) assert.ok(['本机 CLI', '官方 API'].includes(e.access));
 });
 
-test('切换默认执行方后，跟随默认的逆向功能随之变化；未设置时按逆向页默认 Codex', async () => {
+test('默认执行方在设置里切换，文件整理器跟着变，选中的没装就如实写（#199）；已下线的逆向功能只读自己的历史值', async () => {
+  const organizer = s => s.features.find(f => f.id === 'organizer');
+  const first = await access().status();
+  assert.deepEqual([first.defaultExecutor.value, first.defaultExecutor.options, first.defaultExecutor.appliesTo], ['claude', ['claude', 'codex'], ['organizer']]);
+  assert.equal(organizer(first).executor, 'Claude Code');
+  const switched = await access({ executor: 'codex', codex: false }).status();
+  assert.equal(switched.defaultExecutor.label, 'Codex');
+  assert.equal(organizer(switched).executor, 'Codex');
+  assert.equal(organizer(switched).installed, false);
+  assert.match(organizer(switched).state, /未安装/);
   const before = await access().status();
-  assert.equal(before.defaultExecutor.value, 'codex');
-  assert.deepEqual(before.defaultExecutor.appliesTo, ['reverse']);
   const reverse = s => s.features.find(f => f.id === 'reverse');
   assert.equal(reverse(before).executor, 'Codex');
   assert.match(reverse(before).access, /桌面版 Codex/);
   const after = await access({ state: { reverseSettings: { threshold: 90, executor: 'claude' } } }).status();
-  assert.equal(after.defaultExecutor.label, 'Claude Code');
   assert.equal(reverse(after).executor, 'Claude Code');
   assert.match(reverse(after).access, /claude -p/);
   const rea = await access({ state: { reverseSettings: { threshold: 90, executor: 'rea' } } }).status();
@@ -60,13 +66,14 @@ test('切换默认执行方后，跟随默认的逆向功能随之变化；未�
 
 test('功能清单每行都写清谁做、怎么接、读什么、写到哪、去留；只支持单家的写明原因', async () => {
   const result = await access({ model: { enabled: true, provider: 'anthropic', model: 'claude-haiku-4-5-20251001' } }).status();
-  // 2026-12-18（#185 接入、#190 做进桌面应用）：最前面是 AI 划词助手（Apple 翻译本机完成），其余五项仍是 #111 下线的追溯清单。
-  assert.deepEqual(result.features.map(f => f.id), ['selection', 'reverse', 'book-model', 'night-v1', 'night-v2', 'knowledge-compilation']);
-  assert.equal(result.callsAi, false, '数码世界自己仍不调用 AI');
+  // 2026-12-22（#199）：文件整理器调用在线 AI。
+  // 2026-12-18（#185 接入、#190 做进桌面应用）：接着是 AI 划词助手（Apple 翻译本机完成），其余五项仍是 #111 下线的追溯清单。
+  assert.deepEqual(result.features.map(f => f.id), ['organizer', 'selection', 'reverse', 'book-model', 'night-v1', 'night-v2', 'knowledge-compilation']);
+  assert.equal(result.callsAi, true, '#199 起文件整理器调用在线 AI');
   for (const f of result.features) {
     for (const key of ['name', 'decision', 'ticket', 'executor', 'follows', 'access', 'reads', 'writes', 'trail', 'supports'])
       assert.ok(typeof f[key] === 'string' && f[key].length > 0, `${f.id}.${key}`);
-    assert.equal(f.decision, f.id === 'selection' ? '在用（数码世界桌面应用内置）' : '已下线', '#111 起应用内不再调用在线 AI');
+    assert.equal(f.decision, ({ organizer: '在用（在线 AI）', selection: '在用（数码世界桌面应用内置）' })[f.id] || '已下线');
     if (f.supports.startsWith('仅支持')) assert.match(f.supports, /：.+/);
   }
   const book = result.features.find(f => f.id === 'book-model');

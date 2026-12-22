@@ -44,6 +44,7 @@ import "./disk-slim.css";
 import "./pending-tool.css";
 import "./selection-assistant.css";
 import "./clipboard.css";
+import "./new-tools.css";
 import "./floating-notes.css";
 import "./tokens.css";
 import "./styles.css";

@@ -84,6 +84,10 @@ import { readCockpitAgents } from "./cockpit-agents.mjs";
 import { readCockpitRules } from "./cockpit-rules.mjs";
 import { readMySkills } from "./my-skills.mjs";
 import { readDiskSlim } from "./disk-slim.mjs";
+import { createAiRunner } from "./ai-runner.mjs";
+import { createAiSettings } from "./ai-settings.mjs";
+import { createInspiration } from "./inspiration.mjs";
+import { createOrganizer } from "./organizer.mjs";
 import { cachedRead } from "./cockpit-read.mjs";
 import { retiredWrite, RETIRED_SKILL_WRITE } from "./retired-writes.mjs";
 const exec = promisify(execFile);
@@ -329,7 +333,12 @@ export async function startServer({
           : "MCP 服务未能启动";
     }
   const modelCapability = async name => (await capabilities.dispatch(`/api/capabilities/model/${name}`, "GET")).value;
-  const aiAccess = createAiAccess({ readState: () => repository.read(), modelStatus: () => modelCapability("status"),
+  // 新工具（#199）：采集器、文件整理器；整理器只有正式入口给了 home 才能用，测试服务碰不到真实文件夹
+  const aiSettings = createAiSettings(await realpath(repository.directory));
+  const inspiration = createInspiration(adapters.inspiration);
+  const organizer = createOrganizer({ directory: await realpath(repository.directory), ask: createAiRunner(), ...adapters.organizer,
+    executor: async () => (await aiSettings.read()).executor, ...(clock ? { now: clock } : {}) });
+  const aiAccess = createAiAccess({ readState: () => repository.read(), aiSettings: aiSettings.read, modelStatus: () => modelCapability("status"),
     modelHistory: async () => (await modelCapability("history")).items, mcp: () => ({ url: mcp?.url || null, error: mcp ? "" : mcpError || "MCP 服务未启用" }),
     // 桌面应用探测与 Easydict 时一样走注入：只有正式入口配 discovery.desktopApp，测试服务报「安装状态未知」
     probes: { ...(adapters.aiAccessProbes || defaultProbes), desktop: adapters.aiAccessProbes?.desktop || desktopAppProbe(adapters.desktopApp) },
@@ -488,6 +497,20 @@ export async function startServer({
           return send(response, 200, await capabilityUsage.summary());
         if (url.pathname === "/api/ai-access" && request.method === "GET")
           return send(response, 200, await aiAccess.status());
+        if (url.pathname === "/api/ai-settings" && request.method === "POST")
+          return send(response, 200, await aiSettings.write(await body(request, 1024)));
+        if (url.pathname === "/api/inspiration" && request.method === "POST")
+          return send(response, 200, inspiration.start(await body(request, 8 * 1024)));
+        if (url.pathname === "/api/organizer" && request.method === "GET")
+          return send(response, 200, await organizer.status());
+        const toolJob = url.pathname.match(/^\/api\/(inspiration|organizer)\/jobs\/([a-f0-9-]{36})(\/cancel)?$/);
+        if (toolJob && request.method === (toolJob[3] ? "POST" : "GET"))
+          return send(response, 200, (toolJob[1] === "organizer" ? organizer : inspiration)[toolJob[3] ? "cancel" : "job"](toolJob[2]));
+        const organizerAction = url.pathname.match(/^\/api\/organizer\/(choose|scan|plan|apply|undo)$/)?.[1];
+        if (organizerAction && request.method === "POST") {
+          const input = await body(request, 512 * 1024);
+          return send(response, 200, await (organizerAction === "undo" ? organizer.undo(input?.run) : organizer[organizerAction](input)));
+        }
         if(url.pathname==='/api/note-images'&&request.method==='POST')return send(response,200,await noteImages.store(await body(request,12*1024*1024)));
         const imageRead=url.pathname.match(/^\/api\/note-images\/([a-f0-9]{64}\.(?:png|jpg|webp))\/read$/);
         if(imageRead&&request.method==='POST'){const input=await body(request,1024);if(!input||Object.keys(input).length)throw failure('图片读取请求无效');return send(response,200,await noteImages.read(imageRead[1]));}
@@ -1034,6 +1057,7 @@ export async function startServer({
     mcpUrl: mcp?.url || null,
     async close() {
       await collection.close();
+      await Promise.all([inspiration.close(), organizer.close()]);
       relaySessions.dispose?.();
       aihot.close();
       fullBackup.close();

@@ -28,6 +28,15 @@
 - macOS 15.4 起后台读剪贴板受系统「从其他 App 粘贴」授权管；不是「允许」时不自动读，页面和小窗写明并给入口。
 - 核对：`open -n -g work/app-shell/test/数码世界.app --args --clipboard-board 测试名 --clipboard-store /绝对路径/history.sqlite`，用单独的剪贴板和历史库，不碰正式的；加 `--try-clipboard` 启动后直接弹小窗。
 
+## 万物悬浮窗（#199）
+
+- 三种来源（`OverlayController.swift`）：窗口用系统的窗口选择器（`SCContentSharingPicker`），选哪个才能看哪个；框选屏幕区域和核对参数要「屏幕录制」权限；图片直接读选中的文件。最多同时 6 个。
+- 显示（`OverlayItem.swift`）：不抢焦点的置顶窗，`SCStream` 实时画面只在内存里，不存盘、不联网、不采声音；关掉就停止采集。拖动挪位置，拖边缘按比例缩放，点一下回原应用，移上去出透明度和关闭。悬浮窗里不能直接操作原窗口。
+- 尺寸、比例、点击与拖动的区分等判定在 `Sources/DigitalWorldCore/OverlayRules.swift`，有单测。只参考了同类项目的做法，没有搬代码。
+- 菜单栏图标里有「万物悬浮窗」子菜单；网页经 `dwOverlay` 消息读写，外壳只认本站主页面。
+- 核对：`数码世界 --try-overlay-image 路径`、`--try-overlay-region x,y,w,h`、`--try-overlay-window 应用名`、`--try-overlay-pick`（弹系统选择器）。
+- 重新打包外壳后，「屏幕录制」和辅助功能一样要重新授权。
+
 ## 构建
 
 ```bash

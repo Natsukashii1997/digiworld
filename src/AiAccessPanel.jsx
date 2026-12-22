@@ -5,7 +5,7 @@ import { Button } from "./components.jsx";
 // 读取失败时留在抽屉里显示原因和「重新读取」，不变成空抽屉。
 export const AI_FIELDS = [["谁来做", "executor"], ["在哪切换", "where"], ["怎么接", "access"], ["读什么", "reads"], ["写到哪", "writes"], ["留痕", "trail"]];
 
-export function AiAccessPanel({ ai, onRetry, onOpen }) {
+export function AiAccessPanel({ ai, onRetry, onOpen, onSwitch, switching = false, switchError = "" }) {
   if (!ai) return <p className="st-panel" role="status">正在读取 AI 接入登记…</p>;
   if (ai.error) return <div className="st-panel" role="alert">
     <p>AI 接入登记读取失败：{ai.error}</p>
@@ -14,7 +14,15 @@ export function AiAccessPanel({ ai, onRetry, onOpen }) {
   const features = ai.features || [];
   const live = features.filter((f) => f.decision !== "已下线");
   return <div className="st-panel">
-    <p>数码世界不调用在线 AI。下面是在用的 AI 功能：谁来做、在哪里开关、读什么、写到哪。</p>
+    {ai.defaultExecutor && <fieldset className="st-group st-ai-switch" disabled={switching}>
+      <legend>在线 AI 由谁来做</legend>
+      {ai.defaultExecutor.options.map(id => { const one = (ai.executors || []).find(e => e.id === id); return <label key={id}>
+        <input type="radio" name="ai-executor" checked={ai.defaultExecutor.value === id} onChange={() => onSwitch?.(id)} />{one?.name || id}<span>{one?.state}</span>
+      </label>; })}
+      <p>用的是这台电脑上登录好的订阅。选中的那家不能用时会直接说明，不会自动换另一家。</p>
+      {switchError && <p role="alert">{switchError}</p>}
+    </fieldset>}
+    <p>下面是在用的 AI 功能：谁来做、在哪里切换、读什么、写到哪。</p>
     {live.map((f) => <div key={f.id} className="st-group st-ai" aria-label={f.name}>
       <div className="st-ai-head"><b>{f.name}</b><span>{f.decision} · {f.state}</span></div>
       <dl className="st-ai-list">

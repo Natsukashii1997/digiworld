@@ -267,14 +267,14 @@ test('桌面应用身份交给系统 plutil 认：注释、嵌套、根数组、
   assert.equal(await plutilBundleId(join(dir, 'none')), null, '文件不存在');
 });
 
-test('设置页「AI 接入」一行：数码世界不调用在线 AI；桌面应用装了写明 Apple 翻译（本机），没装、核实不了分别如实标', async () => {
+test('设置页「AI 接入」一行：写明在线 AI 由谁来做（#199）；桌面应用装了写明 Apple 翻译（本机），没装、核实不了分别如实标', async () => {
   const state = { connections: {}, revision: 1 };
   const ai = async desktop => createAiAccess({ readState: async () => ({}), modelStatus: async () => ({}), modelHistory: async () => [],
     probes: { claude: async () => false, codex: async () => false, desktop: async () => desktop } }).status();
   const row = selfTestRows({ state, ai: await ai(true) }).find(r => r.id === 'ai');
   assert.equal(row.label, 'AI 接入');
   assert.equal(row.mark, 'ok');
-  assert.equal(row.result, '数码世界不调用在线 AI · AI 划词助手 → 数码世界桌面应用（桌面应用已安装 · Apple 翻译（本机），文字不出本机）');
+  assert.equal(row.result, '在线 AI 由 Claude Code 来做 · AI 文件整理器 → Claude Code（Claude Code 未安装）；AI 划词助手 → 数码世界桌面应用（桌面应用已安装 · Apple 翻译（本机），文字不出本机）');
   const absent = selfTestRows({ state, ai: await ai(false) }).find(r => r.id === 'ai');
   assert.equal(absent.mark, 'idle');
   assert.match(absent.result, /（桌面应用未安装）/);
@@ -402,7 +402,7 @@ test('HTTP：旧的 Easydict 状态接口已删；AI 接入里的划词一项不
   const write = await fetch(app.url + '/api/selection-assistant', { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: '{}' });
   assert.notEqual(write.status, 200);
   const ai = await (await fetch(app.url + '/api/ai-access', { headers })).json();
-  assert.equal(ai.callsAi, false);
+  assert.equal(ai.callsAi, true, '#199 起文件整理器调用在线 AI');
   const selection = ai.features.find(f => f.id === 'selection');
   assert.equal(selection.executor, 'Apple 翻译（macOS 自带，本机）');
   assert.equal(selection.installed, null, '测试服务没配桌面应用探测：不读宿主机，报不知道');
@@ -424,7 +424,7 @@ test('AI 接入三处一致：清单、AGENTS.md、设置抽屉都写明执行�
     assert.ok(panel.includes(fact), `抽屉缺 ${fact}`);
   }
   for (const text of [row, Object.values(feature).join(' '), panel]) assert.doesNotMatch(text, /Easydict|截图|外部应用|它自己的设置|SelectedTextKit|菜单「拷贝」，剪贴板随即还原/);
-  assert.match(panel, /数码世界不调用在线 AI/);
+  assert.match(panel, /在线 AI 由谁来做/);
   assert.match(panel, /另有 5 项功能已下线/);
   for (const label of ['谁来做', '在哪切换', '怎么接', '读什么', '写到哪', '留痕']) assert.match(panel, new RegExp(`<dt>${label}</dt>`));
   const failed = renderToStaticMarkup(React.createElement(AiAccessPanel, { ai: { error: '连接断了' }, onRetry() {} }));

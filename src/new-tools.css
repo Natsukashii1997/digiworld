@@ -1,0 +1,44 @@
+/* 万物悬浮窗、设计灵感采集器、AI 文件整理器三页（issue 199）。只用 tokens.css 里的令牌；只做电脑版，不加窄屏断点。 */
+.nt-card { display:grid; gap:var(--s-3); max-width:1080px; padding:var(--s-5); border:1px solid var(--line); border-radius:var(--r-l); background:var(--panel); }
+.nt-card + .nt-card { margin-top:var(--s-4); }
+.nt-h { margin:0; color:var(--text); font-size:var(--fs-title); font-weight:600; }
+.nt-line { margin:0; color:var(--text-2); font-size:var(--fs-caption); line-height:1.6; }
+.nt-note { margin:0; padding-top:var(--s-3); border-top:1px solid var(--line); color:var(--muted); font-size:var(--fs-small); line-height:1.6; }
+.nt-alert { margin:0; padding:var(--s-2) var(--s-3); border:1px solid var(--line-2); border-radius:var(--r-s); background:var(--panel-2); color:var(--text); font-size:var(--fs-caption); line-height:1.6; }
+.nt-actions { display:flex; flex-wrap:wrap; align-items:center; gap:var(--s-3); }
+.nt-form { display:flex; gap:var(--s-3); }
+.nt-form .nt-input { flex:1; min-width:0; }
+.nt-input { width:100%; min-height:40px; padding:0 var(--s-3); border:1px solid var(--line-2); border-radius:var(--r-s); background:var(--bg-2); color:var(--text); font-size:var(--fs-body); }
+.nt-list { display:grid; gap:var(--s-2); margin:0; padding:0; list-style:none; }
+.nt-row { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:var(--s-3); padding:var(--s-2) var(--s-3); border:1px solid var(--line); border-radius:var(--r-s); }
+.nt-name { display:block; overflow:hidden; color:var(--text); font-size:var(--fs-caption); text-overflow:ellipsis; white-space:nowrap; }
+.nt-meta { display:block; color:var(--muted); font-size:var(--fs-small); line-height:1.5; overflow-wrap:anywhere; }
+.nt-tools { display:flex; align-items:center; gap:var(--s-2); color:var(--text-2); font-size:var(--fs-small); }
+.nt-tool { display:inline-flex; align-items:center; min-height:28px; padding:0 var(--s-2); border:0; border-radius:var(--r-badge); background:none; color:var(--text-2); font-size:var(--fs-small); cursor:pointer; }
+.nt-tool:hover:not(:disabled), .nt-tool:focus-visible { background:var(--line-2); color:var(--text); }
+.nt-tool:disabled { opacity:.5; cursor:default; }
+.nt-tools input[type=range] { width:160px; min-height:0; padding:0; border:0; }
+.nt-tools label { white-space:nowrap; display:inline-flex; align-items:center; gap:var(--s-2); }
+/* 采集结果 */
+.nt-result { display:grid; grid-template-columns:minmax(0,3fr) minmax(0,2fr); gap:var(--s-5); align-items:start; }
+.nt-shot { width:100%; border:1px solid var(--line); border-radius:var(--r-s); }
+.nt-facts { display:grid; gap:var(--s-4); }
+.nt-facts h3 { margin:0 0 var(--s-2); color:var(--muted); font-size:var(--fs-small); font-weight:500; }
+.nt-swatches { display:flex; flex-wrap:wrap; gap:var(--s-2) var(--s-3); margin:0; padding:0; list-style:none; }
+.nt-swatches button { display:grid; justify-items:center; gap:var(--s-1); padding:0; border:0; background:none; color:var(--text-2); font-family:var(--mono); font-size:var(--fs-micro); cursor:pointer; }
+.nt-swatches i { width:44px; height:32px; border:1px solid var(--line-2); border-radius:var(--r-badge); }
+.nt-md { max-height:320px; margin:var(--s-2) 0 0; padding:var(--s-3); overflow:auto; border-radius:var(--r-s); background:var(--field); color:var(--text-2); font-family:var(--mono); font-size:var(--fs-small); line-height:1.5; white-space:pre-wrap; }
+.nt-saved { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:var(--s-4); margin:0; padding:0; list-style:none; }
+.nt-saved > li { display:grid; align-content:start; gap:var(--s-2); padding:var(--s-3); border:1px solid var(--line); border-radius:var(--r); }
+.nt-thumb { width:100%; aspect-ratio:16/9; border-radius:var(--r-badge); background:var(--field); object-fit:cover; object-position:top; }
+/* 文件整理 */
+.nt-table { width:100%; border-collapse:collapse; table-layout:fixed; font-size:var(--fs-caption); }
+.nt-table th { padding:var(--s-2); color:var(--muted); font-size:var(--fs-small); font-weight:500; text-align:left; }
+.nt-table td { padding:var(--s-2); border-top:1px solid var(--line); color:var(--text-2); line-height:1.5; vertical-align:top; overflow-wrap:anywhere; }
+.nt-table .nt-check { width:36px; }
+.nt-table .nt-folder { width:19%; }
+.nt-table .nt-input { min-height:32px; padding:0 var(--s-2); font-size:var(--fs-caption); }
+.nt-table tr.is-off td { opacity:.55; }
+.nt-scroll { max-height:520px; overflow:auto; }
+.nt-row summary { min-height:0; margin:0; padding:0; }
+.nt-steps { margin:var(--s-1) 0 0; padding-left:var(--s-5); color:var(--text-2); font-size:var(--fs-small); line-height:1.7; overflow-wrap:anywhere; }
