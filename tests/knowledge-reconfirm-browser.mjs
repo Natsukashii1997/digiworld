@@ -8,6 +8,55 @@ import { join } from "node:path";
 import { knowledge193Fixture } from "./knowledge-v16-fixture.mjs";
 
 const shots = process.env.RECONFIRM_SHOTS || "";
+// 确认的结果不明时只能先「刷新连接核对」，不自动重发：
+// 已写入但回包丢失，刷新后显示已确认、只写过一次；版本冲突没有写入，刷新后仍要本人再点一次。
+async function reconfirmUnknown() {
+  for (const lost of [true, false]) {
+    const app = await knowledge193Fixture();
+    try {
+      const source = (await app.workspace()).connections.knowledgeSources[0];
+      const health = async () => (await app.workspace()).connections.knowledgeSourceHealth.find((h) => h.sourceId === source.id)?.status;
+      await rename(app.roots[0], `${app.roots[0]}-old`);
+      await mkdir(app.roots[0], { recursive: true });
+      await writeFile(join(app.roots[0], "合成.md"), "只用于测试目录换代");
+      assert.equal((await app.call("/knowledge/scan", { sourceId: source.id })).status, 409);
+      const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
+      page.setDefaultTimeout(15000);
+      let posts = 0;
+      await page.route("**/api/knowledge/reconfirm", async (route) => {
+        posts++;
+        if (!lost || posts > 1) return route.continue();
+        assert.equal((await route.fetch()).status(), 200);
+        await route.abort("failed");
+      });
+      await page.goto(`${app.url}/#settings`);
+      const line = page.locator('[data-line="knowledge"]');
+      await line.getByText(/需重新确认目录/).first().waitFor();
+      await line.getByRole("button", { name: "管理" }).click();
+      const dialog = page.getByRole("dialog");
+      await dialog.getByRole("button", { name: "接入与授权" }).click();
+      await dialog.getByRole("button", { name: "去重新确认" }).click();
+      const form = dialog.getByRole("region", { name: "重新确认目录" });
+      await form.getByRole("checkbox", { name: "我确认仅只读访问此目录" }).check();
+      if (!lost) await app.repository.updateConnections((connections) => ({ ...connections, projectStallDays: 21 }));
+      await form.getByRole("button", { name: "确认重新连接" }).click();
+      await form.getByText("操作结果待核对，请先刷新连接核对。", { exact: true }).waitFor();
+      assert.equal(await form.getByRole("button", { name: "确认重新连接" }).count(), 0, "结果不明时不能再次提交");
+      assert.equal(await health(), lost ? "confirmed" : "needs_reconfirmation");
+      await form.getByRole("button", { name: "刷新连接核对", exact: true }).click();
+      if (!lost) {
+        await form.getByRole("button", { name: "确认重新连接" }).waitFor();
+        assert.equal(posts, 1, "刷新只核对，不自动重发");
+        await form.getByRole("button", { name: "确认重新连接" }).click();
+      }
+      await form.waitFor({ state: "detached" });
+      assert.equal(posts, lost ? 1 : 2);
+      assert.equal(await health(), "confirmed");
+      await page.close();
+    } finally { await app.close(); }
+  }
+}
+
 const app = await knowledge193Fixture();
 const browser = await chromium.launch(process.env.PLAYWRIGHT_CHROMIUM ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM } : {});
 try {
@@ -79,5 +128,6 @@ try {
     await snap("5-profile-on");
     await page.close();
   }
+  await reconfirmUnknown();
   console.log("PASS 设置自检→知识开放→个人说明→去重新确认→本人确认→开启个人说明 MCP；1440/390 无溢出");
 } finally { await browser.close(); await app.close(); }
