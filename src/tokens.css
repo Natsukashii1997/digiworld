@@ -174,4 +174,39 @@
   --r-1: 6px;
   --r-2: 10px;
   --shadow-float: 0 18px 40px -18px rgba(0, 0, 0, 0.85);
+
+  /* ---------- 划词翻译亮色流光浮窗（2026-12-22 定稿方案 B · v2 精修，见 docs/DECIDED.md） ---------- */
+  --tp-surface: #ffffff;
+  --tp-foot: #fafbfd;
+  --tp-ink: #141c2e;
+  --tp-ink-2: #43506b;
+  --tp-muted: #51607a;
+  --tp-line: #eef2f7;
+  --tp-btn-line: #cbd5e4;
+  --tp-btn-hover: #f4f7fc;
+  --tp-btn-hover-line: #9fb0c9;
+  --tp-close-hover: #eef2f8;
+  --tp-rim-side: #cdd8ec;
+  --tp-rim-orange: #ff9a3c;
+  --tp-rim-violet: #947dff;
+  --tp-rim-cyan: #28c5ec;
+  --tp-rim-mist: #c5d4ec;
+  --tp-soft-pri-bg: #fff4e8;
+  --tp-soft-pri-line: #e5c29f;
+  --tp-soft-pri-ink: #a64200;
+  --tp-soft-pri-hover: #ffead4;
+  --tp-soft-pri-hover-line: #d89858;
+  --tp-pri-line: #d46200;
+  --tp-pri-hover: #ff9838;
+  --tp-ok-bg: #eafbf1;
+  --tp-ok-line: #8cd4ab;
+  --tp-ok-ink: #145a32;
+  --tp-warn-bg: #fff6eb;
+  --tp-warn-line: #f3be86;
+  --tp-warn-ink: #8a3b00;
+  --tp-cyan-focus: #066d84;
+  --tp-egg-shell: #fffbf0;
+  --tp-fs-out: 17px;
+  --tp-r-inner: 12.5px;
+  --tp-r-btn: 7px;
 }
