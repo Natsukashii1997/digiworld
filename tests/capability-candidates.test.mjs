@@ -14,6 +14,11 @@ test("常驻plist固定Node/Label/5178，参数数组正确转义，不含Key或
   assert.equal(p.label, "cn.personal-ai-workbench.server"); assert.ok(!p.plist.includes(fakeKey)); assert.ok(!p.plist.includes("/bin/sh"));
   assert.ok(!p.plist.includes("AssociatedBundleIdentifiers"));
 });
+test("常驻按前台优先级运行，不被系统当后台任务限速（#223）", () => {
+  const p = createLaunchAgentPlan({ verifiedNodePath: "/fixture/node", verifiedProjectRoot: "/fixture/project",
+    verifiedDataDirectory: "/fixture/data", verifiedLogDirectory: "/fixture/logs", verifiedHome: "/fixture/home", uid: 501 });
+  assert.match(p.plist, /<key>ProcessType<\/key><string>Interactive<\/string>/);
+});
 test("常驻使用固定应用内 Node 时保留日历权限身份", () => {
   const home = "/fixture/home";
   const p = createLaunchAgentPlan({ verifiedNodePath: `${home}/Library/Application Support/PersonalAIWorkbench/WorkbenchServer.app/Contents/MacOS/node`,
