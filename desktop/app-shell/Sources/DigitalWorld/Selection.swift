@@ -120,19 +120,24 @@ final class SelectionController {
         let textCursor = Gesture.onText(atDown: downTextCursor, wasInBackground: background, now: AXText.textCursorShown)
         // Chromium 系应用的命中测试先给上一次的旧结果，按下那一刻问到的可能是别处：抬起后按原坐标再问一次（#214）
         if AXText.chromiumLike(pid: pid) { downChain = AXText.chain(at: downPoint, pid: pid) }
-        let outcome = Capture.decide(pid: pid, focused: AXText.target(pid: pid, chain: downChain), chain: downChain,
+        let target = AXText.target(pid: pid, chain: downChain)
+        let outcome = Capture.decide(pid: pid, focused: target, chain: downChain,
                                      down: downSelection, doubleClick: downClicks >= 2, textCursor: textCursor, canEnable: canEnable,
-                                     isField: { AXText.isField($0.element) }, markerChanged: { [downMarker] in Self.markerChanged(from: downMarker, now: $0) },
+                                     isField: { AXText.isField($0.element) }, near: { [downPoint] in AXText.near(downPoint, $0.element) },
+                                     markerChanged: { [downMarker] in Self.markerChanged(from: downMarker, now: $0) },
                                      readRange: { AXText.range($0.element) }, readText: { AXText.selectedText($0.element) },
                                      same: AXToken.same)
+        // 光标在输入框里却说不清：Chromium 系应用忙时命中和选区都报得慢，隔 0.2 秒再看一次，还说不清才走拷贝（#214）
+        if recheck, case .unknown = outcome, AXText.chromiumLike(pid: pid), target.map({ AXText.isField($0.element) }) == true {
+            return lookAgain(ticket: ticket, pid: pid, at: point, retry: retry)
+        }
         let touchedControl = Gesture.touchesControl(chain: downChain, focused: nil, same: AXToken.same)
         if Gesture.offersCopy(outcome, textCursor: textCursor, touchedControl: touchedControl) { return offerCopy(pid: pid, at: point) }
         switch outcome {
         case .nothing, .unknown: return
         case .emptyField:
             // 有的应用选区报得慢，隔 0.2 秒再看一次；还是空的就是没划到词
-            guard recheck else { return }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in self?.capture(ticket: ticket, pid: pid, at: point, retry: retry, recheck: false) }
+            if recheck { lookAgain(ticket: ticket, pid: pid, at: point, retry: retry) }
         case .enableAndRetry:
             // Chromium / Electron 系应用第一次读不到：打开辅助功能树，按原按下坐标重新命中后再读一次；打不开（飞书报不支持）就走拷贝兜底
             guard AXText.enableManualAccessibility(pid: pid) else {
@@ -153,6 +158,10 @@ final class SelectionController {
             pending = .read(snapshot, editable: editable)
             showIcon(at: point, editable: editable)
         }
+    }
+
+    private func lookAgain(ticket: Int, pid: Int32, at point: NSPoint, retry: Bool) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in self?.capture(ticket: ticket, pid: pid, at: point, retry: retry, recheck: false) }
     }
 
     private static func markerChanged(from down: (element: AXToken, marker: CFTypeRef)?, now element: AXToken) -> Bool? {

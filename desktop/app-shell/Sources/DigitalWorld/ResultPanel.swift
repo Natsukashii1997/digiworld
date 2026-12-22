@@ -15,6 +15,10 @@ import WebKit
 private final class ResultWindow: NSPanel {
     override var canBecomeKey: Bool { true }
 }
+/// 小窗不抢前台应用的焦点，所以点它时窗口还不是键盘窗口：第一下点击就要按到按钮，不能只用来激活窗口（#214）。
+private final class ResultWebView: WKWebView {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
 
 final class ResultPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate, NSWindowDelegate {
     private let panel: NSPanel
@@ -41,7 +45,7 @@ final class ResultPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate,
         config.websiteDataStore = .default()
         let controller = WKUserContentController()
         config.userContentController = controller
-        web = WKWebView(frame: NSRect(x: 0, y: 0, width: 356, height: 132), configuration: config)
+        web = ResultWebView(frame: NSRect(x: 0, y: 0, width: 356, height: 132), configuration: config)
         web.setValue(false, forKey: "drawsBackground")
         panel = ResultWindow(contentRect: web.frame, styleMask: [.borderless, .nonactivatingPanel],
                         backing: .buffered, defer: true)
@@ -254,10 +258,26 @@ final class ResultPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate,
 
     private func replace(_ target: Snapshot, with translated: String) {
         let result = ReplaceText.keepingEdges(of: target.text, translated) // 原选区首尾的空白照留
-        if let reason = recheck(target) { return fail(target, reason, translation: result) }
+        // 先收小窗再核对：点按钮时小窗拿着键盘，Claude 这类应用这时报不出焦点，会被当成找不到原来的输入框（#214 实测）
         panel.orderOut(nil)
-        var tx = ReplaceTransaction(epoch: book.epoch)
+        let tx = ReplaceTransaction(epoch: book.epoch)
         guard result != target.text else { return } // 译文和原文一样：不用写
+        writeWhenBack(target, result: result, tx: tx, tries: 10)
+    }
+
+    /// 小窗收起后每 0.1 秒核对一次，键盘回到原输入框、选中的文字也没变才写；最多 10 次，还不行就说明原因。
+    private func writeWhenBack(_ target: Snapshot, result: String, tx: ReplaceTransaction, tries: Int) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+            guard let self else { return }
+            guard let reason = self.recheck(target) ?? self.keyboardReason(target.pid) else { return self.write(target, result: result, tx: tx) }
+            if tries > 1 { return self.writeWhenBack(target, result: result, tx: tx, tries: tries - 1) }
+            var tx = tx
+            self.notify(&tx, target, reason, translation: result)
+        }
+    }
+
+    private func write(_ target: Snapshot, result: String, tx: ReplaceTransaction) {
+        var tx = tx
         switch AXText.writeSelected(target, result: result) {
         case .written, .changedUnconfirmed:
             return

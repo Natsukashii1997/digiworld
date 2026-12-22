@@ -141,13 +141,20 @@ public enum Capture {
     /// - doubleClick: 双击选词时目标应用可能在第二次按下时就选好了（全局监听是异步送达的），按下和抬起时位置相同不算残留；
     ///   但得按在文字上（textCursor），否则是连点按钮时读到了别处的旧选区。
     /// - isField: 是不是能打字的输入框（只看角色和可不可写）。
+    /// - near: 按下处是不是紧挨着这个输入框。输入框四周的留白看着是一体的，辅助功能里却不算在框内（#214，Claude 的框只有一行字高）。
     /// - markerChanged: 网页正文读不到选区位置时，用选区标记比较和按下时变了没有；比不了给 nil。
     public static func decide<T>(pid: Int32, focused: T?, chain: [(token: T, role: String?)], down: (element: T, range: NSRange)?,
                                  doubleClick: Bool = false, textCursor: Bool,
-                                 canEnable: Bool, isField: (T) -> Bool, markerChanged: (T) -> Bool? = { _ in nil }, readRange: (T) -> NSRange?, readText: (T) -> String?,
+                                 canEnable: Bool, isField: (T) -> Bool, near: (T) -> Bool = { _ in false }, markerChanged: (T) -> Bool? = { _ in nil }, readRange: (T) -> NSRange?, readText: (T) -> String?,
                                  same: (T, T) -> Bool) -> Outcome<T> {
         if Gesture.touchesControl(chain: chain, focused: focused, same: same) { return .nothing }
-        guard let focused, Gesture.reaches(chain: chain, focused: focused, same: same) else {
+        // 按在输入框外沿起拖：焦点输入框里现在有选中，且这一拖让选区变了；按下前焦点还不在这里时，看按下处是不是紧挨着它
+        func besideField(_ field: T) -> Bool {
+            guard isField(field), let now = readRange(field), now.length > 0 else { return false }
+            if let down, same(down.element, field) { return down.range != now }
+            return textCursor && near(field)
+        }
+        guard let focused, Gesture.reaches(chain: chain, focused: focused, same: same) || besideField(focused) else {
             return canEnable ? .enableAndRetry : .unknown
         }
         let range = readRange(focused)

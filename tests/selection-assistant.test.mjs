@@ -165,6 +165,14 @@ test('桌面外壳源码：没有第三方依赖，取字先用辅助功能、�
   assert.match(all, /prepareForNewContents\(with: \.currentHostOnly\)/, '借用剪贴板的临时内容只在本机');
   assert.doesNotMatch(all, /\.postToPid\(/, '#214 Chromium 系应用不认只发给进程的 ⌘V');
   assert.match(all, /PasteGate\.abortReason\(target: \{ recheck\(target\) \}[\s\S]*?owned: \{ borrow\.stillOwned\(ticket\) \}\) \?\? keyboardReason\(target\.pid\) \{[\s\S]*?\n        \}\n        KeyPost\.pasteToFrontmost\(\)/, '发 ⌘V 前最后核对原应用在前台、选区没变、剪贴板归自己、键盘没被别的窗口占着');
+  assert.match(all, /if recheck, case \.unknown = outcome, AXText\.chromiumLike\(pid: pid\)[\s\S]{0,160}return lookAgain\(/, '#214 看早了先再看一次，不急着走拷贝');
+  assert.match(all, /near: \{ \[downPoint\] in AXText\.near\(downPoint, \$0\.element\) \}/, '#214 从输入框外沿的留白起拖也认');
+  assert.match(all, /class ResultWebView: WKWebView \{\s*override func acceptsFirstMouse\(for event: NSEvent\?\) -> Bool \{ true \}/, '#214 小窗第一下点击就按到按钮');
+  assert.match(all, /web = ResultWebView\(/, '#214 结果小窗用上它');
+  assert.doesNotMatch(all, /DispatchQueue\.main\.async[^\n]*(trustChanged|relaunch)\(/, '#214 从主队列任务里发起重启会卡死');
+  assert.match(all, /if ranUntrusted, installed, !relaunching \{ relaunch\(\) \}/, '#214 运行中才拿到授权：重启后才读得到别的应用');
+  assert.match(all, /panel\.orderOut\(nil\)\s*let tx = ReplaceTransaction\(epoch: book\.epoch\)[\s\S]{0,120}writeWhenBack\(/, '#214 先收小窗，等键盘回到原输入框再核对和写');
+  assert.match(all, /guard let reason = self\.recheck\(target\) \?\? self\.keyboardReason\(target\.pid\) else \{ return self\.write\(target, result: result, tx: tx\) \}/, '#214 核对通过才写');
   assert.match(all, /if tries > 1, self\.held\.ticket == ticket, self\.keyboardReason\(target\.pid\) != nil \{/, '#214 键盘还没回到原窗口：等一会儿再试，次数有上限');
   assert.match(all, /if AXText\.chromiumLike\(pid: pid\) \{ downChain = AXText\.chain\(at: downPoint, pid: pid\) \}/, '#214 Chromium 系应用抬起后按原坐标重新命中');
   assert.match(all, /!chromiumLike\(pid: target\.pid\) else \{ return \.notWritten \}/, '#214 Chromium 系应用直接写回是假成功，改走剪贴板');

@@ -468,14 +468,29 @@ import Testing
 @Suite struct CaptureTests {
     typealias Link = (token: String, role: String?)
     final class Reads { var text = 0 }
-    func decide(focused: String?, chain: [Link], down: (element: String, range: NSRange)? = nil, doubleClick: Bool = false, textCursor: Bool = true, field: Bool = false, marker: Bool? = nil, canEnable: Bool,
+    func decide(focused: String?, chain: [Link], down: (element: String, range: NSRange)? = nil, doubleClick: Bool = false, textCursor: Bool = true, field: Bool = false, near: Bool = false, marker: Bool? = nil, canEnable: Bool,
                 range: NSRange? = NSRange(location: 0, length: 5), text: String? = "Hello", reads: Reads = Reads()) -> Capture.Outcome<String> {
         Capture.decide(pid: 10, focused: focused, chain: chain, down: down, doubleClick: doubleClick, textCursor: textCursor, canEnable: canEnable,
-                       isField: { _ in field }, markerChanged: { _ in marker }, readRange: { _ in range }, readText: { _ in reads.text += 1; return text }, same: ==)
+                       isField: { _ in field }, near: { _ in near }, markerChanged: { _ in marker }, readRange: { _ in range }, readText: { _ in reads.text += 1; return text }, same: ==)
     }
     func isRetry(_ o: Capture.Outcome<String>) -> Bool { if case .enableAndRetry = o { return true } else { return false } }
     func isNothing(_ o: Capture.Outcome<String>) -> Bool { if case .nothing = o { return true } else { return false } }
     func isUnknown(_ o: Capture.Outcome<String>) -> Bool { if case .unknown = o { return true } else { return false } }
+
+    @Test func dragStartingBesideTheFieldCounts() {
+        // #214：Claude 输入框的辅助功能框只有一行字高，从四周留白起拖时按下处的链里没有输入框
+        let margin: [Link] = [("padding", "AXGroup"), ("page", "AXWebArea")]
+        func isFound(_ o: Capture.Outcome<String>) -> Bool { if case .found = o { return true } else { return false } }
+        let caret = NSRange(location: 5, length: 0), same = NSRange(location: 0, length: 5)
+        #expect(isFound(decide(focused: "field", chain: margin, down: ("field", caret), field: true, canEnable: false)), "这一拖让输入框里有了选中")
+        #expect(isFound(decide(focused: "field", chain: margin, down: ("page", caret), field: true, near: true, canEnable: false)), "按下前焦点在别处，按下处紧挨着输入框")
+        #expect(isUnknown(decide(focused: "field", chain: margin, down: ("page", caret), field: true, canEnable: false)), "离得远：不认")
+        #expect(isUnknown(decide(focused: "field", chain: margin, down: ("page", caret), textCursor: false, field: true, near: true, canEnable: false)), "按的不是文字：不认")
+        #expect(isUnknown(decide(focused: "field", chain: margin, down: ("field", same), field: true, near: true, canEnable: false)), "选区没变：是输入框里留着的旧选中")
+        #expect(isUnknown(decide(focused: "field", chain: [("message", "AXStaticText"), ("page", "AXWebArea")], down: ("field", NSRange(location: 2, length: 0)), field: true, near: true, canEnable: false, range: caret)), "选的是聊天记录，输入框里只有光标：不认")
+        #expect(isUnknown(decide(focused: "page", chain: [("text", "AXStaticText")], down: ("page", caret), near: true, canEnable: false)), "焦点不是输入框：不认")
+        #expect(isNothing(decide(focused: "field", chain: [("bar", "AXScrollBar"), ("page", "AXWebArea")], down: ("field", caret), field: true, near: true, canEnable: false)), "拖的是输入框旁边的滚动条")
+    }
 
     @Test func coldStartChromeRetriesWithFreshChain() {
         // 第 2 轮：Chrome 还没建辅助功能树，按下时的命中链只有窗口；打开后按原坐标重新命中才找得到焦点
