@@ -32,8 +32,10 @@ public enum LanguageDirection {
         let han = scalars.filter(isHan).count
         let words = latinWords(text)
         if han > 0, !words.isEmpty {
-            // 中英夹杂：英文词比汉字多、又多到像句子（「用 Claude Code」不算）才当外文；否则只拿汉字部分去认（中文、繁体还是日文）
-            if words.count > max(han, 4) { return latin(text, words: words, isEnglish: isEnglish) }
+            // 中英夹杂：英文词比汉字多、又多到像句子（「用 Claude Code」不算）才当外文；短句带英文虚词的也算（「Please call 张三 now」）。
+            // 否则只拿汉字部分去认（中文、繁体还是日文）
+            let sentence = words.contains { functionWords.contains($0.lowercased()) }
+            if words.count > max(han, 4) || (sentence && words.count >= han) { return latin(text, words: words, isEnglish: isEnglish) }
             return decide(String(String.UnicodeScalarView(scalars.filter(isHan))))
         }
         if han == 0, !words.isEmpty, scalars.allSatisfy({ !$0.properties.isAlphabetic || isLatin($0) }) {
@@ -65,6 +67,13 @@ public enum LanguageDirection {
         return guesses.filter { translatable.contains($0.key.rawValue) && $0.value >= plausible }.max { $0.value < $1.value } ?? top
     }
 
+    /// 英文句子里才有的虚词；中文里夹的英文多是名词，不带这些（不收 a、i：「选 A」）。
+    private static let functionWords: Set<String> = [
+        "the", "is", "are", "was", "were", "am", "be", "do", "does", "did", "to", "of", "at", "in", "on", "for", "from", "with",
+        "and", "or", "but", "you", "he", "she", "we", "they", "it", "my", "your", "this", "that", "what", "how", "why", "when", "where", "who",
+        "please", "can", "will", "not", "now",
+    ]
+
     private static func isLatin(_ s: Unicode.Scalar) -> Bool { s.properties.isAlphabetic && s.value < 0x250 || (0x1E00...0x1EFF).contains(s.value) }
 
     /// 去掉网址、邮箱、文件路径（它们不说明是哪种语言），全角字母数字按半角认。
@@ -93,6 +102,19 @@ public enum LanguageDirection {
             if (unsure && ascii) || ((unsure || ascii) && words.allSatisfy(isEnglish)) { return ("en", "zh-Hans") }
         }
         return (top.key.rawValue, "zh-Hans")
+    }
+}
+
+/// Apple 翻译把每处换行都写成一个空行：译文段数和原文行数对得上时，照原文的换行还原；对不上就不动。
+public enum LineBreaks {
+    public static func restore(source: String, result: String) -> String {
+        func lines(_ s: String) -> [String] { s.components(separatedBy: .newlines) }
+        func blank(_ s: String) -> Bool { s.allSatisfy(\.isWhitespace) }
+        // \r\n 先并成一个换行，免得多算一行
+        let origin = lines(source.replacingOccurrences(of: "\r\n", with: "\n"))
+        var parts = lines(result).filter { !blank($0) }[...]
+        guard parts.count > 1, origin.filter({ !blank($0) }).count == parts.count else { return result }
+        return origin.map { blank($0) ? "" : parts.removeFirst() }.joined(separator: "\n")
     }
 }
 

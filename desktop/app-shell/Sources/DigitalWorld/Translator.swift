@@ -68,7 +68,7 @@ enum Translator {
             do {
                 let session = TranslationSession(installedSource: installedSource, target: installedTarget)
                 let response = try await session.translate(text)
-                return .done(text: response.targetText, from: name(source), to: name(target))
+                return .done(text: LineBreaks.restore(source: text, result: response.targetText), from: name(source), to: name(target))
             } catch where TranslationError.notInstalled ~= error {
                 continue
             } catch where TranslationError.unsupportedSourceLanguage ~= error || TranslationError.unsupportedTargetLanguage ~= error

@@ -25,3 +25,7 @@ test('翻译服务刚被拉起时语言包会短暂报「没装」：再试几�
   assert.match(code, /catch where TranslationError\.notInstalled ~= error \{\s*continue/);
   assert.match(code, /\}\s*return \.failed\(packHint\(source, target\)\)/);
 });
+
+test('多行译文按原文的换行还原，显示、复制和替换用同一份', async () => {
+  assert.match(await swift('Translator.swift'), /return \.done\(text: LineBreaks\.restore\(source: text, result: response\.targetText\)/);
+});

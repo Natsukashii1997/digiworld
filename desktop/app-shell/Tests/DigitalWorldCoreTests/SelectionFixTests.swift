@@ -31,16 +31,27 @@ import Testing
     @Test func mixedTextFollowsTheMainLanguage() {
         for text in ["明天 meeting 改到 3pm", "这个feature的deadline是下周五", "Kevin 说 budget 不够", "tommy哥开心", "修 bug", "改 PPT", "用 AI", "给 Tom 发 email", "我用 Claude Code 写 PR",
                      "iPhone 17 Pro Max 多少钱", "帮我看下 https://github.com/foo/bar", "发到 someone@example.com",
-                     "用 Claude Code", "跑 npm test", "看 GitHub PR", "MacBook Pro M4 Max 降价了", "Kevin 和 Tommy 都 OK",
+                     "用 Claude Code", "跑 npm test", "看 GitHub PR", "MacBook Pro M4 Max 降价了", "Kevin 和 Tommy 都 OK", "选 A", "plan A 可以",
                      "看 github.com/foo/bar", "打开 www.example.com/docs/a", "在 /Users/me/work/app 目录"] {
             #expect(LanguageDirection.decide(text) == ("zh-Hans", "en"), "\(text)")
         }
-        for text in ["OK，我知道了，see you tomorrow at the office", "Please review the 设计稿 before Friday", "好的 thanks a lot for your help"] {
+        for text in ["OK，我知道了，see you tomorrow at the office", "Please review the 设计稿 before Friday", "好的 thanks a lot for your help",
+                     "What does 你好 mean", "How to say 谢谢", "See you at 国贸", "Please call 张三 now", "I live in 北京 now", "The 设计稿 is ready"] {
             #expect(LanguageDirection.decide(text) == ("en", "zh-Hans"), "\(text)")
         }
         #expect(LanguageDirection.decide("https://a.com/b?c=1").source == "en", "只有网址：不猜语种")
         #expect(LanguageDirection.wordsToLookUp("ａｌｌｅｖｉａｔｅ") == ["alleviate"], "全角也查词典")
         #expect(LanguageDirection.decide("関西国際空港駅発着時刻表 KIX").source == "ja", "夹字母的全汉字日文仍认日文")
+    }
+}
+
+@Suite struct LineBreaksTests {
+    @Test func resultKeepsTheSourceLineBreaks() {
+        #expect(LineBreaks.restore(source: "One.\nTwo.\nThree", result: "一。\n\n二。\n\n三") == "一。\n二。\n三", "单个换行不变成空行")
+        #expect(LineBreaks.restore(source: "One.\r\nTwo.", result: "一。\n\n二。") == "一。\n二。")
+        #expect(LineBreaks.restore(source: "One.\n\nTwo.\nThree", result: "一。\n\n二。\n\n三") == "一。\n\n二。\n三", "原来的空行照留")
+        #expect(LineBreaks.restore(source: "One.\nTwo.\nThree", result: "一。二。\n\n三") == "一。二。\n\n三", "行数对不上就不动")
+        #expect(LineBreaks.restore(source: "One line", result: "一行") == "一行")
     }
 }
 
