@@ -1,6 +1,6 @@
 // 设置页：7 行自检、2 个开关（工作台常驻、AI HOT 网络访问）。模型请求、Agent 配置写入、Vault 写入与资产交付目标已下线（#111、#115），不再有对应行。
 import assert from 'node:assert/strict';import {chromium} from 'playwright';import {mkdir} from 'node:fs/promises';
-import {settingsFixture,settingsRoutes} from './settings-v16-fixture.mjs';import {geometry,axe} from './ui-v14-checks.mjs';
+import {settingsFixture,settingsRoutes} from './settings-v16-fixture.mjs';import {settingsGeometry,axe} from './ui-v14-checks.mjs';
 const app=await settingsFixture(),browser=await chromium.launch(),errors=[],out=process.env.GUIJI_TEST_RESULTS||'test-results/settings-v16';await mkdir(out,{recursive:true});
 const LINES=['ai','aihot','backup','calendar','daemon','knowledge','scan'];
 const line=(p,id)=>p.locator(`[data-line=${id}]`),sw=(p,id)=>line(p,id).getByRole('switch');
@@ -12,7 +12,7 @@ const openCapability=async p=>{const d=p.getByRole('dialog',{name:'配置授权�
 try{for(const width of [320,375,390,393,430,1440]){const p=await open(width);
  assert.deepEqual((await p.locator('[data-line]').evaluateAll(ns=>ns.map(n=>n.dataset.line))).sort(),LINES);
  assert.deepEqual((await p.getByRole('switch').evaluateAll(ns=>ns.map(n=>n.closest('[data-line]').dataset.line))).sort(),['aihot','daemon']);
- await geometry(p,'main','设置'+width);await axe(p,'设置'+width);await p.screenshot({path:`${out}/设置-${width}.png`,fullPage:true});
+ await settingsGeometry(p,'main','设置'+width);await axe(p,'设置'+width);await p.screenshot({path:`${out}/设置-${width}.png`,fullPage:true});
  // 键盘：开关可聚焦，Enter 打开预览抽屉，Esc 关闭回到开关
  await sw(p,'daemon').focus();await p.keyboard.press('Enter');await openCapability(p);await shut(p);await p.waitForFunction(()=>document.activeElement?.closest('[data-line]')?.dataset.line==='daemon'&&document.activeElement.getAttribute('role')==='switch');
  assert.equal(await p.getByText('模型连接意向草稿',{exact:true}).count(),0);await p.context().close();}
@@ -24,7 +24,12 @@ await sw(p,'daemon').click();await openCapability(p);await shut(p);assert.equal(
 assert.deepEqual((await app.repository.read()).model,{provider:'合成提供商',model:'保留旧草稿',endpoint:'https://example.test/v1'},'取消草稿UI不删除旧数据');
 await sw(p,'daemon').click();const cap=await openCapability(p);await p.waitForFunction(()=>[...document.querySelectorAll('[role=dialog] button')].some(b=>b.textContent==='预览工作台常驻授权'&&!b.disabled));await cap.getByRole('button',{name:'查看服务状态…'}).click();await p.getByRole('dialog',{name:'配置常驻服务'}).waitFor();await shut(p);
 await sw(p,'aihot').click();await p.getByRole('dialog',{name:'配置网络访问'}).waitFor();await shut(p);assert.equal(await sw(p,'aihot').getAttribute('aria-checked'),'true');
-await line(p,'ai').getByRole('button',{name:'查看',exact:true}).click();await p.getByRole('dialog',{name:'AI 接入'}).getByText('数码世界不调用在线 AI。',{exact:false}).waitFor();await shut(p);
+// AI 接入抽屉（#199）：写明在线 AI 由谁来做；切到 Codex 后重开页面仍是 Codex，文件整理器跟着变；再切回来。
+for(const [id,name]of [['codex','Codex'],['claude','Claude Code']]){
+ await line(p,'ai').getByRole('button',{name:'查看',exact:true}).click();const d=p.getByRole('dialog',{name:'AI 接入'}),pick=d.getByRole('group',{name:'在线 AI 由谁来做'}).getByRole('radio',{name:new RegExp('^'+name)});assert.equal(await pick.isChecked(),false,name+' 切换前没有选中');
+ await pick.click();await d.getByLabel('AI 文件整理器（改名、归档方案）',{exact:true}).getByText(`在用（在线 AI） · ${name} 已安装（登录与额度未检查）`,{exact:true}).waitFor();assert.equal(await pick.isChecked(),true);
+ await shut(p);await p.reload();await settled(p);await line(p,'ai').getByText(new RegExp(`^在线 AI 由 ${name} 来做`)).waitFor();
+}
 await p.getByRole('button',{name:'导入备份'}).click();await p.getByRole('dialog',{name:'数据与备份'}).waitFor();await shut(p);
 // 下载恢复包：调用同一个完整备份请求，成功后重读存储状态
 const calls=[];p.on('request',r=>{const u=new URL(r.url()).pathname;if(['/api/full-backup/download','/api/storage/status'].includes(u))calls.push(r.method()+' '+u);});

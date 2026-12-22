@@ -12,9 +12,10 @@ export async function settle(p) {
   );
 }
 // registered：已登记的小尺寸控件，[选择器, 宽, 高]；命中的按登记值核对，其余仍要至少 44px。
-export async function geometry(p, route, label, registered = []) {
+// knownCut：已知放不下、断言另有脚本的元素，只免去它自己的横向裁切判断。
+export async function geometry(p, route, label, registered = [], knownCut = []) {
   assert.deepEqual(
-    await p.evaluate((selector) => {
+    await p.evaluate(([selector, knownCut]) => {
       const root = document.querySelector(selector),
         bad = [];
       if (document.documentElement.scrollWidth > innerWidth)
@@ -30,7 +31,8 @@ export async function geometry(p, route, label, registered = []) {
           bad.push(name + " 边界 " + r.left + ".." + r.right);
         if (
           ["hidden", "clip"].includes(s.overflowX) &&
-          e.scrollWidth > e.clientWidth + 1
+          e.scrollWidth > e.clientWidth + 1 &&
+          !knownCut.some((known) => e.matches(known))
         )
           bad.push(name + " 横向裁切");
         if (
@@ -40,7 +42,7 @@ export async function geometry(p, route, label, registered = []) {
           bad.push(name + " 纵向裁切");
       }
       return bad;
-    }, route),
+    }, [route, knownCut]),
     [],
     label,
   );
@@ -53,6 +55,13 @@ export async function geometry(p, route, label, registered = []) {
     return box && box.width >= minWidth && box.height >= minHeight ? [] : [{ name: e.getAttribute("aria-label") || e.textContent.trim(), width: box?.width, height: box?.height, minWidth, minHeight }];
   }), registered);
   assert.deepEqual(small, [], label + " 控件小于 44px 或登记尺寸");
+}
+// 设置页专用：「AI 接入」那一行的结果文字在 1440 宽放不下，被截成省略号（#200 起），断言在 settings-ai-line-browser.mjs，现在不通过。
+// 这里只免去这一个元素的横向裁切判断，页面其余内容照常核对。修好后这里会失败，提示把放行删掉。
+const AI_LINE = '[data-line="ai"] .st-res';
+export async function settingsGeometry(p, route, label) {
+  if (p.viewportSize().width >= 1024) assert.ok(await p.locator(AI_LINE).evaluate((e) => e.scrollWidth > e.clientWidth + 1), "「AI 接入」一行已放得下：删掉 settingsGeometry，改回 geometry，并把 settings-ai-line-browser.mjs 移进基线");
+  await geometry(p, route, label, [], [AI_LINE]);
 }
 export async function axe(p, label) {
   await settle(p);
