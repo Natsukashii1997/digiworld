@@ -165,6 +165,7 @@ test('桌面外壳源码：没有第三方依赖，取字先用辅助功能、�
   assert.match(all, /prepareForNewContents\(with: \.currentHostOnly\)/, '借用剪贴板的临时内容只在本机');
   assert.doesNotMatch(all, /\.postToPid\(/, '#214 Chromium 系应用不认只发给进程的 ⌘V');
   assert.match(all, /PasteGate\.abortReason\(target: \{ recheck\(target\) \}[\s\S]*?owned: \{ borrow\.stillOwned\(ticket\) \}\) \?\? keyboardReason\(target\.pid\) \{[\s\S]*?\n        \}\n        KeyPost\.pasteToFrontmost\(\)/, '发 ⌘V 前最后核对原应用在前台、选区没变、剪贴板归自己、键盘没被别的窗口占着');
+  assert.match(all, /if tries > 1, self\.held\.ticket == ticket, self\.keyboardReason\(target\.pid\) != nil \{/, '#214 键盘还没回到原窗口：等一会儿再试，次数有上限');
   assert.match(all, /if AXText\.chromiumLike\(pid: pid\) \{ downChain = AXText\.chain\(at: downPoint, pid: pid\) \}/, '#214 Chromium 系应用抬起后按原坐标重新命中');
   assert.match(all, /!chromiumLike\(pid: target\.pid\) else \{ return \.notWritten \}/, '#214 Chromium 系应用直接写回是假成功，改走剪贴板');
   assert.match(all, /guard NSWorkspace\.shared\.frontmostApplication\?\.processIdentifier == pid else \{ borrow\.cancelCopy\(ticket\); return \}\n\s*KeyPost\.copyToFrontmost\(\)/, '#193 发 ⌘C 前最后核对原应用仍在前台');

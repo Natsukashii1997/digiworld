@@ -306,8 +306,18 @@ final class ResultPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate,
             return notify(&tx, target, "没能把译文放进剪贴板，原来的剪贴板内容也没能放回；原内容还暂存在数码世界里，可以在菜单栏数码世界图标里重试还原。", translation: result)
         }
         held.hold(ticket) // 等焦点回到原应用的这一会儿退出，也能把剪贴板放回去
-        // 小窗刚收起，等 0.1 秒让键盘焦点回到原应用的窗口，再核对、再粘贴
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in self?.pasteNow(target, ticket: ticket, result: result, tx: tx) }
+        pasteSoon(target, ticket: ticket, result: result, tx: tx, tries: 10)
+    }
+
+    /// 小窗刚收起，等 0.1 秒让键盘焦点回到原应用的窗口再粘贴；机器忙时回得慢，最多等 10 次。
+    private func pasteSoon(_ target: Snapshot, ticket: ClipboardBorrow.Ticket, result: String, tx: ReplaceTransaction, tries: Int) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+            guard let self else { return }
+            if tries > 1, self.held.ticket == ticket, self.keyboardReason(target.pid) != nil {
+                return self.pasteSoon(target, ticket: ticket, result: result, tx: tx, tries: tries - 1)
+            }
+            self.pasteNow(target, ticket: ticket, result: result, tx: tx)
+        }
     }
 
     /// 剪贴板已借好：最后核对一遍，对得上才发 ⌘V。
