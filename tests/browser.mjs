@@ -392,6 +392,7 @@ try {
     notes: elsewhere.notes.map((n) => n.text === "主标签新增：必须保留" ? { ...n, text: "别处已更新：必须保留" } : n),
   }, { expectedRevision: elsewhere.revision });
   await second.getByRole("button", { name: "保存修改", exact: true }).click();
+  await second.getByRole("alert").filter({ hasText: "这项内容已在别处修改，当前输入已保留，请核对后再保存。" }).waitFor();
   await second.getByRole("alert").filter({ hasText: "保存结果待核对，输入仍保留" }).waitFor();
   await second.getByRole("button", { name: "返回失败输入", exact: true }).click();
   assert.equal(await visible175(second), "旧内容未保存：不能覆盖");
@@ -399,10 +400,19 @@ try {
   assert.ok(afterConflict.includes("别处已更新：必须保留"));
   assert.ok(!afterConflict.some((text) => text.includes("不能覆盖")));
   await second.close();
+  // 编辑权用浏览器锁交接，等关掉的窗口放开后第一个窗口再进来：没保存成的输入和冲突说明都要接得回来。
+  await page.waitForFunction(async () => !(await navigator.locks.query()).held.some((lock) => lock.name.endsWith(":notes")));
   await go("notes");
-  await page.reload();
-  await page.locator(".sn[data-note-id]").filter({ hasText: "别处已更新：必须保留" }).waitFor();
-  ok("第二个窗口不能同时编辑；同一条被别处改过时拒绝覆盖，输入与对方内容都保留");
+  await page.getByRole("alert").filter({ hasText: "这条记录已被其他页面修改或删除，当前输入已保留" }).waitFor();
+  assert.equal(await visible175(page), "旧内容未保存：不能覆盖");
+  // 没有这份草稿的浏览器看到的是别处保存的内容。
+  const clean = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const wall = await clean.newPage();
+  await wall.goto(app.url + "/#notes");
+  await wall.locator(".sn[data-note-id]").filter({ hasText: "别处已更新：必须保留" }).waitFor();
+  assert.equal(await wall.locator(".sn[data-note-id]").filter({ hasText: "不能覆盖" }).count(), 0);
+  await clean.close();
+  ok("第二个窗口不能同时编辑；同一条被别处改过时拒绝覆盖，对方内容保留，未保存的输入换窗口也能找回");
   await go("references");
   await openReferenceTools(page);
   await page.getByRole("button", { name: "保存参考", exact: true }).click();

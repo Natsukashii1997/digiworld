@@ -123,7 +123,7 @@ node tests/ui-v14-batch3-browser.mjs         # 设置：网络访问与日历授
 grep '^tests/' tests/browser-baseline.txt | xargs -n 1 -P 3 sh -c 'node "$0" >/dev/null 2>&1 && echo "PASS $0" || echo "FAIL $0"'
 ```
 
-不在基线里的 `tests/*-browser.mjs` 仍按已改掉的界面写，跑不通不代表产品坏了；修好一个就加进基线。CI 不跑浏览器脚本。
+不在基线里的 `tests/*-browser.mjs` 仍按已改掉的界面写，跑不通不代表产品坏了；修好一个就加进基线。例外是 `tests/collection-import-recovery-browser.mjs`：单独跑能过，和别的脚本并行时会失败，所以没有列入。CI 不跑浏览器脚本。
 
 浏览器测试需 Playwright，可用 `PLAYWRIGHT_MODULE` 指向已安装模块。本机已具备运行时。测试使用隔离端口、临时主库；来源与目录边界使用合成文件树，页面入口发现使用模拟数据。最新证据见 [QA-v0.16.md](QA-v0.16.md)，前序见 [QA-v0.15.md](QA-v0.15.md)。完整范围与当前缺口见 [GOAL-COVERAGE.md](GOAL-COVERAGE.md)。
 
