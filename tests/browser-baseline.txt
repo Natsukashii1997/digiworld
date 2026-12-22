@@ -35,6 +35,7 @@ tests/notes-lifecycle-browser.mjs
 tests/notes-list-caret-browser.mjs
 tests/notes-native-dom-browser.mjs
 tests/notes-numbering-browser.mjs
+tests/notes-save-failure-browser.mjs
 tests/notes-types-browser.mjs
 tests/partner-browser.mjs
 tests/project-catalog-browser.mjs
