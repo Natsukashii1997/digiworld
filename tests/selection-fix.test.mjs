@@ -3,9 +3,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { build } from 'esbuild';
 
 const root = join(import.meta.dirname, '..');
 const swift = name => fs.readFile(join(root, 'desktop/app-shell/Sources/DigitalWorld', name), 'utf8');
+const loadPopup = async () => {
+  const outfile = join(root, 'test-results/selection-fix/TranslatePopup.mjs');
+  await build({ absWorkingDir: root, entryPoints: ['src/TranslatePopup.jsx'], outfile, bundle: true, platform: 'node', format: 'esm',
+    packages: 'external', loader: { '.css': 'empty' }, logLevel: 'silent' });
+  return import(pathToFileURL(outfile));
+};
 
 test('拷贝取字：到点之前读不到文字继续等，到点才判定不是文字；日志只记剪贴板类型', async () => {
   const panel = await swift('ResultPanel.swift');
@@ -35,6 +43,18 @@ test('无边框小窗能接收键盘（Esc 关闭），弹出时不抢焦点', a
   assert.match(panel, /class ResultWindow: NSPanel \{\s*override var canBecomeKey: Bool \{ true \}/);
   assert.match(panel, /panel = ResultWindow\(/);
   assert.doesNotMatch(panel, /panel\.makeKey/, '弹出小窗不拿键盘焦点');
+});
+
+test('Esc 关闭带上当前请求的编号：外壳只认当前请求', async () => {
+  const { escapeToClose } = await loadPopup();
+  const sent = [], latest = { current: null };
+  const onKey = escapeToClose(latest, message => sent.push(message));
+  latest.current = { id: 7 };
+  onKey({ key: 'Escape' });
+  latest.current = { id: 8 };
+  onKey({ key: 'Enter' });
+  onKey({ key: 'Escape' });
+  assert.deepEqual(sent, [{ action: 'close', id: 7 }, { action: 'close', id: 8 }]);
 });
 
 test('多行译文照样分行', async () => {

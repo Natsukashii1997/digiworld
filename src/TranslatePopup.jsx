@@ -64,10 +64,11 @@ export default function TranslatePopup() {
   const [data, setData] = useState(null);
   const [copied, setCopied] = useState(false);
   const box = useRef(null);
+  const latest = useRef(null);
   useEffect(() => {
     document.documentElement.classList.add("tp-root");
-    const onData = event => { setCopied(false); setData(event.detail); };
-    const onKey = event => { if (event.key === "Escape") post({ action: "close" }); };
+    const onData = event => { latest.current = event.detail; setCopied(false); setData(event.detail); };
+    const onKey = escapeToClose(latest, post);
     window.addEventListener("dw-translate", onData);
     window.addEventListener("keydown", onKey);
     post(readyMessage(window.location.search));
@@ -93,6 +94,11 @@ export function readyMessage(search) {
 // 发回外壳的按钮消息：带上请求编号，旧请求的按钮不会作用到新的选区上。
 export function actionMessage(action, data) {
   return { action, id: data?.id };
+}
+
+// Esc 关闭同样要带当前请求的编号，否则外壳当成旧页面的消息不理。监听只挂一次，所以每次按键时才取最新的请求。
+export function escapeToClose(latest, send) {
+  return event => { if (event.key === "Escape") send(actionMessage("close", latest.current)); };
 }
 
 export function PopupView({ data, copied = false, onAction }) {
