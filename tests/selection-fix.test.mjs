@@ -1,4 +1,4 @@
-// 2026-12-22 划词翻译真机反馈的回归：原生外壳接线与小窗样式（判定逻辑的单测在 SelectionFixTests.swift）。
+// 2026-12-22 划词翻译真机反馈的回归：原生外壳接线（判定逻辑的单测在 SelectionFixTests.swift）。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -12,8 +12,9 @@ test('拷贝取字：到点之前读不到文字继续等，到点才判定不�
   assert.match(panel, /borrow\.claimCopy\(ticket, giveUp: expired\)/);
   assert.match(panel, /NSLog\("数码世界划词：拷贝后没有文字，剪贴板类型 %@", types\.joined/);
   assert.match(await swift('AXText.swift'), /func plainText\(\) -> String\? \{\s*if let text = board\.string\(forType: \.string\)/, '某个类型读不出不连累纯文字');
+  assert.match(panel, /if let ticket = copying \{\s*copying = nil\s*_ = borrow\.claimCopy\(ticket\)\s*if borrow\.end\(ticket\)/, '等文字时退出，先把剪贴板放回去');
 });
 
 test('翻译方向：短词接系统英语拼写词典', async () => {
-  assert.match(await swift('Translator.swift'), /LanguageDirection\.decide\(text, isEnglish: isEnglishWord\)/);
+  assert.match(await swift('Translator.swift'), /Set\(words\.filter\(isEnglishWord\)\)[\s\S]*LanguageDirection\.decide\(text, isEnglish: known\.contains\)/);
 });

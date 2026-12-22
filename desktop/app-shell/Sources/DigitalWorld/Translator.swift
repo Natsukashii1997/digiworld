@@ -55,7 +55,9 @@ enum Translator {
     }
 
     static func translate(_ text: String) async -> TranslateOutcome {
-        let direction = await MainActor.run { LanguageDirection.decide(text, isEnglish: isEnglishWord) }
+        let words = LanguageDirection.wordsToLookUp(text)
+        let known = words.isEmpty ? [] : await MainActor.run { Set(words.filter(isEnglishWord)) }
+        let direction = LanguageDirection.decide(text, isEnglish: known.contains)
         let source = Locale.Language(identifier: direction.source), target = Locale.Language(identifier: direction.target)
         guard #available(macOS 26.0, *) else { return .failed("划词翻译要 macOS 26 或更新的系统。") }
         let (installedSource, installedTarget) = await resolve(source, target) ?? (source, target)

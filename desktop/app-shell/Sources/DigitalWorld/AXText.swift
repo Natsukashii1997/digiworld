@@ -208,10 +208,10 @@ final class SystemClipboard: Clipboard {
         }
         return out
     }
-    /// 系统会把 UTF-16、富文本里附带的纯文字一并换算；没有纯文字再从富文本里取。
+    /// 没有纯文字再从 RTF 里取，去掉图片占位符；不读 HTML（导入慢，纯图片也会读出占位符）。
     func plainText() -> String? {
         if let text = board.string(forType: .string), !text.isEmpty { return text }
-        return (board.readObjects(forClasses: [NSAttributedString.self]) as? [NSAttributedString])?.first?.string
+        return board.data(forType: .rtf).flatMap { NSAttributedString(rtf: $0, documentAttributes: nil) }?.string.replacingOccurrences(of: "\u{FFFC}", with: "")
     }
     func writeLocalOnly(_ text: String) -> (count: Int, ok: Bool) {
         let count = board.prepareForNewContents(with: .currentHostOnly)

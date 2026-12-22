@@ -126,6 +126,9 @@ final class ResultPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate,
         }
     }
 
+    /// 正在等原应用拷贝的那一次：这时退出也要把剪贴板放回去。
+    private var copying: ClipboardBorrow.Ticket?
+
     /// 拷贝取字（#193）：备份剪贴板 → 给原应用发 ⌘C → 等剪贴板变了认领这次拷贝、读出文字 → 按所有权还原 → 翻译。
     /// 最多等 0.8 秒；没等到就说明没取到，剪贴板一点没动。这类应用不给「替换」（没法核对原输入框）。
     func translateByCopy(pid: Int32, near point: NSPoint) {
@@ -142,6 +145,7 @@ final class ResultPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate,
         // 发 ⌘C 前最后核对一次原应用还在前台：这一路送到前台应用
         guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { borrow.cancelCopy(ticket); return }
         KeyPost.copyToFrontmost()
+        copying = ticket
         waitCopy(ticket, near: point, deadline: ProcessInfo.processInfo.systemUptime + 0.8)
     }
 
@@ -153,11 +157,13 @@ final class ResultPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate,
         case .waiting:
             guard !expired else {
                 borrow.cancelCopy(ticket)
+                copying = nil
                 return showMessage("没取到选中的文字：这个应用没响应「拷贝」，或者其实没选中文字。", near: point)
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) { [weak self] in self?.waitCopy(ticket, near: point, deadline: deadline) }
         case let .copied(text):
             var notice: String?
+            copying = nil
             if borrow.end(ticket) == .restoreFailed {
                 held.hold(ticket, restoreFailed: true)
                 notice = "取字时借用的剪贴板没能还原；原内容还暂存在数码世界里，可以在菜单栏数码世界图标里重试还原。"
@@ -328,7 +334,12 @@ final class ResultPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate,
 
     /// 退出前了结未完成的借用：还原失败就再问（重试 / 放弃 / 取消退出），不让原内容随退出悄悄丢掉。返回 false 表示取消退出。
     func settleBeforeQuit() -> Bool {
-        held.settleBeforeQuit { failed in
+        if let ticket = copying {
+            copying = nil
+            _ = borrow.claimCopy(ticket)
+            if borrow.end(ticket) == .restoreFailed { held.hold(ticket, restoreFailed: true) }
+        }
+        return held.settleBeforeQuit { failed in
             let alert = NSAlert()
             alert.messageText = failed ? "原来的剪贴板内容没能还原" : "替换还没确认完成"
             alert.informativeText = failed

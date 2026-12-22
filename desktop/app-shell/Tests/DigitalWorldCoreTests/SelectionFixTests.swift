@@ -22,15 +22,21 @@ import Testing
         #expect(LanguageDirection.decide("Vi ses i morgon på kontoret").source == "sv", "真的瑞典语句子不冒充英语")
         #expect(LanguageDirection.decide("Привет").source == "ru", "没把握时只在 Apple 翻译支持的语言里挑，不猜成保加利亚语")
         #expect(LanguageDirection.decide("café", isEnglish: { $0 == "café" }).source == "en", "带重音但英语词典里有")
+        for (text, code) in [("God påske til alle sammen", ["nb", "da"]), ("Dobré ráno", ["cs"]), ("Smørrebrød", ["da"])] {
+            #expect(code.contains(LanguageDirection.decide(text).source), "\(text)：不支持的语言照实说，不冒充德语、西班牙语")
+        }
+        #expect(LanguageDirection.decide("Über", isEnglish: { _ in true }).source == "de", "很有把握又带重音：词典里的外来词不推翻")
         #expect(LanguageDirection.decide("ＯＫ").source == "en", "全角字母按半角认")
     }
     @Test func mixedTextFollowsTheMainLanguage() {
-        for text in ["明天 meeting 改到 3pm", "这个feature的deadline是下周五", "Kevin 说 budget 不够", "tommy哥开心"] {
+        for text in ["明天 meeting 改到 3pm", "这个feature的deadline是下周五", "Kevin 说 budget 不够", "tommy哥开心", "修 bug", "改 PPT", "用 AI", "给 Tom 发 email", "我用 Claude Code 写 PR",
+                     "iPhone 17 Pro Max 多少钱", "帮我看下 https://github.com/foo/bar", "发到 someone@example.com"] {
             #expect(LanguageDirection.decide(text) == ("zh-Hans", "en"), "\(text)")
         }
         for text in ["OK，我知道了，see you tomorrow at the office", "Please review the 设计稿 before Friday", "好的 thanks a lot for your help"] {
             #expect(LanguageDirection.decide(text) == ("en", "zh-Hans"), "\(text)")
         }
+        #expect(LanguageDirection.decide("https://a.com/b?c=1").source == "en", "只有网址：不猜语种")
         #expect(LanguageDirection.decide("関西国際空港駅発着時刻表 KIX").source == "ja", "夹字母的全汉字日文仍认日文")
     }
 }
@@ -69,10 +75,31 @@ private final class StepBoard: Clipboard {
         let borrow = ClipboardBorrow(board: board)
         let t = try borrow.beginCopy().get()
         board.changeCount += 1; board.items = [["com.example.rich": Data([1])]]
-        #expect(borrow.claimCopy(t, giveUp: false) == .waiting)
+        #expect(borrow.claimCopy(t, giveUp: false, at: 10) == .waiting)
         board.put("我爱你")
-        #expect(borrow.claimCopy(t, giveUp: false) == .copied(text: "我爱你"))
+        #expect(borrow.claimCopy(t, giveUp: false, at: 10.04) == .copied(text: "我爱你"))
         #expect(borrow.end(t) == .restored && board.items == old)
+    }
+    @Test func userCopyWhileWaitingIsKept() throws {
+        // 原应用拷贝来的是图片，等文字期间用户自己复制了东西：不翻译它、不覆盖它，历史照记
+        let board = StepBoard(old)
+        let borrow = ClipboardBorrow(board: board)
+        let t = try borrow.beginCopy().get()
+        board.changeCount += 1; board.items = [["public.png": Data([9])]]
+        #expect(borrow.claimCopy(t, giveUp: false, at: 10) == .waiting)
+        board.put("用户自己复制的")
+        #expect(borrow.claimCopy(t, giveUp: false, at: 10.4) == .copied(text: nil))
+        #expect(borrow.end(t) == .keptUserCopy)
+        #expect(board.plainText() == "用户自己复制的" && borrow.claim(on: board.changeCount) == .none && !borrow.busy)
+    }
+    @Test func endingWhileWaitingForTextRestores() throws {
+        // 原应用刚清空就要退出：原内容放回去
+        let board = StepBoard(old)
+        let borrow = ClipboardBorrow(board: board)
+        let t = try borrow.beginCopy().get()
+        board.clear()
+        #expect(borrow.claimCopy(t, giveUp: false) == .waiting)
+        #expect(borrow.end(t) == .restored && board.items == old && !borrow.busy)
     }
     @Test func oneUnreadableTypeDoesNotHideTheText() throws {
         let board = StepBoard(old)

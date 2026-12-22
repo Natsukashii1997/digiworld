@@ -42,8 +42,10 @@ public final class ClipboardBorrow {
     private var ownCount = 0
     /// 拷贝取字：还没认领到原应用那一次拷贝（剪贴板还没被动过）
     private var awaitingCopy = false
-    /// 拷贝取字：原应用已经动过剪贴板（可能只清空了，文字还没写进来）
-    private var copySeen = false
+    /// 拷贝取字：第一次看到原应用动剪贴板的时刻（可能只清空了，文字还没写进来）
+    private var copySeenAt: Double?
+    /// 同一次拷贝里先清空再写入的间隔上限（秒）
+    static let burst = 0.15
     private var nextId = 0
     /// 数码世界自己造成的剪贴板变化（写入的临时译文、拷贝取字那一次、事后还原）：剪贴板历史据此跳过（#195）。
     private var ownChanges: [Int] = []
@@ -97,7 +99,7 @@ public final class ClipboardBorrow {
         active = ticket.id
         ownCount = before
         awaitingCopy = true
-        copySeen = false
+        copySeenAt = nil
         return .success(ticket)
     }
 
@@ -109,17 +111,22 @@ public final class ClipboardBorrow {
     }
 
     /// 剪贴板变了就认领为原应用的这次拷贝，读出纯文字。
-    /// giveUp 为 false 时，变了但还读不到文字就继续等：有的应用先清空、隔一会儿才写文字，或分几次写；等的时候新的变化也算这次拷贝。
+    /// giveUp 为 false 时，变了但还读不到文字就继续等：有的应用先清空、隔一会儿才写文字，或紧接着分几次写。
+    /// 紧跟第一次变化（burst 秒内）的新变化算同一次拷贝；再晚的当成用户自己复制的，不认领、不翻译、不覆盖，历史照记。
     /// 到点传 true：仍没有文字就按「拷贝来的不是文字」了结，剪贴板没变过则仍返回 waiting，由调用方取消。
-    public func claimCopy(_ ticket: Ticket, giveUp: Bool = true) -> CopyState {
+    public func claimCopy(_ ticket: Ticket, giveUp: Bool = true, at time: Double = ProcessInfo.processInfo.systemUptime) -> CopyState {
         guard active == ticket.id, awaitingCopy else { return .notActive }
         let now = board.changeCount
         if now != ownCount {
+            if let seen = copySeenAt, time - seen > Self.burst {
+                awaitingCopy = false
+                return .copied(text: nil)
+            }
             ownCount = now
             own(now)
-            copySeen = true
+            copySeenAt = copySeenAt ?? time
         }
-        guard copySeen else { return .waiting }
+        guard copySeenAt != nil else { return .waiting }
         let text = board.plainText()
         if board.changeCount != now, !giveUp { return .waiting } // 读的时候又变了：下一次再读
         let hasText = !(text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -142,7 +149,8 @@ public final class ClipboardBorrow {
     /// 还原失败不丢备份：借用留着，所有权改认还原时取得的计数，可以再调 end 重试或 release 放弃。
     @discardableResult public func end(_ ticket: Ticket) -> Outcome {
         guard active == ticket.id else { return .keptUserCopy } // 这次借用已经了结
-        if awaitingCopy { cancelCopy(ticket); return .keptUserCopy } // 拷贝取字还没认领到拷贝：剪贴板没动过
+        if awaitingCopy, copySeenAt == nil { cancelCopy(ticket); return .keptUserCopy } // 拷贝取字还没认领到拷贝：剪贴板没动过
+        awaitingCopy = false
         guard board.changeCount == ownCount else { active = nil; return .keptUserCopy }
         if ticket.backup.isEmpty { board.clear(); active = nil; return .clearedEmpty }
         let put = board.restore(ticket.backup)
