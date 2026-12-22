@@ -487,6 +487,7 @@ import Testing
         #expect(isUnknown(decide(focused: "field", chain: margin, down: ("page", caret), field: true, canEnable: false)), "离得远：不认")
         #expect(isUnknown(decide(focused: "field", chain: margin, down: ("page", caret), textCursor: false, field: true, near: true, canEnable: false)), "按的不是文字：不认")
         #expect(isUnknown(decide(focused: "field", chain: margin, down: ("field", same), field: true, near: true, canEnable: false)), "选区没变：是输入框里留着的旧选中")
+        #expect(isUnknown(decide(focused: "field", chain: [("message", "AXStaticText"), ("page", "AXWebArea")], down: ("field", NSRange(location: 2, length: 0)), field: true, near: true, canEnable: false, range: caret)), "选的是聊天记录，输入框里只有光标：不认")
         #expect(isUnknown(decide(focused: "page", chain: [("text", "AXStaticText")], down: ("page", caret), near: true, canEnable: false)), "焦点不是输入框：不认")
         #expect(isNothing(decide(focused: "field", chain: [("bar", "AXScrollBar"), ("page", "AXWebArea")], down: ("field", caret), field: true, near: true, canEnable: false)), "拖的是输入框旁边的滚动条")
     }
