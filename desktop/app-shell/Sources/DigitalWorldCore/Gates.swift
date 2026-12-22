@@ -93,6 +93,37 @@ public final class ManualAccessibilityBook {
     }
 }
 
+/// 划词落在哪个元素上：一般是焦点元素；飞书这类应用焦点只报到整页，改认按下处往上最近的输入框（#214）。
+public enum Target {
+    /// - focusIsField: 焦点元素本身是不是输入框；是就只认它，不去找别的。
+    /// - hasSelection: 那个输入框里有没有选中文字（只看选区长度，不读文字）。
+    public static func pick<T>(focused: T?, focusIsField: Bool, chain: [(token: T, role: String?)], fieldRoles: Set<String>,
+                               hasSelection: (T) -> Bool, same: (T, T) -> Bool) -> T? {
+        if focusIsField { return focused }
+        for link in chain {
+            if let focused, same(link.token, focused) { return focused } // 先碰到焦点元素：它里面没有输入框
+            if let role = link.role, Gesture.controlRoles.contains(role) { return focused }
+            if let role = link.role, fieldRoles.contains(role) { return hasSelection(link.token) ? link.token : focused }
+        }
+        return focused
+    }
+
+    /// 替换前，键盘会打进哪个元素：返回原输入框才能替换。
+    /// - focusIsField: 现在的焦点元素能不能打字；能打字又不是原输入框，就是换了地方。
+    /// - originalFocused: 原输入框报不报自己有焦点；读不到给 nil。
+    public static func current<T>(original: T, focused: T, focusIsField: Bool, originalFocused: Bool?, parent: (T) -> T?, same: (T, T) -> Bool) -> T {
+        if same(focused, original) { return original }
+        guard !focusIsField, originalFocused != false else { return focused }
+        var link = original
+        for _ in 0..<60 {
+            guard let up = parent(link) else { break }
+            if same(up, focused) { return original }
+            link = up
+        }
+        return focused
+    }
+}
+
 /// 取字：先核对手势落点和焦点元素的关系，再读选中文字；没读到且能打开辅助功能树时，打开后按原按下坐标重新命中再读。
 public enum Capture {
     public enum Outcome<T> {
