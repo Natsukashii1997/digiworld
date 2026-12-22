@@ -1,5 +1,5 @@
 // 浏览器脚本的两条约定（#216），由本文件核对：
-// 1. 测试夹具不读本机真实的 Agent 指令、规则、名册、my-skills 和日历；直接起服务的夹具都要用 isolated-host.mjs。
+// 1. 测试夹具不读本机真实的 Agent 指令、规则、名册、my-skills 和日历，不用本机登录的 gh，不连外网；直接起服务的夹具都要用 isolated-host.mjs。
 // 2. 能单独运行的脚本（带 -browser 后缀，或没有别的文件引用）都在 browser-baseline.txt 里，名单里的文件都存在；
 //    不进名单的写在下面并说明原因。
 import test from "node:test";
@@ -41,6 +41,9 @@ test("隔离替身不读家目录里的 Agent 指令和规则；不带替身时�
     assert.doesNotMatch(JSON.stringify(await host.cockpitRules()), /哨兵/);
     assert.ok((await host.cockpitAgents()).agents.every((agent) => agent.instructions.state !== "ok"));
     await assert.rejects(host.calendarHelper.run(), /禁止宿主日历/);
+    await assert.rejects(host.aihotFetch(), /禁止外网/);
+    await assert.rejects(host.githubCli(["api", "--method", "GET", "--hostname", "github.com", "repos/tester/collab"]), "没有可用的 gh");
+    assert.equal((await host.repoVisibility("tester/collab")).state, "unknown");
     for (const path of [host.projectsSpace.rosterPath, host.mySkills.home]) assert.ok(path.startsWith(join(base, "server")));
   } finally {
     if (real === undefined) delete process.env.HOME; else process.env.HOME = real;
