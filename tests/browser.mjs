@@ -399,6 +399,13 @@ try {
   const afterConflict = (await app.repository.read()).notes.map((n) => n.text);
   assert.ok(afterConflict.includes("别处已更新：必须保留"));
   assert.ok(!afterConflict.some((text) => text.includes("不能覆盖")));
+  // 提示里没有内部错误；草稿已留在本机，切到别的页面不会被拦下，回来输入还在。
+  assert.ok(!(await second.getByRole("alert").allInnerTexts()).some((text) => /JSON|structuredClone|HTML\w*Element/.test(text)));
+  await second.locator(".nav-item", { hasText: "提示词" }).click();
+  await second.waitForURL(/#prompts/);
+  await second.locator(".nav-item", { hasText: "随手记" }).click();
+  await second.waitForURL(/#notes/);
+  assert.equal(await visible175(second), "旧内容未保存：不能覆盖");
   await second.close();
   // 编辑权用浏览器锁交接，等关掉的窗口放开后第一个窗口再进来：没保存成的输入和冲突说明都要接得回来。
   await page.waitForFunction(async () => !(await navigator.locks.query()).held.some((lock) => lock.name.endsWith(":notes")));
@@ -412,7 +419,29 @@ try {
   await wall.locator(".sn[data-note-id]").filter({ hasText: "别处已更新：必须保留" }).waitFor();
   assert.equal(await wall.locator(".sn[data-note-id]").filter({ hasText: "不能覆盖" }).count(), 0);
   await clean.close();
-  ok("第二个窗口不能同时编辑；同一条被别处改过时拒绝覆盖，对方内容保留，未保存的输入换窗口也能找回");
+  // 冲突提示里的两个按钮，鼠标点一次就生效。先「用别处的」：放弃自己的输入，主库不变。
+  const theirs = page.locator(".sn[data-note-id]").filter({ hasText: "别处已更新：必须保留" });
+  await page.getByRole("button", { name: "用别处的", exact: true }).click();
+  await page.getByRole("textbox", { name: "随手记内容", exact: true }).waitFor({ state: "detached" });
+  await theirs.waitFor();
+  assert.deepEqual((await app.repository.read()).notes.map((n) => n.text), afterConflict);
+  // 再制造一次冲突，点「另存为新便签」：别处内容不动，自己的输入另存一条。
+  await theirs.locator(".sn-body").click();
+  await replace175(page, "冲突后另存的输入");
+  const again = await app.repository.read();
+  await app.repository.write({
+    ...again,
+    notes: again.notes.map((n) => n.text === "别处已更新：必须保留" ? { ...n, text: "别处又更新：必须保留" } : n),
+  }, { expectedRevision: again.revision });
+  await page.getByRole("button", { name: "保存修改", exact: true }).click();
+  await page.getByRole("button", { name: "返回失败输入", exact: true }).click();
+  await page.getByRole("button", { name: "另存为新便签", exact: true }).click();
+  await page.getByRole("textbox", { name: "随手记内容", exact: true }).waitFor({ state: "detached" });
+  await page.locator(".sn[data-note-id]").filter({ hasText: "冲突后另存的输入" }).waitFor();
+  const afterFork = (await app.repository.read()).notes.map((n) => n.text);
+  assert.equal(afterFork.length, afterConflict.length + 1);
+  assert.ok(afterFork.includes("别处又更新：必须保留") && afterFork.includes("冲突后另存的输入"));
+  ok("第二个窗口不能同时编辑；同一条被别处改过时拒绝覆盖，对方内容保留，未保存的输入换窗口也能找回；「用别处的」「另存为新便签」点一次就生效");
   await go("references");
   await openReferenceTools(page);
   await page.getByRole("button", { name: "保存参考", exact: true }).click();
