@@ -40,6 +40,8 @@ test("导入拒绝越界、路径冲突、符号链接、多入口与损坏内�
     { "a/SKILL.md": skill, outside: skill },
   ])
     assert.throws(() => readSkillZip(zipSync(entries)));
+  // 缺入口文件的提示原来由 browser.mjs 经导入界面核对；导入界面已下线，改在这里核对原话。
+  assert.throws(() => readSkillZip(zipSync({ "README.md": skill })), /没有找到 SKILL\.md，请导入完整 Skill 包/);
   const corrupt = zipSync({ "SKILL.md": skill }, { level: 0 });
   corrupt[40] ^= 1;
   assert.throws(() => readSkillZip(corrupt), /校验失败/);
