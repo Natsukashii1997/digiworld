@@ -97,12 +97,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         return .terminateLater
     }
 
-    // 授权后重启：等这个进程退出再打开，免得只是切到旧进程
+    // 授权后重启：等这个进程退出再打开，免得只是切到旧进程。
+    // 刚退出时系统的登记可能还没清掉，open 会去找已退出的进程并失败（-600），所以失败了隔半秒再试，最多 20 次
     func applicationWillTerminate(_ note: Notification) {
         guard resident.relaunching else { return }
         let opener = Process()
         opener.executableURL = URL(fileURLWithPath: "/bin/sh")
-        opener.arguments = ["-c", "while /bin/kill -0 \"$1\" 2>/dev/null; do /bin/sleep 0.2; done; /usr/bin/open \"$2\"", "sh", String(ProcessInfo.processInfo.processIdentifier), Bundle.main.bundlePath]
+        opener.arguments = ["-c", "while /bin/kill -0 \"$1\" 2>/dev/null; do /bin/sleep 0.2; done; n=0; until /usr/bin/open \"$2\"; do n=$((n+1)); [ $n -ge 20 ] && exit 1; /bin/sleep 0.5; done", "sh", String(ProcessInfo.processInfo.processIdentifier), Bundle.main.bundlePath]
         try? opener.run()
     }
 

@@ -171,6 +171,7 @@ test('桌面外壳源码：没有第三方依赖，取字先用辅助功能、�
   assert.match(all, /web = ResultWebView\(/, '#214 结果小窗用上它');
   assert.doesNotMatch(all, /DispatchQueue\.main\.async[^\n]*(trustChanged|relaunch)\(/, '#214 从主队列任务里发起重启会卡死');
   assert.match(all, /if ranUntrusted, installed, !relaunching \{ relaunch\(\) \}/, '#214 运行中才拿到授权：重启后才读得到别的应用');
+  assert.match(all, /until \/usr\/bin\/open [^\n]*\/bin\/sleep 0\.5; done/, '#214 刚退出时打开会报 -600：失败要再试，否则退了就没回来');
   assert.match(all, /panel\.orderOut\(nil\)\s*let tx = ReplaceTransaction\(epoch: book\.epoch\)[\s\S]{0,120}writeWhenBack\(/, '#214 先收小窗，等键盘回到原输入框再核对和写');
   assert.match(all, /guard let reason = self\.recheck\(target\) \?\? self\.keyboardReason\(target\.pid\) else \{ return self\.write\(target, result: result, tx: tx\) \}/, '#214 核对通过才写');
   assert.match(all, /if tries > 1, self\.held\.ticket == ticket, self\.keyboardReason\(target\.pid\) != nil \{/, '#214 键盘还没回到原窗口：等一会儿再试，次数有上限');
