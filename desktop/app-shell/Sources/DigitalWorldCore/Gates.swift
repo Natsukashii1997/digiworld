@@ -44,11 +44,13 @@ public enum Gesture {
         return down != up
     }
 
-    /// 辅助功能明确说没有新选中时，按下那一刻鼠标是文字光标（I 形）就仍浮出图标、点了才拷贝：
-    /// 辅助功能报得不准的应用（网页正文、自绘文字）照样能划词。拖的是控件不算。
-    public static func textCursorRescues<T>(_ outcome: Capture.Outcome<T>, textCursor: Bool, touchedControl: Bool) -> Bool {
-        guard case .nothing = outcome else { return false }
-        return textCursor && !touchedControl
+    /// 辅助功能没读到新选中文字时要不要仍浮出图标（点了才拷贝）：说不清（微信、飞书）或报得不准（网页正文、自绘文字）的应用，
+    /// 按下那一刻鼠标是文字光标（I 形）才算划词；点按钮手抖、连点、拖滑块或文件时不是文字光标，不浮出（#211）。
+    public static func offersCopy<T>(_ outcome: Capture.Outcome<T>, textCursor: Bool, touchedControl: Bool) -> Bool {
+        switch outcome {
+        case .unknown, .nothing: return textCursor && !touchedControl
+        case .found, .enableAndRetry, .emptyField: return false
+        }
     }
 
     /// 从按下处往上找到焦点元素之前，不能先碰到滚动条之类的控件。
@@ -85,27 +87,35 @@ public enum Capture {
         case found(SelectionSnapshot<T>)
         case enableAndRetry
         /// 辅助功能说不清有没有选中（没有焦点元素、按下处够不着焦点元素、读不出选中文字）：
-        /// 交给「点图标才拷贝」兜底（#193，微信、飞书这类应用）
+        /// 按下时是文字光标就交给「点图标才拷贝」兜底（#193、#211，微信、飞书这类应用）
         case unknown
-        /// 辅助功能明确说没有新选中（拖的是控件、选区没变、选区是空的、太长）
+        /// 辅助功能说没有新选中（拖的是控件、选区没变、选区是空的、太长）；网页正文等会报不准
         case nothing
+        /// 输入框报得出选区位置，又是空的或没变：确实没选中，不看文字光标
+        case emptyField
     }
     /// - down: 按下鼠标那一刻焦点元素及其选区位置（只读位置，不读文字），用来认出没变的旧选区。
-    /// - doubleClick: 双击选词时目标应用可能在第二次按下时就选好了（全局监听是异步送达的），按下和抬起时位置相同不算残留。
+    /// - doubleClick: 双击选词时目标应用可能在第二次按下时就选好了（全局监听是异步送达的），按下和抬起时位置相同不算残留；
+    ///   但得按在文字上（textCursor），否则是连点按钮时读到了别处的旧选区。
+    /// - isField: 是不是文字输入框（只看角色）。
     public static func decide<T>(pid: Int32, focused: T?, chain: [(token: T, role: String?)], down: (element: T, range: NSRange)?,
-                                 doubleClick: Bool = false,
-                                 canEnable: Bool, readRange: (T) -> NSRange?, readText: (T) -> String?,
+                                 doubleClick: Bool = false, textCursor: Bool,
+                                 canEnable: Bool, isField: (T) -> Bool, readRange: (T) -> NSRange?, readText: (T) -> String?,
                                  same: (T, T) -> Bool) -> Outcome<T> {
         if Gesture.touchesControl(chain: chain, focused: focused, same: same) { return .nothing }
         guard let focused, Gesture.reaches(chain: chain, focused: focused, same: same) else {
             return canEnable ? .enableAndRetry : .unknown
         }
         let range = readRange(focused)
-        if !doubleClick, let down, let range, same(down.element, focused), down.range == range { return .nothing } // 拖选后选区没变：拖的是别的东西
+        var changed: Bool? // 选区和按下时比变了没有；读不到位置或换了元素时不知道
+        if let down, let range, same(down.element, focused) { changed = down.range != range }
+        if doubleClick, !textCursor, changed != true { return .nothing } // 连点的不是文字
+        if !doubleClick, changed == false { return isField(focused) ? .emptyField : .nothing } // 拖选后选区没变：拖的是别的东西
         guard let text = readText(focused) else { return canEnable ? .enableAndRetry : .unknown }
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             if canEnable { return .enableAndRetry }
-            return range == nil ? .unknown : .nothing // 报了选区位置又是空的：确实没选中
+            guard range != nil else { return .unknown }
+            return isField(focused) ? .emptyField : .nothing // 报了选区位置又是空的
         }
         guard text.count <= 5000 else { return .nothing }
         return .found(SelectionSnapshot(pid: pid, element: focused, range: range, text: text))

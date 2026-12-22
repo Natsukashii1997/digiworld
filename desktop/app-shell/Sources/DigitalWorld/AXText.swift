@@ -57,6 +57,9 @@ enum AXText {
         return settable(element, kAXValueAttribute)
     }
 
+    /// 是不是文字输入框：只看角色，不读内容。
+    static func isField(_ element: AXUIElement) -> Bool { (value(element, kAXRoleAttribute) as? String).map(textRoles.contains) ?? false }
+
     /// 鼠标按下处的元素及其父元素（最多 12 层），带角色。
     /// 鼠标所在处最上面那个普通窗口属于哪个进程（不看数码世界自己的窗口）：点在后台窗口上直接拖选时，按下那一刻前台还是别的应用。
     static func pidUnderPointer(_ point: NSPoint, excluding selfPid: Int32) -> Int32? {
