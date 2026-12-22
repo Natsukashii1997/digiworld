@@ -18,3 +18,10 @@ test('拷贝取字：到点之前读不到文字继续等，到点才判定不�
 test('翻译方向：短词接系统英语拼写词典', async () => {
   assert.match(await swift('Translator.swift'), /Set\(words\.filter\(isEnglishWord\)\)[\s\S]*LanguageDirection\.decide\(text, isEnglish: known\.contains\)/);
 });
+
+test('翻译服务刚被拉起时语言包会短暂报「没装」：再试几次才提示没下载', async () => {
+  const code = await swift('Translator.swift');
+  assert.match(code, /for attempt in 0\.\.<coldStartTries \{\s*if attempt > 0 \{ try\? await Task\.sleep/);
+  assert.match(code, /catch where TranslationError\.notInstalled ~= error \{\s*continue/);
+  assert.match(code, /\}\s*return \.failed\(packHint\(source, target\)\)/);
+});

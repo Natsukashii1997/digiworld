@@ -44,6 +44,8 @@ public final class ClipboardBorrow {
     private var awaitingCopy = false
     /// 拷贝取字：第一次看到原应用动剪贴板的时刻（可能只清空了，文字还没写进来）
     private var copySeenAt: Double?
+    /// 拷贝取字：上一次来看剪贴板的时刻。新变化一定发生在它之后
+    private var lastLook: Double?
     /// 同一次拷贝里先清空再写入的间隔上限（秒）
     static let burst = 0.15
     private var nextId = 0
@@ -100,6 +102,7 @@ public final class ClipboardBorrow {
         ownCount = before
         awaitingCopy = true
         copySeenAt = nil
+        lastLook = nil
         return .success(ticket)
     }
 
@@ -107,20 +110,24 @@ public final class ClipboardBorrow {
         case waiting
         /// 原应用拷贝了：text 是剪贴板里的纯文字（拷贝来的不是文字时为 nil）
         case copied(text: String?)
+        /// 等文字期间用户自己复制了新内容：没认领，剪贴板归用户
+        case userCopied
         case notActive
     }
 
     /// 剪贴板变了就认领为原应用的这次拷贝，读出纯文字。
     /// giveUp 为 false 时，变了但还读不到文字就继续等：有的应用先清空、隔一会儿才写文字，或紧接着分几次写。
     /// 紧跟第一次变化（burst 秒内）的新变化算同一次拷贝；再晚的当成用户自己复制的，不认领、不翻译、不覆盖，历史照记。
+    /// 晚不晚按「上一次来看时还没变」推算，不按看到的时刻：主线程卡住、来得晚时，仍算原应用的。
     /// 到点传 true：仍没有文字就按「拷贝来的不是文字」了结，剪贴板没变过则仍返回 waiting，由调用方取消。
     public func claimCopy(_ ticket: Ticket, giveUp: Bool = true, at time: Double = ProcessInfo.processInfo.systemUptime) -> CopyState {
         guard active == ticket.id, awaitingCopy else { return .notActive }
+        defer { lastLook = time }
         let now = board.changeCount
         if now != ownCount {
-            if let seen = copySeenAt, time - seen > Self.burst {
+            if let seen = copySeenAt, let lastLook, lastLook - seen > Self.burst {
                 awaitingCopy = false
-                return .copied(text: nil)
+                return .userCopied
             }
             ownCount = now
             own(now)

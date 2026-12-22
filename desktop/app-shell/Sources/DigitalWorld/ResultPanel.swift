@@ -161,6 +161,10 @@ final class ResultPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate,
                 return showMessage("没取到选中的文字：这个应用没响应「拷贝」，或者其实没选中文字。", near: point)
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) { [weak self] in self?.waitCopy(ticket, near: point, deadline: deadline) }
+        case .userCopied:
+            copying = nil
+            borrow.end(ticket)
+            showMessage("没取到选中的文字：等待时剪贴板有了新内容。请再选一次。", near: point)
         case let .copied(text):
             var notice: String?
             copying = nil

@@ -30,13 +30,16 @@ import Testing
     }
     @Test func mixedTextFollowsTheMainLanguage() {
         for text in ["明天 meeting 改到 3pm", "这个feature的deadline是下周五", "Kevin 说 budget 不够", "tommy哥开心", "修 bug", "改 PPT", "用 AI", "给 Tom 发 email", "我用 Claude Code 写 PR",
-                     "iPhone 17 Pro Max 多少钱", "帮我看下 https://github.com/foo/bar", "发到 someone@example.com"] {
+                     "iPhone 17 Pro Max 多少钱", "帮我看下 https://github.com/foo/bar", "发到 someone@example.com",
+                     "用 Claude Code", "跑 npm test", "看 GitHub PR", "MacBook Pro M4 Max 降价了", "Kevin 和 Tommy 都 OK",
+                     "看 github.com/foo/bar", "打开 www.example.com/docs/a", "在 /Users/me/work/app 目录"] {
             #expect(LanguageDirection.decide(text) == ("zh-Hans", "en"), "\(text)")
         }
         for text in ["OK，我知道了，see you tomorrow at the office", "Please review the 设计稿 before Friday", "好的 thanks a lot for your help"] {
             #expect(LanguageDirection.decide(text) == ("en", "zh-Hans"), "\(text)")
         }
         #expect(LanguageDirection.decide("https://a.com/b?c=1").source == "en", "只有网址：不猜语种")
+        #expect(LanguageDirection.wordsToLookUp("ａｌｌｅｖｉａｔｅ") == ["alleviate"], "全角也查词典")
         #expect(LanguageDirection.decide("関西国際空港駅発着時刻表 KIX").source == "ja", "夹字母的全汉字日文仍认日文")
     }
 }
@@ -80,6 +83,17 @@ private final class StepBoard: Clipboard {
         #expect(borrow.claimCopy(t, giveUp: false, at: 10.04) == .copied(text: "我爱你"))
         #expect(borrow.end(t) == .restored && board.items == old)
     }
+    @Test func lateLookStillClaimsTheSameCopy() throws {
+        // 主线程卡了 0.4 秒才来看第二次：两次写入可能挨得很近，仍算原应用的这次拷贝
+        let board = StepBoard(old)
+        let borrow = ClipboardBorrow(board: board)
+        let t = try borrow.beginCopy().get()
+        board.clear()
+        #expect(borrow.claimCopy(t, giveUp: false, at: 10) == .waiting)
+        board.put("我爱你")
+        #expect(borrow.claimCopy(t, giveUp: false, at: 10.4) == .copied(text: "我爱你"))
+        #expect(borrow.end(t) == .restored && board.items == old)
+    }
     @Test func userCopyWhileWaitingIsKept() throws {
         // 原应用拷贝来的是图片，等文字期间用户自己复制了东西：不翻译它、不覆盖它，历史照记
         let board = StepBoard(old)
@@ -87,8 +101,9 @@ private final class StepBoard: Clipboard {
         let t = try borrow.beginCopy().get()
         board.changeCount += 1; board.items = [["public.png": Data([9])]]
         #expect(borrow.claimCopy(t, giveUp: false, at: 10) == .waiting)
+        #expect(borrow.claimCopy(t, giveUp: false, at: 10.36) == .waiting)
         board.put("用户自己复制的")
-        #expect(borrow.claimCopy(t, giveUp: false, at: 10.4) == .copied(text: nil))
+        #expect(borrow.claimCopy(t, giveUp: false, at: 10.4) == .userCopied)
         #expect(borrow.end(t) == .keptUserCopy)
         #expect(board.plainText() == "用户自己复制的" && borrow.claim(on: board.changeCount) == .none && !borrow.busy)
     }

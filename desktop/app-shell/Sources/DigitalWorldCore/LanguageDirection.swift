@@ -22,9 +22,7 @@ public enum LanguageDirection {
 
     /// isEnglish：查一个词是不是英语词（外壳接系统拼写词典）；不给就只看识别结果。
     public static func decide(_ text: String, isEnglish: (String) -> Bool = { _ in false }) -> (source: String, target: String) {
-        let text = String(String.UnicodeScalarView(withoutLinks(text).unicodeScalars.map { // 全角字母数字按半角认
-            (0xFF01...0xFF5E).contains($0.value) ? Unicode.Scalar($0.value - 0xFEE0)! : $0
-        }))
+        let text = normalized(text)
         let scalars = text.unicodeScalars.filter { !CharacterSet.whitespacesAndNewlines.contains($0) }
         func has(_ ranges: [ClosedRange<UInt32>]) -> Bool { scalars.contains { s in ranges.contains { $0.contains(s.value) } } }
         guard scalars.contains(where: \.properties.isAlphabetic) else { return ("en", "zh-Hans") } // 只有网址、数字、符号
@@ -34,8 +32,8 @@ public enum LanguageDirection {
         let han = scalars.filter(isHan).count
         let words = latinWords(text)
         if han > 0, !words.isEmpty {
-            // 中英夹杂：一个汉字和一个英文词各算一份，英文词更多才当外文；否则只拿汉字部分去认（中文、繁体还是日文）
-            if words.count > han { return latin(text, words: words, isEnglish: isEnglish) }
+            // 中英夹杂：英文词比汉字多、又多到像句子（「用 Claude Code」不算）才当外文；否则只拿汉字部分去认（中文、繁体还是日文）
+            if words.count > max(han, 4) { return latin(text, words: words, isEnglish: isEnglish) }
             return decide(String(String.UnicodeScalarView(scalars.filter(isHan))))
         }
         if han == 0, !words.isEmpty, scalars.allSatisfy({ !$0.properties.isAlphabetic || isLatin($0) }) {
@@ -54,7 +52,7 @@ public enum LanguageDirection {
 
     /// 要查英语词典的词：只有短文本才查。外壳先在主线程查好，再到后台判断方向。
     public static func wordsToLookUp(_ text: String) -> [String] {
-        let words = latinWords(withoutLinks(text))
+        let words = latinWords(normalized(text))
         return words.joined().count <= shortLatinLimit ? words : []
     }
 
@@ -69,9 +67,15 @@ public enum LanguageDirection {
 
     private static func isLatin(_ s: Unicode.Scalar) -> Bool { s.properties.isAlphabetic && s.value < 0x250 || (0x1E00...0x1EFF).contains(s.value) }
 
-    /// 去掉网址、邮箱：它们不说明是哪种语言。
-    private static func withoutLinks(_ text: String) -> String {
-        text.replacingOccurrences(of: #"[A-Za-z][A-Za-z0-9+.\-]*://[!-~]+|[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+\.[A-Za-z0-9.\-]+"#, with: " ", options: .regularExpression)
+    /// 去掉网址、邮箱、文件路径（它们不说明是哪种语言），全角字母数字按半角认。
+    private static func normalized(_ text: String) -> String {
+        // 各段限长：几千个连续字母（密钥、base64）也不会反复回溯
+        let links = #"[A-Za-z][A-Za-z0-9+.\-]{1,15}://[!-~]+|[A-Za-z0-9._%+\-]{1,64}@[A-Za-z0-9\-]{1,63}\.[A-Za-z0-9.\-]+"#
+            + #"|www\.[!-~]+|[A-Za-z0-9\-]{1,63}(\.[A-Za-z0-9\-]{1,63}){1,4}/[!-~]*|~?/[A-Za-z0-9._\-]{1,64}/[!-~]*"#
+        let rest = text.contains { "@/.".contains($0) } ? text.replacingOccurrences(of: links, with: " ", options: .regularExpression) : text
+        return String(String.UnicodeScalarView(rest.unicodeScalars.map {
+            (0xFF01...0xFF5E).contains($0.value) ? Unicode.Scalar($0.value - 0xFEE0)! : $0
+        }))
     }
 
     /// 连在一起的拉丁字母算一个词。
