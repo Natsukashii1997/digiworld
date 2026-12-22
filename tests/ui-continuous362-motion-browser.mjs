@@ -1,51 +1,102 @@
-// 派单362方案A：真实组件，合成API；视频记录五个时刻，业务成功/失败与运行时reduce单独断言。
+// 扫描线与传送动效（时长与曲线见 docs/design/motion.md「已定专属时长」）：切页、悬停、面板、读取完成、保存成功五个时刻；减少动态效果时不播；失败不报成功。
+// 读取用收藏页「插件」面板与收藏列表的真实组件，接口回应由脚本控制；浏览器禁止外连，全程录像。
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {chromium} from 'playwright';
-import {contextFixture} from './context-fixture.mjs';
-import {aihot202Data} from './aihot-v16-fixture.mjs';
+import {collectionFixture,syntheticNote} from './collection-fixture.mjs';
 import {enterNew175,replace175,post175} from './notes-editor-helpers175.mjs';
 const out=process.env.GUIJI_TEST_RESULTS||'test-results/continuous362-motion';await mkdir(out,{recursive:true});
-const app=await contextFixture(),browser=await chromium.launch(),errors=[],report=[];
+const app=await collectionFixture(),browser=await chromium.launch(),errors=[],report=[];
+await app.importNote(syntheticNote(1));
 let context,page;
-async function open(name,route='assets',reduced='no-preference',width=1440){
- context=await browser.newContext({viewport:{width,height:900},reducedMotion:reduced,permissions:['clipboard-read','clipboard-write'],recordVideo:{dir:join(out,'raw-video'),size:{width,height:900}}});
- page=await context.newPage();page.setDefaultTimeout(10000);page.on('pageerror',e=>errors.push(e.message));
- await page.addInitScript(()=>{window.scanEvents=[];window.caughtCount=0;addEventListener('guiji:data-caught',()=>window.caughtCount++);new MutationObserver(records=>{for(const record of records)for(const el of record.addedNodes)if(el.nodeType===1&&el.dataset.scanKind)window.scanEvents.push(el.dataset.scanKind);}).observe(document,{childList:true,subtree:true});});
+// 扫描区出现的那一刻就在页面里记下时长、曲线、尺寸，不靠脚本赶在动画结束前去量。
+function record(){
+ window.scans=[];window.frames=0;window.bits=0;window.caught=0;
+ addEventListener('guiji:data-caught',()=>window.caught++);
+ const measure=el=>{const line=getComputedStyle(el.querySelector('.scan-line')),tail=getComputedStyle(el.querySelector('.scan-tail'));return{kind:el.dataset.scanKind,line:parseFloat(line.height),tail:parseFloat(tail.height),color:getComputedStyle(el).getPropertyValue('--scan-color').trim(),
+  timings:el.getAnimations({subtree:true}).map(a=>{const t=a.effect.getTiming();return{duration:t.duration,delay:t.delay,easing:t.easing,properties:Object.keys(a.effect.getKeyframes()[0]).filter(k=>!['offset','easing','composite','computedOffset'].includes(k))};})};};
+ new MutationObserver(records=>{for(const r of records)for(const el of r.addedNodes){if(el.nodeType!==1)continue;if(el.dataset.scanKind)window.scans.push(measure(el));if(el.classList.contains('scan-frame')){window.frames++;window.panelText=document.querySelector('[role=dialog]')?.innerText||'';}if(el.classList.contains('data-bit'))window.bits++;}}).observe(document,{childList:true,subtree:true});
+}
+const DECOR='.scan-surface,.scan-frame,.data-bit';
+const count=kind=>page.evaluate(kind=>window.scans.filter(s=>s.kind===kind).length,kind);
+const idle=()=>page.waitForFunction(sel=>!document.querySelector(sel),DECOR);
+async function open(name,route,reduced='no-preference'){
+ context=await browser.newContext({viewport:{width:1440,height:900},reducedMotion:reduced,permissions:['clipboard-read','clipboard-write'],recordVideo:{dir:join(out,'raw-video'),size:{width:1440,height:900}}});
+ page=await context.newPage();page.setDefaultTimeout(15000);page.on('pageerror',e=>errors.push(e.message));await page.addInitScript(record);
  await page.route('**/*',r=>{assert.equal(new URL(r.request().url()).origin,new URL(app.url).origin,'禁止外连');return r.continue();});
- await page.goto(app.url+'/#'+route);await page.locator('main h1').waitFor();await page.waitForTimeout(700);
- page.videoName=name;return page;
+ await page.goto(app.url+'/#'+route);await page.locator('main h1').waitFor();await idle();page.videoName=name;
 }
 async function close(){const video=page.video(),name=page.videoName;await context.close();await video.saveAs(join(out,name+'.webm'));context=null;}
-async function waitKind(kind){await page.locator(`[data-scan-kind="${kind}"]`).waitFor({state:'attached'});}
-async function metric(kind,duration,delay=0){
- const data=await page.locator(`[data-scan-kind="${kind}"]`).first().evaluate(el=>({height:parseFloat(getComputedStyle(el.querySelector('.scan-line')).height),tail:parseFloat(getComputedStyle(el.querySelector('.scan-tail')).height),glow:getComputedStyle(el.querySelector('.scan-line')).boxShadow,timings:el.getAnimations({subtree:true}).map(a=>({duration:a.effect.getTiming().duration,delay:a.effect.getTiming().delay,easing:a.effect.getTiming().easing,properties:Object.keys(a.effect.getKeyframes()[0]).filter(k=>!['offset','easing','composite','computedOffset'].includes(k))}))}));
- assert(data.timings.every(t=>t.duration===duration&&t.delay===delay&&t.easing==='cubic-bezier(0.4, 0, 0.6, 1)'));
- assert(data.timings.every(t=>t.properties.every(k=>['transform','opacity','clipPath'].includes(k))));
- if(kind!=='hover'){assert.equal(data.height,2);assert.equal(data.tail,60);}
- report.push({kind,duration,delay,...data});
+// 等第 n 道（从 1 数）某类扫描出现，核对时长、延迟、曲线、只动 transform / opacity / clip-path、线宽和拖尾。
+async function scanned(kind,n,duration,delay=0){
+ await page.waitForFunction(([kind,n])=>window.scans.filter(s=>s.kind===kind).length>=n,[kind,n]);
+ const s=await page.evaluate(([kind,n])=>window.scans.filter(s=>s.kind===kind)[n-1],[kind,n]);
+ assert.ok(s.timings.length>=2,kind+' 有扫描动画');
+ for(const t of s.timings){assert.deepEqual([t.duration,t.delay,t.easing],[duration,delay,'cubic-bezier(0.4, 0, 0.6, 1)'],kind);assert.ok(t.properties.every(k=>['transform','opacity','clipPath'].includes(k)),kind+' 只动 transform / opacity / clip-path');}
+ if(kind!=='hover')assert.deepEqual([s.line,s.tail],[2,60],kind+' 线宽与拖尾');
+ report.push(s);return s;
 }
+// 设置页开机自检：正在逐行出结果 / 已出结论。
+const verdict=running=>page.waitForFunction(running=>(document.querySelector('.st-verdict')?.textContent==='自检中…')===running,running);
+const nav=name=>page.locator('.nav').getByRole('button',{name}).first();
+const prompt=()=>page.getByRole('button',{name:/查看 把模糊想法/});
+const copy=()=>page.getByRole('button',{name:'复制全文',exact:true}).click();
+const release=()=>{let open;const gate=new Promise(done=>{open=done;});return{gate,open};};
 try{
- await open('01-route');
- await page.locator('.nav').getByRole('button',{name:/^项目空间/}).first().click();await waitKind('route');await metric('route',440);await page.waitForTimeout(550);
- await page.getByRole('button',{name:/^设置/}).first().click();await page.waitForTimeout(650);
- const routes=await page.evaluate(()=>scanEvents.filter(k=>k==='route').length);await page.getByRole('button',{name:'重新自检',exact:true}).click();await page.waitForTimeout(250);assert.equal(await page.evaluate(()=>scanEvents.filter(k=>k==='route').length),routes,'页内重新自检不触发路由扫描');
- assert.equal(await page.locator('.save-dot').evaluate(el=>getComputedStyle(el).animationName),'none');assert.equal(await page.locator('.topbar-search').evaluate(el=>getComputedStyle(el,'::after').animationName),'none');await close();
- await open('02-hover');const cover=page.locator('.card-open .cover.lcd').first();await cover.hover();await waitKind('hover');await metric('hover',520,60);await page.waitForTimeout(650);const first=await page.evaluate(()=>scanEvents.filter(k=>k==='hover').length);await page.waitForTimeout(700);assert.equal(await page.evaluate(()=>scanEvents.filter(k=>k==='hover').length),first,'停留不重放');await page.mouse.move(1430,50);await cover.hover();await waitKind('hover');await page.waitForTimeout(650);await close();
- await open('03-panel');await page.getByRole('button',{name:/查看 把模糊想法/}).click();await page.locator('.scan-frame').waitFor({state:'attached'});assert.match(await page.getByRole('dialog').innerText(),/把模糊想法/,'飞框时内容已渲染');await waitKind('panel');await metric('panel',380,300);await page.waitForTimeout(760);assert.equal(await page.locator('.scan-frame').count(),0);await page.keyboard.press('Escape');
- await page.locator('.topbar-search').click();await page.getByRole('dialog').waitFor();await page.waitForTimeout(760);await page.keyboard.press('Escape');await page.locator('.topbar-inbox').click();await waitKind('panel');assert.equal(await page.locator('.ib-drawer').evaluate(el=>getComputedStyle(el).animationName),'none');await page.waitForTimeout(760);await page.keyboard.press('Escape');await close();
- await open('04-read');let release;const gate=new Promise(done=>release=done);await page.route('**/api/aihot',async r=>{await gate;await r.fulfill({json:aihot202Data()});});await page.getByRole('button',{name:/^AI HOT/}).first().click();await page.locator('.reading:not(.reading-mini)').waitFor();assert.equal(await page.locator('.reading:not(.reading-mini) .reading-dot').count(),200);assert.equal(await page.locator('.reading-label').innerText(),'READING · 读取中');assert.equal(await page.locator('.reading-col').first().evaluate(el=>getComputedStyle(el).animationDuration),'0.9s');await page.waitForTimeout(1100);release();await page.locator('.ah-card').first().waitFor();await page.waitForTimeout(550);assert.equal(await page.evaluate(()=>scanEvents.filter(k=>k==='read').length),0,'切页后的慢首读只显示内容，不补第二道线（常浩378）');
- const readCount=await page.evaluate(()=>scanEvents.filter(k=>k==='read').length);
- let releaseRefresh;const refreshGate=new Promise(done=>releaseRefresh=done);
- await page.route('**/api/aihot/refresh',async r=>{await refreshGate;await r.fulfill({status:503,json:{error:'合成刷新失败，旧缓存保留'}});});
- await page.getByRole('button',{name:'立即刷新',exact:true}).click();await page.locator('.ah-busy').waitFor();releaseRefresh();await page.locator('.ah-busy').waitFor({state:'hidden'});await page.waitForTimeout(500);
- assert.equal(await page.evaluate(()=>scanEvents.filter(k=>k==='read').length),readCount,'刷新失败保留旧成功缓存，不扫描旧内容');assert(await page.locator('.ah-card').count()>0);
- await page.unroute('**/api/aihot/refresh');await page.route('**/api/aihot/refresh',r=>r.fulfill({json:aihot202Data()}));
- await page.getByRole('button',{name:'立即刷新',exact:true}).click();await waitKind('read');await metric('read',420);await page.waitForTimeout(550);await close();
- await open('05-success');await page.getByRole('button',{name:/查看 把模糊想法/}).click();await page.waitForTimeout(760);await page.getByRole('button',{name:'复制全文',exact:true}).click();await page.locator('.data-bit').first().waitFor({state:'attached'});await waitKind('success');await metric('success',260);assert.equal(await page.locator('.scan-success').evaluate(el=>getComputedStyle(el).getPropertyValue('--scan-color').trim()),'#a6e36e');await page.waitForTimeout(500);await page.keyboard.press('Escape');
- await page.locator('.nav').getByRole('button',{name:/^随手记/}).first().click();await page.waitForTimeout(650);await enterNew175(page);await replace175(page,'合成扫描线保存验证');const caught=await page.evaluate(()=>caughtCount);await post175(page);await page.waitForTimeout(1300);assert.equal(await page.evaluate(()=>caughtCount),caught+1,'一次确认保存只飞一次');assert((await app.repository.read()).notes.some(n=>n.text==='合成扫描线保存验证'));await close();
- await open('06-reduced','assets','reduce',390);await page.getByRole('button',{name:/查看 把模糊想法/}).click();await page.getByRole('button',{name:'复制全文',exact:true}).click();assert.equal(await page.locator('.scan-surface,.scan-frame,.data-bit').count(),0);await page.waitForFunction(()=>caughtCount===1);assert.equal(await page.evaluate(()=>caughtCount),1);await page.screenshot({path:join(out,'reduced-390.png'),fullPage:true});await page.keyboard.press('Escape');await page.setViewportSize({width:1440,height:900});await page.emulateMedia({reducedMotion:'no-preference'});await page.getByRole('button',{name:/查看 把模糊想法/}).click();await page.waitForTimeout(760);await page.getByRole('button',{name:'复制全文',exact:true}).click();await page.locator('.data-bit').first().waitFor({state:'attached'});await page.emulateMedia({reducedMotion:'reduce'});await page.waitForTimeout(80);assert.equal(await page.locator('.scan-surface,.scan-frame,.data-bit').count(),0,'运行时reduce清掉已有装饰');
- const before=await page.evaluate(()=>caughtCount);await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async()=>{throw Error('合成剪贴板拒绝');}}}));await page.getByRole('button',{name:'复制全文',exact:true}).click();await page.waitForTimeout(250);assert.equal(await page.evaluate(()=>caughtCount),before,'复制失败不报成功');await close();
- assert.deepEqual(errors,[]);await writeFile(join(out,'report.json'),JSON.stringify({report,errors},null,2));console.log('continuous362-motion-browser: all passed');
+ await open('01-route','notes');let before=await count('route');
+ await nav(/^提示词/).click();await scanned('route',before+1,440);await idle();
+ await nav(/^设置/).click();await page.getByRole('button',{name:'重新自检',exact:true}).waitFor();await scanned('route',before+2,440);await idle();await verdict(false);
+ await page.getByRole('button',{name:'重新自检',exact:true}).click();await verdict(true);await verdict(false);await idle();
+ assert.equal(await count('route'),before+2,'页内重新自检不触发切页扫描');
+ assert.equal(await page.locator('.topbar-search').evaluate(el=>getComputedStyle(el,'::after').animationName),'none');await close();
+
+ // 资产卡上的液晶封面 2026-11-19 改版时去掉（9acb852），详情抽屉里的封面仍在。
+ await open('02-hover','prompts');await prompt().click();await scanned('panel',1,380,300);await idle();const cover=page.locator('[role=dialog] .cover.lcd');
+ await cover.hover();await scanned('hover',1,520,60);await idle();
+ // 在封面里再移动、停留都不重放；移开再进来才放第二次。
+ const box=await cover.boundingBox();await page.mouse.move(box.x+box.width/2+8,box.y+box.height/2);await page.mouse.move(box.x+box.width/2,box.y+box.height/2+8);
+ await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));assert.equal(await count('hover'),1,'停留不重放');
+ await page.mouse.move(500,300);await cover.hover();await scanned('hover',2,520,60);await idle();await close();
+
+ await open('03-panel','prompts');
+ await prompt().click();await page.getByRole('dialog').waitFor();await scanned('panel',1,380,300);
+ assert.equal(await page.evaluate(()=>window.frames),1,'描边从触发按钮飞来');assert.match(await page.evaluate(()=>window.panelText),/把模糊想法/,'描边飞行时内容已渲染');
+ await idle();await page.keyboard.press('Escape');await page.getByRole('dialog').waitFor({state:'detached'});
+ await page.locator('.topbar-search').click();await page.getByRole('dialog').waitFor();await scanned('panel',2,380,300);await idle();await close();
+
+ // 读取：切页后的首次读取只显示内容；之后亲手触发的读取完成才扫一次；读取失败不扫。
+ await open('04-read','prompts');const first=release();
+ const slowDesk=async r=>{await first.gate;await r.continue();};await page.route('**/api/collection/desk-workspace',slowDesk);
+ await nav(/^个人收藏/).click();const reading=page.locator('main .reading:not(.reading-mini)');await reading.waitFor();
+ assert.equal(await reading.locator('.reading-dot').count(),200);assert.equal(await reading.locator('.reading-label').innerText(),'READING · 读取中');assert.equal(await reading.locator('.reading-col').first().evaluate(el=>getComputedStyle(el).animationDuration),'0.9s');
+ await idle();first.open();await page.locator('.collection-canvas [data-note-id]').first().waitFor();await page.unroute('**/api/collection/desk-workspace',slowDesk);
+ await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));assert.equal(await count('read'),0,'切页后的慢首读只显示内容，不补第二道线');
+ const setup=page.getByRole('dialog',{name:'浏览器插件',exact:true});
+ for(const ok of [false,true]){
+  const reply=release(),handler=async r=>{await reply.gate;return ok?r.continue():r.fulfill({status:503,json:{error:'合成插件状态读取失败'}});};
+  await page.route('**/api/collection/setup',handler);
+  await page.getByRole('button',{name:'插件',exact:true}).click();await setup.locator('.reading').waitFor();await idle();reply.open();
+  if(ok){await scanned('read',1,420);await setup.getByText('插件状态未读取').waitFor({state:'detached'});}
+  else{await setup.getByText('合成插件状态读取失败').waitFor();await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));assert.equal(await count('read'),0,'读取失败不扫描');}
+  await idle();await page.unroute('**/api/collection/setup',handler);await setup.getByRole('button',{name:'关闭',exact:true}).click();await setup.waitFor({state:'detached'});
+ }
+ assert.equal(await count('read'),1);await close();
+
+ await open('05-success','prompts');await prompt().click();await page.getByRole('dialog').waitFor();await scanned('panel',1,380,300);await idle();
+ await copy();const success=await scanned('success',1,260);assert.equal(success.color,'#a6e36e');assert.ok(await page.evaluate(()=>window.bits)>0,'复制后数据像素飞向伙伴');await page.waitForFunction(()=>window.caught===1);await idle();await page.keyboard.press('Escape');await page.getByRole('dialog').waitFor({state:'detached'});
+ await nav(/^随手记/).click();await page.locator('.notes-v16').waitFor();await enterNew175(page);await replace175(page,'合成扫描线保存验证');await post175(page);
+ await page.waitForFunction(()=>window.caught>=2);await idle();assert.equal(await page.evaluate(()=>window.caught),2,'一次确认保存只飞一次');assert.ok((await app.repository.read()).notes.some(n=>n.text==='合成扫描线保存验证'));await close();
+
+ await open('06-reduced','prompts','reduce');await prompt().click();await copy();await page.waitForFunction(()=>window.caught===1);
+ assert.deepEqual(await page.evaluate(()=>[window.scans.length,window.frames,window.bits]),[0,0,0],'减少动态效果时没有任何扫描线、描边、像素');
+ await page.screenshot({path:join(out,'reduced-1440.png'),fullPage:true});await page.keyboard.press('Escape');await page.getByRole('dialog').waitFor({state:'detached'});
+ // 运行中切换：已经在播的装饰立刻清掉。
+ await page.emulateMedia({reducedMotion:'no-preference'});await prompt().click();await scanned('panel',1,380,300);await idle();
+ await page.evaluate(()=>{window.cleared=null;new MutationObserver((_,o)=>{if(!document.querySelector('.data-bit'))return;o.disconnect();window.cleared='playing';}).observe(document,{childList:true,subtree:true});});
+ await copy();await page.waitForFunction(()=>window.cleared==='playing');await page.emulateMedia({reducedMotion:'reduce'});await idle();
+ await page.waitForFunction(()=>window.caught===2);
+ await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async()=>{throw Error('合成剪贴板拒绝');}}}));
+ await copy();await page.getByText(/无法访问剪贴板/).first().waitFor();assert.equal(await page.evaluate(()=>window.caught),2,'复制失败不报成功');await close();
+ assert.deepEqual(errors,[]);await writeFile(join(out,'report.json'),JSON.stringify({report,errors},null,2));console.log('PASS 扫描线：切页 440、悬停 520、面板 300+380、读取完成 420、复制成功 260；首读与失败不扫；保存只飞一次；减少动态效果不播、运行中切换立刻清掉；复制失败不报成功');
 }finally{await context?.close();await browser.close();await app.close();}

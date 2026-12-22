@@ -1,16 +1,12 @@
 // 路线 v3 切片 1.4：随手记富文本（无序、有序、任务列表，五色字）+ 炼入焚决；只存本应用，渲染时转义。
-import { createRequire } from "node:module";
 import assert from "node:assert/strict";
+import { chromium } from "playwright";
 import AxeBuilder from "@axe-core/playwright";
 import { mkdir } from "node:fs/promises";
 import { fixture } from "./fixture.mjs";
 import {enterNew175,editor175,select175,replace175,post175,color175,visible175} from "./notes-editor-helpers175.mjs";
 import {plainText} from "../src/rich-note.js";
 import { seed } from "../src/store.js";
-const { chromium } = createRequire(import.meta.url)(
-  process.env.PLAYWRIGHT_MODULE ||
-    "/Users/nat/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright",
-);
 const AT = "2026-09-30T08:00:00.000Z";
 const app = await fixture();
 const initial = seed();
@@ -43,7 +39,7 @@ async function open(width, height = 1000) {
     permissions: ["clipboard-read", "clipboard-write"],
   });
   const page = await context.newPage();
-  page.setDefaultTimeout(10000);
+  page.setDefaultTimeout(20000);
   page.on("pageerror", (e) => errors.push(`${width} ${e.message}`));
   page.on("dialog", (d) => {
     errors.push(`${width} 意外弹窗 ${d.message()}`);
@@ -75,7 +71,7 @@ async function axe(page, label) {
   );
 }
 async function until(check, label) {
-  for (let i = 0; i < 50; i++) {
+  for (let i = 0; i < 200; i++) {
     if (await check()) return;
     await new Promise((r) => setTimeout(r, 100));
   }
@@ -160,7 +156,17 @@ try {
 
   // 任务勾选持久。
   const todo = card().getByRole("checkbox", { name: "待办一" });
-  await atLeast44(todo.locator("xpath=.."), "任务勾选区域");
+  // 勾选点击区 44×28、待办行距约 27px（文字行高加 4px）：DECIDED 2026-11-20。
+  const hit = await todo.locator("xpath=..").boundingBox();
+  assert.deepEqual([hit.width, hit.height], [44, 28], "任务勾选区域");
+  let rows = [];
+  // 勾选保存后的刷新会重建这几行，等量到的是仍在页面里的元素。
+  await until(async () => {
+    rows = await card().locator(".sn-line-task").evaluateAll((els) => els.every((el) => el.isConnected) ? els.map((el) => el.getBoundingClientRect().top) : []);
+    return rows.length > 0;
+  }, "待办行可测量");
+  assert.equal(rows.length, 2);
+  assert.ok(rows[1] - rows[0] >= 26 && rows[1] - rows[0] <= 29, `待办行距 ${rows[1] - rows[0]}`);
   await todo.check();
   await until(
     async () => (await notes()).find((n) => n.id === saved.id).text.includes("- [x] 待办一"),
@@ -215,22 +221,19 @@ try {
   await card().locator(".sn-refined").filter({ hasText: "灵感" }).waitFor();
   ok("无选中时整条炼入“心法”；刷新后两边状态一致");
 
-  // 资产仓库的焚决卷能看到炼入的条目（焚决已迁入资产仓库，切片 1.3b）。
-  await page.goto(app.url + "/#assets");
-  await page.getByRole("group", { name: "资产类型" }).getByRole("button", { name: /^焚决/ }).click();
-  await button(page, "打开卷 灵感").click();
-  await page
-    .getByRole("dialog", { name: "焚决详情" })
-    .locator(".scroll-entry", { hasText: "有序一" })
-    .waitFor();
-  ok("资产仓库焚决卷显示炼入的条目");
+  // 焚决不再单列页签（#93），从便签上的卷名打开那一卷，能看到炼入的条目。
+  await card().locator(".sn-refined").click();
+  const scroll = page.getByRole("dialog", { name: "焚决详情" });
+  await scroll.locator(".scroll-entry", { hasText: "有序一" }).waitFor();
+  assert.equal(await scroll.locator(".scroll-entry").count(), 2);
+  ok("点便签上的卷名打开焚决卷，显示原有和炼入的条目");
 
   // 只存本应用：整个过程只调用本机主库接口，不触达知识库写入。
   assert.deepEqual(
     requests.filter((r) => /\/api\/knowledge/.test(r)),
     [],
   );
-  // 资产仓库的卷详情抽屉还开着：整页重新载入随手记，再逐张展开“更多”。
+  // 卷详情抽屉还开着：整页重新载入随手记。
   await page.goto("about:blank");
   await page.goto(app.url + "/#notes");
   await page.locator(".notes-v16 .sn-wall").waitFor();

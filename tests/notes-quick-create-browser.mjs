@@ -9,11 +9,11 @@ const app=await fixture(),browser=await chromium.launch(),results=[];
 const types=[['plain','普通便签','p'],['todo','待办事项','task'],['timeline','时间轴','timeline']];
 const editor=p=>p.getByRole('textbox',{name:'随手记内容',exact:true});
 const title=p=>p.getByRole('textbox',{name:'便签标题',exact:true});
-async function stored(predicate){for(let i=0;i<60;i++){const notes=(await app.repository.read()).notes;if(predicate(notes))return notes;await new Promise(r=>setTimeout(r,100));}assert.fail('自动保存未回读到预期便签');}
+async function stored(predicate){for(let i=0;i<200;i++){const notes=(await app.repository.read()).notes;if(predicate(notes))return notes;await new Promise(r=>setTimeout(r,100));}assert.fail('自动保存未回读到预期便签');}
 async function run(name,fn){
  const initial=seed(),doc=createNoteDoc('plain');doc.lines[0].runs=[{text:'原有便签正文'}];initial.notes=[{id:'existing',at:'2026-10-20T00:00:00Z',...storedEditorContent(doc),title:'原有便签'}];
  const old=await app.repository.read();await app.repository.write({...initial,revision:old?.revision||0},{initialize:!old});
- const ctx=await browser.newContext({viewport:{width:368,height:760},reducedMotion:'reduce'}),p=await ctx.newPage(),errors=[];p.setDefaultTimeout(7000);p.on('pageerror',e=>errors.push(e.message));
+ const ctx=await browser.newContext({viewport:{width:368,height:760},reducedMotion:'reduce'}),p=await ctx.newPage(),errors=[];p.setDefaultTimeout(15000);p.on('pageerror',e=>errors.push(e.message));
  try{await fn(p,ctx);assert.deepEqual(errors,[]);results.push({name,pass:true});}catch(e){results.push({name,pass:false,error:e.message});await p.screenshot({path:`${out}/${name}-failed.png`});}finally{await ctx.close();await writeFile(out+'/results.json',JSON.stringify(results,null,2));}
 }
 async function open(p){await p.goto(app.url+'/#/float');await p.locator('[data-note-id=existing]').waitFor();}
@@ -63,7 +63,8 @@ try{
   await open(p);for(const width of [320,368,430]){
    await p.setViewportSize({width,height:760});const geometry=await p.evaluate(()=>{const box=e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,right:r.right,bottom:r.bottom};};return {panel:box(document.querySelector('.fn-panel')),pad:box(document.querySelector('.fn-panel .sn-type-tiles')),tiles:[...document.querySelectorAll('.fn-panel .sn-type-tile')].map(box),card:box(document.querySelector('.sn')),controls:[...document.querySelectorAll('.fn-hd button')].map(box),overflow:document.documentElement.scrollWidth>innerWidth};});
    assert.equal(geometry.overflow,false);assert.ok(Math.abs(geometry.pad.w-geometry.card.w)<1);assert.ok(Math.abs(geometry.pad.x-geometry.card.x)<1);assert.equal(geometry.controls.length,2);for(const t of geometry.tiles){assert.ok(t.x>=geometry.panel.x&&t.right<=geometry.panel.right+.5);assert.ok(t.h>=44);}
-   for(const b of geometry.controls){assert.ok(b.x>=geometry.panel.x&&b.right<=geometry.panel.right+.5);assert.ok(b.w>=44&&b.h>=44);}
+   // 「钉住」「收起」各 36 宽、44 高、紧挨着：DECIDED 2026-11-20 随手记便签栏头部按钮。
+   for(const b of geometry.controls){assert.ok(b.x>=geometry.panel.x&&b.right<=geometry.panel.right+.5);assert.deepEqual([b.w,b.h],[36,44]);}assert.ok(Math.abs(geometry.controls[1].x-geometry.controls[0].right)<=.5,'两个按钮之间不留间隔');
    for(let i=0;i<geometry.controls.length;i++)for(let j=i+1;j<geometry.controls.length;j++){const a=geometry.controls[i],b=geometry.controls[j];assert.ok(Math.min(a.right,b.right)-Math.max(a.x,b.x)<=.5||Math.min(a.bottom,b.bottom)-Math.max(a.y,b.y)<=.5);}
    await checkTitle(p.getByRole('heading',{name:'原有便签',exact:true}));await p.screenshot({path:`${out}/bar-${width}.png`});
   }

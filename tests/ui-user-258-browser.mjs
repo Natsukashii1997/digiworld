@@ -1,4 +1,4 @@
-// 用户六图返修：只用临时工作台与静态减少动态效果，检查可见布局和静止蛋原像素。
+// 四种宽度下的资产工具条（提示词页、资产仓库）、各页「?」帮助圈、首页静止蛋的原像素；只用临时工作台，减少动态效果。
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -22,7 +22,7 @@ async function helpRing(page, selector, dialogName) {
   assert.deepEqual(ring, { width: 44, height: 44, inset: "8px", border: "1px" });
   await button.click();
   await page.getByRole("dialog", { name: dialogName }).waitFor();
-  await page.getByRole("button", { name: /关闭/ }).last().click();
+  await page.getByRole("dialog", { name: dialogName }).getByRole("button", { name: /关闭/ }).last().click();
   await page.getByRole("dialog", { name: dialogName }).waitFor({ state: "detached" });
 }
 
@@ -56,50 +56,67 @@ try {
     const page = await context.newPage();
     page.setDefaultTimeout(12000);
     page.on("pageerror", (error) => errors.push(`${width}: ${error.message}`));
-    await page.goto(`${app.url}/#assets`);
-    await page.locator(".asset-toolbar").waitFor();
-    const geometry = await page.evaluate(() => {
-      const rect = (selector) => {
-        const r = document.querySelector(selector).getBoundingClientRect();
-        return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, cy: (r.top + r.bottom) / 2 };
-      };
-      return {
-        types: rect(".asset-toolbar > .filter-tabs"),
-        search: rect(".asset-heading-actions .inline-search"),
-        create: rect(".asset-heading-actions button"),
-        options: rect(".asset-toolbar > .toolbar-right"),
-        result: rect(".collection-meta"),
-        overflow: document.documentElement.scrollWidth - innerWidth,
-      };
-    });
-    assert.ok(Math.abs(geometry.search.cy - geometry.create.cy) < 24, `${width} 搜索与新建同排`);
-    if (width >= 1180)
-      assert.ok(Math.abs(geometry.types.cy - geometry.options.cy) < 24, `${width} 类型与控制项同排`);
-    assert.ok(geometry.result.top >= Math.max(geometry.types.bottom, geometry.options.bottom) + 8, `${width} 结果数不得压到工具条`);
-    assert.ok(geometry.overflow <= 0, `${width} 页面横向溢出 ${geometry.overflow}px`);
-    assert.match(await page.locator(".collection-meta").innerText(), /当前结果/);
-    await helpRing(page, ".page-assets .page-help", "资产仓库 · 这页怎么用");
-    await page.locator(".asset-toolbar .filter-tabs button").filter({ hasText: "Skills" }).click();
-    assert.equal(await page.locator(".asset-toolbar .filter-tabs button[aria-pressed=true]").innerText().then(text => text.includes("Skills")), true);
-    await page.getByLabel("排序方式").selectOption("name");
-    assert.equal(await page.locator(".asset-grid").count(), 1);
-    assert.equal(await page.getByRole("group", { name: "视图模式" }).count(), 0);
-    assert.equal(await page.getByRole("button", { name: /^(网格视图|列表视图)$/ }).count(), 0);
-    assert.equal(await page.locator(".asset-grid.list-layout").count(), 0);
-    await page.getByLabel("在资产中搜索").fill("不存在的合成关键词");
-    assert.match(await page.locator(".collection-meta").innerText(), /当前结果\s*·\s*0/);
-    await page.getByLabel("在资产中搜索").fill("");
-    await page.screenshot({ path: join(out, `assets-${width}.png`), fullPage: true });
+    // 「提示词」是台面上的页面；资产仓库整页隐藏，直接输入地址仍能打开（DECIDED 2026-12-17）。
+    for (const route of ["prompts", "assets"]) {
+      await page.goto(`${app.url}/#${route}`);
+      await page.locator(`main.page-${route} .asset-card`).first().waitFor();
+      const geometry = await page.evaluate(() => {
+        const rect = (selector) => {
+          const element = document.querySelector(selector);
+          if (!element) return null;
+          const r = element.getBoundingClientRect();
+          return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, cy: (r.top + r.bottom) / 2 };
+        };
+        return {
+          types: rect(".asset-toolbar > .filter-tabs"),
+          search: rect(".asset-heading-actions .inline-search"),
+          create: rect(".asset-heading-actions button"),
+          options: rect(".asset-toolbar > .toolbar-right"),
+          result: rect(".collection-meta"),
+          overflow: document.documentElement.scrollWidth - innerWidth,
+        };
+      });
+      const where = `${route}@${width}`;
+      assert.ok(Math.abs(geometry.search.cy - geometry.create.cy) < 24, `${where} 搜索与新建同排`);
+      assert.equal(!!geometry.types, route === "assets", `${where} 类型页签只在资产仓库出现`);
+      if (geometry.types && width >= 1180)
+        assert.ok(Math.abs(geometry.types.cy - geometry.options.cy) < 24, `${where} 类型与控制项同排`);
+      assert.ok(geometry.result.top >= Math.max(geometry.types?.bottom || 0, geometry.options.bottom) + 8, `${where} 结果数不得压到工具条`);
+      assert.ok(geometry.overflow <= 0, `${where} 页面横向溢出 ${geometry.overflow}px`);
+      assert.match(await page.locator(".collection-meta").innerText(), /当前结果\s*·\s*2/);
+      await helpRing(page, `.page-${route} .page-help`, route === "prompts" ? "提示词 · 这页怎么用" : "资产仓库 · 这页怎么用");
+      const titles = page.locator(".asset-card h3");
+      await page.getByLabel("排序方式").selectOption("name");
+      const sorted = await titles.allInnerTexts();
+      assert.deepEqual(sorted, [...sorted].sort((a, b) => a.localeCompare(b, "zh-CN")), `${where} 按名称排序`);
+      // 只有网格一种视图，没有切换按钮。
+      assert.equal(await page.locator(".asset-grid").count(), 1);
+      assert.equal(await page.getByRole("group", { name: "视图模式" }).count(), 0);
+      assert.equal(await page.getByRole("button", { name: /^(网格视图|列表视图)$/ }).count(), 0);
+      assert.equal(await page.locator(".asset-grid.list-layout").count(), 0);
+      await page.getByLabel("在资产中搜索").fill("不存在的合成关键词");
+      assert.match(await page.locator(".collection-meta").innerText(), /当前结果\s*·\s*0/);
+      await page.getByLabel("在资产中搜索").fill("");
+      assert.match(await page.locator(".collection-meta").innerText(), /当前结果\s*·\s*2/);
+      if (route === "assets") {
+        const skills = page.getByRole("group", { name: "资产类型" }).getByRole("button", { name: /^Skill/ });
+        await skills.click();
+        assert.equal(await skills.getAttribute("aria-pressed"), "true");
+        await page.getByText("读不到 my-skills", { exact: true }).waitFor();
+      }
+      await page.screenshot({ path: join(out, `${route}-${width}.png`), fullPage: true });
+    }
 
-    await page.goto(`${app.url}/#settings`);
-    await page.locator(".settings-v16 .page-help").waitFor();
-    await helpRing(page, ".settings-v16 .page-help", "设置 · 这页怎么用");
-    await page.screenshot({ path: join(out, `settings-${width}.png`), fullPage: true });
-
-    await page.goto(`${app.url}/#night`);
-    await page.locator(".night-v16 .nv-help").waitFor();
-    await helpRing(page, ".night-v16 .nv-help", "夜巡说明");
-    await page.screenshot({ path: join(out, `night-${width}.png`), fullPage: true });
+    for (const [route, selector, title] of [
+      ["settings", ".settings-v16 .page-help", "设置 · 这页怎么用"],
+      ["notes", ".notes-v16 .sn-help", "这页怎么用"],
+      ["learning", ".page-learning .page-help", "收藏怎么用"],
+    ]) {
+      await page.goto(`${app.url}/#${route}`);
+      await page.locator(selector).waitFor();
+      await helpRing(page, selector, title);
+      await page.screenshot({ path: join(out, `${route}-${width}.png`), fullPage: true });
+    }
 
     await page.goto(`${app.url}/#home`);
     await page.locator(".hx-device .lcd-stage canvas").waitFor();
@@ -114,13 +131,13 @@ try {
           titleWidth: title.clientWidth, titleScrollWidth: title.scrollWidth };
       });
       assert.ok(compact.weekHeight <= compact.lineHeight + 1, "320px 周数应保持一行");
-      assert.ok(compact.titleScrollWidth <= compact.titleWidth + 1, "320px D 卡标题不得侵入项目入口");
+      assert.ok(compact.titleScrollWidth <= compact.titleWidth + 1, "320px 第 4 块标题不得侵入右侧入口");
     }
     await page.screenshot({ path: join(out, `home-${width}.png`), fullPage: true });
     await context.close();
   }
   assert.deepEqual(errors, []);
-  console.log("PASS 用户六图专项：四宽资产控件/结果/筛选排序视图、三页帮助圈、首页静态蛋原像素");
+  console.log("PASS 四种宽度：提示词与资产仓库的工具条、结果数、排序和搜索，五页帮助圈，首页静止蛋原像素");
 } finally {
   await browser.close();
   await app.close();
