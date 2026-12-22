@@ -33,6 +33,8 @@ export function createLaunchAgentPlan({ verifiedNodePath, verifiedProjectRoot, v
       + Object.keys(selectedEnvironment).sort().map(name => "<key>" + xml(name) + "</key>" + string(selectedEnvironment[name])).join("") + "</dict>",
     "<key>RunAtLoad</key><true/><key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>",
     "<key>ThrottleInterval</key><integer>30</integer>",
+    // 不写这一项，系统会把服务和它开的子进程当后台任务限速：采集网页从二十几秒变成两分钟采不完（#223）
+    "<key>ProcessType</key><string>Interactive</string>",
     "<key>StandardOutPath</key>" + string(join(logs, "server.stdout.log")),
     "<key>StandardErrorPath</key>" + string(join(logs, "server.stderr.log")),
     "</dict></plist>",
