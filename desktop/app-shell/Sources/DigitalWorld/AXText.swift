@@ -208,6 +208,11 @@ final class SystemClipboard: Clipboard {
         }
         return out
     }
+    /// 系统会把 UTF-16、富文本里附带的纯文字一并换算；没有纯文字再从富文本里取。
+    func plainText() -> String? {
+        if let text = board.string(forType: .string), !text.isEmpty { return text }
+        return (board.readObjects(forClasses: [NSAttributedString.self]) as? [NSAttributedString])?.first?.string
+    }
     func writeLocalOnly(_ text: String) -> (count: Int, ok: Bool) {
         let count = board.prepareForNewContents(with: .currentHostOnly)
         let ok = board.setString(text, forType: .string) && board.string(forType: .string) == text

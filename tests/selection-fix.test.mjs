@@ -1,0 +1,19 @@
+// 2026-12-22 划词翻译真机反馈的回归：原生外壳接线与小窗样式（判定逻辑的单测在 SelectionFixTests.swift）。
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import { join } from 'node:path';
+
+const root = join(import.meta.dirname, '..');
+const swift = name => fs.readFile(join(root, 'desktop/app-shell/Sources/DigitalWorld', name), 'utf8');
+
+test('拷贝取字：到点之前读不到文字继续等，到点才判定不是文字；日志只记剪贴板类型', async () => {
+  const panel = await swift('ResultPanel.swift');
+  assert.match(panel, /borrow\.claimCopy\(ticket, giveUp: expired\)/);
+  assert.match(panel, /NSLog\("数码世界划词：拷贝后没有文字，剪贴板类型 %@", types\.joined/);
+  assert.match(await swift('AXText.swift'), /func plainText\(\) -> String\? \{\s*if let text = board\.string\(forType: \.string\)/, '某个类型读不出不连累纯文字');
+});
+
+test('翻译方向：短词接系统英语拼写词典', async () => {
+  assert.match(await swift('Translator.swift'), /LanguageDirection\.decide\(text, isEnglish: isEnglishWord\)/);
+});

@@ -146,10 +146,12 @@ final class ResultPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate,
     }
 
     private func waitCopy(_ ticket: ClipboardBorrow.Ticket, near point: NSPoint, deadline: Double) {
-        switch borrow.claimCopy(ticket) {
+        let expired = ProcessInfo.processInfo.systemUptime >= deadline
+        let types = expired ? (NSPasteboard.general.types ?? []).map(\.rawValue) : []
+        switch borrow.claimCopy(ticket, giveUp: expired) {
         case .notActive: return
         case .waiting:
-            guard ProcessInfo.processInfo.systemUptime < deadline else {
+            guard !expired else {
                 borrow.cancelCopy(ticket)
                 return showMessage("没取到选中的文字：这个应用没响应「拷贝」，或者其实没选中文字。", near: point)
             }
@@ -161,6 +163,7 @@ final class ResultPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate,
                 notice = "取字时借用的剪贴板没能还原；原内容还暂存在数码世界里，可以在菜单栏数码世界图标里重试还原。"
             }
             guard let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                NSLog("数码世界划词：拷贝后没有文字，剪贴板类型 %@", types.joined(separator: " ")) // 只记类型，不记内容
                 return showMessage(notice ?? "拷贝到的不是文字，没法翻译。", near: point)
             }
             guard text.count <= 5000 else { return showMessage("选中的文字太长（超过 5000 字），没翻译。", near: point) }

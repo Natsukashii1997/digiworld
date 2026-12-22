@@ -1,5 +1,6 @@
 // 划词翻译：只用 macOS 自带的 Apple 翻译（Translation 框架，本机完成，文字不出电脑）。
 // 方向见 DigitalWorldCore/LanguageDirection：中文译成英文，其余语言译成简体中文。PRD v2（docs/product/2026-12-18-AI划词助手-PRD-v2.md）。
+import AppKit
 import DigitalWorldCore
 import Foundation
 import Translation
@@ -48,8 +49,13 @@ enum Translator {
         return (Locale.Language(identifier: pair.source), Locale.Language(identifier: pair.target))
     }
 
+    /// 系统自带的英语拼写词典里有没有这个词（本机，不联网）。
+    @MainActor static func isEnglishWord(_ word: String) -> Bool {
+        NSSpellChecker.shared.checkSpelling(of: word, startingAt: 0, language: "en", wrap: false, inSpellDocumentWithTag: 0, wordCount: nil).location == NSNotFound
+    }
+
     static func translate(_ text: String) async -> TranslateOutcome {
-        let direction = LanguageDirection.decide(text)
+        let direction = await MainActor.run { LanguageDirection.decide(text, isEnglish: isEnglishWord) }
         let source = Locale.Language(identifier: direction.source), target = Locale.Language(identifier: direction.target)
         guard #available(macOS 26.0, *) else { return .failed("划词翻译要 macOS 26 或更新的系统。") }
         let (installedSource, installedTarget) = await resolve(source, target) ?? (source, target)
