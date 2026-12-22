@@ -49,7 +49,8 @@ final class Resident: NSObject, WKScriptMessageHandlerWithReply, NSMenuDelegate 
     /// 授权状态变了系统会发这条通知；启动时就没授权的再每 2 秒看一次，授权后停。
     private func watchTrust() {
         DistributedNotificationCenter.default().addObserver(forName: Notification.Name("com.apple.accessibility.api"), object: nil, queue: .main) { [weak self] _ in
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self?.trustChanged() } // 通知先到，状态稍后才更新
+            // 通知先到，状态稍后才更新。用定时器不用主队列：重启要等离开确认，从主队列的任务里发起会和确认结果互相等死（实测）
+            Timer.scheduledTimer(withTimeInterval: 0.5, repeats: false) { _ in self?.trustChanged() }
         }
         trustChanged()
     }
