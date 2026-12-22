@@ -93,7 +93,9 @@ try {
     const { assetId, expectedRevision } = route.request().postDataJSON();
     const entry = { assetId, expectedRevision };
     submissions.push(entry);
-    const response = await route.fetch();
+    // 断言失败关页时请求可能还在途，别让它的报错盖住真正的失败原因；没有状态码的记录过不了下面的核对。
+    const response = await route.fetch().catch(() => null);
+    if (!response) return;
     entry.status = response.status();
     if (submissions.length === 1) await firstHeld;
     await route.fulfill({ response });

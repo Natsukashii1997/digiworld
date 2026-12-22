@@ -10,6 +10,7 @@ import {
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { startServer } from "../server/http.mjs";
+import { isolatedHost } from "./isolated-host.mjs";
 import { createKnowledgeFiles } from "../server/knowledge-files.mjs";
 import { seed } from "../src/store.js";
 import { stringify, parse } from "../src/serialization.js";
@@ -40,6 +41,7 @@ export async function knowledgeQueryFixture({
     port,
     clock,
     discovery: {
+      ...isolatedHost(directory),
       knowledgeFiles: createKnowledgeFiles({
         clock,
         ...(limits ? { limits } : {}),
