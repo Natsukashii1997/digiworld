@@ -19,6 +19,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startServer } from "../server/http.mjs";
+import { isolatedHost } from "./isolated-host.mjs";
 import { seedProjects } from "./seed-projects.mjs";
 import { createGhRunner } from "../server/project-github.mjs";
 import { seed } from "../src/store.js";
@@ -270,6 +271,7 @@ export async function projectBriefFixture({ clock, visibility = fakeVisibility }
     staticRoot: join(import.meta.dirname, "../dist"),
     ...(clock ? { clock } : {}),
     discovery: {
+      ...isolatedHost(dir),
       defaultRoots: () => [paths.projects],
       detectAgents: async () => ({ items: [], at: new Date().toISOString() }),
       repoVisibility: visibility,

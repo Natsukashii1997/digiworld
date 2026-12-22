@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import { tmpdir, homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { startServer } from '../server/http.mjs';
+import { isolatedHost } from './isolated-host.mjs';
 import records from './fixtures/agent-skill-records.json' with { type: 'json' };
 
 export { records };
@@ -97,10 +98,8 @@ export async function seededServer({ missingPrograms = ['codex2'] } = {}) {
     directory: seeded.data, port: 0, staticRoot: join(import.meta.dirname, '../dist'), clock: () => Date.parse(NOW),
     reverseNative: { connect: deny('真实原生 Codex') },
     discovery: {
+      ...isolatedHost(seeded.root),
       ...syntheticAgents(seeded.root, { missingPrograms }),
-      calendarHelper: { platform: 'linux', run: deny('宿主日历') },
-      projectsSpace: { rosterPath: join(seeded.root, 'no-roster.json') },
-      mySkills: { home: join(seeded.root, 'fake-home'), git: async () => null },
     },
   });
   const { token } = await (await fetch(`${app.url}/api/session`, { headers: { 'X-Workbench-Client': '1' } })).json();

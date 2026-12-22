@@ -4,6 +4,7 @@ import { mkdtemp, mkdir, writeFile, rm, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startServer } from "../server/http.mjs";
+import { isolatedHost } from "./isolated-host.mjs";
 import { seedProjects } from "./seed-projects.mjs";
 import { seed } from "../src/store.js";
 import { stringify, parse } from "../src/serialization.js";
@@ -42,6 +43,7 @@ export async function spaceFixture({ roster, gh, staticRoot, skillUsage, space }
     port: 0,
     staticRoot: staticRoot ?? join(dir, "static"),
     discovery: {
+      ...isolatedHost(dir),
       defaultRoots: () => [paths.projects],
       detectAgents: async () => ({ items: [], at: new Date().toISOString() }),
       repoVisibility: async () => ({ state: "unknown" }),
