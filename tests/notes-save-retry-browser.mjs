@@ -1,5 +1,5 @@
 // 随手记保存被服务端明确拒绝后，当场点「核对并重试」应当用原来的 ID 和时间存上，不用刷新页面。
-// 从 notes-v16-browser.mjs 拆出：现在的页面做不到（重试时草稿写不进本机，直接放弃发送），修好 src/NotesV16.jsx 的 send 之后应当通过。
+// #215 修好之前做不到（重试时草稿写不进本机，直接放弃发送）。离开页面再回来的情形见 notes-save-failure-browser.mjs。
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {fixture} from './fixture.mjs';

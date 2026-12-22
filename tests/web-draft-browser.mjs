@@ -33,8 +33,7 @@ try{
   const ids=[];let fail=true;
   await p.route('**/api/workspace',async r=>{if(r.request().method()==='PUT'){ids.push(r.request().postDataJSON().state.notes[0].id);if(fail){if(committed)await r.fetch();return r.fulfill({status:503,json:{error:'合成未知结果'}});}}await r.continue();});
   await p.getByRole('button',{name:'贴上',exact:true}).click();await p.getByRole('button',{name:'返回失败输入',exact:true}).click();await editor(p).fill('第二版待保存');
-  // 这里只核对刷新后的恢复。保存失败后目前切不到别的页面（NotesV16.jsx 的 send 把按钮节点放进失败记录，草稿存不下），修好后改用 roundtrip。
-  await p.reload();await title(p).waitFor();assert.match(await editor(p).innerText(),/第二版待保存/);assert.equal(ids.length,1,'恢复只能查询');
+  await roundtrip(p);assert.match(await editor(p).innerText(),/第二版待保存/);assert.equal(ids.length,1,'恢复只能查询');
   fail=false;await p.getByRole('button',{name:'贴上',exact:true}).click();await editor(p).waitFor({state:'detached'});assert.equal(ids.length,2);assert.equal(ids[0],ids[1]);assert.equal((await app.repository.read()).notes.filter(n=>n.id===ids[0]).length,1);assert.equal((await app.repository.read()).notes.find(n=>n.id===ids[0]).text,'第二版待保存');
  });
  await run('输入法未完成不离开；另一窗口锁住入口，原窗口关掉后接手草稿',async(p,app,c)=>{
@@ -52,7 +51,12 @@ try{
   await editor(p).evaluate(el=>{el.focus();const r=document.createRange();r.selectNodeContents(el.querySelector('[data-note-text]'));r.collapse(false);getSelection().removeAllRanges();getSelection().addRange(r);const canvas=document.createElement('canvas');canvas.width=8;canvas.height=8;canvas.getContext('2d').fillRect(0,0,8,8);const bytes=Uint8Array.from(atob(canvas.toDataURL('image/png').split(',')[1]),c=>c.charCodeAt(0));const data=new DataTransfer();data.items.add(new File([bytes],'synthetic.png',{type:'image/png'}));el.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:data}));});
   await upload.started();await goHome(p);assert.match(p.url(),/#notes/);upload.release();await editor(p).locator('img').waitFor();await roundtrip(p);await editor(p).locator('img').waitFor();assert.equal(await editor(p).locator('img').count(),1);assert.equal((await app.repository.read()).notes.length,3);
  });
- await run('核对原结果期间锁住失败输入',async(p,app)=>{
+ await run('失败提示出来后离开再回来：核对原结果期间锁住失败输入',async(p,app)=>{
+  await p.goto(app.url+'/#notes');await p.getByRole('button',{name:'新建普通便签',exact:true}).click();await title(p).fill('恢复锁');await editor(p).fill('待核对');let hold=false;const query=gate(),back=p.getByRole('button',{name:'返回失败输入',exact:true});
+  await p.route('**/api/workspace',async r=>{if(r.request().method()==='PUT'){await r.fetch();return r.fulfill({status:503,json:{error:'lost'}});}if(r.request().method()==='GET'&&hold){hold=false;await query.hold();}await r.continue();});
+  await p.getByRole('button',{name:'贴上',exact:true}).click();await back.click({trial:true});await goHome(p);await at(p,'home');hold=true;await goNotes(p);await query.started();assert.equal(await back.isDisabled(),true);query.release();await back.waitFor({state:'detached'});assert.equal((await app.repository.read()).notes.filter(n=>n.title==='恢复锁').length,1);
+ });
+ await run('回应没到就离开再回来：核对原结果期间锁住失败输入',async(p,app)=>{
   await p.goto(app.url+'/#notes');await p.getByRole('button',{name:'新建普通便签',exact:true}).click();await title(p).fill('恢复锁');await editor(p).fill('待核对');let hold=false;const reply=gate(),query=gate();
   // 已经写入，但回应还没到就离开页面；回来时先核对原结果。
   await p.route('**/api/workspace',async r=>{if(r.request().method()==='PUT'){await r.fetch();await reply.hold();return r.fulfill({status:503,json:{error:'lost'}}).catch(()=>{});}if(r.request().method()==='GET'&&hold){hold=false;await query.hold();}await r.continue();});

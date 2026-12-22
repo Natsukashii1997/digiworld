@@ -125,10 +125,10 @@ node tests/tool-wheel-browser.mjs            # 工具轮盘（假外壳；快捷
 grep '^tests/' tests/browser-baseline.txt | xargs -n 1 -P 3 sh -c 'node "$0" >/dev/null 2>&1 && echo "PASS $0" || echo "FAIL $0"'
 ```
 
-`npm test` 会核对基线没有漏登记的浏览器脚本。不进基线的只有五个，名单和原因在 [tests/browser-scripts.test.mjs](tests/browser-scripts.test.mjs)：`project-catalog-live-browser.mjs` 连接正式的 5178，不要当回归跑；另外四个记录已知的产品问题，现在不通过，产品修好后移进基线。CI 不跑浏览器脚本。
+`npm test` 会核对基线没有漏登记的浏览器脚本。不进基线的只有四个，名单和原因在 [tests/browser-scripts.test.mjs](tests/browser-scripts.test.mjs)：`project-catalog-live-browser.mjs` 连接正式的 5178，不要当回归跑；另外三个记录已知的产品问题，现在不通过，产品修好后移进基线。CI 不跑浏览器脚本。
 
 浏览器脚本不读本机真实的 Agent 指令、规则、项目名册和日历：直接起服务的夹具都要在 `discovery` 最前面展开 [tests/isolated-host.mjs](tests/isolated-host.mjs) 的替身，`npm test` 同样会核对。
 
-浏览器测试需 Playwright，可用 `PLAYWRIGHT_MODULE` 指向已安装模块。本机已具备运行时。测试使用隔离端口、临时主库；来源与目录边界使用合成文件树，页面入口发现使用模拟数据。最新证据见 [QA-v0.16.md](QA-v0.16.md)，前序见 [QA-v0.15.md](QA-v0.15.md)。完整范围与当前缺口见 [GOAL-COVERAGE.md](GOAL-COVERAGE.md)。
+浏览器测试需 Playwright：`npm ci` 会装好，部分旧脚本还可以用 `PLAYWRIGHT_MODULE` 指向别处的模块。测试使用隔离端口、临时主库；来源与目录边界使用合成文件树，页面入口发现使用模拟数据。最新证据见 [QA-v0.16.md](QA-v0.16.md)，前序见 [QA-v0.15.md](QA-v0.15.md)。完整范围与当前缺口见 [GOAL-COVERAGE.md](GOAL-COVERAGE.md)。
 
 未完成：Skill 公网分发、实际安装验证及长期交付账本、Agent 修复和聊天上下文读取、项目交接包的真实 Agent 接收验收、多 Agent 执行协同、真实知识库验收/语义查询/自动编译/正式采纳与编译页更新、飞书接入、后台调度、Git 写操作及模型自动路由。

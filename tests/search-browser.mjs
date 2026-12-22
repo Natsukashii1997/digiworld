@@ -233,10 +233,10 @@ try {
         }
         return Math.round(performance.now() - start);
       }, { text, done: String(done) });
-    // 机器忙时单次会被别的进程拖慢，每轮重新加载页面（没有缓存），最多三轮，各项取最快一次。
-    const best = {};
-    const slow = () => Object.keys(best).length === 0 || Object.values(best).some((ms) => ms > 500);
-    for (let round = 0; round < 3 && slow(); round++) {
+    // 机器忙时单次会被别的进程拖慢：每轮重新加载页面（没有缓存），最多三轮，每项至少两轮达标。
+    const rounds = {};
+    const met = () => Object.keys(rounds).length > 0 && Object.values(rounds).every((all) => all.filter((ms) => ms <= 500).length >= 2);
+    for (let round = 0; round < 3 && !met(); round++) {
       if (round) {
         await page.reload();
         await page.locator(".asset-card").first().waitFor({ timeout: 60000 }); // 22 MB 主库，机器忙时加载慢
@@ -255,10 +255,9 @@ try {
       await palette(page).waitFor({ state: "detached" });
       timings.页内搜索 = await measure("在资产中搜索", "唯一标记-zeta", () => document.querySelectorAll(".asset-card").length === 1);
       console.log(`第 ${round + 1} 轮耗时`, JSON.stringify(timings));
-      for (const [label, ms] of Object.entries(timings)) best[label] = Math.min(best[label] ?? Infinity, ms);
+      for (const [label, ms] of Object.entries(timings)) (rounds[label] ??= []).push(ms);
     }
-    for (const [label, ms] of Object.entries(best))
-      assert.ok(ms <= 500, `${label} ${ms}ms > 500ms`);
+    assert.ok(met(), `每项至少两轮不超过 500ms，实际 ${JSON.stringify(rounds)}`);
     console.log("PASS 400 份提示词约 1520 万字符正文，输入到结果 ≤ 500 ms");
   }
   assert.deepEqual(errors, []);

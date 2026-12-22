@@ -62,6 +62,7 @@ tests/notes-quick-create-browser.mjs
 tests/notes-reconnect-browser.mjs
 tests/notes-rich-browser.mjs
 tests/notes-save-failure-browser.mjs
+tests/notes-save-retry-browser.mjs
 tests/notes-types-browser.mjs
 tests/notes-v16-browser.mjs
 tests/partner-browser.mjs
