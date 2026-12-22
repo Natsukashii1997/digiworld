@@ -1,20 +1,29 @@
-// AI 文件整理器（#199）碰文件的部分：哪些文件夹能整理、列哪些文件、读开头一段、移动和撤销。
-// 原则：不删除、不覆盖、不进子文件夹；Git 项目、系统目录、隐藏文件、密钥类文件不列也不读。
+// AI 文件整理器（#199）只读的部分：哪些文件夹能整理、列哪些文件、读开头一段、名字合不合规。动文件的在 organizer-move.mjs。
+// 原则：不进子文件夹；Git 项目、系统目录、隐藏文件、密钥类文件不列也不读。
 import { execFile } from 'node:child_process';
-import { link, lstat, mkdir, open, readdir, realpath, rename, rmdir, unlink } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { lstat, open, readdir, realpath } from 'node:fs/promises';
 import { basename, dirname, extname, join, relative, sep } from 'node:path';
 import { maskSecrets } from './cockpit-read.mjs';
+import { exists, identityOf, same } from './organizer-move.mjs';
 
 export const MAX_FILES = 200;
 export const EXCERPT = 300;
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
 const TEXT = new Set(['.txt', '.md', '.markdown', '.csv', '.tsv', '.log', '.srt', '.html', '.htm']);
 const RICH = new Set(['.doc', '.docx', '.rtf', '.odt']);
-const SECRET = /^(id_(rsa|dsa|ecdsa|ed25519)|credentials?|secrets?|known_hosts|authorized_keys)(\..*)?$|\.(pem|key|p12|pfx|p8|cer|crt|der|jks|keystore|kdbx?|keychain(-db)?|ovpn|mobileprovision|asc|gpg|env)$|\.env(\.|$)|password|passwd|密码|口令|助记词|私钥|recovery.?(key|code)|恢复(密钥|代码)/i;
+// 名字像密钥、密码的：不列、不读、不发，只报数量。宁可多跳过几个。
+const SECRET = new RegExp([
+  String.raw`^(id_(rsa|dsa|ecdsa|ed25519)|known_hosts|authorized_keys|kubeconfig|netrc|htpasswd)(\..*)?$`,
+  String.raw`\.(pem|key|ppk|p12|pfx|p8|p7b|pkcs12|cer|crt|der|jks|jwk|jceks|keystore|keytab|kdbx?|agilekeychain|1pux|keychain(-db)?|ovpn|mobileprovision|asc|gpg|pgp|age|wallet|env)$|\.env(\.|$)`,
+  String.raw`(api|app|access|secret|private|ssh|gpg|pgp|rsa|aws|encryption|decryption|master|recovery|backup|signing|session|auth|bearer|service[ _.-]?account)[ _.-]?(keys?|tokens?|codes?)(?![a-z])`,
+  String.raw`secret(?!ar)|credential|passw(or)?d|passphrase|passcode|mnemonic|seed[ _.-]?phrase|(^|[^a-z])(tokens?|pwd|otp|2fa|totp)([^a-z]|$)`,
+  '密码|密钥|秘钥|密匙|私钥|公私钥|口令|令牌|助记词|验证码|恢复(密钥|代码|码)|备用(代码|码)|(访问|登录|身份)凭[证据]|账号信息',
+].join('|'), 'i');
+export const looksSecret = name => SECRET.test(name);
 const UNFINISHED = /\.(crdownload|part|partial|download|opdownload|aria2|tmp)$|^~\$/i;
 const PACKAGE = /\.(app|bundle|framework|photoslibrary|musiclibrary|tvlibrary|xcodeproj|xcworkspace|playground|logicx|band|fcpbundle|imovielibrary|rtfd|pages|numbers|key)$/i;
 
-const exists = path => lstat(path).then(info => info, error => { if (error.code === 'ENOENT') return null; throw error; });
 export function explainAccess(error) {
   if (['EPERM', 'EACCES'].includes(error?.code)) return '系统没让数码世界访问这个文件夹。在系统设置 → 隐私与安全性 → 文件与文件夹里允许后再试。';
   if (error?.code === 'ENOENT') return '这个文件夹不在了，请重新选。';
@@ -35,71 +44,91 @@ export async function checkFolder(value, home) {
   const segments = relative(external ? '/Volumes' : base, folder).split(sep);
   if (segments.some(part => part.startsWith('.'))) throw fail('隐藏文件夹不能整理');
   if (segments.some(part => PACKAGE.test(part))) throw fail('这是应用或资料库的内部，不能整理');
-  // 往上一路看：任何一层有 .git，就当它在 Git 项目里
-  for (let at = folder; at !== base && at !== '/' && at !== '/Volumes'; at = dirname(at))
-    if (await exists(join(at, '.git'))) throw fail(`「${basename(at)}」是 Git 项目，不整理里面的文件`);
-  return folder;
+  // 往上一路看到根：任何一层有 .git，就当它在 Git 项目里（个人目录本身也算）
+  for (let at = folder; ; at = dirname(at)) {
+    if (await exists(join(at, '.git'))) throw fail(`「${basename(at) || at}」是 Git 项目，不整理里面的文件`);
+    if (at === dirname(at)) return folder;
+  }
+}
+/** 还是不是当初那个文件夹：路径没变样、没换成别的、没变成 Git 项目。发给 AI、执行、撤销之前都要过一遍。 */
+export async function recheckFolder(folder, known, home) {
+  if (await checkFolder(folder, home) !== folder || !same(await exists(folder), known)) throw fail('这个文件夹已经换成另一个了，请重新读取', 409);
 }
 
 /** 列这一层的普通文件和可以归进去的子文件夹；跳过的只报数量，不报名字。 */
 export async function listFolder(folder) {
-  const files = [], folders = [], skipped = { hidden: 0, secret: 0, unfinished: 0, special: 0, over: 0 };
-  let entries;
-  try { entries = await readdir(folder, { withFileTypes: true }); } catch (error) { throw fail(explainAccess(error)); }
+  const files = [], folders = [], folderIds = Object.create(null), skipped = { hidden: 0, secret: 0, unfinished: 0, special: 0, over: 0 };
+  let entries, root;
+  try { root = identityOf(await lstat(folder)); entries = await readdir(folder, { withFileTypes: true }); } catch (error) { throw fail(explainAccess(error)); }
   for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name, 'zh'))) {
     const { name } = entry;
     if (name.startsWith('.')) { skipped.hidden++; continue; }
     const path = join(folder, name);
     if (entry.isDirectory()) {
-      if (!PACKAGE.test(name) && !await exists(join(path, '.git'))) folders.push(name);
+      if (looksSecret(name)) { skipped.secret++; continue; }
+      const info = await exists(path);
+      if (info?.isDirectory() && !PACKAGE.test(name) && !await exists(join(path, '.git'))) { folders.push(name); folderIds[name] = identityOf(info); }
       continue;
     }
     if (!entry.isFile()) { skipped.special++; continue; }
-    if (SECRET.test(name)) { skipped.secret++; continue; }
+    if (looksSecret(name)) { skipped.secret++; continue; }
     if (UNFINISHED.test(name)) { skipped.unfinished++; continue; }
     if (files.length >= MAX_FILES) { skipped.over++; continue; }
-    const info = await lstat(path);
+    const info = await exists(path);
+    if (!info?.isFile()) { skipped.special++; continue; }
     // 占位文件（还在 iCloud 没下载）：不为了读一段开头去触发下载
     files.push({ name, ino: info.ino, dev: info.dev, size: info.size, mtime: info.mtimeMs, away: info.size > 0 && info.blocks === 0 });
   }
-  return { files, folders, skipped };
+  return { root, files, folders, folderIds, skipped };
 }
 
-const run = (command, args, timeout) => new Promise(resolve =>
-  execFile(command, args, { timeout, maxBuffer: 16 * 1024 * 1024 }, (error, stdout) => resolve(error ? '' : stdout)));
-const PDF_SCRIPT = `ObjC.import('PDFKit');function run(paths){return JSON.stringify(paths.map(p=>{const d=$.PDFDocument.alloc.initWithURL($.NSURL.fileURLWithPath(p));if(d.isNil())return '';const page=d.pageAtIndex(0);if(page.isNil())return '';const text=page.string;return text.isNil()?'':ObjC.unwrap(text).slice(0,2000)}))}`;
+const run = (command, args, input, timeout) => new Promise(resolve => {
+  const child = execFile(command, args, { timeout, maxBuffer: 16 * 1024 * 1024 }, (error, stdout) => resolve(error ? '' : stdout));
+  child.stdin.on('error', () => {}); // 对方没读完就退出：按读不出处理
+  child.stdin.end(input);
+});
+const PDF_SCRIPT = `ObjC.import('PDFKit');function run(){const d=$.PDFDocument.alloc.initWithData($.NSFileHandle.fileHandleWithStandardInput.readDataToEndOfFile);if(d.isNil())return '';const p=d.pageAtIndex(0);if(p.isNil())return '';const t=p.string;return t.isNil()?'':ObjC.unwrap(t).slice(0,2000)}`;
 export const cleanExcerpt = text => {
   const flat = maskSecrets(String(text)).replace(/<[^>]{0,500}>/g, ' ').replace(/[\s\x00-\x1f\x7f\ufffd]+/g, ' ').trim();
   return [...flat].slice(0, EXCERPT).join('');
 };
 
-async function head(path) {
-  const file = await open(path, 'r');
+// 只读列出来的那一个文件：不跟随快捷方式，打开后再核对身份。换成别的就读不出，不会读到所选文件夹外面。
+async function readSame(folder, file, limit) {
+  const handle = await open(join(folder, file.name), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
-    const { buffer, bytesRead } = await file.read(Buffer.alloc(8192), 0, 8192, 0);
-    const bytes = buffer.subarray(0, bytesRead);
-    if (bytes.includes(0)) return '';
-    const text = bytes.toString('utf8');
-    // 老的中文文本常是 GBK
-    return (text.match(/\ufffd/g) || []).length > 3 ? new TextDecoder('gb18030').decode(bytes) : text;
-  } finally { await file.close(); }
+    const info = await handle.stat();
+    if (!info.isFile() || !same(info, file)) throw fail('文件换过了');
+    const bytes = Buffer.alloc(Math.min(info.size, limit));
+    let at = 0;
+    while (at < bytes.length) { const { bytesRead } = await handle.read(bytes, at, bytes.length - at, at); if (!bytesRead) break; at += bytesRead; }
+    return bytes.subarray(0, at);
+  } finally { await handle.close(); }
+}
+function headText(bytes) {
+  if (bytes.includes(0)) return '';
+  const text = bytes.toString('utf8');
+  // 老的中文文本常是 GBK
+  return (text.match(/\ufffd/g) || []).length > 3 ? new TextDecoder('gb18030').decode(bytes) : text;
 }
 
-/** 每个文件的开头一段（文本、Word、PDF 第一页）。读不出就空着，只发文件名。全部在本机完成。 */
+const RICH_LIMIT = 30 * 1024 * 1024, READ_BUDGET = 45_000;
+/** 每个文件的开头一段（文本、Word、PDF 第一页）。读不出就空着，只发文件名。全部在本机完成，内容从已核对的文件里读出来再交给系统工具。 */
 export async function readExcerpts(folder, files, { platform = process.platform } = {}) {
-  const out = new Map(), local = files.filter(file => !file.away), of = kinds => local.filter(file => kinds.has(extname(file.name).toLowerCase()));
-  for (const file of of(TEXT)) out.set(file.name, cleanExcerpt(await head(join(folder, file.name)).catch(() => '')));
-  if (platform === 'darwin') {
-    const rich = of(RICH).filter(file => file.size < 30 * 1024 * 1024);
-    for (let i = 0; i < rich.length; i += 4) await Promise.all(rich.slice(i, i + 4).map(async file =>
-      out.set(file.name, cleanExcerpt((await run('/usr/bin/textutil', ['-convert', 'txt', '-stdout', join(folder, file.name)], 10_000)).slice(0, 4000)))));
-    const pdf = of(new Set(['.pdf'])).filter(file => file.size < 100 * 1024 * 1024);
-    if (pdf.length) {
-      let texts = [];
-      try { texts = JSON.parse(await run('/usr/bin/osascript', ['-l', 'JavaScript', '-e', PDF_SCRIPT, ...pdf.map(file => join(folder, file.name))], 45_000)); } catch { /* 读不出就只发文件名 */ }
-      pdf.forEach((file, i) => out.set(file.name, cleanExcerpt(texts[i] || '')));
+  const out = new Map(), local = files.filter(file => !file.away), kind = file => extname(file.name).toLowerCase(), until = Date.now() + READ_BUDGET;
+  for (const file of local) if (TEXT.has(kind(file))) out.set(file.name, cleanExcerpt(headText(await readSame(folder, file, 8192).catch(() => Buffer.alloc(0)))));
+  if (platform !== 'darwin') return out;
+  const heavy = local.filter(file => (RICH.has(kind(file)) || kind(file) === '.pdf') && file.size <= RICH_LIMIT);
+  const next = async () => {
+    for (let file = heavy.shift(); file && Date.now() < until; file = heavy.shift()) {
+      const bytes = await readSame(folder, file, RICH_LIMIT).catch(() => null);
+      if (!bytes) continue;
+      const text = kind(file) === '.pdf' ? await run('/usr/bin/osascript', ['-l', 'JavaScript', '-e', PDF_SCRIPT], bytes, 10_000)
+        : await run('/usr/bin/textutil', ['-stdin', '-stdout', '-format', kind(file).slice(1), '-convert', 'txt'], bytes, 10_000);
+      out.set(file.name, cleanExcerpt(text.slice(0, 4000)));
     }
-  }
+  };
+  await Promise.all([next(), next(), next(), next()]);
   return out;
 }
 
@@ -128,37 +157,3 @@ export function freeName(folder, name, taken) {
   for (let n = 1, out = name; ; n++, out = `${stem} ${n}${ext}`) if (!taken.has(key(folder, out))) { taken.add(key(folder, out)); return out; }
 }
 export const placeKey = key;
-
-/** 挪一个文件：先硬链接到新位置（已有同名就失败，绝不覆盖），核对是同一个文件，再去掉旧名字。 */
-export async function moveFile(from, to, { ino, dev }, { resume = false } = {}) {
-  const same = info => info?.isFile() && info.ino === ino && info.dev === dev;
-  if (!same(await exists(from))) throw fail('原文件不在了，或者已经换成另一个文件');
-  const there = await exists(to);
-  if (there && !same(there)) throw fail('那里已经有同名文件，没有动');
-  // 只改大小写：不分大小写的磁盘上两个写法是同一个名字，直接改
-  if (there && dirname(from) === dirname(to) && samePlace(['', basename(from)], ['', basename(to)])) return rename(from, to);
-  if (there) { // 同一个文件有两个名字：只有接着上次没做完的一步时才去掉旧的
-    if (!resume) throw fail('那里已经有同名文件，没有动');
-    return unlink(from);
-  }
-  try { await link(from, to); }
-  catch (error) {
-    if (error.code === 'EEXIST') throw fail('那里已经有同名文件，没有动');
-    if (['ENOTSUP', 'EXDEV', 'EMLINK'].includes(error.code)) throw fail('这个磁盘做不到不覆盖地改名，没有动');
-    throw fail(['EPERM', 'EACCES'].includes(error.code) ? '系统不让改这个文件，没有动' : `没挪成：${error.code || error.message}`);
-  }
-  // 走到这里两个名字指向同一个文件；旧名字这时若被换成了别的文件，就不去碰它
-  if (same(await exists(from)) && same(await exists(to))) await unlink(from);
-}
-
-export async function ensureFolder(path) {
-  try { await mkdir(path); return true; }
-  catch (error) {
-    if (error.code !== 'EEXIST') throw fail(`建不了文件夹：${error.code || error.message}`);
-    if (!(await lstat(path)).isDirectory()) throw fail('已经有同名文件，建不了文件夹');
-    if (await exists(join(path, '.git'))) throw fail('目标文件夹是 Git 项目，没有动');
-    return false;
-  }
-}
-/** 撤销后去掉自己建的空文件夹；里面有东西就留着。 */
-export const dropEmptyFolder = path => rmdir(path).then(() => true, () => false);

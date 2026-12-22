@@ -107,9 +107,14 @@ final class OverlayItem: NSObject, SCStreamOutput, SCStreamDelegate, NSWindowDel
         return config
     }
 
+    /// 原窗口现在不在屏幕上（最小化、隐藏或在别的桌面）：画面可能停住，在页面上说明，还原后自动消失
+    private var away = false
     /// 原窗口改了大小：采集分辨率和悬浮窗比例跟着变。
     private func follow() {
-        guard let windowID, problem == nil, let bounds = Self.bounds(of: windowID),
+        guard let windowID, problem == nil else { return }
+        let gone = !Self.onScreen(windowID)
+        if gone != away { away = gone; changed() }
+        guard let bounds = Self.bounds(of: windowID),
               let size = OverlayRules.refit(panel: panel.frame.size, source: bounds.size, previous: sourceSize) else { return }
         sourceSize = bounds.size
         panel.contentAspectRatio = bounds.size
@@ -119,6 +124,10 @@ final class OverlayItem: NSObject, SCStreamOutput, SCStreamDelegate, NSWindowDel
         }
     }
 
+    private static func onScreen(_ id: CGWindowID) -> Bool {
+        let info = (CGWindowListCopyWindowInfo([.optionIncludingWindow], id) as? [[String: Any]])?.first
+        return info?[kCGWindowIsOnscreen as String] as? Bool ?? false
+    }
     static func bounds(of id: CGWindowID) -> CGRect? {
         guard let info = (CGWindowListCopyWindowInfo([.optionIncludingWindow], id) as? [[String: Any]])?.first,
               let dict = info[kCGWindowBounds as String] as? NSDictionary else { return nil }
@@ -186,7 +195,7 @@ final class OverlayItem: NSObject, SCStreamOutput, SCStreamDelegate, NSWindowDel
     var payload: [String: Any] {
         var out: [String: Any] = ["id": id, "kind": kind.rawValue, "title": title, "opacity": opacity, "canReturn": canReturn]
         if let appName { out["app"] = appName }
-        if let problem { out["problem"] = problem }
+        if let problem { out["problem"] = problem } else if away { out["away"] = true }
         return out
     }
 }

@@ -1,21 +1,30 @@
 // 设计灵感采集器的子进程（#199）：用 dembrandt（MIT）打开一个公开网页，量出配色、字体、间距，截一张首屏。
-// 单独一个进程：浏览器卡住时父进程能连它一起结束。所有请求都经 dembrandt 自带的防护代理，网页带不到本机和内网地址。
+// 单独一个进程：浏览器卡住时父进程能连它一起结束。联网只有浏览器一条路，全部经 public-proxy.mjs 核对地址。
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
+import { startPublicProxy } from './public-proxy.mjs';
 
 const entry = import.meta.resolve('dembrandt');
-// 防护代理没列进包的对外出口，按路径取；版本在 package.json 里钉死，升级时由测试核对还在不在。
+// 判断内网地址的函数没列进包的对外出口，按路径取；版本在 package.json 里钉死，升级时由测试核对还在不在。
 const lib = name => import(new URL(`./lib/${name}.js`, entry));
 const spinner = new Proxy({ text: '' }, { get: (target, key, self) => key in target ? target[key] : () => self });
 
 // dembrandt 会替访客点「接受 Cookie」、年龄确认、弹窗里的「继续」（实测把登录页的第三方登录也点了）。
-// 采集只是看，不替任何人点同意：程序触发的点击全部作废，常见的 Cookie 弹窗只是藏起来，不算同意也不算拒绝。
-export function lookOnly() {
-  HTMLElement.prototype.click = function () {};
+// 采集只是看，不替任何人点同意：它要送进网页执行的脚本里，凡是带点击的整段不送；Cookie 弹窗只是藏起来，不算同意也不算拒绝。
+export function neverClick(page) {
+  for (const [proto, nothing] of [[Object.getPrototypeOf(page.mainFrame()), () => null], [Object.getPrototypeOf(page), () => []]]) {
+    if (!Object.hasOwn(proto, 'evaluate')) throw new Error('浏览器接口变了，没法保证不点击');
+    const evaluate = proto.evaluate;
+    if (evaluate.lookOnly) continue;
+    proto.evaluate = function (script, ...rest) { return /\bclick\b/.test(String(script)) ? Promise.resolve(nothing()) : evaluate.call(this, script, ...rest); };
+    proto.evaluate.lookOnly = true;
+  }
+}
+export function hideConsent() {
   const hide = () => {
     const style = document.createElement('style');
     style.textContent = `#onetrust-consent-sdk, #CybotCookiebotDialog, #CybotCookiebotDialogBodyUnderlay, .qc-cmp2-container, #usercentrics-root, #usercentrics-cmp-ui,
@@ -26,27 +35,52 @@ export function lookOnly() {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', hide, { once: true }); else hide();
 }
 
-export async function extract(url) {
-  const [{ extractBranding }, { generateDesignMd }, guards, { refusedTarget, refusedHop }] = await Promise.all([
-    import('dembrandt/extractors'), import('dembrandt/markdown'), lib('guard-proxy'), lib('public-fetch')]);
+/** 盯着主页面最后停在哪：最终网址（含 # 后面）、状态码、标题、是不是摆着密码框。关页面之前看一眼。 */
+export function watchPage(context, seen) {
+  const newPage = context.newPage.bind(context), close = context.close.bind(context);
+  let page;
+  context.newPage = async () => {
+    page = await newPage();
+    neverClick(page);
+    const main = request => { try { return request.isNavigationRequest() && request.frame() === page.mainFrame(); } catch { return false; } };
+    page.on('request', request => { if (main(request)) seen.asked = request.url(); });
+    page.on('response', response => { if (main(response.request())) seen.status = response.status(); });
+    return page;
+  };
+  context.close = async () => {
+    try {
+      seen.url = page.url();
+      Object.assign(seen, await Promise.race([page.evaluate(() => ({ title: document.title.slice(0, 200),
+        password: [...document.querySelectorAll('input[type=password]')].some(field => field.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) && field.getBoundingClientRect().width > 0) })),
+      new Promise(resolve => setTimeout(resolve, 3000, {}))]));
+    } catch { /* 页面已经没了：按已知的判断 */ }
+    return close();
+  };
+}
+
+export async function extract(url, { env = process.env } = {}) {
+  const [{ extractBranding }, { generateDesignMd }, { isPrivateAddress }] = await Promise.all([import('dembrandt/extractors'), import('dembrandt/markdown'), lib('public-fetch')]);
+  // dembrandt 在浏览器读不到图片时会改由本进程去下载，绕开浏览器那条路：整个关掉，配色少一个图标来源而已
+  globalThis.fetch = async () => { throw new Error('采集只经浏览器联网'); };
   const { chromium } = createRequire(entry)('playwright-core');
   if (!existsSync(chromium.executablePath())) return { ok: false, code: 'browser' };
-  if (await refusedTarget(url)) return { ok: false, code: 'address' };
-  const guard = await guards.startGuardProxy({ local: false });
-  const folder = await mkdtemp(join(tmpdir(), 'digiworld-inspiration-'));
+  let guard;
+  try { guard = await startPublicProxy({ isPrivate: isPrivateAddress, env }); } catch { return { ok: false, code: 'proxy' }; }
+  const folder = await mkdtemp(join(tmpdir(), 'digiworld-inspiration-')), seen = { url, asked: url };
   let browser;
   try {
-    const { proxy, args } = guards.guardLaunch(guard);
-    browser = await chromium.launch({ headless: true, proxy, args });
+    browser = await chromium.launch({ headless: true, proxy: { server: guard.server, bypass: '<-loopback>' }, args: ['--force-webrtc-ip-handling-policy=disable_non_proxied_udp'] });
     const open = browser.newContext.bind(browser);
-    browser.newContext = async options => { const context = await open(options); await context.addInitScript(lookOnly); return context; };
+    browser.newContext = async options => { const context = await open(options); await context.addInitScript(hideConsent); watchPage(context, seen); return context; };
     const shot = join(folder, 'page.jpg');
     const data = await extractBranding(url, spinner, browser, { navigationTimeout: 60_000, screenshotPath: shot, reveal: false, locale: 'zh-CN', timezoneId: 'Asia/Shanghai' });
-    if (await refusedHop(data.url, url)) return { ok: false, code: 'address' };
-    return { ok: true, result: summary(data, generateDesignMd(data, {})), image: (await readFile(shot)).toString('base64') };
+    return { ok: true, result: { ...summary(data, generateDesignMd(data, {})), url: seen.url, httpStatus: seen.status ?? data.meta?.httpStatus ?? null, title: seen.title || '', password: Boolean(seen.password) },
+      image: (await readFile(shot)).toString('base64') };
   } catch (error) {
-    const message = String(error?.message || error);
-    return { ok: false, code: guards.guardReason(guard, url, message) && guard.refused.size ? 'address' : 'open', detail: message.split('\n')[0].slice(0, 300) };
+    const host = (() => { try { return new URL(seen.asked).hostname; } catch { return ''; } })();
+    const why = guard.failed.get(host), detail = String(error?.message || error).split('\n')[0].slice(0, 300);
+    if (guard.refused.has(host)) return { ok: false, code: guard.refused.get(host) === 'FAKE' ? 'fake' : 'address' };
+    return { ok: false, code: 'open', detail: ['ENOTFOUND', 'EAI_AGAIN'].includes(why) ? 'net::ERR_NAME_NOT_RESOLVED' : detail };
   } finally {
     await browser?.close().catch(() => {});
     await guard.close();
@@ -75,6 +109,8 @@ export function summary(data, designMd) {
 }
 
 if (process.argv[1] && import.meta.filename === process.argv[1]) {
+  // 父进程没了也不留在后台：到点自己结束，浏览器跟着断开
+  setTimeout(() => process.exit(1), 150_000).unref();
   const { url } = JSON.parse(await text(process.stdin));
   // dembrandt 会往标准输出打字：正式结果单独走文件描述符 1，其余全改到标准错误
   console.log = console.info = (...args) => console.error(...args);

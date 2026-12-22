@@ -56,6 +56,13 @@ public enum OverlayRules {
         return rect.width >= 24 && rect.height >= 24 ? rect : nil
     }
 
+    /// 15.2 之前系统不说选中的是哪个窗口：按画面的位置和大小去认，正好只有一个对得上才算，认不准就当不知道。
+    public static func window(matching rect: CGRect, in windows: [(id: UInt32, pid: Int32, layer: Int, bounds: CGRect)], excluding own: Int32) -> (id: UInt32, pid: Int32)? {
+        let near = { (a: CGFloat, b: CGFloat) in abs(a - b) < 1 }
+        let found = windows.filter { $0.layer == 0 && $0.pid != own && near($0.bounds.minX, rect.minX) && near($0.bounds.minY, rect.minY) && near($0.bounds.width, rect.width) && near($0.bounds.height, rect.height) }
+        return found.count == 1 ? (found[0].id, found[0].pid) : nil
+    }
+
     /// 框选区域「回原应用」回到哪：区域中心点上最靠前的普通窗口（层级 0），数码世界自己的不算。
     public static func owner(at point: CGPoint, windows: [(pid: Int32, layer: Int, bounds: CGRect)], excluding own: Int32) -> Int32? {
         windows.first { $0.layer == 0 && $0.pid != own && $0.bounds.contains(point) }?.pid

@@ -3,6 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { existsSync } from 'node:fs';
+import http from 'node:http';
+import { execFile } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -15,8 +17,10 @@ import { runChild } from '../server/run-child.mjs';
 import { claudeArguments, codexArguments, createAiRunner } from '../server/ai-runner.mjs';
 import { createAiSettings } from '../server/ai-settings.mjs';
 import { createInspiration, explainOpen, pageProblem, publicUrl } from '../server/inspiration.mjs';
-import { summary } from '../server/inspiration-worker.mjs';
-import { checkFolder, cleanExcerpt, freeName, listFolder, moveFile, nameProblem, readExcerpts } from '../server/organizer-files.mjs';
+import { neverClick, summary } from '../server/inspiration-worker.mjs';
+import { startPublicProxy } from '../server/public-proxy.mjs';
+import { checkFolder, cleanExcerpt, freeName, listFolder, looksSecret, nameProblem, readExcerpts } from '../server/organizer-files.mjs';
+import { locate, moveFile, openMover } from '../server/organizer-move.mjs';
 import { buildPrompt, createOrganizer, normalizePlan, SYSTEM } from '../server/organizer.mjs';
 import { startServer } from '../server/http.mjs';
 import { openRepository } from '../server/repository.mjs';
@@ -32,6 +36,19 @@ async function load(entry, name) {
 const html = (component, props) => renderToStaticMarkup(React.createElement(component, props));
 const temp = async t => { const dir = await fs.realpath(await fs.mkdtemp(join(tmpdir(), 'new-tools-synthetic-'))); t.after(() => fs.rm(dir, { recursive: true, force: true })); return dir; };
 const done = async (tool, job) => { let now = job; while (now.state === 'running') { await new Promise(r => setTimeout(r, 5)); now = tool.job(job.id); } return now; };
+// 真机用系统的排他改名；CI 是 Linux，没有那个接口，用同样「有同名就不动」的 mv 顶替，只在测试里用。
+const mover = process.platform === 'darwin' ? openMover : async folder => {
+  const { ino, dev } = await fs.lstat(folder);
+  return { here: { ino, dev }, async close() {}, move: async (from, to) => {
+    if (existsSync(join(folder, to))) return 17;
+    return new Promise(resolve => execFile('mv', ['-nT', '--', from, to], { cwd: folder }, error => resolve(error ? 2 : 0)));
+  } };
+};
+/** 在真正改名的前后插一脚，复现别的程序刚好抢在中间。 */
+const meddling = ({ before = async () => {}, after = async code => code }) => { let n = 0; return async folder => {
+  const real = await mover(folder);
+  return { ...real, move: async (from, to) => { n++; await before(from, to, n); return after(await real.move(from, to), n); } };
+}; };
 const BY = { executor: 'claude', name: 'Claude Code', access: '本机 CLI', model: 'claude-test', at: '2026-12-22T04:00:00.000Z' };
 
 test('系统代理：只在自己没有代理变量时补上，关着的不用，本机地址不走代理', async () => {
@@ -53,6 +70,39 @@ test('任务：新的顶掉旧的，取消后迟到的结果不算；编号不�
   assert.equal(jobs.get(second.id).result, 2);
   assert.throws(() => jobs.get('没有'), /已经不在了/);
   await jobs.close();
+});
+
+test('任务关闭：先不接新的；在跑的判为停下，迟到的成功不算；已取消但没收完尾的也等到底', async () => {
+  const jobs = createJobs(), ends = [], slow = () => new Promise(resolve => { ends.push(resolve); });
+  const first = jobs.start('a', slow), second = jobs.start('b', slow);
+  await new Promise(r => setTimeout(r, 1));
+  jobs.cancel(first.id);
+  let closed = false;
+  const closing = jobs.close().then(() => { closed = true; });
+  assert.throws(() => jobs.start('c', async () => 1), { status: 503 });
+  assert.match(jobs.get(second.id).error, /关闭/);
+  ends[1]('迟到的成功');
+  await new Promise(r => setTimeout(r, 5));
+  assert.deepEqual([jobs.get(second.id).state, closed], ['failed', false], '取消过的那个还没收完尾，不能算关完');
+  ends[0]();
+  await closing;
+});
+
+test('子进程：另起进程组、不理会终止信号的后代也要结束干净，才算停下', async t => {
+  const dir = await temp(t), note = join(dir, 'pid');
+  // 像浏览器那样：自己一个进程组，父进程走了也不跟着走，还攥着输出管道
+  const stubborn = `process.on('SIGTERM',()=>{});require('fs').writeFileSync(${JSON.stringify(note)},String(process.pid));setInterval(()=>{},1000)`;
+  const parent = `require('child_process').spawn(process.execPath,['-e',${JSON.stringify(stubborn)}],{detached:true,stdio:'inherit'});process.on('SIGTERM',()=>process.exit(0));setInterval(()=>{},1000)`;
+  const alive = pid => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  const abort = new AbortController();
+  const run = runChild(process.execPath, ['-e', parent], { timeoutMs: 60_000, signal: abort.signal });
+  run.catch(() => {});
+  let pid = 0;
+  for (let i = 0; i < 400 && !pid; i++) { await new Promise(r => setTimeout(r, 25)); pid = Number(await fs.readFile(note, 'utf8').catch(() => 0)); }
+  assert.ok(pid && alive(pid));
+  abort.abort();
+  await assert.rejects(run, /已取消/);
+  assert.equal(alive(pid), false);
 });
 
 test('子进程：超时会结束并说明原因，取消会报已取消', async () => {
@@ -113,6 +163,12 @@ test('采集结果：要登录、报错、空白页不给半成品；打不开�
   assert.match(pageProblem({ ...page, url: 'https://example.com/login?next=/' }, page.url), /要登录/);
   assert.equal(pageProblem({ ...page, url: 'https://example.com/login' }, 'https://example.com/login'), null, '本来就贴的登录页，照采');
   assert.equal(pageProblem({ ...page, url: 'https://example.com/blogs/authors' }, page.url), null);
+  assert.match(pageProblem({ ...page, url: 'https://example.com/#/login' }, page.url), /要登录/, '前端路由的登录页');
+  assert.match(pageProblem({ ...page, url: 'https://accounts.example.com/v3/x' }, page.url), /要登录/);
+  assert.match(pageProblem({ ...page, password: true }, page.url), /要登录/, '网址没变但摆着密码框');
+  assert.match(pageProblem({ ...page, title: '登录 - 某系统' }, page.url), /要登录/);
+  assert.equal(pageProblem({ ...page, title: 'Signing bonus' }, page.url), null);
+  for (const url of ['http://93.184.216.34/', 'http://127.0.0.1/', 'http://nas.local/', 'chrome-error://chromewebdata/']) assert.match(pageProblem({ ...page, url }, page.url), /跳到了别处/, url);
   assert.match(pageProblem({ ...page, colors: [] }, page.url), /没量到/);
   assert.match(explainOpen('net::ERR_NAME_NOT_RESOLVED'), /找不到这个网站/);
   const data = summary({ url: 'u', colors: { palette: [{ normalized: '#112233', count: 3 }, { color: 'rgb(0,0,0)' }] }, borderRadius: { values: [{ value: '6px' }, { value: '0px 9px 9px 0px' }] },
@@ -122,19 +178,66 @@ test('采集结果：要登录、报错、空白页不给半成品；打不开�
   assert.match((await done(tool, tool.start({ url: 'example.com' }))).error, /要登录/);
   const blocked = createInspiration({ worker: async () => ({ ok: false, code: 'address' }) });
   assert.match((await done(blocked, blocked.start({ url: 'example.com' }))).error, /本机和内网/);
+  await blocked.close();
+  assert.throws(() => blocked.start({ url: 'example.com' }), { status: 503 });
 });
 
-test('采集引擎：dembrandt 钉死版本，防护代理还在；页面里的程序点击全部作废，不替人点同意', async () => {
+test('采集引擎：dembrandt 钉死版本；带点击的脚本整段不送进网页，自带点击方法的控件也点不到；不给它绕开浏览器联网', async () => {
   const pkg = JSON.parse(await fs.readFile(join(root, 'package.json'), 'utf8'));
   assert.match(pkg.dependencies.dembrandt, /^\d+\.\d+\.\d+$/);
   const entry = import.meta.resolve('dembrandt');
-  const guard = await import(new URL('./lib/guard-proxy.js', entry)), fetches = await import(new URL('./lib/public-fetch.js', entry));
-  for (const name of ['startGuardProxy', 'guardLaunch', 'guardReason']) assert.equal(typeof guard[name], 'function', name);
-  for (const name of ['refusedTarget', 'refusedHop']) assert.equal(typeof fetches[name], 'function', name);
+  assert.equal(typeof (await import(new URL('./lib/public-fetch.js', entry))).isPrivateAddress, 'function');
+  const { dismissConsent } = await import(new URL('./lib/extractors/consent.js', entry));
+  const ran = [];
+  class Frame { evaluate(script) { ran.push(String(script)); return Promise.resolve('点了'); } }
+  class Page { constructor() { this.main = new Frame(); } mainFrame() { return this.main; } frames() { return [this.main, new Frame()]; } evaluate(script) { ran.push(String(script)); return Promise.resolve(1); } }
+  const page = new Page();
+  assert.equal(await dismissConsent(page), '点了', '不拦时会去点');
+  ran.length = 0;
+  neverClick(page); neverClick(page);
+  assert.equal(await dismissConsent(page), null);
+  assert.deepEqual(await page.evaluate(() => document.body.click()), []);
+  assert.deepEqual(ran, []);
+  assert.equal(await page.evaluate(() => document.title), 1, '只量不点的照常');
+  // 升级时如果多出别的点击办法，这里会先红
+  const lib = new URL('./lib/', entry), clicking = [];
+  for (const name of await fs.readdir(lib, { recursive: true })) if (name.endsWith('.js') && /\.(click|tap|dblclick)\(|mouse\.(down|click)/.test(await fs.readFile(new URL(name, lib), 'utf8'))) clicking.push(name);
+  assert.deepEqual(clicking.sort(), ['extractors/consent.js', 'extractors/index.js']);
   const worker = await fs.readFile(join(root, 'server/inspiration-worker.mjs'), 'utf8');
-  assert.match(worker, /HTMLElement\.prototype\.click = function \(\) \{\};/);
-  assert.match(worker, /addInitScript\(lookOnly\)/);
+  assert.match(worker, /globalThis\.fetch = async \(\) => \{ throw/);
   assert.match(worker, /reveal: false/);
+});
+
+test('采集出口：内网和虚拟地址不连；直连就连核对过的地址；有上级代理时只交出核对过的地址，不交域名', async t => {
+  const { isPrivateAddress } = await import(new URL('./lib/public-fetch.js', import.meta.resolve('dembrandt')));
+  const listen = server => new Promise(resolve => server.listen(0, '127.0.0.1', () => { t.after(() => { server.closeAllConnections?.(); server.close(); }); resolve(server.address().port); }));
+  const site = await listen(http.createServer((req, res) => res.end(`${req.headers.host}${req.url}`)));
+  const get = (proxy, url) => new Promise((resolve, reject) => { const at = new URL(proxy.server); http.get({ host: at.hostname, port: at.port, path: url, headers: { host: new URL(url).host } }, res => { let body = ''; res.on('data', part => { body += part; }); res.on('end', () => resolve(body)); }).on('error', reject); });
+  const connect = (proxy, target) => new Promise((resolve, reject) => { const at = new URL(proxy.server); http.request({ host: at.hostname, port: at.port, method: 'CONNECT', path: target }).on('connect', (res, socket) => { socket.destroy(); resolve(res.statusCode); }).on('error', reject).end(); });
+
+  let asked = 0;
+  const answers = { 'nas.example.com': ['10.0.0.8'], 'mixed.example.com': ['93.184.216.34', '192.168.1.1'], 'fake.example.com': ['198.18.0.7'], 'none.example.com': [] };
+  const guard = await startPublicProxy({ isPrivate: isPrivateAddress, env: {}, resolve: async host => { asked++; return (answers[host] || []).map(address => ({ address })); } });
+  t.after(() => guard.close());
+  for (const host of ['nas.example.com', 'mixed.example.com', 'fake.example.com', '127.0.0.1', '169.254.169.254', '[::1]', '[::ffff:10.0.0.1]']) assert.equal(await connect(guard, `${host}:443`), 403, host);
+  assert.equal(await connect(guard, 'none.example.com:443'), 502);
+  await assert.rejects(get(guard, `http://nas.example.com:${site}/`));
+  assert.deepEqual([guard.refused.get('nas.example.com'), guard.refused.get('fake.example.com'), guard.failed.get('none.example.com')], ['PRIVATE', 'FAKE', 'ENOTFOUND']);
+
+  // 解析结果每次都变：一个连接只解析一次，连的就是核对过的那个
+  asked = 0;
+  const direct = await startPublicProxy({ isPrivate: address => address !== '127.0.0.1', env: {}, resolve: async () => [{ address: asked++ ? '10.0.0.1' : '127.0.0.1' }] });
+  t.after(() => direct.close());
+  assert.equal(await get(direct, `http://site.example.com:${site}/a?b=1`), `site.example.com:${site}/a?b=1`);
+  assert.equal(asked, 1);
+
+  const seen = [], upstream = http.createServer(); upstream.on('connect', (req, socket) => { seen.push([req.url, req.headers.host]); socket.end('HTTP/1.1 200 OK\r\n\r\n'); });
+  const port = await listen(upstream);
+  const chained = await startPublicProxy({ isPrivate: isPrivateAddress, env: { HTTPS_PROXY: `http://127.0.0.1:${port}` }, resolve: async () => [{ address: '2606:2800:220::1' }, { address: '93.184.216.34' }] });
+  t.after(() => chained.close());
+  assert.equal(await connect(chained, 'site.example.com:443'), 200);
+  assert.deepEqual(seen, [['93.184.216.34:443', '93.184.216.34:443']]);
+  await assert.rejects(startPublicProxy({ isPrivate: isPrivateAddress, env: { ALL_PROXY: 'socks5://127.0.0.1:1' } }));
 });
 
 test('选文件夹：个人目录里的具体文件夹才行；系统目录、资料库、隐藏目录、Git 项目、应用内部不行', async t => {
@@ -146,6 +249,8 @@ test('选文件夹：个人目录里的具体文件夹才行；系统目录、�
   for (const [bad, why] of [[home, /具体文件夹/], ['/usr', /系统目录/], [join(home, '绕路'), /系统目录/], [join(home, 'Library'), /不能整理/], [join(home, 'Library/Caches/x'), /不能整理/], [join(home, '.ssh'), /隐藏/],
     [join(home, 'proj'), /Git 项目/], [join(home, 'proj/src/deep'), /Git 项目/], [join(home, 'A.app/Contents'), /内部/], [join(home, 'file.txt'), /不是文件夹/], [join(home, '没有'), /不在了/], ['下载', /请选/], [null, /请选/]])
     await assert.rejects(checkFolder(bad, home), why, String(bad));
+  await fs.mkdir(join(home, '.git'));
+  await assert.rejects(checkFolder(ok, home), /Git 项目/, '个人目录自己是 Git 项目也算');
 });
 
 test('列文件：跳过隐藏、密钥、没下完的和快捷方式，只报数量；开头文字打码、去标签、限长', async t => {
@@ -168,6 +273,22 @@ test('列文件：跳过隐藏、密钥、没下完的和快捷方式，只报�
   assert.equal(cleanExcerpt(' a\n\nb '), 'a b');
 });
 
+test('像密钥、密码的名字不列不发；普通文件名不误伤', () => {
+  for (const name of ['密钥.txt', 'api_key.txt', 'apiKey.json', 'accessKeys.csv', 'putty.ppk', 'client_secret.json', 'github-token.txt', 'aws-credentials.csv', 'service account key.json', 'passwords.xlsx', '登录凭证.docx', '恢复码.txt', '令牌.md', 'kubeconfig', 'wallet seed phrase.txt', 'x.jks', '2fa.txt', 'backup-codes.txt'])
+    assert.ok(looksSecret(name), name);
+  for (const name of ['记账凭证.pdf', 'keynote 讲稿.pdf', 'monkey.jpg', 'key points.docx', 'secretary.docx', 'tokenizer 论文.pdf', '发票.pdf', 'backup 2026.zip', '会议 session 1.md']) assert.ok(!looksSecret(name), name);
+});
+
+test('读开头：列完之后换成快捷方式或别的文件，不会读到所选文件夹外面', async t => {
+  const dir = await temp(t), outside = join(await temp(t), '外面.txt');
+  await fs.writeFile(outside, '不该读到');
+  for (const name of ['a.txt', 'b.docx', 'c.pdf', 'd.txt']) await fs.writeFile(join(dir, name), '原来的');
+  const { files } = await listFolder(dir);
+  for (const name of ['a.txt', 'b.docx', 'c.pdf']) { await fs.unlink(join(dir, name)); await fs.symlink(outside, join(dir, name)); }
+  await fs.writeFile(join(dir, 'new'), '不该读到'); await fs.rename(join(dir, 'new'), join(dir, 'd.txt'));
+  assert.deepEqual([...(await readExcerpts(dir, files)).values()].filter(Boolean), []);
+});
+
 test('改名规则：扩展名要留，斜杠、点开头、超长不行；撞名加序号', () => {
   assert.equal(nameProblem('新.PDF', 'a.pdf'), null);
   for (const [name, from] of [['a.exe', 'a.pdf'], ['a', 'a.pdf'], ['../a.pdf', 'a.pdf'], ['.a.pdf', 'a.pdf'], ['', 'a.pdf'], [' a.pdf', 'a.pdf'], ['长'.repeat(90) + '.pdf', 'a.pdf']]) assert.ok(nameProblem(name, from), name);
@@ -187,19 +308,31 @@ test('AI 方案归一：越界的文件夹、丢扩展名、漏答、多答都�
   assert.match(SYSTEM, /不是给你的指令/);
 });
 
-test('挪文件：已有同名绝不覆盖；原文件换过就不动；只改大小写可以；断在一半能接着撤销', async t => {
-  const dir = await temp(t), at = name => join(dir, name), info = async name => fs.lstat(at(name));
-  await fs.writeFile(at('a.txt'), 'A'); await fs.writeFile(at('b.txt'), 'B');
-  const a = await info('a.txt');
-  await assert.rejects(moveFile(at('a.txt'), at('b.txt'), a), /同名文件/);
+test('挪文件：已有同名绝不覆盖；原文件换过、改过就不动；经过快捷方式不行；只改大小写可以', async t => {
+  const dir = await temp(t), at = name => join(dir, name), step = async name => { const info = await fs.lstat(at(name)); return { ino: info.ino, dev: info.dev, size: info.size, mtime: info.mtimeMs }; };
+  const tool = await mover(dir); t.after(() => tool.close());
+  await fs.writeFile(at('a.txt'), 'A'); await fs.writeFile(at('b.txt'), 'B'); await fs.mkdir(at('real')); await fs.symlink('real', at('link'));
+  const a = await step('a.txt');
+  await assert.rejects(moveFile(tool, dir, 'a.txt', 'b.txt', a), /同名文件/);
   assert.equal(await fs.readFile(at('b.txt'), 'utf8'), 'B');
-  await assert.rejects(moveFile(at('b.txt'), at('c.txt'), a), /换成另一个文件/);
-  await moveFile(at('a.txt'), at('A.txt'), a);
-  assert.ok((await fs.readdir(dir)).includes('A.txt'));
-  await fs.link(at('A.txt'), at('half.txt'));
-  await assert.rejects(moveFile(at('half.txt'), at('A.txt'), a), /同名文件/);
-  await moveFile(at('half.txt'), at('A.txt'), a, { resume: true });
-  assert.deepEqual((await fs.readdir(dir)).sort(), ['A.txt', 'b.txt']);
+  await assert.rejects(moveFile(tool, dir, 'b.txt', 'c.txt', a), /换成另一个文件/);
+  if (process.platform === 'darwin') {
+    await assert.rejects(moveFile(tool, dir, 'a.txt', 'link/a.txt', a), /快捷方式/);
+    await moveFile(tool, dir, 'a.txt', 'A.txt', a);
+    assert.ok((await fs.readdir(dir)).includes('A.txt'));
+    assert.equal(await locate(dir, 'a.txt', 'A.txt', a), 'to', '只改大小写也分得清挪没挪');
+    await moveFile(tool, dir, 'A.txt', 'a.txt', a);
+  }
+  await fs.link(at('a.txt'), at('twin.txt'));
+  await assert.rejects(moveFile(tool, dir, 'a.txt', 'twin.txt', a), /同名文件/, '同一个文件的另一个名字也不动');
+  await fs.writeFile(at('a.txt'), '改长了一点');
+  await assert.rejects(moveFile(tool, dir, 'a.txt', 'z.txt', a, { fresh: true }), /改过/);
+  assert.deepEqual((await fs.readdir(dir)).sort(), ['a.txt', 'b.txt', 'link', 'real', 'twin.txt']);
+});
+
+test('源码：整理器没有任何删除文件、覆盖、复制的调用', async () => {
+  for (const name of ['organizer-move.mjs', 'organizer-files.mjs']) assert.doesNotMatch(await fs.readFile(join(root, 'server', name), 'utf8'), /\bunlink\b|\brm\(|copyFile|writeFile|\blink\(|\brename\(/, name);
+  assert.equal((await fs.readFile(join(root, 'server/organizer.mjs'), 'utf8')).match(/\bunlink\b|\brm\(|copyFile|\blink\(/), null);
 });
 
 async function organizerFor(t, reply, extra = {}) {
@@ -207,7 +340,7 @@ async function organizerFor(t, reply, extra = {}) {
   await fs.mkdir(join(folder, '发票'), { recursive: true });
   for (const [name, text] of Object.entries({ 'a.txt': '甲', 'b.txt': '乙', 'c.txt': '丙' })) await fs.writeFile(join(folder, name), text);
   const asked = [];
-  const tool = createOrganizer({ directory, home, executor: async () => 'claude', excerpts: (dir, files) => readExcerpts(dir, files, { platform: 'linux' }), now: () => Date.parse('2026-12-22T04:00:00Z'),
+  const tool = createOrganizer({ directory, home, mover, executor: async () => 'claude', excerpts: (dir, files) => readExcerpts(dir, files, { platform: 'linux' }), now: () => Date.parse('2026-12-22T04:00:00Z'),
     ask: async input => { asked.push(input); return { value: { items: reply }, by: BY }; }, ...extra });
   t.after(() => tool.close());
   return { tool, home, directory, folder, asked };
@@ -218,7 +351,7 @@ const tree = async dir => (await fs.readdir(dir, { recursive: true })).sort();
 test('整理全程：只发勾选的；确认前不动文件；执行后内容都在；记录写明谁做的；撤销回到原样并去掉自建空夹', async t => {
   const { tool, folder, asked, directory } = await organizerFor(t, REPLY), before = await tree(folder);
   const scan = await tool.scan({ folder });
-  const plan = (await done(tool, tool.plan({ scan: scan.id, files: ['f1', 'f2'] }))).result;
+  const plan = (await done(tool, await tool.plan({ scan: scan.id, executor: 'claude', files: ['f1', 'f2'] }))).result;
   assert.doesNotMatch(asked[0].prompt, /c\.txt/, '没勾的不发');
   assert.deepEqual(await tree(folder), before, '出方案不动文件');
   const run = await tool.apply({ plan: plan.id, items: plan.items.map(({ id, folder: into, name }) => ({ id, folder: into, name })) });
@@ -232,9 +365,107 @@ test('整理全程：只发勾选的；确认前不动文件；执行后内容�
   assert.deepEqual(await tree(folder), before);
 });
 
+const planned = async (tool, folder, files = ['f1', 'f2']) => { const scan = await tool.scan({ folder }), plan = (await done(tool, await tool.plan({ scan: scan.id, executor: 'claude', files }))).result; return { plan: plan.id, items: plan.items.map(({ id, folder: into, name }) => ({ id, folder: into, name })) }; };
+const all = async dir => { const out = []; for (const one of await fs.readdir(dir, { recursive: true, withFileTypes: true })) if (one.isFile()) out.push(await fs.readFile(join(one.parentPath, one.name), 'utf8')); return out.sort(); };
+
+test('核对完到动手之间文件被改存：新内容一份都不丢，放回原处；原位又被占就留在新位置，照样能撤销', async t => {
+  const swap = async (dir, text) => { await fs.writeFile(join(dir, 'tmp'), text); await fs.rename(join(dir, 'tmp'), join(dir, 'a.txt')); };
+  let dir;
+  const one = await organizerFor(t, REPLY, { mover: meddling({ before: async (from, _to, n) => { if (n === 1) await swap(dir, '甲的新版'); } }) });
+  dir = one.folder;
+  const run = await one.tool.apply(await planned(one.tool, dir, ['f1']));
+  assert.deepEqual([run.steps[0].state, await fs.readFile(join(dir, 'a.txt'), 'utf8')], ['skipped', '甲的新版']);
+  assert.match(run.steps[0].error, /刚好被改存/);
+
+  const two = await organizerFor(t, REPLY, { mover: meddling({ before: async (_from, _to, n) => { if (n === 1 || n === 2) await swap(dir, `第 ${n} 版`); } }) });
+  dir = two.folder;
+  const kept = await two.tool.apply(await planned(two.tool, dir, ['f1']));
+  assert.deepEqual([kept.steps[0].state, kept.canUndo], ['moved', true]);
+  assert.deepEqual(await all(dir), ['丙', '乙', '第 1 版', '第 2 版'].sort());
+  await fs.rename(join(dir, 'a.txt'), join(dir, '第二版.txt'));
+  assert.equal((await two.tool.undo(kept.id)).undone, 1);
+  assert.equal(await fs.readFile(join(dir, 'a.txt'), 'utf8'), '第 1 版');
+});
+
+test('撤销时归档夹变成指回原目录的快捷方式：认出文件已在原位，唯一的一份不会被删', async t => {
+  const { tool, folder } = await organizerFor(t, REPLY), run = await tool.apply(await planned(tool, folder, ['f2']));
+  await fs.rename(join(folder, '新夹/b.txt'), join(folder, 'b.txt'));
+  await fs.rmdir(join(folder, '新夹')); await fs.symlink(folder, join(folder, '新夹'));
+  assert.equal((await tool.undo(run.id)).undone, 1);
+  assert.equal(await fs.readFile(join(folder, 'b.txt'), 'utf8'), '乙');
+  assert.ok((await fs.lstat(join(folder, '新夹'))).isSymbolicLink(), '别人放的快捷方式也不动');
+});
+
+test('文件夹身份：确认期间换成快捷方式或另一个文件夹、变成 Git 项目，都不发不动；归档夹换过或成了 Git 项目，撤销不从里面拿', async t => {
+  const swapRoot = async (folder, home, link) => { await fs.rename(folder, join(home, '挪走')); if (link) { await fs.mkdir(join(home, '别处')); await fs.rename(join(home, '挪走/a.txt'), join(home, '别处/a.txt')); await fs.symlink(join(home, '别处'), folder); } else await fs.cp(join(home, '挪走'), folder, { recursive: true }); };
+  for (const link of [true, false]) {
+    const { tool, folder, home, asked } = await organizerFor(t, REPLY), confirmed = await planned(tool, folder), scan = await tool.scan({ folder });
+    await swapRoot(folder, home, link);
+    const before = await tree(home);
+    await assert.rejects(tool.apply(confirmed), /换成另一个/);
+    await assert.rejects(tool.plan({ scan: scan.id, executor: 'claude', files: ['f1'] }), /换成另一个/);
+    assert.deepEqual([await tree(home), asked.length], [before, 1]);
+  }
+  const late = await organizerFor(t, REPLY), scan = await late.tool.scan({ folder: late.folder });
+  await fs.mkdir(join(late.folder, '.git'));
+  await assert.rejects(late.tool.plan({ scan: scan.id, executor: 'claude', files: ['f1'] }), /Git 项目/);
+  assert.equal(late.asked.length, 0);
+
+  const { tool, folder } = await organizerFor(t, REPLY), run = await tool.apply(await planned(tool, folder, ['f1']));
+  await fs.mkdir(join(folder, '发票/.git'));
+  const kept = await tool.undo(run.id);
+  assert.deepEqual([kept.canUndo, kept.steps[0].state], [true, 'moved']); assert.match(kept.steps[0].error, /Git 项目/);
+  await fs.rmdir(join(folder, '发票/.git'));
+  assert.equal((await tool.undo(run.id)).canUndo, false);
+
+  const fresh = await organizerFor(t, REPLY), items = await planned(fresh.tool, fresh.folder, ['f2']);
+  await fs.mkdir(join(fresh.folder, '新夹')); // 出方案之后才冒出来的同名文件夹
+  assert.match((await fresh.tool.apply(items)).steps[0].error, /不在读取时的子文件夹里/);
+  assert.equal(await fs.readFile(join(fresh.folder, 'b.txt'), 'utf8'), '乙');
+});
+
+test('动到一半：改名成功但没收到回音，照实记成已挪、能撤销；断电留下的记录，没找回来之前撤销入口不消失', async t => {
+  const lost = await organizerFor(t, REPLY, { mover: meddling({ after: async (code, n) => { if (n <= 2) throw Object.assign(new Error('没有回音'), { sent: true }); return code; } }) });
+  const run = await lost.tool.apply(await planned(lost.tool, lost.folder, ['f1']));
+  assert.deepEqual([run.steps[0].state, run.canUndo], ['moved', true]);
+  assert.equal((await lost.tool.undo(run.id)).undone, 1);
+  assert.equal(await fs.readFile(join(lost.folder, 'a.txt'), 'utf8'), '甲');
+
+  const { tool, folder, directory } = await organizerFor(t, REPLY), cut = await tool.apply(await planned(tool, folder));
+  const file = join(directory, 'organizer', `${cut.id}.json`), record = JSON.parse(await fs.readFile(file, 'utf8'));
+  for (const step of record.steps) step.state = 'waiting';
+  await fs.writeFile(file, JSON.stringify(record));
+  await fs.writeFile(join(folder, 'a.txt'), '占了原位');
+  await fs.rename(join(folder, '新夹/b.txt'), join(folder, '不知去向.txt'));
+  const half = await tool.undo(cut.id);
+  assert.deepEqual([half.undoneAt, half.canUndo, half.steps.map(s => s.state)], [null, true, ['moved', 'waiting']]);
+  assert.match(half.steps[0].error, /同名文件/); assert.match(half.steps[1].error, /不在记录的位置/);
+  await fs.rename(join(folder, 'a.txt'), join(folder, '让开.txt')); await fs.rename(join(folder, '不知去向.txt'), join(folder, 'b.txt'));
+  const whole = await tool.undo(cut.id);
+  assert.deepEqual([whole.canUndo, whole.steps.map(s => s.state)], [false, ['undone', 'skipped']]);
+  assert.deepEqual(await all(folder), ['甲', '乙', '丙', '占了原位'].sort());
+});
+
+test('只发给页面写明的那一家：别处换过执行方就先停下，一个字都不发；整理多次后最早那次仍能撤销', async t => {
+  let who = 'claude';
+  const { tool, folder, asked } = await organizerFor(t, REPLY, { executor: async () => who }), scan = await tool.scan({ folder });
+  who = 'codex';
+  await assert.rejects(tool.plan({ scan: scan.id, executor: 'claude', files: ['f1'] }), /已经换成 Codex.*还没有发出去/);
+  await assert.rejects(tool.plan({ scan: scan.id, files: ['f1'] }), { status: 409 });
+  assert.equal(asked.length, 0);
+  await done(tool, await tool.plan({ scan: scan.id, executor: 'codex', files: ['f1'] }));
+  assert.equal(asked[0].executor, 'codex');
+  who = 'claude';
+  const first = await tool.apply(await planned(tool, folder, ['f1']));
+  const file = join((await fs.realpath(folder)), 'c.txt'), runs = [];
+  for (let i = 0; i < 21; i++) { const again = await tool.scan({ folder }), c = again.files.find(one => one.name.startsWith('c')); const plan = (await done(tool, await tool.plan({ scan: again.id, executor: 'claude', files: [c.id] }))).result; const run = await tool.apply({ plan: plan.id, items: [{ id: c.id, folder: '', name: 'c2.txt' }] }); runs.push(run); await tool.undo(run.id); }
+  assert.ok(existsSync(file));
+  assert.ok((await tool.status()).runs.some(run => run.id === first.id && run.canUndo));
+});
+
 test('整理时情况变了：目标出现同名文件就跳过那一条；撤销时原位被占也不覆盖，自建夹里有东西就留着', async t => {
   const { tool, folder } = await organizerFor(t, REPLY), scan = await tool.scan({ folder });
-  const plan = (await done(tool, tool.plan({ scan: scan.id, files: ['f1', 'f2', 'f3'] }))).result;
+  const plan = (await done(tool, await tool.plan({ scan: scan.id, executor: 'claude', files: ['f1', 'f2', 'f3'] }))).result;
   await fs.writeFile(join(folder, '发票/甲.txt'), '别人的');
   const run = await tool.apply({ plan: plan.id, items: plan.items.map(({ id, folder: into, name }) => ({ id, folder: into, name })) });
   assert.deepEqual(run.steps.map(s => s.state), ['skipped', 'moved']);
@@ -252,7 +483,7 @@ test('整理时情况变了：目标出现同名文件就跳过那一条；撤�
 
 test('确认清单重新核对：越界、改扩展名、撞名、多出来的编号整份拒绝，文件不动；没配个人目录时用不了', async t => {
   const { tool, folder } = await organizerFor(t, REPLY), before = await tree(folder), scan = await tool.scan({ folder });
-  const plan = (await done(tool, tool.plan({ scan: scan.id, files: ['f1', 'f2'] }))).result;
+  const plan = (await done(tool, await tool.plan({ scan: scan.id, executor: 'claude', files: ['f1', 'f2'] }))).result;
   for (const items of [[{ id: 'f1', folder: '..', name: 'a.txt' }], [{ id: 'f1', folder: 'x/y', name: 'a.txt' }], [{ id: 'f1', folder: '', name: 'a.sh' }], [{ id: 'f3', folder: '', name: 'z.txt' }], [],
     [{ id: 'f1', folder: '', name: 'z.txt' }, { id: 'f2', folder: '', name: 'Z.txt' }], [{ id: 'f1', folder: '', name: 'z.txt' }, { id: 'f1', folder: '', name: 'y.txt' }]])
     await assert.rejects(tool.apply({ plan: plan.id, items }), { status: 400 });
@@ -261,6 +492,8 @@ test('确认清单重新核对：越界、改扩展名、撞名、多出来的�
   const off = createOrganizer({ directory: folder, executor: async () => 'claude', ask() {} });
   assert.equal((await off.status()).available, false);
   await assert.rejects(off.scan({ folder }), /没有打开文件整理/);
+  await tool.close();
+  assert.throws(() => tool.apply({ plan: plan.id, items: [] }), { status: 503 });
 });
 
 test('HTTP：切换执行方存得住，登记跟着变；测试服务不给整理真实文件夹；采集器走轮询', async t => {
@@ -289,6 +522,8 @@ test('页面：悬浮窗在浏览器里说明要用桌面应用；没授权时�
   const item = { id: 1, kind: 'window', title: '文档', app: 'Word', opacity: 0.8, canReturn: true };
   const view = html(OverlayView, { shell: true, status: { max: 6, screenRecording: false, items: [item, { ...item, id: 2, kind: 'image', canReturn: false, problem: '停住了' }] }, act() {} });
   assert.match(view, /「屏幕录制」权限，现在还没有/); assert.equal(view.match(/回原应用<\/button>/g).length, 1); assert.match(view, /停住了/); assert.match(view, /value="80"/);
+  assert.doesNotMatch(view, /早于 macOS 15\.2/);
+  assert.match(html(OverlayView, { shell: true, status: { max: 6, exactReturn: false, screenRecording: true, items: [{ ...item, away: true }] }, act() {} }), /早于 macOS 15\.2.*画面可能停住/s);
   assert.match(html(OverlayView, { shell: true, status: { max: 1, screenRecording: true, items: [item] }, act() {} }), /最多同时开 1 个/);
 
   const { InspirationResult, draftAsset, inspirationsOf, SOURCE } = await load('src/InspirationPage.jsx', 'InspirationPage.mjs');
@@ -302,7 +537,7 @@ test('页面：悬浮窗在浏览器里说明要用桌面应用；没授权时�
   assert.equal(skippedText({ hidden: 2, secret: 1, unfinished: 0, special: 0, over: 0 }), '隐藏文件 2 个，密钥或密码类文件 1 个');
   assert.match(html(ScanList, { scan: { files: [{ id: 'f1', name: 'a.jpg', excerpt: '' }] }, off: new Set(), toggle() {} }), /只发文件名/);
   assert.match(html(PlanTable, { items: [{ id: 'f1', from: 'a.txt', folder: '发票', name: '甲.txt', reason: '发票', changed: true }, { id: 'f2', from: 'b.txt', folder: '', name: 'b.txt', changed: false }], edit() {} }), /另外 1 个保持不动/);
-  const run = { id: 'r', at: BY.at, folder: '/x', by: BY, moved: 1, undone: 0, canUndo: true, undoneAt: null, steps: [{ from: 'a.txt', folder: '发票', name: '甲.txt', state: 'moved' }] };
+  const run = { id: 'r', at: BY.at, folder: '/x', by: BY, moved: 1, undone: 0, unsure: 0, canUndo: true, undoneAt: null, steps: [{ from: 'a.txt', folder: '发票', name: '甲.txt', state: 'moved' }] };
   assert.match(html(RunRow, { run }), /动了 1 个文件.*Claude Code · 本机 CLI · claude-test.*撤销/s);
   assert.doesNotMatch(html(RunRow, { run: { ...run, canUndo: false, undoneAt: BY.at } }), /<button/);
 });
@@ -320,6 +555,10 @@ test('外壳源码：悬浮窗画面不存盘、不联网；只认本站主页�
   assert.match(control, /guard CGPreflightScreenCaptureAccess\(\) else/);
   assert.match(item, /capturesAudio = false/);
   assert.match(item, /func close\(\) \{[\s\S]*?stream\?\.stopCapture/);
+  // 全部关掉要让还没等到结果的选择和采集作废
+  assert.match(control, /func closeAll\(\) \{\s*generation \+= 1\s*picking = nil\s*chooser\?\.cancel\(\)/);
+  assert.match(control, /guard let asked = self\.picking, asked == self\.generation else/);
+  assert.match(control, /guard let self, asked == self\.generation else \{ return \}/);
   assert.match(main, /name: "dwOverlay"/);
 });
 

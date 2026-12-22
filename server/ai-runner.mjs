@@ -61,7 +61,7 @@ export function createAiRunner({ environment = process.env, run = runChild, reso
         const said = result.stdout.split('\n').filter(line => /"(error|turn\.failed)"/.test(line)).pop() || '';
         throw explain(AI_LABELS.codex, result, said);
       }
-      return { value: parsed(answer, AI_LABELS.codex), model: 'Codex 默认模型（命令行不报告具体型号）' };
+      return { value: parsed(answer, AI_LABELS.codex), model: '型号未知（Codex 命令行没有报告）' };
     },
   };
   return async ({ executor, system, prompt, schema, signal }) => {

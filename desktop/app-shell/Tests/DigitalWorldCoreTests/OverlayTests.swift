@@ -64,4 +64,12 @@ import Testing
         #expect(OverlayRules.owner(at: p, windows: list, excluding: 9) == 3)
         #expect(OverlayRules.owner(at: CGPoint(x: 999, y: 999), windows: list, excluding: 9) == nil)
     }
+
+    @Test func windowIsMatchedOnlyWhenUnmistakable() {
+        let box = CGRect(x: 10, y: 20, width: 300, height: 200)
+        let list: [(id: UInt32, pid: Int32, layer: Int, bounds: CGRect)] = [(1, 9, 0, box), (2, 5, 25, box), (3, 6, 0, box.offsetBy(dx: 0.4, dy: 0)), (4, 7, 0, box.offsetBy(dx: 40, dy: 0))]
+        #expect(OverlayRules.window(matching: box, in: list, excluding: 9)?.id == 3)
+        #expect(OverlayRules.window(matching: box, in: list + [(5, 8, 0, box)], excluding: 9) == nil, "两个对得上就不猜")
+        #expect(OverlayRules.window(matching: .zero, in: list, excluding: 9) == nil)
+    }
 }

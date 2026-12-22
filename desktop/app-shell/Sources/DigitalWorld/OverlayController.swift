@@ -14,6 +14,9 @@ final class OverlayController: NSObject, WKScriptMessageHandlerWithReply, SCCont
     private var note: String?
     private var chooser: RegionChooser?
     private var observing = false
+    /// 每次「全部关掉」加一：在那之前开始、还没等到结果的选择和采集一律作废
+    private var generation = 0
+    private var picking: Int?
 
     init(home: URL, changed: @escaping () -> Void) {
         self.home = home
@@ -52,33 +55,42 @@ final class OverlayController: NSObject, WKScriptMessageHandlerWithReply, SCCont
         if let own = Bundle.main.bundleIdentifier { config.excludedBundleIDs = [own] }
         picker.defaultConfiguration = config
         if !observing { picker.add(self); observing = true }
+        picking = generation
         picker.isActive = true
         picker.present(using: .window)
     }
     /// 没有悬浮着的窗口就把系统选择器收起来，控制中心里不留「共享中」。
     private func releasePicker() {
-        guard observing, !items.contains(where: { $0.kind == .window }) else { return }
+        guard observing, picking == nil, !items.contains(where: { $0.kind == .window }) else { return }
         SCContentSharingPicker.shared.isActive = false
     }
     func contentSharingPicker(_ picker: SCContentSharingPicker, didUpdateWith filter: SCContentFilter, for stream: SCStream?) {
         guard stream == nil else { return }
-        DispatchQueue.main.async { self.float(window: filter) }
+        DispatchQueue.main.async {
+            // 选窗口期间点过「全部关掉」：这次选择不算
+            guard let asked = self.picking, asked == self.generation else { self.picking = nil; return self.releasePicker() }
+            self.picking = nil
+            self.float(window: filter)
+        }
     }
     func contentSharingPicker(_ picker: SCContentSharingPicker, didCancelFor stream: SCStream?) {
-        DispatchQueue.main.async { self.releasePicker(); self.changed() }
+        DispatchQueue.main.async { self.picking = nil; self.releasePicker(); self.changed() }
     }
     func contentSharingPickerStartDidFailWithError(_ error: Error) {
-        DispatchQueue.main.async { self.say("打不开系统的窗口选择器：\(overlayReason(error))") }
+        DispatchQueue.main.async { self.picking = nil; self.say("打不开系统的窗口选择器：\(overlayReason(error))") }
     }
 
     private func float(window filter: SCContentFilter) {
         guard room() else { return releasePicker() }
-        var source: SCWindow?
-        if #available(macOS 15.2, *) { source = filter.includedWindows.first }
-        let app = source?.owningApplication
-        let title = source?.title.flatMap { $0.isEmpty ? nil : $0 } ?? app?.applicationName ?? "窗口"
-        add(kind: .window, title: title, appName: app?.applicationName, size: filter.contentRect.size, scale: CGFloat(filter.pointPixelScale),
-            pid: app?.processID, windowID: source?.windowID).start(filter: filter, sourceRect: nil)
+        var title: String?, name: String?, pid: Int32?, windowID: CGWindowID?
+        if #available(macOS 15.2, *) {
+            let source = filter.includedWindows.first, app = source?.owningApplication
+            (title, name, pid, windowID) = (source?.title, app?.applicationName, app?.processID, source?.windowID)
+        } else if let found = OverlayRules.window(matching: filter.contentRect, in: Self.windows(), excluding: ProcessInfo.processInfo.processIdentifier) {
+            (name, pid, windowID) = (NSRunningApplication(processIdentifier: found.pid)?.localizedName, found.pid, found.id)
+        }
+        add(kind: .window, title: title.flatMap { $0.isEmpty ? nil : $0 } ?? name ?? "窗口", appName: name, size: filter.contentRect.size, scale: CGFloat(filter.pointPixelScale),
+            pid: pid, windowID: windowID).start(filter: filter, sourceRect: nil)
     }
 
     // MARK: 区域
@@ -101,10 +113,10 @@ final class OverlayController: NSObject, WKScriptMessageHandlerWithReply, SCCont
     private func float(region: CGRect, on screen: NSScreen) {
         guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { return say("认不出是哪块屏幕，请重新框选。") }
         let rect = OverlayRules.displayRect(region: region, screen: screen.frame)
-        let owner = Self.owner(of: region)
+        let owner = Self.owner(of: region), asked = generation
         SCShareableContent.getExcludingDesktopWindows(false, onScreenWindowsOnly: true) { [weak self] content, error in
             DispatchQueue.main.async {
-                guard let self else { return }
+                guard let self, asked == self.generation else { return } // 等结果期间点过「全部关掉」
                 guard let content, let display = content.displays.first(where: { $0.displayID == number.uint32Value }) else {
                     return self.say("读不到屏幕画面：\(overlayReason(error))")
                 }
@@ -120,14 +132,17 @@ final class OverlayController: NSObject, WKScriptMessageHandlerWithReply, SCCont
     }
 
     private static func owner(of region: CGRect) -> Int32? {
-        guard let top = NSScreen.screens.first?.frame.maxY,
-              let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return nil }
-        let windows = list.compactMap { info -> (pid: Int32, layer: Int, bounds: CGRect)? in
-            guard let pid = info[kCGWindowOwnerPID as String] as? Int32, let layer = info[kCGWindowLayer as String] as? Int,
+        guard let top = NSScreen.screens.first?.frame.maxY else { return nil }
+        return OverlayRules.owner(at: CGPoint(x: region.midX, y: top - region.midY), windows: windows().map { ($0.pid, $0.layer, $0.bounds) }, excluding: ProcessInfo.processInfo.processIdentifier)
+    }
+    /// 屏幕上现有的窗口，从前到后。只取编号、进程、层级和位置，不需要屏幕录制权限。
+    private static func windows() -> [(id: UInt32, pid: Int32, layer: Int, bounds: CGRect)] {
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        return list.compactMap { info in
+            guard let id = info[kCGWindowNumber as String] as? UInt32, let pid = info[kCGWindowOwnerPID as String] as? Int32, let layer = info[kCGWindowLayer as String] as? Int,
                   let dict = info[kCGWindowBounds as String] as? NSDictionary, let bounds = CGRect(dictionaryRepresentation: dict) else { return nil }
-            return (pid, layer, bounds)
+            return (id, pid, layer, bounds)
         }
-        return OverlayRules.owner(at: CGPoint(x: region.midX, y: top - region.midY), windows: windows, excluding: ProcessInfo.processInfo.processIdentifier)
     }
 
     // MARK: 图片
@@ -148,7 +163,13 @@ final class OverlayController: NSObject, WKScriptMessageHandlerWithReply, SCCont
         _ = add(kind: .image, title: url.lastPathComponent, appName: nil, size: image.size, image: image)
     }
 
-    @objc func closeAll() { items.forEach { $0.close() } }
+    @objc func closeAll() {
+        generation += 1
+        picking = nil
+        chooser?.cancel()
+        items.forEach { $0.close() }
+        releasePicker()
+    }
 
     // MARK: 菜单栏
 
@@ -172,8 +193,11 @@ final class OverlayController: NSObject, WKScriptMessageHandlerWithReply, SCCont
 
     // MARK: 网页消息
 
+    /// 系统会不会直接告诉我们选中的是哪个窗口（macOS 15.2 起）；不会的话靠位置认，可能认不出，页面先说明。
+    private static var exactReturn: Bool { if #available(macOS 15.2, *) { return true } else { return false } }
+
     private func payload() -> [String: Any] {
-        var out: [String: Any] = ["shell": true, "screenRecording": CGPreflightScreenCaptureAccess(), "max": OverlayRules.maxItems, "items": items.map(\.payload)]
+        var out: [String: Any] = ["shell": true, "screenRecording": CGPreflightScreenCaptureAccess(), "max": OverlayRules.maxItems, "exactReturn": Self.exactReturn, "items": items.map(\.payload)]
         if let note { out["note"] = note }
         return out
     }
@@ -259,6 +283,7 @@ private final class RegionChooser {
         front?.makeKey()
         front?.makeFirstResponder(front?.contentView)
     }
+    func cancel() { end(nil) }
     private func end(_ result: (rect: CGRect, screen: NSScreen)?) {
         guard !panels.isEmpty else { return }
         panels.forEach { $0.orderOut(nil) }

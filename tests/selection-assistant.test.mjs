@@ -383,6 +383,7 @@ test('HTTP：旧的 Easydict 状态接口已删；AI 接入里的划词一项不
   const write = await fetch(app.url + '/api/selection-assistant', { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: '{}' });
   assert.notEqual(write.status, 200);
   const ai = await (await fetch(app.url + '/api/ai-access', { headers })).json();
+  assert.equal(ai.callsAi, true, '#199 起文件整理器调用在线 AI');
   const selection = ai.features.find(f => f.id === 'selection');
   assert.equal(selection.executor, 'Apple 翻译（macOS 自带，本机）');
   assert.equal(selection.installed, null, '测试服务没配桌面应用探测：不读宿主机，报不知道');

@@ -20,13 +20,14 @@ export function OverlayView({ shell, status, error, act }) {
         <Button secondary disabled={full} onClick={() => act("pickImage")}>悬浮一张图片</Button>
       </div>
       {status && full && <p className="nt-line">最多同时开 {status.max} 个，先关掉一个。</p>}
+      {status?.exactReturn === false && <p className="nt-line">这台 Mac 的系统早于 macOS 15.2，有的窗口认不出是哪个应用的，悬浮窗上就没有「回原应用」；升级系统后没有这个限制。</p>}
       {status && !status.screenRecording && <p className="nt-line">框选屏幕区域要「屏幕录制」权限，现在还没有；打开后要退出数码世界再打开一次。悬浮窗口和图片不受影响。 <button type="button" className="nt-tool" onClick={() => act("openScreenRecordingSettings")}>去系统设置打开</button></p>}
     </section>
     <section className="nt-card" aria-labelledby="ov-list">
       <h2 id="ov-list" className="nt-h">正在悬浮</h2>
       {items.length ? <>
         <ul className="nt-list">{items.map(item => <li key={item.id} className="nt-row">
-          <span><span className="nt-name">{item.title}</span><span className="nt-meta">{[KIND[item.kind], item.app, item.problem].filter(Boolean).join(" · ")}</span></span>
+          <span><span className="nt-name">{item.title}</span><span className="nt-meta">{[KIND[item.kind], item.app, item.problem, item.away && "原窗口最小化了或在别的桌面，画面可能停住"].filter(Boolean).join(" · ")}</span></span>
           <span className="nt-tools">
             <label>不透明度<input type="range" min="20" max="100" step="5" value={Math.round(item.opacity * 100)} aria-label={`${item.title}的不透明度`} onChange={e => act("opacity", { id: item.id, value: Number(e.target.value) / 100 })} /></label>
             {item.canReturn && <button type="button" className="nt-tool" onClick={() => act("source", { id: item.id })}>回原应用</button>}

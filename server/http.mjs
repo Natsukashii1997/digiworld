@@ -1057,8 +1057,7 @@ export async function startServer({
     mcpUrl: mcp?.url || null,
     async close() {
       await collection.close();
-      await inspiration.close();
-      await organizer.close();
+      await Promise.all([inspiration.close(), organizer.close()]);
       relaySessions.dispose?.();
       aihot.close();
       fullBackup.close();

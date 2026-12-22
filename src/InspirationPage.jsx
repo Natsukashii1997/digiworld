@@ -61,7 +61,7 @@ export function InspirationPage({ state, adoptState, notify, navigate }) {
   };
   const collect = async event => {
     event.preventDefault();
-    if (job) return;
+    if (job || saving) return; // 正在保存上一份时不换结果，免得存的是 A、显示成 B 已保存
     setError(""); setResult(null); setSaved(false); draft.current = null;
     try {
       const started = await request("/inspiration", { url });
@@ -73,6 +73,7 @@ export function InspirationPage({ state, adoptState, notify, navigate }) {
     finally { if (live.current) setJob(null); }
   };
   const save = async () => {
+    if (saving || job) return;
     setSaving(true); setError("");
     try {
       // 结果不明时重试沿用同一份草稿编号，不会存两份
@@ -90,7 +91,7 @@ export function InspirationPage({ state, adoptState, notify, navigate }) {
       <h2 id="in-new" className="nt-h">采集一个网页</h2>
       <form className="nt-form" onSubmit={collect}>
         <input className="nt-input" type="text" inputMode="url" autoCorrect="off" autoCapitalize="off" spellCheck={false} aria-label="网址" placeholder="贴一个公开网址，比如 https://linear.app" value={url} onChange={e => setUrl(e.target.value)} />
-        <Button type="submit" disabled={!!job || !url.trim()}>{job ? "正在采集…" : "采集"}</Button>
+        <Button type="submit" disabled={!!job || saving || !url.trim()}>{job ? "正在采集…" : "采集"}</Button>
         {job && <Button secondary type="button" onClick={() => void cancelJob("inspiration", job.id).catch(() => {})}>取消</Button>}
       </form>
       {job && <p className="nt-line" role="status">正在打开网页并量配色、字体和间距，一般二十秒左右。</p>}

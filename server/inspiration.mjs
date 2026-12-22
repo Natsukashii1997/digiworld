@@ -8,7 +8,9 @@ import { withSystemProxy } from './system-proxy.mjs';
 
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
 const LOCAL = '只能采集公开网页，本机和内网地址不行';
-const LOGIN = /(^|[/.])(log-?in|sign-?in|sso|passport|auth|account\/begin)([/.?]|$)/i;
+const LOGIN = /(^|[/.#!])(log-?in|log-?on|sign-?in|sso|passport|auth|oauth2?|account\/begin)([/.?#]|$)|^(accounts?|id|identity)\./i;
+const LOGIN_TITLE = /^\s*(log ?in|sign ?in|登录|登陆|用户登录|请登录|請登入|登入)(?![a-z])/i;
+const isLogin = url => LOGIN.test(url.hostname + url.pathname + url.hash);
 
 export function publicUrl(value) {
   const raw = typeof value === 'string' ? value.trim() : '';
@@ -25,7 +27,9 @@ export function publicUrl(value) {
 }
 
 const REASON = {
-  address: `${LOCAL}（也可能是这个域名解析不到）。`,
+  address: `${LOCAL}。`,
+  fake: '本机的代理软件给这个网站用了虚拟地址，核对不了它真实在哪，没有打开。',
+  proxy: '本机设的代理用不了（只支持 HTTP 代理），没有打开。',
   browser: '采集用的浏览器还没装好。在项目目录运行 npx playwright-core install chromium，再试一次。',
 };
 export function explainOpen(detail = '') {
@@ -40,8 +44,10 @@ export function explainOpen(detail = '') {
 export function pageProblem(result, requested) {
   if ([401, 403].includes(result.httpStatus)) return `网站不让访问（${result.httpStatus}），可能要登录，或者拦了自动打开的浏览器。`;
   if (result.httpStatus >= 400) return `网站返回错误（${result.httpStatus}），没有采集。`;
+  // 最后停下的那一页也要是公开网址，规则和入口一样
+  try { publicUrl(result.url); } catch { return `网页跳到了别处：${LOCAL}。`; }
   const landed = new URL(result.url), asked = new URL(requested);
-  if (LOGIN.test(landed.hostname + landed.pathname) && !LOGIN.test(asked.hostname + asked.pathname)) return '这个网页要登录才能看，第一版不支持。';
+  if (!isLogin(asked) && (isLogin(landed) || result.password || LOGIN_TITLE.test(result.title || ''))) return '这个网页要登录才能看，第一版不支持。';
   if (!result.colors.length || !result.fonts.length) return '网页打开了，但没量到配色和字体，可能是空白页或要先通过人机验证。';
   return null;
 }
@@ -63,7 +69,8 @@ export function createInspiration({ worker = runWorker } = {}) {
         if (!reply.ok) throw fail(REASON[reply.code] || explainOpen(reply.detail));
         const problem = pageProblem(reply.result, url);
         if (problem) throw fail(problem);
-        return { ...reply.result, requested: url, image: reply.image, at: new Date().toISOString() };
+        const { title, password, ...kept } = reply.result;
+        return { ...kept, requested: url, image: reply.image, at: new Date().toISOString() };
       });
     },
     job: id => jobs.get(id),

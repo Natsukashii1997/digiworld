@@ -40,11 +40,11 @@ export function PlanTable({ items, edit, busy }) {
 }
 
 export function RunRow({ run, busy, onUndo }) {
-  const failed = run.steps.filter(step => step.error);
+  const still = run.steps.filter(step => step.state === "skipped").length;
   return <li className="nt-row">
     <span>
       <span className="nt-name">{run.folder}</span>
-      <span className="nt-meta">{fmtTime(run.at)} · {run.undoneAt ? "已撤销" : `动了 ${run.moved} 个文件`}{failed.length > 0 && ` · ${failed.length} 个没动`} · 方案来自 {byText(run.by)}</span>
+      <span className="nt-meta">{fmtTime(run.at)} · {run.undoneAt ? "已撤销" : `动了 ${run.moved} 个文件`}{still > 0 && ` · ${still} 个没动`}{run.unsure > 0 && ` · ${run.unsure} 个结果不明，点撤销会再找一次`} · 方案来自 {byText(run.by)}</span>
       <details><summary className="nt-meta">看明细</summary><ul className="nt-steps">{run.steps.map((step, i) => <li key={i}>{step.from} → {where(step.folder, step.name)}{step.state === "undone" && "（已放回）"}{step.error && `（${step.error}）`}</li>)}</ul></details>
     </span>
     <span className="nt-tools">{run.canUndo && <Button secondary disabled={busy} onClick={() => onUndo(run.id)}>撤销</Button>}</span>
@@ -77,7 +77,8 @@ export function OrganizerPage({ navigate }) {
   });
   const chosen = scan ? scan.files.filter(file => !off.has(file.id)) : [];
   const ask = () => run("plan", async () => {
-    const started = await request("/organizer/plan", { scan: scan.id, files: chosen.map(file => file.id) });
+    // 带上页面写明的执行方：别处换过就先停下，更新这一页，让人看清楚再点
+    const started = await request("/organizer/plan", { scan: scan.id, executor: status?.executor, files: chosen.map(file => file.id) }).catch(async error => { await load(); throw error; });
     if (live.current) setJob(started);
     const value = await waitJob("organizer", started, { alive: () => live.current });
     if (value) setPlan(value);
@@ -86,14 +87,14 @@ export function OrganizerPage({ navigate }) {
   const apply = () => run("apply", async () => {
     const done = await request("/organizer/apply", { plan: plan.id, items: active.map(({ id, folder: into, name }) => ({ id, folder: into.trim(), name: name.trim() })) });
     if (!live.current) return;
-    const failed = done.steps.length - done.moved;
+    const failed = done.steps.length - done.moved - done.unsure;
     setPlan(null); setScan(null);
-    setNote({ tone: "success", text: `整理好了 ${done.moved} 个文件${failed ? `，${failed} 个没动，原因看下面的明细` : ""}。不满意可以在「整理记录」里撤销。` });
+    setNote({ tone: "success", text: `整理好了 ${done.moved} 个文件${failed ? `，${failed} 个没动，原因看下面的明细` : ""}${done.unsure ? `，${done.unsure} 个结果不明` : ""}。不满意可以在「整理记录」里撤销。` });
     await load();
   });
   const undo = id => run("undo", async () => {
     const done = await request("/organizer/undo", { run: id });
-    if (live.current) setNote({ tone: "success", text: done.canUndo ? `放回了 ${done.undone} 个，还有 ${done.moved} 个放不回去，原因看明细。` : `已撤销，${done.undone} 个文件回到原名原位。` });
+    if (live.current) setNote({ tone: "success", text: done.canUndo ? `放回了 ${done.undone} 个，还有 ${done.moved + done.unsure} 个放不回去，原因看明细。` : `已撤销，${done.undone} 个文件回到原名原位。` });
     await load();
   });
   const who = EXECUTOR[status?.executor] || "AI";
@@ -103,7 +104,7 @@ export function OrganizerPage({ navigate }) {
       <h2 id="or-pick" className="nt-h">选一个文件夹</h2>
       {status && !status.available && <p className="nt-alert" role="status">这个环境没有打开文件整理，请用正式的数码世界。</p>}
       <form className="nt-form" onSubmit={event => { event.preventDefault(); void run("scan", () => read(folder.trim())); }}>
-        <input className="nt-input" type="text" autoCorrect="off" autoCapitalize="off" spellCheck={false} aria-label="文件夹路径" placeholder="点「选文件夹」，或粘贴文件夹路径" value={folder} onChange={e => setFolder(e.target.value)} />
+        <input className="nt-input" type="text" autoCorrect="off" autoCapitalize="off" spellCheck={false} aria-label="文件夹路径" placeholder="点「选文件夹」，或粘贴文件夹路径" value={folder} disabled={!!busy} onChange={e => { setFolder(e.target.value); setScan(null); setPlan(null); }} />
         <Button type="button" disabled={!!busy || !status?.available} onClick={choose}>{busy === "choose" ? "等你在窗口里选…" : "选文件夹"}</Button>
         <Button secondary type="submit" disabled={!!busy || !status?.available || !folder.trim()}>{busy === "scan" ? "正在读取…" : "读取"}</Button>
       </form>
@@ -113,7 +114,8 @@ export function OrganizerPage({ navigate }) {
     {scan && !plan && <section className="nt-card" aria-labelledby="or-send">
       <h2 id="or-send" className="nt-h">会发给 {who} 的内容</h2>
       {scan.files.length ? <>
-        <p className="nt-line">{chosen.length} 个文件的名字、大小、日期和下面这些开头文字会发给 {who}，还有这个文件夹和已有子文件夹的名字。不想发的去掉勾。{skippedText(scan.skipped) && `已跳过：${skippedText(scan.skipped)}。`}</p>
+        <p className="nt-line">文件夹：<strong>{scan.folder}</strong></p>
+        <p className="nt-line">{chosen.length} 个文件的名字、大小、日期和下面这些开头文字会发给 {who}，还有这个文件夹的名字「{scan.folder.split("/").pop()}」{scan.folders.length > 0 && `和子文件夹的名字：${scan.folders.slice(0, 100).join("、")}`}。不想发的文件去掉勾。{skippedText(scan.skipped) && `已跳过：${skippedText(scan.skipped)}。`}</p>
         <ScanList scan={scan} off={off} busy={!!busy} toggle={id => setOff(prev => { const next = new Set(prev); if (!next.delete(id)) next.add(id); return next; })} />
         <div className="nt-actions">
           <Button disabled={!!busy || !chosen.length} onClick={ask}>{busy === "plan" ? `${who} 正在看…` : `让 ${who} 出方案`}</Button>
@@ -124,6 +126,7 @@ export function OrganizerPage({ navigate }) {
     </section>}
     {plan && <section className="nt-card" aria-labelledby="or-plan">
       <h2 id="or-plan" className="nt-h">方案</h2>
+      <p className="nt-line">文件夹：<strong>{plan.folder}</strong></p>
       <p className="nt-line">来自 {byText(plan.by)} · {fmtTime(plan.by.at)}。名字和文件夹都能改，不要的去掉勾；点「执行」之前不动任何文件。</p>
       <PlanTable items={plan.items} busy={!!busy} edit={(id, patch) => setPlan(prev => ({ ...prev, items: prev.items.map(item => item.id === id ? { ...item, ...patch } : item) }))} />
       <div className="nt-actions">

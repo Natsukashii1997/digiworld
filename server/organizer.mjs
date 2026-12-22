@@ -1,11 +1,13 @@
 // AI 文件整理器（#199）：选文件夹 → 看清会发出去什么 → AI 出改名归档清单 → 用户逐条确认 → 程序执行 → 可撤销。
-// AI 只出方案，碰文件的全是这里和 organizer-files.mjs 的确定程序；执行按页面交回来的确认清单，逐条重新核对。
+// AI 只出方案，碰文件的全是这里和 organizer-move.mjs 的确定程序；执行按页面交回来的确认清单，逐条重新核对。
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
 import { createJobs } from './jobs.mjs';
-import { checkFolder, dropEmptyFolder, ensureFolder, folderProblem, freeName, listFolder, moveFile, nameProblem, placeKey, readExcerpts } from './organizer-files.mjs';
+import { checkFolder, folderProblem, freeName, listFolder, nameProblem, placeKey, readExcerpts, recheckFolder } from './organizer-files.mjs';
+import { checkSubfolder, createSubfolder, dropEmptyFolder, locate, moveFile, openMover, same } from './organizer-move.mjs';
+import { AI_LABELS } from './ai-runner.mjs';
 
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
 const ID = /^[a-f0-9-]{36}$/;
@@ -55,11 +57,11 @@ export const chooseFolder = signal => new Promise((resolve, reject) =>
   execFile('/usr/bin/osascript', ['-l', 'JavaScript', '-e', CHOOSE], { signal, timeout: 600_000 }, (error, stdout) =>
     error ? reject(fail('打不开选择窗口，可以直接把文件夹路径粘贴进来')) : resolve(stdout.replace(/\n$/, ''))));
 
-export function createOrganizer({ directory, home, ask, executor, choose = chooseFolder, excerpts = readExcerpts, now = Date.now }) {
+export function createOrganizer({ directory, home, ask, executor, choose = chooseFolder, excerpts = readExcerpts, mover = openMover, now = Date.now }) {
   const runsDirectory = join(directory, 'organizer');
   const jobs = createJobs(), scans = new Map(), plans = new Map();
-  let queue = Promise.resolve();
-  const exclusive = work => { const next = queue.then(work, work); queue = next.catch(() => {}); return next; };
+  let queue = Promise.resolve(), closed = false;
+  const exclusive = work => { if (closed) throw fail('数码世界正在关闭，稍后再试', 503); const next = queue.then(work, work); queue = next.catch(() => {}); return next; };
   const ready = () => { if (!home) throw fail('这个环境没有打开文件整理', 503); };
   const remember = (map, value) => { map.set(value.id, value); while (map.size > 5) map.delete(map.keys().next().value); return value; };
 
@@ -71,37 +73,52 @@ export function createOrganizer({ directory, home, ask, executor, choose = choos
     await rename(file + '.tmp', file);
   }
   const loadRun = async id => { try { return JSON.parse(await readFile(fileOf(id), 'utf8')); } catch (error) { if (error.code === 'ENOENT') throw fail('找不到这次整理的记录', 404); throw error; } };
+  const own = (map, name) => Object.hasOwn(map, name) ? map[name] : undefined; // 文件夹可以叫 constructor 这类名字
+  const pathOf = step => step.folder ? join(step.folder, step.name) : step.name;
+  /** 打开改名工具并确认它就站在当初那个文件夹里，用完关掉。 */
+  async function withMover(folder, known, work) {
+    const tool = await mover(folder);
+    try {
+      if (!same(tool.here, known)) throw fail('这个文件夹已经换成另一个了，请重新读取', 409);
+      return await work(tool);
+    } finally { await tool.close(); }
+  }
   const view = ({ id, at, folder, by, steps, undoneAt }) => ({ id, at, folder, by, undoneAt: undoneAt || null,
     // 有 waiting 说明执行到一半被打断：也允许撤销
     canUndo: !undoneAt && steps.some(step => ['moved', 'waiting'].includes(step.state)),
-    moved: steps.filter(step => step.state === 'moved').length, undone: steps.filter(step => step.state === 'undone').length,
+    moved: steps.filter(step => step.state === 'moved').length, undone: steps.filter(step => step.state === 'undone').length, unsure: steps.filter(step => step.state === 'waiting').length,
     steps: steps.map(({ from, folder: into, name, state, error }) => ({ from, folder: into, name, state, ...(error && { error }) })) });
 
   return {
     async status() {
       const names = home ? await readdir(runsDirectory).catch(() => []) : [], runs = [];
       for (const name of names) if (name.endsWith('.json')) try { runs.push(view(JSON.parse(await readFile(join(runsDirectory, name), 'utf8')))); } catch { /* 坏掉的一条不影响其他记录 */ }
-      return { available: Boolean(home), executor: await executor(), runs: runs.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 20) };
+      return { available: Boolean(home), executor: await executor(), // 还能撤销的一条不落；撤销完的只留最近 20 条
+        runs: runs.sort((a, b) => b.at.localeCompare(a.at)).filter((run, i) => run.canUndo || i < 20) };
     },
     choose() { ready(); return jobs.start('choose', async signal => ({ folder: await choose(signal) })); },
     async scan(input) {
       ready();
-      const folder = await checkFolder(input?.folder, home), { files, folders, skipped } = await listFolder(folder);
+      const folder = await checkFolder(input?.folder, home), { root, files, folders, folderIds, skipped } = await listFolder(folder);
       const texts = await excerpts(folder, files);
-      const scan = remember(scans, { id: randomUUID(), folder, folders, files: files.map((file, i) => ({ ...file, id: `f${i + 1}`, excerpt: texts.get(file.name) || '' })) });
+      const scan = remember(scans, { id: randomUUID(), folder, root, folders, folderIds, files: files.map((file, i) => ({ ...file, id: `f${i + 1}`, excerpt: texts.get(file.name) || '' })) });
       return { id: scan.id, folder, folders, skipped, files: scan.files.map(({ id, name, size, mtime, excerpt }) => ({ id, name, size, mtime, excerpt })) };
     },
-    plan(input) {
+    async plan(input) {
       ready();
       const scan = scans.get(input?.scan);
       if (!scan) throw fail('文件清单过期了，请重新读取文件夹', 409);
+      // 只发给页面上写明的那一家：别处刚换过执行方，就让用户看清楚再点一次
+      const to = await executor();
+      if (input.executor !== to) throw fail(`执行方已经换成 ${AI_LABELS[to] || to}，还没有发出去。看清楚后再点一次`, 409);
+      await recheckFolder(scan.folder, scan.root, home);
       const chosen = new Set(Array.isArray(input.files) ? input.files : []), files = scan.files.filter(file => chosen.has(file.id));
       if (!files.length) throw fail('至少留一个文件');
       return jobs.start('plan', async signal => {
-        const { value, by } = await ask({ executor: await executor(), system: SYSTEM, prompt: buildPrompt({ ...scan, files }), schema: PLAN_SCHEMA, signal });
+        const { value, by } = await ask({ executor: to, system: SYSTEM, prompt: buildPrompt({ ...scan, files }), schema: PLAN_SCHEMA, signal });
         const items = normalizePlan(value, { files, allFiles: scan.files, folders: scan.folders });
         const plan = remember(plans, { id: randomUUID(), scan, by, ids: new Set(files.map(file => file.id)) });
-        return { id: plan.id, by, items };
+        return { id: plan.id, folder: scan.folder, by, items };
       });
     },
     job: id => jobs.get(id),
@@ -121,47 +138,73 @@ export function createOrganizer({ directory, home, ask, executor, choose = choos
           if (!item.folder && item.name === file.name) continue;
           if (used.has(placeKey(item.folder, item.name))) throw fail(`有两个文件都要叫「${item.name}」，改一个再执行`);
           used.add(placeKey(item.folder, item.name));
-          steps.push({ from: file.name, folder: item.folder, name: item.name, ino: file.ino, dev: file.dev, state: 'waiting' });
+          const known = scan.folders.find(name => name === item.folder) ?? scan.folders.find(name => placeKey('', name) === placeKey('', item.folder));
+          steps.push({ from: file.name, folder: known ?? item.folder, name: item.name, ino: file.ino, dev: file.dev, size: file.size, mtime: file.mtime, state: 'waiting' });
         }
         if (!steps.length) throw fail('没有要改的文件');
-        await checkFolder(scan.folder, home); // 等确认这段时间里文件夹可能变了
-        plans.delete(plan.id);
-        const record = { id: randomUUID(), at: new Date(now()).toISOString(), folder: scan.folder, by: plan.by, created: [], steps };
-        await saveRun(record); // 先记账再动手：中途断电也知道动过哪些
-        for (const step of steps) {
-          try {
-            if (step.folder && await ensureFolder(join(scan.folder, step.folder))) { record.created.push(step.folder); await saveRun(record); }
-            await moveFile(join(scan.folder, step.from), join(scan.folder, step.folder, step.name), step);
-            step.state = 'moved';
-          } catch (error) { step.state = 'skipped'; step.error = error.message; }
-        }
-        for (const name of [...record.created]) if (!steps.some(step => step.folder === name && step.state === 'moved') && await dropEmptyFolder(join(scan.folder, name))) record.created.splice(record.created.indexOf(name), 1);
-        await saveRun(record);
-        return view(record);
+        await recheckFolder(scan.folder, scan.root, home); // 等确认这段时间里文件夹可能变了
+        const record = { id: randomUUID(), at: new Date(now()).toISOString(), folder: scan.folder, root: scan.root, folders: Object.create(null), created: [], by: plan.by, steps };
+        return withMover(scan.folder, scan.root, async tool => {
+          plans.delete(plan.id);
+          await saveRun(record); // 先记账再动手，每动一个记一次：中途断电也知道动过哪些
+          for (const step of steps) {
+            try {
+              if (step.folder && !own(record.folders, step.folder)) {
+                const known = own(scan.folderIds, step.folder);
+                record.folders[step.folder] = known ?? await createSubfolder(scan.folder, step.folder);
+                if (!known) { record.created.push(step.folder); await saveRun(record); }
+              }
+              if (step.folder) await checkSubfolder(scan.folder, step.folder, record.folders[step.folder]);
+              Object.assign(step, await moveFile(tool, scan.folder, step.from, pathOf(step), step, { fresh: true }), { state: 'moved' });
+            } catch (error) {
+              // 不凭报错猜，去现场看文件在哪；动过手又两边都找不到的留着 waiting，不当成没动
+              const at = await locate(scan.folder, step.from, pathOf(step), step).catch(() => null);
+              Object.assign(step, { state: at === 'to' ? 'moved' : at || !error.sent ? 'skipped' : 'waiting', error: error.message });
+            }
+            await saveRun(record);
+          }
+          for (const name of [...record.created]) if (!steps.some(step => step.folder === name && step.state !== 'skipped') && await dropEmptyFolder(join(scan.folder, name), record.folders[name])) record.created.splice(record.created.indexOf(name), 1);
+          await saveRun(record);
+          return view(record);
+        });
       });
     },
     undo(id) {
       ready();
       return exclusive(async () => {
         const record = await loadRun(id);
-        await checkFolder(record.folder, home);
-        // waiting 是执行到一半中断留下的：文件在新位置就一并放回
-        for (const step of [...record.steps].reverse()) {
-          if (!['moved', 'waiting'].includes(step.state)) continue;
-          try {
-            await moveFile(join(record.folder, step.folder, step.name), join(record.folder, step.from), step, { resume: true });
-            step.state = 'undone';
-            delete step.error;
-          } catch (error) { if (step.state === 'moved') step.error = error.message; }
-        }
-        const kept = [];
-        for (const name of record.created) if (!await dropEmptyFolder(join(record.folder, name))) kept.push(name);
-        record.created = kept;
-        if (!record.steps.some(step => step.state === 'moved')) record.undoneAt = new Date(now()).toISOString();
-        await saveRun(record);
-        return view(record);
+        await recheckFolder(record.folder, record.root, home);
+        return withMover(record.folder, record.root, async tool => {
+          for (const step of [...record.steps].reverse()) {
+            if (!['moved', 'waiting'].includes(step.state)) continue;
+            try {
+              const at = await locate(record.folder, step.from, pathOf(step), step);
+              if (at === 'from') { // 已经在原位：自己挪回去过，或者当时还没动到它
+                if (step.state === 'moved') { step.state = 'undone'; delete step.error; }
+                else Object.assign(step, { state: 'skipped', error: '执行时被打断，这个没有动' });
+              } else if (!at) throw fail('不在记录的位置了，可能被你挪走、删掉或改存过，没有动');
+              else {
+                step.state = 'moved';
+                if (step.folder) await checkSubfolder(record.folder, step.folder, own(record.folders, step.folder));
+                Object.assign(step, await moveFile(tool, record.folder, pathOf(step), step.from, step), { state: 'undone' });
+                delete step.error;
+              }
+            } catch (error) {
+              step.error = error.message;
+              if (error.sent && await locate(record.folder, step.from, pathOf(step), step).catch(() => null) === 'from') { step.state = 'undone'; delete step.error; }
+            }
+            await saveRun(record);
+          }
+          const kept = [];
+          for (const name of record.created) if (!await dropEmptyFolder(join(record.folder, name), own(record.folders, name))) kept.push(name);
+          record.created = kept;
+          // 只有每一条都有了着落才算撤销完；还有没找回来的，撤销入口一直留着
+          if (!record.steps.some(step => ['moved', 'waiting'].includes(step.state))) record.undoneAt = new Date(now()).toISOString();
+          await saveRun(record);
+          return view(record);
+        });
       });
     },
-    async close() { await jobs.close(); await queue; },
+    async close() { closed = true; await jobs.close(); await queue; },
   };
 }
