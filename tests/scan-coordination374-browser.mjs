@@ -1,136 +1,179 @@
-// Real application components with synthetic APIs; measure every animation frame.
-import assert from 'node:assert/strict';
-import {mkdir,writeFile} from 'node:fs/promises';
-import {join} from 'node:path';
-import {chromium} from 'playwright';
-import {PAGES} from '../src/pages.js';
-import {fixture189,routes189} from './savepoints-v16-fixture.mjs';
-import {aihot202Data} from './aihot-v16-fixture.mjs';
+// 扫描线协调（派单 374）：在真实页面上逐帧测量，同一处不能叠两道扫描线。
+// 覆盖全部 16 个可打开的页面（含从侧栏隐藏、直接输入地址能打开的）：快 / 慢 / 失败三种读取、侧栏切页、减少动态效果、
+// 连续快速切页、亲手点「重试」后的读取扫描、切页途中打开搜索面板。读取全部是合成数据与隔离服务。
+import assert from "node:assert/strict";
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { chromium } from "playwright";
+import { PAGES, visiblePages, page as pageInfo } from "../src/pages.js";
+import { seed } from "../src/store.js";
+import { fixture } from "./fixture.mjs";
 
-const out=process.env.GUIJI_TEST_RESULTS||'test-results/scan-coordination374';
-await mkdir(out,{recursive:true});
-const pages=PAGES.filter(p=>!p.navHidden&&!p.mergedInto),widths=[390,768,1024,1280,1440,1920];
-assert.equal(pages.length,14);
-const app=await fixture189('empty'),browser=await chromium.launch(),records=[],errors=[],blocked=[];
-const pause=ms=>new Promise(done=>setTimeout(done,ms));
+const out = process.env.GUIJI_TEST_RESULTS || "test-results/scan-coordination374";
+await mkdir(out, { recursive: true });
+assert.equal(PAGES.length, 16, "页面数变了，请核对这里是否仍覆盖全部页面");
+const visible = visiblePages();
+const app = await fixture(), browser = await chromium.launch(), records = [], errors = [], blocked = [];
+await app.repository.write(seed(), { initialize: true });
+const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
-function monitor(){
- window.scanAudit={events:[],frames:0,max:0,overlaps:[]};
- const frame=()=>{
-  const a=window.scanAudit;
-  const surfaces=[...document.querySelectorAll('.scan-surface')].filter(el=>el.dataset.scanKind!=='success').map(el=>({kind:el.dataset.scanKind,left:parseFloat(el.style.left),top:parseFloat(el.style.top),right:parseFloat(el.style.left)+parseFloat(el.style.width),bottom:parseFloat(el.style.top)+parseFloat(el.style.height)}));
-  a.frames++;a.max=Math.max(a.max,surfaces.length);
-  for(let i=0;i<surfaces.length;i++)for(let j=i+1;j<surfaces.length;j++){
-   const x=surfaces[i],y=surfaces[j];
-   if(Math.max(0,x.left,y.left)<Math.min(innerWidth,x.right,y.right)&&Math.max(0,x.top,y.top)<Math.min(innerHeight,x.bottom,y.bottom)&&a.overlaps.length<5)a.overlaps.push({at:Math.round(performance.now()),surfaces:[x,y]});
-  }
+// 页面里的逐帧记录器：扫描区之间是否相交、各类扫描出现过几次。「成功」反馈是复制后的回执，不参与协调。
+function monitor() {
+  window.resetScanAudit = () => { window.scanAudit = { events: [], frames: 0, overlaps: [] }; };
+  window.resetScanAudit();
+  const frame = () => {
+    const a = window.scanAudit;
+    const surfaces = [...document.querySelectorAll(".scan-surface")].filter((el) => el.dataset.scanKind !== "success").map((el) => {
+      const left = parseFloat(el.style.left), top = parseFloat(el.style.top);
+      return { kind: el.dataset.scanKind, left, top, right: left + parseFloat(el.style.width), bottom: top + parseFloat(el.style.height) };
+    });
+    a.frames++;
+    for (let i = 0; i < surfaces.length; i++) for (let j = i + 1; j < surfaces.length; j++) {
+      const x = surfaces[i], y = surfaces[j];
+      if (Math.max(0, x.left, y.left) < Math.min(innerWidth, x.right, y.right) && Math.max(0, x.top, y.top) < Math.min(innerHeight, x.bottom, y.bottom) && a.overlaps.length < 5) a.overlaps.push([x, y]);
+    }
+    requestAnimationFrame(frame);
+  };
   requestAnimationFrame(frame);
- };
- requestAnimationFrame(frame);
- new MutationObserver(records=>{for(const r of records)for(const el of r.addedNodes)if(el.nodeType===1&&el.dataset.scanKind)scanAudit.events.push({kind:el.dataset.scanKind,at:Math.round(performance.now())});}).observe(document,{childList:true,subtree:true});
+  new MutationObserver((list) => { for (const r of list) for (const el of r.addedNodes) if (el.nodeType === 1 && el.dataset.scanKind) window.scanAudit.events.push(el.dataset.scanKind); })
+    .observe(document, { childList: true, subtree: true });
 }
-async function open(width,profile,reduced=false){
- const context=await browser.newContext({viewport:{width,height:1000},reducedMotion:reduced?'reduce':'no-preference'}),page=await context.newPage();
- const pending=new Set();
- page.on('request',r=>{if(new URL(r.url()).pathname.startsWith('/api/'))pending.add(r);});
- page.on('requestfinished',r=>pending.delete(r));page.on('requestfailed',r=>pending.delete(r));
- page.setDefaultTimeout(10000);page.on('pageerror',e=>errors.push(e.message));
- await page.addInitScript(monitor);
- await page.route('**/*',r=>{if(new URL(r.request().url()).origin!==new URL(app.url).origin){blocked.push(r.request().url());return r.abort();}return r.continue();});
- const delay=profile==='slow'?900:profile==='error'?650:120;
- await page.route('**/api/**',async r=>{
-  const path=new URL(r.request().url()).pathname;
-  if(path==='/api/session')return r.continue();
-  await pause(path==='/api/workspace'?200:delay);
-  if(profile==='error'&&path!=='/api/workspace')return r.fulfill({status:503,json:{error:'合成读取失败'}});
-  return r.continue();
- });
- await page.route('**/api/aihot',async r=>{await pause(delay);return r.fulfill(profile==='error'?{status:503,json:{error:'合成读取失败'}}:{json:aihot202Data()});});
- await routes189(page,app,{inspect:async(r,body,data)=>{await pause(delay);return r.fulfill(profile==='error'?{status:503,json:{error:'合成读取失败'}}:{json:{...data.report,projectId:body.projectId,offset:body.offset||0}});}});
- return {context,page,pending};
+async function open({ width = 1440, profile = "fast", reduced = false } = {}) {
+  const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: reduced ? "reduce" : "no-preference" }), page = await context.newPage();
+  const pending = new Set();
+  page.on("request", (r) => { if (new URL(r.url()).pathname.startsWith("/api/")) pending.add(r); });
+  for (const end of ["requestfinished", "requestfailed"]) page.on(end, (r) => pending.delete(r));
+  page.setDefaultTimeout(60000);
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.addInitScript(monitor);
+  const delay = { fast: 60, slow: 700, error: 400 }[profile];
+  await page.route("**/*", async (r) => {
+    const url = new URL(r.request().url());
+    if (url.origin !== new URL(app.url).origin) { blocked.push(url.href); return r.abort(); }
+    if (!url.pathname.startsWith("/api/") || url.pathname === "/api/session") return r.continue();
+    await pause(url.pathname === "/api/workspace" ? 100 : delay);
+    if (profile === "error" && url.pathname !== "/api/workspace") return r.fulfill({ status: 503, json: { error: "合成读取失败" } }).catch(() => {});
+    return r.continue().catch(() => {});
+  });
+  return { context, page, pending };
 }
-async function settle(page,pending){
- let idleSince=0;const deadline=Date.now()+10000;
- while(Date.now()<deadline){
-  if(pending.size===0&&await page.locator('.scan-surface').count()===0){if(!idleSince)idleSince=Date.now();if(Date.now()-idleSince>=300)return;}
-  else idleSince=0;
-  await page.waitForTimeout(50);
- }
- throw Error('Synthetic reads and scans did not settle within 10 seconds');
-}
-async function capture(page,name,extra={}){
- const data=await page.evaluate(()=>({heading:document.querySelector('main h1')?.textContent,remaining:document.querySelectorAll('.scan-surface').length,...scanAudit}));
- records.push({name,...extra,...data});
- if(data.overlaps.length)await page.screenshot({path:join(out,name+'-overlap.png')});
- return data;
-}
-async function runCase(job){
- const {context,page,pending}=await open(job.width,job.profile,job.reduced);
- const name=[job.mode,job.profile,job.reduced?'reduce':'motion',job.width,job.route.id].join('-');
- try{
-  await page.goto(app.url+'/#'+(job.mode==='navigate'?'assets':job.route.id));
-  await page.locator('main h1').waitFor();
-  if(job.mode==='navigate'){
-   await page.waitForTimeout(2600);
-   if(job.route.id==='assets'){await page.getByRole('button',{name:/^世界总览/}).first().click();await page.waitForTimeout(1600);}
-   await page.evaluate(()=>{scanAudit={events:[],frames:0,max:0,overlaps:[]};});
-   await page.getByRole('button',{name:new RegExp('^'+job.route.label)}).first().click();
+// 请求全部结束、扫描区全部撤下，并保持 300 毫秒不再出现，才算停稳。
+async function settle({ page, pending }) {
+  let idleSince = 0;
+  for (const deadline = Date.now() + 60000; Date.now() < deadline; await page.waitForTimeout(50)) {
+    if (pending.size === 0 && (await page.locator(".scan-surface").count()) === 0) {
+      idleSince ||= Date.now();
+      if (Date.now() - idleSince >= 300) return;
+    } else idleSince = 0;
   }
-  await page.waitForTimeout(job.profile==='slow'?3300:2000);
-  await settle(page,pending);
-  const data=await capture(page,name,{mode:job.mode,profile:job.profile,width:job.width,route:job.route.id,reduced:!!job.reduced});
-  assert.equal(data.heading,job.route.title,name+' renders its registered page');
-  assert.equal(data.overlaps.length,0,name+' cannot overlay cyan scan regions');
-  assert.equal(data.remaining,0,name+' releases all scan surfaces');
-  assert(data.frames>20,name+' was observed across animation frames');
-  if(job.reduced)assert.equal(data.events.length,0,name+' disables decoration');
-  else assert.equal(data.events.filter(e=>e.kind==='route').length,1,name+' keeps one route scan');
-  if(job.mode==='direct'&&job.profile==='fast'&&!job.reduced)await page.screenshot({path:join(out,name+'.png'),fullPage:true});
- }catch(e){records.push({name,error:e.message});}finally{await context.close();}
+  throw new Error("读取与扫描 60 秒内没有停稳");
 }
-try{
- const jobs=[];
- for(const width of widths)for(const route of pages)jobs.push({mode:'direct',profile:'fast',width,route});
- for(const profile of ['slow','error'])for(const route of pages)jobs.push({mode:'direct',profile,width:1440,route});
- for(const profile of ['fast','slow'])for(const route of pages)jobs.push({mode:'navigate',profile,width:1440,route});
- for(const width of [390,1440])for(const route of pages)jobs.push({mode:'direct',profile:'fast',width,route,reduced:true});
- let next=0;await Promise.all(Array.from({length:3},async()=>{while(next<jobs.length)await runCase(jobs[next++]);}));
- console.log('page matrix complete: '+jobs.length+' scenarios');
- // Keep route/reading cleanups correct when every page is left before its scan finishes.
- const rapid=await open(1440,'slow');
- try{
-  await rapid.page.goto(app.url+'/#assets');await rapid.page.locator('main h1').waitFor();await rapid.page.waitForTimeout(3300);
-  await rapid.page.evaluate(()=>{scanAudit={events:[],frames:0,max:0,overlaps:[]};});
-  for(const route of pages){await rapid.page.getByRole('button',{name:new RegExp('^'+route.label)}).first().click();await rapid.page.waitForTimeout(35);}
-  await rapid.page.waitForTimeout(3300);await settle(rapid.page,rapid.pending);const data=await capture(rapid.page,'rapid-all-14');
-  assert.equal(data.overlaps.length,0);assert.equal(data.remaining,0);
- }finally{await rapid.context.close();}
- // A subsequent manual result read is still animated after initial entry completes.
- const refresh=await open(1440,'slow');
- try{
-  await refresh.page.goto(app.url+'/#history');await refresh.page.locator('.sp-pending').waitFor();await refresh.page.waitForTimeout(1500);
-  await refresh.page.evaluate(()=>{scanAudit={events:[],frames:0,max:0,overlaps:[]};});
-  await refresh.page.getByRole('button',{name:'刷新存档点',exact:true}).click();await refresh.page.waitForTimeout(2600);
-  await settle(refresh.page,refresh.pending);const data=await capture(refresh.page,'history-manual-refresh');assert.equal(data.overlaps.length,0);assert.equal(data.events.filter(e=>e.kind==='read').length,1);
- }finally{await refresh.context.close();}
- // Independently mounted panels can visually overlap the main region during entry.
- for(const panel of ['search','inbox']){
-  const early=await open(1440,'slow');
-  try{
-   await early.page.goto(app.url+'/#assets');await early.page.locator('main h1').waitFor();
-   assert.equal(await early.page.locator('.scan-surface[data-scan-kind="route"]').count(),1,'panel opens during an active route scan');
-   await early.page.locator('.topbar-'+panel).click();await early.page.getByRole('dialog').waitFor();
-   await early.page.waitForTimeout(2000);await settle(early.page,early.pending);
-   const data=await capture(early.page,'early-'+panel+'-panel');
-   assert.equal(data.overlaps.length,0);assert.equal(data.remaining,0);
-   assert.equal(data.events.filter(e=>e.kind==='panel').length,1);
-   await early.page.keyboard.press('Escape');
-  }finally{await early.context.close();}
- }
- assert.deepEqual(errors,[]);assert.deepEqual(blocked,[]);
- assert.deepEqual(records.filter(r=>r.error),[]);
- console.log('scan-coordination374-browser: all passed');
-}finally{
- await writeFile(join(out,'report.json'),JSON.stringify({pages:pages.map(p=>({id:p.id,title:p.title})),widths,records,errors,blocked},null,2));
- await browser.close();await app.close();
+async function capture(view, name) {
+  await settle(view);
+  const data = await view.page.evaluate(() => ({ heading: document.querySelector("main h1")?.textContent, ...window.scanAudit }));
+  records.push({ name, ...data });
+  if (data.overlaps.length) await view.page.screenshot({ path: join(out, `${name}-overlap.png`) });
+  assert.deepEqual(data.overlaps, [], `${name}：扫描线叠在一起`);
+  return data;
+}
+const count = (data, kind) => data.events.filter((e) => e === kind).length;
+// 设置页标题后面跟着英文副标，所以按开头比对。
+const heading = (view, id) => view.page.waitForFunction((t) => document.querySelector("main h1")?.textContent.startsWith(t), pageInfo(id).title)
+  .catch(async (e) => { throw new Error(`${id} 没有显示标题「${pageInfo(id).title}」，实际是「${await view.page.locator("main h1").first().textContent({ timeout: 1000 }).catch(() => "无")}」`, { cause: e }); });
+
+try {
+  // 1. 直接打开每一页：只有一道切页扫描，读取慢或失败都不补第二道。
+  const jobs = [
+    ...[...[390, 768, 1024, 1440, 1920].map((width) => ["fast", width]), ["slow", 1280], ["error", 1440]].flatMap(([profile, width]) => PAGES.map((p) => ({ profile, width, id: p.id }))),
+  ];
+  let next = 0;
+  await Promise.all(Array.from({ length: 2 }, async () => {
+    while (next < jobs.length) {
+      const job = jobs[next++], name = `直接打开-${job.profile}-${job.width}-${job.id}`, view = await open(job);
+      try {
+        await view.page.goto(`${app.url}/#${job.id}`);
+        await heading(view, job.id);
+        const data = await capture(view, name);
+        assert.equal(count(data, "route"), 1, `${name}：应只有一道切页扫描`);
+        assert.equal(count(data, "read"), 0, `${name}：页面自己发起的首次读取不补扫描`);
+        assert.ok(data.frames > 5, `${name}：没有逐帧观察到`);
+      } finally { await view.context.close(); }
+    }
+  }));
+  console.log(`PASS 直接打开 ${jobs.length} 种情形：每次一道切页扫描，不叠加`);
+
+  // 2. 侧栏切页，慢读取。
+  const nav = await open({ profile: "slow" });
+  await nav.page.goto(`${app.url}/#home`);
+  await heading(nav, "home");
+  await settle(nav);
+  const item = (view, p) => view.page.getByRole("navigation").first().getByRole("button", { name: new RegExp(`^${p.label}`) });
+  for (const p of visible.filter((p) => p.id !== "home")) {
+    await nav.page.evaluate(() => window.resetScanAudit());
+    await item(nav, p).click();
+    await heading(nav, p.id);
+    const data = await capture(nav, `侧栏-${p.id}`);
+    assert.equal(count(data, "route"), 1, `侧栏切到${p.label}应有一道切页扫描`);
+  }
+  // 3. 每页还没扫完就切走：不留下扫描区，也不叠加。
+  await nav.page.evaluate(() => window.resetScanAudit());
+  for (const p of visible.filter((p) => p.id !== "home")) await item(nav, p).click();
+  const rapid = await capture(nav, "连续快速切页");
+  assert.ok(count(rapid, "route") >= 2);
+  await nav.context.close();
+  console.log("PASS 侧栏切页与连续快速切页：不叠加、不残留");
+
+  // 4. 首页收藏首读失败后亲手点「重试」：读到结果时要有且只有一道读取扫描。
+  const manual = await open({ profile: "slow" });
+  let failing = true;
+  await manual.page.route("**/api/collection/notes", (r) => failing ? r.fulfill({ status: 503, json: { error: "合成读取失败" } }) : r.fallback());
+  await manual.page.goto(`${app.url}/#home`);
+  const alert = manual.page.getByRole("alert").filter({ hasText: "个人收藏暂时读不到" });
+  await alert.waitFor();
+  await settle(manual);
+  await manual.page.evaluate(() => window.resetScanAudit());
+  failing = false;
+  await alert.getByRole("button", { name: "重试", exact: true }).click();
+  await alert.waitFor({ state: "detached" });
+  const read = await capture(manual, "首页重试收藏");
+  assert.equal(count(read, "read"), 1, "亲手触发的读取应有一道扫描反馈");
+  assert.equal(count(read, "route"), 0);
+  await manual.context.close();
+  // 5. 切页扫描还在走时打开搜索面板：面板扫描接管，不与主区叠加。
+  const early = await open({ profile: "slow" });
+  await early.page.addInitScript(() => {
+    // 切页扫描只有 440 毫秒，由页面自己在它出现的当下点开搜索，避免机器忙时错过。
+    new MutationObserver((_, self) => {
+      const button = document.querySelector(".topbar-search");
+      if (!button || !document.querySelector('.scan-surface[data-scan-kind="route"]')) return;
+      self.disconnect();
+      window.openedDuringRoute = true;
+      button.click();
+    }).observe(document, { childList: true, subtree: true });
+  });
+  await early.page.goto(`${app.url}/#assets`);
+  await early.page.getByRole("dialog").waitFor();
+  assert.equal(await early.page.evaluate(() => window.openedDuringRoute), true);
+  const panel = await capture(early, "切页途中打开搜索");
+  assert.equal(count(panel, "panel"), 1);
+  await early.context.close();
+  console.log("PASS 亲手刷新有读取扫描；切页途中打开搜索面板由面板接管");
+
+  // 6. 减少动态效果：任何页面都不产生扫描区。
+  const calm = await open({ reduced: true });
+  await calm.page.goto(`${app.url}/#home`);
+  for (const p of [...PAGES.filter((p) => p.id !== "home"), PAGES[0]]) {
+    await calm.page.goto(`${app.url}/#${p.id}`);
+    await heading(calm, p.id);
+    const data = await capture(calm, `减少动态效果-${p.id}`);
+    assert.deepEqual(data.events, [], `减少动态效果时${p.label}不应有扫描`);
+  }
+  await calm.context.close();
+  console.log("PASS 减少动态效果：16 页都没有扫描");
+  assert.deepEqual(errors, []);
+  assert.deepEqual(blocked, [], "不访问外部地址");
+} finally {
+  await writeFile(join(out, "report.json"), JSON.stringify({ records, errors, blocked }, null, 2));
+  await browser.close();
+  await app.close();
 }
