@@ -31,7 +31,7 @@ import Testing
     @Test func mixedTextFollowsTheMainLanguage() {
         for text in ["明天 meeting 改到 3pm", "这个feature的deadline是下周五", "Kevin 说 budget 不够", "tommy哥开心", "修 bug", "改 PPT", "用 AI", "给 Tom 发 email", "我用 Claude Code 写 PR",
                      "iPhone 17 Pro Max 多少钱", "帮我看下 https://github.com/foo/bar", "发到 someone@example.com",
-                     "用 Claude Code", "跑 npm test", "看 GitHub PR", "MacBook Pro M4 Max 降价了", "Kevin 和 Tommy 都 OK", "选 A", "plan A 可以",
+                     "用 Claude Code", "跑 npm test", "看 GitHub PR", "MacBook Pro M4 Max 降价了", "Kevin 和 Tommy 都 OK", "选 A", "to B 业务", "to do 清单", "找 IT", "plan A 可以",
                      "看 github.com/foo/bar", "打开 www.example.com/docs/a", "在 /Users/me/work/app 目录"] {
             #expect(LanguageDirection.decide(text) == ("zh-Hans", "en"), "\(text)")
         }

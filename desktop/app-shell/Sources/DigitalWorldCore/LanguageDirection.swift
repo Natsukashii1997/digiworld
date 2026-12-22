@@ -32,10 +32,10 @@ public enum LanguageDirection {
         let han = scalars.filter(isHan).count
         let words = latinWords(text)
         if han > 0, !words.isEmpty {
-            // 中英夹杂：英文词比汉字多、又多到像句子（「用 Claude Code」不算）才当外文；短句带英文虚词的也算（「Please call 张三 now」）。
+            // 中英夹杂：英文词比汉字多、又多到像句子（「用 Claude Code」不算）才当外文；三个词以上、带英文虚词的短句也算（「Please call 张三 now」；「to B 业务」不算）。
             // 否则只拿汉字部分去认（中文、繁体还是日文）
             let sentence = words.contains { functionWords.contains($0.lowercased()) }
-            if words.count > max(han, 4) || (sentence && words.count >= han) { return latin(text, words: words, isEnglish: isEnglish) }
+            if words.count > max(han, 4) || (sentence && words.count >= max(han, 3)) { return latin(text, words: words, isEnglish: isEnglish) }
             return decide(String(String.UnicodeScalarView(scalars.filter(isHan))))
         }
         if han == 0, !words.isEmpty, scalars.allSatisfy({ !$0.properties.isAlphabetic || isLatin($0) }) {
