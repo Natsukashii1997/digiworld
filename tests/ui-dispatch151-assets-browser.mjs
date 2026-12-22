@@ -19,7 +19,7 @@ let app;
 
 async function open(width, long = false) {
   app = await fixture({ discovery: { skillSourceReader: () => assert.fail("本专项不读本机来源") } });
-  // 窄屏用标题长度上限 200 字以内的连续英文，核对来源区不撑破抽屉。
+  // 窄屏用长标题核对抽屉不被撑破：来源是标题上限 200 字以内的连续英文，个人改版是带空格的长标题。
   const title = long ? "EnglishWithoutSpaces".repeat(9) : "合成来源技能";
   assert.ok(title.length <= 200);
   const original = makeAsset({ type: "Skill", title, files: [
@@ -30,7 +30,7 @@ async function open(width, long = false) {
   ] });
   const old = current(original), source = revise(original, { title: "合成来源技能新版", content: "合成新版" });
   const child = {
-    ...makeAsset({ type: "Skill", title: "合成个人版", files: structuredClone(old.files) }),
+    ...makeAsset({ type: "Skill", title: "合成个人版" + (long ? Array(4).fill("EnglishWithoutSpaces").join(" ") : ""), files: structuredClone(old.files) }),
     origin: { kind: "derived", assetId: source.id, versionId: old.id },
   };
   const prompt = makeAsset({ type: "Prompt", title: "合成提示词", content: "保留原文\r\n不改变输入" });

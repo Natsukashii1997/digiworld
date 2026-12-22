@@ -20,6 +20,7 @@
 | `rule-templates-fix-browser.mjs` | 项目详情里的装入情况：读取中、失败可重试、可升级、未确认的写入、没有装过 |
 | `ui-v14-batch3-browser.mjs` | 设置：网络访问的草稿、保存、读取失败，日历与提醒事项授权 |
 | `audit-a-browser.mjs`、`rea-update-recovery-browser.mjs` | 只把导航入口换成现在侧栏的名字，断言不变 |
+| `assets-design-browser.mjs` | 断言不变。等第一次复制记完再复制第二份：连着点时第二次会因主库已变化转为「可补记」，机器忙时就失败（审查发现） |
 
 `knowledge-v16-fixture.mjs` 补上与 `fixture.mjs` 相同的替身。原来用它的 `knowledge-reconfirm-browser.mjs`、`settings-knowledge-browser.mjs` 每次运行都会启动本机真实的 REA 体检和日历助手，体检还会读真实的 Agent 配置（审查发现）。
 
