@@ -9,6 +9,28 @@ import { seedProjects } from "./seed-projects.mjs";
 import { seed } from "../src/store.js";
 import { stringify, parse } from "../src/serialization.js";
 import { buildProjects } from "./project-status-fixture.mjs";
+import { gitRunner, resolveProjectRoot } from "../server/project-status.mjs";
+
+// 产品读目录身份限时 2.5 秒、读 Git 限时 5 秒，机器忙时会超时，页面如实显示「读不到」，后面的断言就跟着失败。
+// 合成环境只在超时时重读；其余错误（不是仓库、没有提交、目录不对）第一次就照原样返回。
+const RETRIES = 10;
+export async function resolveRootWhenBusy(project, connections, resolve = resolveProjectRoot) {
+  let found = await resolve(project, connections);
+  for (let i = 0; i < RETRIES && found.error === "项目目录无法核实"; i++) found = await resolve(project, connections);
+  return found;
+}
+export function runGitWhenBusy(root, runner = gitRunner) {
+  const run = runner(root);
+  return async (args) => {
+    for (let i = 0; ; i++) {
+      try {
+        return await run(args);
+      } catch (e) {
+        if (!e.killed || i >= RETRIES) throw e;
+      }
+    }
+  };
+}
 
 export async function spaceFixture({ roster, gh, staticRoot, skillUsage, space } = {}) {
   const dir = await realpath(await mkdtemp(join(tmpdir(), "projects-space-")));
@@ -53,6 +75,8 @@ export async function spaceFixture({ roster, gh, staticRoot, skillUsage, space }
       projectsSpace: {
         rosterPath,
         readCard: async (card) => (card ? { state: "ok", one: "合成一句话", goal: "合成目标", not: "合成不做", url: "obsidian://x" } : { state: "absent" }),
+        resolveRoot: resolveRootWhenBusy,
+        runGit: runGitWhenBusy,
         ...space,
       },
     },
