@@ -1,7 +1,7 @@
 // 划词：在别的应用里拖选或双击选中文字后，鼠标旁浮出数码世界小图标；点了才翻译（鼠标划过不查）。
 // 取字先用辅助功能读选中文字（不碰剪贴板）；先核对按下处和焦点元素的关系、选区确实变了，再读文字。
-// 辅助功能只当加分项，不当门槛（#193）：辅助功能说不清（微信、飞书等），或说没选中但按下时是文字光标，照样浮出图标，
-// 点了图标才对原应用发一次 ⌘C 取字，取完按所有权还原剪贴板。原应用按鼠标所在的窗口认，点在后台窗口上直接拖选也算。
+// 辅助功能只当加分项，不当门槛（#193）：辅助功能说不清（微信、飞书等）或说没选中时，按下那一刻是文字光标（I 形）才浮出图标，
+// 点按钮、连点、拖滑块或文件不浮出（#211）；点了图标才对原应用发一次 ⌘C 取字，取完按所有权还原剪贴板。原应用按鼠标所在的窗口认，点在后台窗口上直接拖选也算。
 // 每次取字有批次号，按下鼠标、关掉划词、切换应用、按键滚动都作废旧批次。PRD v2 第 1、2 节。
 import AppKit
 import ApplicationServices
@@ -23,6 +23,10 @@ final class SelectionController {
     private var pending: Pending?
     private var downWindow: CGRect?
     private var downTextCursor = false
+    private var downMarker: (element: AXToken, marker: CFTypeRef)?
+    private var downFront: Int32?
+    private var downTime = 0.0
+    private var activated: (pid: Int32, time: Double)?
     private var hideTimer: Timer?
     private lazy var eggView: FloatingEggButton = {
         let view = FloatingEggButton(frame: NSRect(x: 0, y: 0, width: 38, height: 38))
@@ -46,6 +50,7 @@ final class SelectionController {
         if let m = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown, .scrollWheel], handler: { [weak self] _ in self?.cancel() }) { monitors.append(m) }
         activation = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
             let pid = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.processIdentifier
+            if let pid { self?.activated = (pid, ProcessInfo.processInfo.systemUptime) }
             // 点在后台窗口上直接拖选会激活那个应用：正在跟踪的就是它，不作废
             if pid != self?.selfPid, pid != self?.downPid { self?.cancel() }
         }
@@ -77,13 +82,15 @@ final class SelectionController {
         cancel()
         if result.isVisible, !result.frame.contains(downPoint) { result.hide() }
         downTextCursor = AXText.textCursorShown()
+        downFront = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        downTime = event.timestamp
         downPid = AXText.pidUnderPointer(downPoint, excluding: selfPid) ?? NSWorkspace.shared.frontmostApplication?.processIdentifier
         downChain = downPid.map { AXText.chain(at: downPoint, pid: $0) } ?? []
         downWindow = downPid.flatMap { AXText.windowFrame(pid: $0) }
-        // 按下那一刻焦点元素的选区位置（只读位置，不读文字），抬起后没变就是拖了别的东西
-        downSelection = downPid.flatMap { pid in
-            AXText.focused(pid: pid).flatMap { el in AXText.range(el).map { (AXToken(element: el), $0) } }
-        }
+        // 按下那一刻焦点元素的选区位置或标记（不读文字），抬起后没变就是拖了别的东西
+        let focused = downPid.flatMap { AXText.focused(pid: $0) }
+        downSelection = focused.flatMap { el in AXText.range(el).map { (AXToken(element: el), $0) } }
+        downMarker = downSelection == nil ? focused.flatMap { el in AXText.selectionMarker(el).map { (AXToken(element: el), $0) } } : nil
     }
 
     private func mouseUp(_ event: NSEvent) {
@@ -100,33 +107,49 @@ final class SelectionController {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in self?.capture(ticket: ticket, pid: pid, at: up, retry: true) }
     }
 
-    private func capture(ticket: Int, pid: Int32, at point: NSPoint, retry: Bool, waits: Int = 4) {
+    private func capture(ticket: Int, pid: Int32, at point: NSPoint, retry: Bool, waits: Int = 4, recheck: Bool = true) {
         guard generation.isCurrent(ticket), enabled else { return }
         guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else {
             // 刚点激活的应用可能还没切到前台：最多再等 0.4 秒
             guard waits > 0 else { return }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in self?.capture(ticket: ticket, pid: pid, at: point, retry: retry, waits: waits - 1) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in self?.capture(ticket: ticket, pid: pid, at: point, retry: retry, waits: waits - 1, recheck: recheck) }
             return
         }
         let canEnable = retry && AXText.manual.shouldTry(pid: pid, chromiumLike: AXText.chromiumLike(pid: pid))
-        let outcome = Capture.decide(pid: pid, focused: AXText.focused(pid: pid).map(AXToken.init), chain: downChain,
-                                     down: downSelection, doubleClick: downClicks >= 2, canEnable: canEnable,
+        let background = Gesture.wasInBackground(pid: pid, frontAtDown: downFront, downTime: downTime, activated: activated)
+        let textCursor = Gesture.onText(atDown: downTextCursor, wasInBackground: background, now: AXText.textCursorShown)
+        // Chromium 系应用的命中测试先给上一次的旧结果，按下那一刻问到的可能是别处：抬起后按原坐标再问一次（#214）
+        if AXText.chromiumLike(pid: pid) { downChain = AXText.chain(at: downPoint, pid: pid) }
+        let target = AXText.target(pid: pid, chain: downChain)
+        let outcome = Capture.decide(pid: pid, focused: target, chain: downChain,
+                                     down: downSelection, doubleClick: downClicks >= 2, textCursor: textCursor, canEnable: canEnable,
+                                     isField: { AXText.isField($0.element) }, near: { [downPoint] in AXText.near(downPoint, $0.element) },
+                                     markerChanged: { [downMarker] in Self.markerChanged(from: downMarker, now: $0) },
                                      readRange: { AXText.range($0.element) }, readText: { AXText.selectedText($0.element) },
                                      same: AXToken.same)
+        // 光标在输入框里却说不清：Chromium 系应用忙时命中和选区都报得慢，隔 0.2 秒再看一次，还说不清才走拷贝（#214）
+        if recheck, case .unknown = outcome, AXText.chromiumLike(pid: pid), target.map({ AXText.isField($0.element) }) == true {
+            return lookAgain(ticket: ticket, pid: pid, at: point, retry: retry)
+        }
         let touchedControl = Gesture.touchesControl(chain: downChain, focused: nil, same: AXToken.same)
-        if Gesture.textCursorRescues(outcome, textCursor: downTextCursor, touchedControl: touchedControl) { return offerCopy(pid: pid, at: point) }
+        if Gesture.offersCopy(outcome, textCursor: textCursor, touchedControl: touchedControl) { return offerCopy(pid: pid, at: point) }
         switch outcome {
-        case .nothing: return
-        case .unknown:
-            offerCopy(pid: pid, at: point)
+        case .nothing, .unknown: return
+        case .emptyField:
+            // 有的应用选区报得慢，隔 0.2 秒再看一次；还是空的就是没划到词
+            if recheck { lookAgain(ticket: ticket, pid: pid, at: point, retry: retry) }
         case .enableAndRetry:
             // Chromium / Electron 系应用第一次读不到：打开辅助功能树，按原按下坐标重新命中后再读一次；打不开（飞书报不支持）就走拷贝兜底
-            guard AXText.enableManualAccessibility(pid: pid) else { return offerCopy(pid: pid, at: point) }
+            guard AXText.enableManualAccessibility(pid: pid) else {
+                if Gesture.offersCopy(Capture.Outcome<AXToken>.unknown, textCursor: textCursor, touchedControl: touchedControl) { offerCopy(pid: pid, at: point) }
+                return
+            }
             let down = downPoint
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
                 guard let self, self.generation.isCurrent(ticket) else { return }
                 self.downChain = AXText.chain(at: down, pid: pid)
                 self.downSelection = nil // 打开前读到的位置不可靠
+                self.downMarker = nil
                 self.capture(ticket: ticket, pid: pid, at: point, retry: false)
             }
         case let .found(snapshot):
@@ -137,7 +160,16 @@ final class SelectionController {
         }
     }
 
-    /// 辅助功能说不清：拖的不是窗口就浮出图标，先不读任何东西，点了才拷贝。
+    private func lookAgain(ticket: Int, pid: Int32, at point: NSPoint, retry: Bool) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in self?.capture(ticket: ticket, pid: pid, at: point, retry: retry, recheck: false) }
+    }
+
+    private static func markerChanged(from down: (element: AXToken, marker: CFTypeRef)?, now element: AXToken) -> Bool? {
+        guard let down, AXToken.same(down.element, element), let marker = AXText.selectionMarker(element.element) else { return nil }
+        return !CFEqual(down.marker, marker)
+    }
+
+    /// 辅助功能没读到、但按在文字上：拖的不是窗口就浮出图标，先不读任何东西，点了才拷贝。
     private func offerCopy(pid: Int32, at point: NSPoint) {
         guard !Gesture.windowMoved(down: downWindow, up: AXText.windowFrame(pid: pid)) else { return }
         pending = .copy(pid: pid)

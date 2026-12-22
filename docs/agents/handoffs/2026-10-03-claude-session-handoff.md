@@ -103,4 +103,4 @@ H2、H3、H4 基于 `integration`，**不含** G2、G3，所以要逐个合到 `
 - 云端接入与约定：[2026-09-30-claude-cloud.md](2026-09-30-claude-cloud.md)、[CLOUD-SESSIONS.md](../../../CLOUD-SESSIONS.md)。
 - 产品梳理：基线 v2.2、产品定义 v1.2、路线 v3（[2026-09-30-claude-product-v2.2.md](2026-09-30-claude-product-v2.2.md)、[2026-09-30-claude-98.md](2026-09-30-claude-98.md)）。
 - R87 返修：[2026-09-30-claude-95.md](2026-09-30-claude-95.md)。
-- 第一阶段合入与云端派发记录：CURRENT 中认领 100–110 各节。
+- 第一阶段合入与云端派发记录：CURRENT 中认领 100–110 各节（已归档到 `docs/history/CURRENT-2026-10及以前.md`）。

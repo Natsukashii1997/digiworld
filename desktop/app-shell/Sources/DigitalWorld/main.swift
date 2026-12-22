@@ -97,6 +97,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         return .terminateLater
     }
 
+    // 授权后重启：等这个进程退出再打开，免得只是切到旧进程
+    func applicationWillTerminate(_ note: Notification) {
+        guard resident.relaunching else { return }
+        let opener = Process()
+        opener.executableURL = URL(fileURLWithPath: "/bin/sh")
+        opener.arguments = ["-c", "while /bin/kill -0 \"$1\" 2>/dev/null; do /bin/sleep 0.2; done; /usr/bin/open \"$2\"", "sh", String(ProcessInfo.processInfo.processIdentifier), Bundle.main.bundlePath]
+        try? opener.run()
+    }
+
     // 关窗只是隐藏，页面和未保存内容都还在，所以不再问离开确认；退出（⌘Q、菜单栏「退出」）照旧先问
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         sender.orderOut(nil)

@@ -32,6 +32,32 @@ enum AXText {
         return (ref as! AXUIElement)
     }
 
+    /// 划词落在哪个元素上（见 Target.pick）。
+    static func target(pid: Int32, chain: [(token: AXToken, role: String?)]) -> AXToken? {
+        let focus = focused(pid: pid).map(AXToken.init)
+        return Target.pick(focused: focus, focusIsField: focus.map { isField($0.element) } ?? false, chain: chain, fieldRoles: textRoles,
+                           hasSelection: { (range($0.element)?.length ?? 0) > 0 }, same: AXToken.same)
+    }
+
+    /// 替换前核对用：键盘现在会打进哪个元素。焦点元素就是原输入框，或焦点只报到包着它的整页且它没说自己失焦，才算还在原处；
+    /// 焦点到了地址栏、另一个输入框或别的窗口，一律按现在的焦点算，核对就通不过。
+    static func stillTarget(_ element: AXUIElement, pid: Int32) -> AXToken? {
+        guard let focus = focused(pid: pid) else { return nil }
+        let typing = isField(focus) || settable(focus, kAXSelectedTextAttribute)
+        return Target.current(original: AXToken(element: element), focused: AXToken(element: focus), focusIsField: typing,
+                              originalFocused: value(element, kAXFocusedAttribute) as? Bool, parent: {
+            guard let up = value($0.element, kAXParentAttribute), CFGetTypeID(up) == AXUIElementGetTypeID() else { return nil }
+            return AXToken(element: up as! AXUIElement)
+        }, same: AXToken.same)
+    }
+
+    /// 键盘焦点是不是明确在别的应用手里：聚焦搜索这类浮窗不改变前台应用，却会收走按键。系统说不清时给 false。
+    static func keyboardElsewhere(pid: Int32) -> Bool {
+        guard let app = value(AXUIElementCreateSystemWide(), kAXFocusedApplicationAttribute), CFGetTypeID(app) == AXUIElementGetTypeID() else { return false }
+        var owner: pid_t = 0
+        return AXUIElementGetPid(app as! AXUIElement, &owner) == .success && owner != pid
+    }
+
     static func range(_ element: AXUIElement) -> NSRange? {
         guard let ref = value(element, kAXSelectedTextRangeAttribute), CFGetTypeID(ref) == AXValueGetTypeID() else { return nil }
         var cf = CFRange()
@@ -57,7 +83,15 @@ enum AXText {
         return settable(element, kAXValueAttribute)
     }
 
-    /// 鼠标按下处的元素及其父元素（最多 12 层），带角色。
+    /// 是不是能打字的输入框：只看角色和值可不可写，不读内容。终端这类只读文本区不算，它们的选区位置不一定准。
+    static func isField(_ element: AXUIElement) -> Bool {
+        guard let role = value(element, kAXRoleAttribute) as? String, textRoles.contains(role) else { return false }
+        return settable(element, kAXValueAttribute)
+    }
+
+    /// 选区标记：网页正文（WebKit、Chromium）用它表示选区起止，不含文字，只拿来比较变了没有。
+    static func selectionMarker(_ element: AXUIElement) -> CFTypeRef? { value(element, "AXSelectedTextMarkerRange") }
+
     /// 鼠标所在处最上面那个普通窗口属于哪个进程（不看数码世界自己的窗口）：点在后台窗口上直接拖选时，按下那一刻前台还是别的应用。
     static func pidUnderPointer(_ point: NSPoint, excluding selfPid: Int32) -> Int32? {
         guard let screen = NSScreen.screens.first,
@@ -86,10 +120,19 @@ enum AXText {
     /// 原应用前台窗口的位置和大小（认出拖的是窗口）；读不到给 nil。
     static func windowFrame(pid: Int32) -> CGRect? {
         guard let ref = value(AXUIElementCreateApplication(pid), kAXFocusedWindowAttribute), CFGetTypeID(ref) == AXUIElementGetTypeID() else { return nil }
-        let window = ref as! AXUIElement
+        return frame(ref as! AXUIElement)
+    }
+
+    /// 按下处在不在输入框里或紧挨着它（外沿 16 点以内）。
+    static func near(_ point: NSPoint, _ element: AXUIElement) -> Bool {
+        guard let screen = NSScreen.screens.first, let box = frame(element) else { return false }
+        return box.insetBy(dx: -16, dy: -16).contains(CGPoint(x: point.x, y: screen.frame.maxY - point.y)) // AX 用左上角为原点的坐标
+    }
+
+    private static func frame(_ element: AXUIElement) -> CGRect? {
         var origin = CGPoint.zero, size = CGSize.zero
-        guard let p = value(window, kAXPositionAttribute), CFGetTypeID(p) == AXValueGetTypeID(), AXValueGetValue(p as! AXValue, .cgPoint, &origin),
-              let s = value(window, kAXSizeAttribute), CFGetTypeID(s) == AXValueGetTypeID(), AXValueGetValue(s as! AXValue, .cgSize, &size) else { return nil }
+        guard let p = value(element, kAXPositionAttribute), CFGetTypeID(p) == AXValueGetTypeID(), AXValueGetValue(p as! AXValue, .cgPoint, &origin),
+              let s = value(element, kAXSizeAttribute), CFGetTypeID(s) == AXValueGetTypeID(), AXValueGetValue(s as! AXValue, .cgSize, &size) else { return nil }
         return CGRect(origin: origin, size: size)
     }
 
@@ -106,6 +149,7 @@ enum AXText {
         }
     }
 
+    /// 网页内核的应用层级深（飞书输入框在第 25 层，Claude 在第 30 层），最多往上找 60 层（#214）。
     static func chain(at point: NSPoint, pid: Int32) -> [(token: AXToken, role: String?)] {
         guard let screen = NSScreen.screens.first else { return [] }
         let y = screen.frame.maxY - point.y // AX 用左上角为原点的坐标
@@ -113,7 +157,7 @@ enum AXText {
         guard AXUIElementCopyElementAtPosition(AXUIElementCreateApplication(pid), Float(point.x), Float(y), &hit) == .success,
               var current = hit else { return [] }
         var out: [(token: AXToken, role: String?)] = [(AXToken(element: current), value(current, kAXRoleAttribute) as? String)]
-        for _ in 0..<12 {
+        for _ in 0..<60 {
             guard let parent = value(current, kAXParentAttribute), CFGetTypeID(parent) == AXUIElementGetTypeID() else { break }
             current = parent as! AXUIElement
             out.append((AXToken(element: current), value(current, kAXRoleAttribute) as? String))
@@ -145,7 +189,7 @@ enum AXText {
     /// 替换前核对：先核对前台、焦点元素和选区位置，对上了才读选中文字（读的仍是原来那一段）。
     static func verify(_ target: Snapshot) -> ReplaceVerdict {
         ReplaceCheck.verify(saved: target, frontmostPid: NSWorkspace.shared.frontmostApplication?.processIdentifier,
-                            focused: focused(pid: target.pid).map(AXToken.init),
+                            focused: stillTarget(target.element.element, pid: target.pid),
                             readRange: { range($0.element) }, readText: { selectedText($0.element) }, same: AXToken.same)
     }
 
@@ -198,7 +242,8 @@ enum AXText {
     /// 直接写回选中文字。不可写就不调用（明确没写）；写了就按原位置核对结果。
     static func writeSelected(_ target: Snapshot, result: String) -> WriteOutcome {
         let element = target.element.element
-        guard settable(element, kAXSelectedTextAttribute) else { return .notWritten }
+        // Chromium / Electron 系应用（Chrome、Claude、飞书）报可写、写入也报成功，内容却不变（#214 实测）：不调用，直接走剪贴板
+        guard settable(element, kAXSelectedTextAttribute), !chromiumLike(pid: target.pid) else { return .notWritten }
         let error = AXUIElementSetAttributeValue(element, kAXSelectedTextAttribute as CFString, result as CFString)
         return check(target, result: result, attempt: attempt(error))
     }
@@ -243,13 +288,12 @@ final class SystemClipboard: Clipboard {
     func clear() { board.clearContents() }
 }
 
-/// 把 ⌘V 只发给原应用进程，不发给届时的前台应用。
+/// 发 ⌘C / ⌘V：走系统键盘事件通道，和真按键一样送到前台应用，发之前都要核对前台就是原应用。
+/// 不用 postToPid：Chromium 系应用不认，窗口在最前也粘不进去（#214 实测）。
 enum KeyPost {
-    static func paste(to pid: Int32) { command(9, to: pid) }   // ⌘V
     /// 拷贝取字（#193）：只在用户点了图标、核对原应用仍在前台后发一次 ⌘C。
-    /// 走系统键盘事件通道（和真按键一样送到前台应用），不用 postToPid：有些应用只认这一路。
     static func copyToFrontmost() { frontmost(8) }
-    /// 剪贴板历史贴回（#195）：小窗收起、核对原应用仍在前台后发一次 ⌘V，同样走系统键盘通道。
+    /// 剪贴板历史贴回（#195）：小窗收起、核对原应用仍在前台后发一次 ⌘V；替换的兜底也用它（#214）。
     static func pasteToFrontmost() { frontmost(9) }
     private static func frontmost(_ key: CGKeyCode) {
         let source = CGEventSource(stateID: .combinedSessionState)
@@ -257,14 +301,6 @@ enum KeyPost {
             guard let event = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: down) else { continue }
             event.flags = .maskCommand
             event.post(tap: .cghidEventTap)
-        }
-    }
-    private static func command(_ key: CGKeyCode, to pid: Int32) {
-        let source = CGEventSource(stateID: .combinedSessionState)
-        for down in [true, false] {
-            guard let event = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: down) else { continue }
-            event.flags = .maskCommand
-            event.postToPid(pid)
         }
     }
 }

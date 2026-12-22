@@ -44,11 +44,25 @@ public enum Gesture {
         return down != up
     }
 
-    /// 辅助功能明确说没有新选中时，按下那一刻鼠标是文字光标（I 形）就仍浮出图标、点了才拷贝：
-    /// 辅助功能报得不准的应用（网页正文、自绘文字）照样能划词。拖的是控件不算。
-    public static func textCursorRescues<T>(_ outcome: Capture.Outcome<T>, textCursor: Bool, touchedControl: Bool) -> Bool {
-        guard case .nothing = outcome else { return false }
-        return textCursor && !touchedControl
+    /// 是不是按在文字上：按下那一刻是文字光标；按下前应用还在后台时光标不归它管（多半还是箭头），激活后再看一次（#211）。
+    public static func onText(atDown: Bool, wasInBackground: Bool, now: () -> Bool) -> Bool {
+        atDown || (wasInBackground && now())
+    }
+
+    /// 按下前应用是不是在后台：按下时前台是别的应用，或者它在按下之后才被激活（全局监听送达较晚，前台可能已经切过来了）。
+    public static func wasInBackground(pid: Int32, frontAtDown: Int32?, downTime: Double, activated: (pid: Int32, time: Double)?) -> Bool {
+        if frontAtDown != pid { return true }
+        guard let activated, activated.pid == pid else { return false }
+        return activated.time >= downTime
+    }
+
+    /// 辅助功能没读到新选中文字时要不要仍浮出图标（点了才拷贝）：说不清（微信、飞书）或报得不准（网页正文、自绘文字）的应用，
+    /// 按下那一刻鼠标是文字光标（I 形）才算划词；点按钮手抖、连点、拖滑块或文件时不是文字光标，不浮出（#211）。
+    public static func offersCopy<T>(_ outcome: Capture.Outcome<T>, textCursor: Bool, touchedControl: Bool) -> Bool {
+        switch outcome {
+        case .unknown, .nothing: return textCursor && !touchedControl
+        case .found, .enableAndRetry, .emptyField: return false
+        }
     }
 
     /// 从按下处往上找到焦点元素之前，不能先碰到滚动条之类的控件。
@@ -79,33 +93,80 @@ public final class ManualAccessibilityBook {
     }
 }
 
+/// 划词落在哪个元素上：一般是焦点元素；飞书这类应用焦点只报到整页，改认按下处往上最近的输入框（#214）。
+public enum Target {
+    /// - focusIsField: 焦点元素本身是不是输入框；是就只认它，不去找别的。
+    /// - hasSelection: 那个输入框里有没有选中文字（只看选区长度，不读文字）。
+    public static func pick<T>(focused: T?, focusIsField: Bool, chain: [(token: T, role: String?)], fieldRoles: Set<String>,
+                               hasSelection: (T) -> Bool, same: (T, T) -> Bool) -> T? {
+        if focusIsField { return focused }
+        for link in chain {
+            if let focused, same(link.token, focused) { return focused } // 先碰到焦点元素：它里面没有输入框
+            if let role = link.role, Gesture.controlRoles.contains(role) { return focused }
+            if let role = link.role, fieldRoles.contains(role) { return hasSelection(link.token) ? link.token : focused }
+        }
+        return focused
+    }
+
+    /// 替换前，键盘会打进哪个元素：返回原输入框才能替换。
+    /// - focusIsField: 现在的焦点元素能不能打字；能打字又不是原输入框，就是换了地方。
+    /// - originalFocused: 原输入框报不报自己有焦点；读不到给 nil。
+    public static func current<T>(original: T, focused: T, focusIsField: Bool, originalFocused: Bool?, parent: (T) -> T?, same: (T, T) -> Bool) -> T {
+        if same(focused, original) { return original }
+        guard !focusIsField, originalFocused != false else { return focused }
+        var link = original
+        for _ in 0..<60 {
+            guard let up = parent(link) else { break }
+            if same(up, focused) { return original }
+            link = up
+        }
+        return focused
+    }
+}
+
 /// 取字：先核对手势落点和焦点元素的关系，再读选中文字；没读到且能打开辅助功能树时，打开后按原按下坐标重新命中再读。
 public enum Capture {
     public enum Outcome<T> {
         case found(SelectionSnapshot<T>)
         case enableAndRetry
         /// 辅助功能说不清有没有选中（没有焦点元素、按下处够不着焦点元素、读不出选中文字）：
-        /// 交给「点图标才拷贝」兜底（#193，微信、飞书这类应用）
+        /// 按下时是文字光标就交给「点图标才拷贝」兜底（#193、#211，微信、飞书这类应用）
         case unknown
-        /// 辅助功能明确说没有新选中（拖的是控件、选区没变、选区是空的、太长）
+        /// 辅助功能说没有新选中（拖的是控件、选区没变、选区是空的、太长）；网页正文等会报不准
         case nothing
+        /// 输入框报得出选区位置，又是空的或没变：确实没选中，不看文字光标
+        case emptyField
     }
     /// - down: 按下鼠标那一刻焦点元素及其选区位置（只读位置，不读文字），用来认出没变的旧选区。
-    /// - doubleClick: 双击选词时目标应用可能在第二次按下时就选好了（全局监听是异步送达的），按下和抬起时位置相同不算残留。
+    /// - doubleClick: 双击选词时目标应用可能在第二次按下时就选好了（全局监听是异步送达的），按下和抬起时位置相同不算残留；
+    ///   但得按在文字上（textCursor），否则是连点按钮时读到了别处的旧选区。
+    /// - isField: 是不是能打字的输入框（只看角色和可不可写）。
+    /// - near: 按下处是不是紧挨着这个输入框。输入框四周的留白看着是一体的，辅助功能里却不算在框内（#214，Claude 的框只有一行字高）。
+    /// - markerChanged: 网页正文读不到选区位置时，用选区标记比较和按下时变了没有；比不了给 nil。
     public static func decide<T>(pid: Int32, focused: T?, chain: [(token: T, role: String?)], down: (element: T, range: NSRange)?,
-                                 doubleClick: Bool = false,
-                                 canEnable: Bool, readRange: (T) -> NSRange?, readText: (T) -> String?,
+                                 doubleClick: Bool = false, textCursor: Bool,
+                                 canEnable: Bool, isField: (T) -> Bool, near: (T) -> Bool = { _ in false }, markerChanged: (T) -> Bool? = { _ in nil }, readRange: (T) -> NSRange?, readText: (T) -> String?,
                                  same: (T, T) -> Bool) -> Outcome<T> {
         if Gesture.touchesControl(chain: chain, focused: focused, same: same) { return .nothing }
-        guard let focused, Gesture.reaches(chain: chain, focused: focused, same: same) else {
+        // 按在输入框外沿起拖：焦点输入框里现在有选中，且这一拖让选区变了；按下前焦点还不在这里时，看按下处是不是紧挨着它
+        func besideField(_ field: T) -> Bool {
+            guard isField(field), let now = readRange(field), now.length > 0 else { return false }
+            if let down, same(down.element, field) { return down.range != now }
+            return textCursor && near(field)
+        }
+        guard let focused, Gesture.reaches(chain: chain, focused: focused, same: same) || besideField(focused) else {
             return canEnable ? .enableAndRetry : .unknown
         }
         let range = readRange(focused)
-        if !doubleClick, let down, let range, same(down.element, focused), down.range == range { return .nothing } // 拖选后选区没变：拖的是别的东西
+        var changed: Bool? // 选区和按下时比变了没有；读不到位置或换了元素时不知道
+        if let range { if let down, same(down.element, focused) { changed = down.range != range } } else { changed = markerChanged(focused) }
+        if !textCursor, changed != true { return .nothing } // 按的不是文字，也看不出选区变了：别把旧选区当成新选中
+        if !doubleClick, changed == false { return isField(focused) ? .emptyField : .nothing } // 拖选后选区没变：拖的是别的东西
         guard let text = readText(focused) else { return canEnable ? .enableAndRetry : .unknown }
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             if canEnable { return .enableAndRetry }
-            return range == nil ? .unknown : .nothing // 报了选区位置又是空的：确实没选中
+            guard range != nil else { return .unknown }
+            return isField(focused) ? .emptyField : .nothing // 报了选区位置又是空的
         }
         guard text.count <= 5000 else { return .nothing }
         return .found(SelectionSnapshot(pid: pid, element: focused, range: range, text: text))

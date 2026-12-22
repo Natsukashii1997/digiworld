@@ -11,6 +11,11 @@ final class Resident: NSObject, WKScriptMessageHandlerWithReply, NSMenuDelegate 
     let overlay: OverlayController
     let openWindow: () -> Void
     private var status: NSStatusItem?
+    /// 这次运行里有过没授权的时候：之后再授权，这个进程仍读不到别的应用（#214 实测），要重启才生效。
+    private var ranUntrusted = false
+    private var trustTimer: Timer?
+    /// 正在为授权生效而重启：退出后由 main.swift 重新打开。
+    private(set) var relaunching = false
 
     static let loginOffKey = "loginItemUserOff"
     /// 只有装在「应用程序」或「个人应用程序」里的正式版才登记开机自启、弹授权：试装副本（work/app-shell）不碰这两项
@@ -40,6 +45,33 @@ final class Resident: NSObject, WKScriptMessageHandlerWithReply, NSMenuDelegate 
         }
         selection.start()
         clipboard.start()
+        watchTrust()
+    }
+
+    /// 授权状态变了系统会发这条通知；启动时就没授权的再每 2 秒看一次，授权后停。
+    private func watchTrust() {
+        DistributedNotificationCenter.default().addObserver(forName: Notification.Name("com.apple.accessibility.api"), object: nil, queue: .main) { [weak self] _ in
+            // 通知先到，状态稍后才更新。用定时器不用主队列：重启要等离开确认，从主队列的任务里发起会和确认结果互相等死（实测）
+            Timer.scheduledTimer(withTimeInterval: 0.5, repeats: false) { _ in self?.trustChanged() }
+        }
+        trustChanged()
+    }
+
+    private func trustChanged() {
+        guard AXIsProcessTrusted() else {
+            ranUntrusted = true
+            if trustTimer == nil { trustTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.trustChanged() } }
+            return
+        }
+        trustTimer?.invalidate(); trustTimer = nil
+        if ranUntrusted, installed, !relaunching { relaunch() }
+    }
+
+    /// 走正常退出：页面有没保存的内容、剪贴板还没还原时照旧先问；选了留下就不重启，菜单里留着入口。
+    @objc func relaunch() {
+        relaunching = true
+        NSApp.terminate(nil)
+        relaunching = false // 走到这里说明没退出
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -56,6 +88,7 @@ final class Resident: NSObject, WKScriptMessageHandlerWithReply, NSMenuDelegate 
         menu.addItem(.separator())
         add("划词翻译", #selector(toggleSelection), on: selection.enabled)
         if !AXIsProcessTrusted() { add("授权辅助功能（划词要用）…", #selector(requestAccessibilityAction)) }
+        else if ranUntrusted { add("重启数码世界，让授权生效", #selector(relaunch)) }
         if installed { add("开机自动打开", #selector(toggleLogin), on: SMAppService.mainApp.status == .enabled) }
         // 替换借了剪贴板、还没确认输入框收下：让用户自己选还原或保留（不按时间自动还原）
         if selection.result.hasPendingClipboard {

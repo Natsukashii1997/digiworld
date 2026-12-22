@@ -74,6 +74,8 @@ try {
   await lk.getByRole("button", { name: "复制调用指令 anti-template-ui", exact: true }).click();
   const callText = designCallText(current(linked));
   await page.waitForFunction((want) => navigator.clipboard.readText().then((t) => t === want), callText);
+  // 等第一次记完（按钮恢复可点）再复制第二份：抢在前面会因主库已变化转为「可补记」，那是另一条流程，由 assets-copy-browser.mjs 核对。
+  await lk.locator('button[aria-label="复制调用指令 anti-template-ui"]:enabled').waitFor();
   await pr.getByRole("button", { name: "复制全文 像素硬件风", exact: true }).click();
   await page.waitForFunction(() => navigator.clipboard.readText().then((t) => t === "请用像素硬件风生成页面。\n不要渐变大标题。"));
   for (let i = 0; i < 20 && ((await saved()).assetActivity || []).filter((r) => r.action === "copy-design").length < 2; i++) await page.waitForTimeout(200);

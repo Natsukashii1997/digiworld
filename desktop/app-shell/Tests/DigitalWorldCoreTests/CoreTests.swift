@@ -234,13 +234,30 @@ import Testing
         #expect(!Gesture.qualifies(distance: 0, clickCount: 1, downPid: 5, upPid: 5, selfPid: 1, enabled: true, trusted: true), "单击不算")
         #expect(!Gesture.qualifies(distance: 0, clickCount: 1, downPid: 5, upPid: 5, selfPid: 1, enabled: true, trusted: false, extend: true), "没权限不算")
     }
-    @Test func textCursorRescuesWhenAccessibilitySaysNothing() {
-        let nothing = Capture.Outcome<String>.nothing
-        #expect(Gesture.textCursorRescues(nothing, textCursor: true, touchedControl: false), "按下时是文字光标：辅助功能说没选中也浮出图标")
-        #expect(!Gesture.textCursorRescues(nothing, textCursor: false, touchedControl: false), "不是文字光标：照旧不浮出")
-        #expect(!Gesture.textCursorRescues(nothing, textCursor: true, touchedControl: true), "拖的是滚动条之类的控件：不浮出")
-        #expect(!Gesture.textCursorRescues(Capture.Outcome<String>.unknown, textCursor: true, touchedControl: false), "说不清的本来就走拷贝兜底")
-        #expect(!Gesture.textCursorRescues(Capture.Outcome<String>.enableAndRetry, textCursor: true, touchedControl: false), "要先打开辅助功能树再读")
+    @Test func backgroundWindowChecksCursorAfterActivation() {
+        // #211 审查：点在后台窗口上直接拖选，按下那一刻光标还不归它管，激活后再看；前台应用只认按下那一刻
+        #expect(Gesture.onText(atDown: true, wasInBackground: false, now: { false }))
+        #expect(Gesture.onText(atDown: false, wasInBackground: true, now: { true }), "后台窗口：激活后是文字光标就算")
+        #expect(!Gesture.onText(atDown: false, wasInBackground: true, now: { false }))
+        #expect(!Gesture.onText(atDown: false, wasInBackground: false, now: { true }), "前台应用里拖别的东西、松手时停在文字上不算")
+        func bg(_ front: Int32?, _ activated: (pid: Int32, time: Double)?) -> Bool {
+            Gesture.wasInBackground(pid: 5, frontAtDown: front, downTime: 100, activated: activated)
+        }
+        #expect(bg(9, nil))
+        #expect(bg(5, (5, 100.05)), "监听送达晚，前台已经切过来，但激活发生在按下之后")
+        #expect(!bg(5, (5, 90)), "早就在前台")
+        #expect(!bg(5, (9, 100.05)))
+        #expect(!bg(5, nil))
+    }
+    @Test func copyFallbackNeedsTextCursor() {
+        // #211：辅助功能说不清时，拖过、连点都不够，按下那一刻得是文字光标，才算划词
+        for outcome in [Capture.Outcome<String>.unknown, .nothing] {
+            #expect(Gesture.offersCopy(outcome, textCursor: true, touchedControl: false), "按在文字上：浮出图标")
+            #expect(!Gesture.offersCopy(outcome, textCursor: false, touchedControl: false), "点按钮手抖、连点、拖滑块、拖文件：不浮出")
+            #expect(!Gesture.offersCopy(outcome, textCursor: true, touchedControl: true), "拖的是滚动条之类的控件：不浮出")
+        }
+        #expect(!Gesture.offersCopy(Capture.Outcome<String>.emptyField, textCursor: true, touchedControl: false), "输入框明确说没选中：不浮出")
+        #expect(!Gesture.offersCopy(Capture.Outcome<String>.enableAndRetry, textCursor: true, touchedControl: false), "要先打开辅助功能树再读")
     }
 }
 
@@ -414,17 +431,66 @@ import Testing
     }
 }
 
+@Suite struct TargetTests {
+    // #214：划词落在哪个元素上，决定给不给「替换」
+    typealias Link = (token: String, role: String?)
+    let fields: Set<String> = ["AXTextArea", "AXTextField"]
+    func pick(_ focused: String?, isField: Bool = false, _ chain: [Link], selected: Bool = true) -> String? {
+        Target.pick(focused: focused, focusIsField: isField, chain: chain, fieldRoles: fields, hasSelection: { _ in selected }, same: ==)
+    }
+    @Test func pageLevelFocusFindsInnerField() {
+        // 飞书：焦点只报到整页 AXWebArea，按下处往上能找到消息输入框
+        let composer: [Link] = [("line", "AXGroup"), ("composer", "AXTextArea"), ("box", "AXGroup"), ("page", "AXWebArea")]
+        #expect(pick("page", composer) == "composer")
+        #expect(pick(nil, composer) == "composer", "读不到焦点元素也认得出")
+        #expect(pick("page", composer, selected: false) == "page", "输入框里没选中：不认")
+    }
+    @Test func replaceOnlyWhereTheKeyboardGoes() {
+        let up = ["composer": "box", "box": "page", "page": "window"]
+        func now(_ focused: String, isField: Bool = false, original: Bool? = nil) -> String {
+            Target.current(original: "composer", focused: focused, focusIsField: isField, originalFocused: original, parent: { up[$0] }, same: ==)
+        }
+        #expect(now("composer", isField: true) == "composer")
+        #expect(now("page") == "composer" && now("page", original: true) == "composer", "焦点只报到整页")
+        #expect(now("page", original: false) == "page", "原输入框说自己没有焦点：不替换")
+        #expect(now("address", isField: true, original: true) == "address", "按 ⌘L 到了地址栏：原输入框还报有焦点也不替换")
+        #expect(now("button", original: true) == "button", "焦点在同页别的元素上")
+    }
+    @Test func messagesAndPagesStayReadOnly() {
+        let message: [Link] = [("text", "AXStaticText"), ("list", "AXTable"), ("page", "AXWebArea")]
+        #expect(pick("page", message) == "page", "聊天记录、网页正文里没有输入框")
+        #expect(pick("composer", isField: true, message) == "composer", "焦点是输入框就只认它，够不够得着由取字那一步判")
+        #expect(pick("inner", [("t", "AXStaticText"), ("inner", "AXGroup"), ("outer", "AXTextArea")]) == "inner", "先碰到焦点元素就不再往外找")
+        #expect(pick("page", [("bar", "AXScrollBar"), ("composer", "AXTextArea"), ("page", "AXWebArea")]) == "page", "拖的是输入框里的滚动条")
+    }
+}
+
 @Suite struct CaptureTests {
     typealias Link = (token: String, role: String?)
     final class Reads { var text = 0 }
-    func decide(focused: String?, chain: [Link], down: (element: String, range: NSRange)? = nil, doubleClick: Bool = false, canEnable: Bool,
+    func decide(focused: String?, chain: [Link], down: (element: String, range: NSRange)? = nil, doubleClick: Bool = false, textCursor: Bool = true, field: Bool = false, near: Bool = false, marker: Bool? = nil, canEnable: Bool,
                 range: NSRange? = NSRange(location: 0, length: 5), text: String? = "Hello", reads: Reads = Reads()) -> Capture.Outcome<String> {
-        Capture.decide(pid: 10, focused: focused, chain: chain, down: down, doubleClick: doubleClick, canEnable: canEnable,
-                       readRange: { _ in range }, readText: { _ in reads.text += 1; return text }, same: ==)
+        Capture.decide(pid: 10, focused: focused, chain: chain, down: down, doubleClick: doubleClick, textCursor: textCursor, canEnable: canEnable,
+                       isField: { _ in field }, near: { _ in near }, markerChanged: { _ in marker }, readRange: { _ in range }, readText: { _ in reads.text += 1; return text }, same: ==)
     }
     func isRetry(_ o: Capture.Outcome<String>) -> Bool { if case .enableAndRetry = o { return true } else { return false } }
     func isNothing(_ o: Capture.Outcome<String>) -> Bool { if case .nothing = o { return true } else { return false } }
     func isUnknown(_ o: Capture.Outcome<String>) -> Bool { if case .unknown = o { return true } else { return false } }
+
+    @Test func dragStartingBesideTheFieldCounts() {
+        // #214：Claude 输入框的辅助功能框只有一行字高，从四周留白起拖时按下处的链里没有输入框
+        let margin: [Link] = [("padding", "AXGroup"), ("page", "AXWebArea")]
+        func isFound(_ o: Capture.Outcome<String>) -> Bool { if case .found = o { return true } else { return false } }
+        let caret = NSRange(location: 5, length: 0), same = NSRange(location: 0, length: 5)
+        #expect(isFound(decide(focused: "field", chain: margin, down: ("field", caret), field: true, canEnable: false)), "这一拖让输入框里有了选中")
+        #expect(isFound(decide(focused: "field", chain: margin, down: ("page", caret), field: true, near: true, canEnable: false)), "按下前焦点在别处，按下处紧挨着输入框")
+        #expect(isUnknown(decide(focused: "field", chain: margin, down: ("page", caret), field: true, canEnable: false)), "离得远：不认")
+        #expect(isUnknown(decide(focused: "field", chain: margin, down: ("page", caret), textCursor: false, field: true, near: true, canEnable: false)), "按的不是文字：不认")
+        #expect(isUnknown(decide(focused: "field", chain: margin, down: ("field", same), field: true, near: true, canEnable: false)), "选区没变：是输入框里留着的旧选中")
+        #expect(isUnknown(decide(focused: "field", chain: [("message", "AXStaticText"), ("page", "AXWebArea")], down: ("field", NSRange(location: 2, length: 0)), field: true, near: true, canEnable: false, range: caret)), "选的是聊天记录，输入框里只有光标：不认")
+        #expect(isUnknown(decide(focused: "page", chain: [("text", "AXStaticText")], down: ("page", caret), near: true, canEnable: false)), "焦点不是输入框：不认")
+        #expect(isNothing(decide(focused: "field", chain: [("bar", "AXScrollBar"), ("page", "AXWebArea")], down: ("field", caret), field: true, near: true, canEnable: false)), "拖的是输入框旁边的滚动条")
+    }
 
     @Test func coldStartChromeRetriesWithFreshChain() {
         // 第 2 轮：Chrome 还没建辅助功能树，按下时的命中链只有窗口；打开后按原坐标重新命中才找得到焦点
@@ -449,6 +515,38 @@ import Testing
         let o = decide(focused: "web", chain: [("w", "AXStaticText"), ("web", "AXWebArea")], down: ("web", NSRange(location: 0, length: 5)),
                        doubleClick: true, canEnable: false)
         guard case .found = o else { Issue.record("双击应读到选词"); return }
+    }
+    @Test func dragOffTextIgnoresOldSelection() {
+        // #211 审查：读不到选区位置的网页里留着旧选区，点按钮手抖或拖图片，也不能读到旧文字就浮出
+        let chain: [Link] = [("img", "AXImage"), ("web", "AXWebArea")]
+        let reads = Reads()
+        #expect(isNothing(decide(focused: "web", chain: chain, textCursor: false, canEnable: false, range: nil, reads: reads)), "比不出变没变")
+        #expect(isNothing(decide(focused: "web", chain: chain, textCursor: false, marker: false, canEnable: false, range: nil, reads: reads)), "选区标记没变")
+        #expect(reads.text == 0)
+        guard case .found = decide(focused: "web", chain: chain, textCursor: false, marker: true, canEnable: false, range: nil)
+        else { Issue.record("从空白处拖选、选区标记变了：是真划词"); return }
+    }
+    @Test func doubleClickOnButtonIgnoresOldSelection() {
+        // #211：网页里留着旧选区，连点页面上的按钮，不能把旧选区当成新选中
+        let chain: [Link] = [("b", "AXButton"), ("web", "AXWebArea")]
+        let old = NSRange(location: 0, length: 5)
+        let reads = Reads()
+        #expect(isNothing(decide(focused: "web", chain: chain, down: ("web", old), doubleClick: true, textCursor: false, canEnable: false, reads: reads)))
+        #expect(isNothing(decide(focused: "web", chain: chain, doubleClick: true, textCursor: false, canEnable: false, range: nil, reads: reads)), "读不到选区位置也不算")
+        #expect(reads.text == 0)
+        guard case .found = decide(focused: "web", chain: chain, down: ("web", NSRange(location: 9, length: 0)), doubleClick: true, textCursor: false, canEnable: false)
+        else { Issue.record("选区确实变了就算，不看光标"); return }
+    }
+    @Test func textFieldThatReportsNoSelectionIsTrusted() {
+        // #211：输入框报得出选区位置，又是空的或没变，就是没划到词；网页正文等报不准的仍归「没有新选中」，由文字光标决定
+        func isEmptyField(_ o: Capture.Outcome<String>) -> Bool { if case .emptyField = o { return true } else { return false } }
+        let empty = NSRange(location: 3, length: 0), five = NSRange(location: 0, length: 5)
+        #expect(isEmptyField(decide(focused: "f", chain: [("f", "AXTextArea")], field: true, canEnable: false, range: empty, text: "")))
+        #expect(isEmptyField(decide(focused: "f", chain: [("f", "AXTextArea")], down: ("f", five), field: true, canEnable: false, range: five)))
+        #expect(isNothing(decide(focused: "web", chain: [("web", "AXWebArea")], canEnable: false, range: empty, text: "")))
+        #expect(isUnknown(decide(focused: "f", chain: [("f", "AXTextArea")], field: true, canEnable: false, range: nil, text: "")), "报不出位置的输入框不算明确")
+        guard case .found = decide(focused: "f", chain: [("f", "AXTextArea")], down: ("f", empty), field: true, canEnable: false, range: five)
+        else { Issue.record("输入框里真选中了要读到"); return }
     }
     @Test func notChromiumNeverEnablesButFallsBackToCopy() {
         // #193：不是 Chromium 系不打开开关；辅助功能说不清（微信只报 5 个元素、没有焦点元素）就交给点图标才拷贝

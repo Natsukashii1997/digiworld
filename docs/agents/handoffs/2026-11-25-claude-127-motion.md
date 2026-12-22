@@ -16,7 +16,7 @@
 - 证据：`~/Library/Application Support/PersonalAIWorkbench/evidence/127-motion-20261125/`（各轮测试日志、浏览器结果表、性能 JSON、截图、测量与验证脚本）。
 
 ## 运行服务与真实数据
-- 合并、发布情况以 CURRENT.md 本节为准。改动只涉及前端与测试、文档，服务端与依赖不变。
+- 合并、发布情况以 `docs/history/CURRENT-2026-10至2026-12.md`「Claude：动效统一」一节为准（原在 CURRENT.md，12-23 归档）。改动只涉及前端与测试、文档，服务端与依赖不变。
 
 ## 未完成与风险
 - ChatGPT 方案评审 P2-06：WKWebView 实机看首页信号线、读取点阵、宽屏与后台隐藏的帧率和耗电。
