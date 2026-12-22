@@ -42,6 +42,7 @@ test("隔离替身不读家目录里的 Agent 指令和规则；不带替身时�
     assert.ok((await host.cockpitAgents()).agents.every((agent) => agent.instructions.state !== "ok"));
     await assert.rejects(host.calendarHelper.run(), /禁止宿主日历/);
     await assert.rejects(host.aihotFetch(), /禁止外网/);
+    await assert.rejects(host.inspiration.worker(), /禁止外网/);
     await assert.rejects(host.githubCli(["api", "--method", "GET", "--hostname", "github.com", "repos/tester/collab"]), "没有可用的 gh");
     assert.equal((await host.repoVisibility("tester/collab")).state, "unknown");
     for (const path of [host.projectsSpace.rosterPath, host.mySkills.home]) assert.ok(path.startsWith(join(base, "server")));

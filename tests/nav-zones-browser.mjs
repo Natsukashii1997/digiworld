@@ -17,7 +17,8 @@ const GROUPS = [
   [null, ["设置"]],
 ];
 const EXPECTED = GROUPS.flatMap(([, items]) => items);
-const PENDING = ["设计灵感采集器", "AI 文件整理器", "万物悬浮窗"];
+// 五个新工具都已接入（#190、#195、#199），没有待定的；这三页还要看到自己的功能区，不能是占位页。
+const TOOL_CARDS = { 设计灵感采集器: "采集一个网页", "AI 文件整理器": "选一个文件夹", 万物悬浮窗: null };
 const VISIBLE = [["home", "世界总览"], ["notes", "随手记"], ["learning", "个人收藏"], ["prompts", "提示词"], ["diskslim", "磁盘清理"], ["settings", "设置"],
   ["inspiration", "设计灵感采集器"], ["clipboard", "超级剪贴板"], ["organizer", "AI 文件整理器"], ["overlay", "万物悬浮窗"], ["selection", "AI 划词助手"]];
 const HIDDEN = [["projects", "项目空间"], ["agents", "Agent"], ["rules", "规则"], ["assets", "资产仓库"], ["references", "逆向工程"]];
@@ -84,16 +85,16 @@ try {
   await page.reload();
   await shown(page, "home");
 
-  // 1. 分组、顺序和待定标记。
+  // 1. 分组、顺序，没有待定标记。
   assert.deepEqual(await readStructure(page), EXPECTED);
   assert.deepEqual(await nav(page).locator(".nav-group").evaluateAll((groups) => groups.map((g) => [g.getAttribute("aria-label"), [...g.querySelectorAll(".nav-item > span")].map((e) => e.textContent)])), GROUPS);
   assert.deepEqual(await nav(page).locator(".nav-heading").allTextContents(), ["小工具", "新工具"]);
-  assert.deepEqual(await nav(page).locator(".nav-item", { has: page.locator(".nav-flag.pending") }).locator("> span").allTextContents(), PENDING, "只有没立项的三个标待定");
+  assert.equal(await nav(page).locator(".nav-flag.pending").count(), 0, "新工具都已接入，不再标待定");
   for (const hidden of ["世界总览", ...HIDDEN.map(([, label]) => label), ...OLD_NAMES, ...RETIRED_NAMES])
     assert.equal(await navItem(page, hidden).count(), 0, `导航不应有 ${hidden}`);
   assert.equal(await page.locator(".topbar-inbox").count(), 0);
   await navigationHits(page, "1440×900");
-  ok("侧栏两组加沉底的设置，顺序、待定标记正确，每项命中区 44px");
+  ok("侧栏两组加沉底的设置，顺序正确、没有待定标记，每项命中区 44px");
 
   // 2. 台面上每一页：从侧栏点进去，地址、当前项、面包屑和页头用同一个名字。
   for (const [id, label] of VISIBLE.slice(1)) {
@@ -107,9 +108,15 @@ try {
     assert.ok((await page.locator("main h1").first().textContent()).startsWith(label), `${label} 页头`);
     const body = await page.locator("body").innerText();
     for (const old of OLD_NAMES) assert.ok(!body.includes(old), `${label} 页仍出现旧名 ${old}`);
-    if (PENDING.includes(label)) {
-      assert.match(await page.locator("main").innerText(), /还没立项，也还没开发/);
-      assert.equal(await page.locator("main").locator("button,input,a").count(), 0, `${label} 不应有无效控件`);
+    if (label in TOOL_CARDS) {
+      const main = page.locator("main");
+      if (TOOL_CARDS[label]) await main.getByRole("heading", { name: TOOL_CARDS[label], exact: true }).waitFor();
+      else {
+        // 悬浮窗要在桌面应用里开：普通浏览器里只说明去哪开，不给点了没用的按钮。
+        await main.getByText(/悬浮窗由「数码世界」桌面应用来开/).waitFor();
+        assert.equal(await main.locator(".nt-actions button").count(), 0, `${label} 不应有无效控件`);
+      }
+      assert.doesNotMatch(await main.innerText(), /还没立项|还没开发/, `${label} 不应是占位页`);
     }
   }
   // 首页不占导航，从左上角标志进入；四块依次是个人收藏、资产仓库、随手记、磁盘清理。
