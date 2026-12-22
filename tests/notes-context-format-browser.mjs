@@ -83,6 +83,8 @@ try{
    else assert.equal((await p.evaluate(()=>window.floatingNotesHost.prepareCollapse())).ok,true);
    await until(async()=>{try{assertStored(await note(id),type);return true;}catch{return false;}});
    const saved=await note(id);assertStored(saved,type);
+   // 便签栏要等页面自己收到保存回执、清掉本机草稿再离开；早一步离开，重开时会按设计直接恢复到编辑状态，就没有标题可点了。
+   if(mode!=='wall')await p.locator(`[data-note-id="${id}"] .sn-tools-end`).getByText('已保存',{exact:true}).waitFor();
    await p.goto('about:blank');await openEditor(p,mode,id);await assertDOM(p,type);assertStored(await note(id),type);
    // A second edit and save must not strip styles while reading back the editable DOM.
    await p.getByRole('textbox',{name:'便签标题',exact:true}).fill(id+'-重开');
