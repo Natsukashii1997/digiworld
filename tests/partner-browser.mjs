@@ -199,7 +199,7 @@ try {
         window.Lcd.createPartnerLcd(canvas, options);
         return () => canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
       };
-      return [{ mode: "roam", dot: 3 }, { mode: "stage", cols: 14, rows: 15 }].map((o) => {
+      return [{ mode: "roam", dot: 3 }, { mode: "roam", dot: 4 }, { mode: "stage", cols: 14, rows: 15 }].map((o) => {
         const a = make(o), b = make({ ...o, repaintAll: true });
         let differs = 0;
         for (let k = 0; k < 400; k++) {
@@ -211,7 +211,7 @@ try {
         return differs;
       });
     });
-    assert.deepEqual(bad, [0, 0], `像素比 ${deviceScaleFactor}：侧栏屏、首页屏不一致的次数`);
+    assert.deepEqual(bad, [0, 0, 0], `像素比 ${deviceScaleFactor}：侧栏屏（点距 3、4）、首页屏不一致的次数`);
     await bare.context().close();
   }
   console.log("PASS 真画布像素对比：像素比 1、1.1、1.25、2 都与整屏重画一致");

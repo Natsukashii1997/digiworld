@@ -121,9 +121,21 @@ for (const options of SCREENS)
     assert.ok(part.count.fill < full.count.fill * 0.6, `重画量 ${part.count.fill} / ${full.count.fill}`);
   });
 
-test("格子落不到整数像素时整屏重画，不留残线（#207）", () => {
+test("画布内容悄悄丢了也能自己补齐：最多 3 秒，恢复显示时立刻补（#207）", () => {
   for (const options of SCREENS) {
-    for (const [ratio, whole] of [[1, false], [2, false], [1.1, true]]) {
+    const part = bench(options), full = bench({ ...options, repaintAll: true });
+    const both = (fn) => { fn(part); fn(full); };
+    both((b) => { b.advance(1010); b.wipe(); b.advance(3000); });
+    same(part, full, `${options.mode} 3 秒后`);
+    both((b) => { b.hide(true); b.wipe(); b.hide(false); b.advance(70); });
+    same(part, full, `${options.mode} 恢复显示后`);
+  }
+});
+
+test("格子落不到整数像素时整屏重画，不留残线（#207）", () => {
+  // 高屏点距 4、格子 3：放大到 125% 时点距是整数而格子不是，也要整屏重画
+  for (const options of [...SCREENS, { mode: "roam", dot: 4 }]) {
+    for (const [ratio, whole] of [[1, false], [2, false], [1.1, true], ...(options.dot === 4 ? [[1.25, true]] : [])]) {
       const b = bench({ ...options, ratio });
       b.advance(1000);
       assert.equal(b.draws.length > 15, whole, `${options.mode} 像素比 ${ratio}`);

@@ -10,6 +10,7 @@ export const SEASONS = [
   { id: "winter", label: "冬 · 初雪" },
 ];
 const SEASON_STEPS = 15 * 20; // 每季 15 秒，模拟步长 20 步/秒
+const REFRESH_STEPS = 3 * 20; // 每 3 秒整屏补画一次：图形进程重启会丢掉画布内容，WKWebView 不发任何通知
 
 // ---------- 蛋：最初那颗像素蛋（12×14 原图），按任意角度旋转后落到点阵 ----------
 // 用户 2026-09-30：“按之前这个圆蛋来”。直立时与原图逐格一致；旋转时按最近邻取原图，再重描一圈轮廓。
@@ -433,6 +434,7 @@ export function createPartnerLcd(canvas, { mode = "roam", cols: fixedCols, rows:
   // 只重画和上次不一样的格子（#207）：静止的底格占大多数，整屏重画会让所在图层每次都重新合成。
   function render() {
     const size = cellSize();
+    if (step % REFRESH_STEPS === 0) painted.fill(-1);
     if (wholeScreen) {
       ctx.clearRect(0, 0, cols * dot, rows * dot);
       painted.fill(-1);
@@ -483,6 +485,7 @@ export function createPartnerLcd(canvas, { mode = "roam", cols: fixedCols, rows:
     if (running || reduced) return;
     running = true;
     last = 0;
+    painted.fill(-1); // 隐藏期间画布内容可能已丢
     raf = requestAnimationFrame(frame);
   }
   function stop() {
@@ -503,7 +506,7 @@ export function createPartnerLcd(canvas, { mode = "roam", cols: fixedCols, rows:
   };
   document.addEventListener("visibilitychange", visibility);
   window.addEventListener("resize", resize);
-  canvas.addEventListener("contextrestored", resize); // 图形进程重启后画布是空的，整屏补画
+  canvas.addEventListener("contextrestored", resize); // Chromium 恢复画布时缩放也会复位，要重新 fit
 
   fit();
   canvas.dataset.motion = reduced ? "static" : "live";
