@@ -13,6 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     var leaveConfirmed = false
     var resident: Resident!
     var clipboard: ClipboardHistoryController!
+    var overlay: OverlayController!
 
     func applicationDidFinishLaunching(_ note: Notification) {
         buildMenu()
@@ -23,11 +24,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             self?.web.evaluateJavaScript("location.hash='#clipboard'")
         }
         result.beforeBorrow = { [weak self] in self?.clipboard.poll() }
-        resident = Resident(selection: selection, clipboard: clipboard) { [weak self] in self?.showWindow() }
+        overlay = OverlayController(home: home) { [weak self] in
+            self?.web.evaluateJavaScript("window.dispatchEvent(new CustomEvent('dw-overlay'))")
+        }
+        resident = Resident(selection: selection, clipboard: clipboard, overlay: overlay) { [weak self] in self?.showWindow() }
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
         config.userContentController.addScriptMessageHandler(resident, contentWorld: .page, name: "dwNative")
         config.userContentController.addScriptMessageHandler(clipboard, contentWorld: .page, name: "dwClipboard")
+        config.userContentController.addScriptMessageHandler(overlay, contentWorld: .page, name: "dwOverlay")
         web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = self
         web.uiDelegate = self
@@ -44,6 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         web.load(URLRequest(url: home))
         NSApp.activate(ignoringOtherApps: true)
         resident.start()
+        overlay.tryFromArguments()
         // 核对用：open 数码世界.app --args --try-translate "文字"，不经划词直接弹结果小窗（不读别的应用，没有选区所以不给替换）
         if let i = CommandLine.arguments.firstIndex(of: "--try-translate"), i + 1 < CommandLine.arguments.count {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {

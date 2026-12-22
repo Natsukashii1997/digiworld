@@ -16,9 +16,9 @@ const {PendingToolPage,PENDING_DETAIL}=await import(pathToFileURL(join(out,'Pend
 test('五个新工具按常浩给的编号排，在侧栏单独一组；没立项的标待定',()=>{
   assert.deepEqual(NEW_TOOLS.map(id=>page(id).label),['设计灵感采集器','超级剪贴板','AI 文件整理器','万物悬浮窗','AI 划词助手']);
   // 12-18（#185）：AI 划词助手立项接入，不再待定；组名去掉「·待定」。
-  // 12-21（#195）：超级剪贴板接入，不再待定。
-  assert.deepEqual(PENDING_TOOLS,NEW_TOOLS.filter(id=>!['selection','clipboard'].includes(id)));
-  for(const id of ['selection','clipboard'])assert.equal(page(id).maturity,'ready',id);
+  // 12-21（#195）：超级剪贴板接入；12-22（#199）：剩下三个一起接入，没有待定的了。
+  assert.deepEqual(PENDING_TOOLS,[]);
+  for(const id of NEW_TOOLS){assert.equal(page(id).maturity,'ready',id);assert.notEqual(page(id).stage,'待定',id);}
   const group=TOOLSET_NAV.find(g=>g.heading==='新工具');
   assert.deepEqual(group.items,NEW_TOOLS);
   assert.equal(MATURITY.pending,'待定');
@@ -35,10 +35,11 @@ test('五个新工具按常浩给的编号排，在侧栏单独一组；没立�
   for(const id of NEW_TOOLS)assert.equal(visiblePages('cockpit').some(p=>p.id===id),false,id);
 });
 
-test('占位页如实写待定：没立项、没开发，参考项目注明未选定',()=>{
-  for(const id of PENDING_TOOLS){
-    assert.ok(PENDING_DETAIL[id],id);
-    const html=renderToStaticMarkup(React.createElement(PendingToolPage,{id}));
+test('占位页留给以后的新工具，如实写待定：没立项、没开发，参考项目注明未选定',()=>{
+  assert.deepEqual(Object.keys(PENDING_DETAIL),PENDING_TOOLS,'占位详情和待定清单一一对应');
+  const detail={split:'分工',refs:'某项目',note:'边界'};
+  for(const id of NEW_TOOLS){
+    const html=renderToStaticMarkup(React.createElement(PendingToolPage,{id,detail}));
     assert.match(html,new RegExp(`<h1[^>]*>${PAGES.find(p=>p.id===id).title}</h1>`),id);
     assert.match(html,/待定/,id);
     assert.match(html,/还没立项，也还没开发/,id);

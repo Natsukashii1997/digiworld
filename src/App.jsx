@@ -56,6 +56,9 @@ import { scrollsOf } from "./scrolls.js";
 import { NAV, PENDING_TOOLS, page as pageOf, resolveRoute, isHidden, visiblePages, toolset } from "./pages.js";
 import { DiskSlimPage } from "./DiskSlim.jsx";
 import { PendingToolPage } from "./PendingTool.jsx";
+import { OverlayPage } from "./OverlayPage.jsx";
+import { InspirationPage } from "./InspirationPage.jsx";
+import { OrganizerPage } from "./OrganizerPage.jsx";
 import { SelectionAssistantPage } from "./SelectionAssistant.jsx";
 import { ClipboardPage } from "./ClipboardHistory.jsx";
 import { AgentsPage } from "./AgentsPage.jsx";
@@ -563,6 +566,9 @@ export default function App() {
           {route === "diskslim" && <DiskSlimPage />}
           {PENDING_TOOLS.includes(route) && <PendingToolPage id={route} />}
           {route === "selection" && <SelectionAssistantPage />}
+          {route === "overlay" && <OverlayPage />}
+          {route === "inspiration" && <InspirationPage state={state} adoptState={adoptState} notify={notify} navigate={navigate} />}
+          {route === "organizer" && <OrganizerPage navigate={navigate} />}
           {route === "clipboard" && <ClipboardPage adoptState={adoptState} />}
           {route === "learning" && <Collection {...common} navigate={navigate} onHatchAsset={hatchAsset} collectionArchived={collectionMeta.archived} onCollectionNotes={adoptCollectionNotes} noteJump={target.collectionNoteId ? {id:target.collectionNoteId,key:target.agentJumpKey} : null} />}
         </main>

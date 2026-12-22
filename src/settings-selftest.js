@@ -80,7 +80,7 @@ export function selfTestRows({ state, settings, history, calendar, usage, aihot,
     const result = mark === "net" ? `${label} · 只读` : calendar?.error ? `未知 · ${calendar.error}` : label;
     rows.push({ id: "calendar", label: "日历与提醒", mark, result });
   }
-  // AI 接入（全局规则 P-13，#185）：数码世界自己不调用 AI；登记在用的外部 AI 功能（目前只有 AI 划词助手 → Easydict）。
+  // AI 接入（全局规则 P-13，#185）：在线 AI 由选定的 Claude 或 Codex 来做（#199），逐项列在用的 AI 功能。
   // 划词翻译在数码世界桌面应用里用 Apple 翻译本机完成：桌面应用装了记「✓」，没装记空，核实不了记「?」。
   // 没传 ai 的旧调用方不出这一行。
   if (ai !== undefined) {
@@ -91,7 +91,7 @@ export function selfTestRows({ state, settings, history, calendar, usage, aihot,
       const live = (ai.features || []).filter((f) => f.decision !== "已下线");
       const ext = live.map((f) => `${f.name.split("（")[0]} → ${f.external || f.executor}（${f.state || "状态未知"}）`).join("；");
       const mark = live.some((f) => f.installed == null) ? "unknown" : live.some((f) => f.installed === true) ? "ok" : "idle";
-      rows.push({ id: "ai", label, mark, result: `数码世界不调用在线 AI${ext ? ` · ${ext}` : ""}` });
+      rows.push({ id: "ai", label, mark, result: `${ai.defaultExecutor ? `在线 AI 由 ${ai.defaultExecutor.label} 来做` : "数码世界不调用在线 AI"}${ext ? ` · ${ext}` : ""}` });
     }
   }
   // 项目设置（名册只读，#71：扫描目录已下线）。资产交付目标已下线（#111）。

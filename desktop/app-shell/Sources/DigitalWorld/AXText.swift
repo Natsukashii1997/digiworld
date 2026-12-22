@@ -93,6 +93,19 @@ enum AXText {
         return CGRect(origin: origin, size: size)
     }
 
+    /// 悬浮窗「回原应用」（#199）：按位置大小认出那一个窗口，抬到最前。认不出就算了，应用照样激活。
+    static func raiseWindow(pid: Int32, frame: CGRect) {
+        guard let windows = value(AXUIElementCreateApplication(pid), kAXWindowsAttribute) as? [AXUIElement] else { return }
+        for window in windows {
+            var origin = CGPoint.zero, size = CGSize.zero
+            guard let p = value(window, kAXPositionAttribute), CFGetTypeID(p) == AXValueGetTypeID(), AXValueGetValue(p as! AXValue, .cgPoint, &origin),
+                  let s = value(window, kAXSizeAttribute), CFGetTypeID(s) == AXValueGetTypeID(), AXValueGetValue(s as! AXValue, .cgSize, &size),
+                  abs(origin.x - frame.minX) < 2, abs(origin.y - frame.minY) < 2, abs(size.width - frame.width) < 2, abs(size.height - frame.height) < 2 else { continue }
+            AXUIElementPerformAction(window, kAXRaiseAction as CFString)
+            return
+        }
+    }
+
     static func chain(at point: NSPoint, pid: Int32) -> [(token: AXToken, role: String?)] {
         guard let screen = NSScreen.screens.first else { return [] }
         let y = screen.frame.maxY - point.y // AX 用左上角为原点的坐标
