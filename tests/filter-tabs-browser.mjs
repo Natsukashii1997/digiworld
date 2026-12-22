@@ -1,6 +1,7 @@
 // issue #24：资产仓库 / 个人收藏 / 随手记的筛选标签同一套（用户 2026-10-29 选样稿 A 分段底板）。
 // 1440 / 390：只排一行（用户 10-29：不能分行），放不下在轨道里横滑并渐隐；页面不横向溢出、控件不小于 44px、三页样式一致、axe 无违规；
 // 收藏「＋ 分组」与随手记分组线保留，收藏工具栏不再有 Agent 按钮。
+// 资产仓库只剩 Prompt / Design / Skill 三个页签（#93），直接输入地址打开。
 import assert from "node:assert/strict";
 import { mkdir, readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -9,6 +10,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { collectionFixture, syntheticNote } from "./collection-fixture.mjs";
 import { makeAsset } from "../src/store.js";
 import { createScroll } from "../src/scrolls.js";
+import { settle } from "./ui-v14-checks.mjs";
 
 const out = resolve(process.env.GUIJI_TEST_RESULTS || "test-results/filter-tabs");
 await mkdir(out, { recursive: true });
@@ -27,7 +29,7 @@ try {
   const ids = (await app.api("/notes")).notes.map((n) => n.id);
   await app.api("/desk-workspace", { workspace: { ...desk, groups: [...desk.groups, ...groups], noteGroupMap: Object.fromEntries(ids.map((id, i) => [id, groups[i % groups.length].id])) }, expectedRevision: desk.revision }, "PUT");
 
-  const PAGES = [["assets", "资产类型", 7], ["learning", "收藏分组", 7], ["notes", "随手记筛选", 10]];
+  const PAGES = [["assets", "资产类型", 3], ["learning", "收藏分组", 7], ["notes", "随手记筛选", 10]];
   for (const width of [1440, 390]) {
     const context = await browser.newContext({ viewport: { width, height: 1000 }, reducedMotion: "reduce" });
     const styles = {};
@@ -38,7 +40,13 @@ try {
       await page.goto(`${app.url}/#${route}`);
       const row = page.getByRole("group", { name: label, exact: true });
       await row.waitFor();
-      await page.waitForTimeout(300);
+      // 页签和计数随数据陆续出现，等数量到位、溢出标记与实际一致、动画停下再量。
+      await page.waitForFunction(({ label, count }) => {
+        const el = document.querySelector(`[role=group][aria-label="${label}"]`);
+        return el && el.querySelectorAll(":scope > button[aria-pressed]").length === count
+          && el.parentElement.dataset.right === String(el.scrollWidth > el.clientWidth + 1);
+      }, { label, count });
+      await settle(page);
       const m = await row.evaluate((el) => {
         const r = (n) => n.getBoundingClientRect(), box = r(el), track = el.parentElement;
         const all = [...el.querySelectorAll(":scope > button")], tabs = all.filter((b) => b.hasAttribute("aria-pressed"));
@@ -91,8 +99,8 @@ try {
       assert.deepEqual(axe.violations.map((v) => ({ tag, id: v.id, nodes: v.nodes.map((n) => n.target) })), []);
       await page.screenshot({ path: join(out, `${route}-${width}.png`) });
       if (route === "assets" && width === 1440) {
-        await row.getByRole("button", { name: /Prompts/ }).click();
-        assert.equal(await row.getByRole("button", { name: /Prompts/ }).getAttribute("aria-pressed"), "true");
+        await row.getByRole("button", { name: /^Prompt/ }).click();
+        assert.equal(await row.getByRole("button", { name: /^Prompt/ }).getAttribute("aria-pressed"), "true");
         assert.equal(await row.locator("button[aria-pressed=true]").count(), 1);
       }
       await page.close();
@@ -101,7 +109,7 @@ try {
     await context.close();
   }
   assert.deepEqual(errors, []);
-  console.log("filter tabs: 3 pages × 1440/390 same spec, no overflow, ≥44px, axe clean");
+  console.log("PASS 筛选标签：三页 × 1440/390 同一套样式，只排一行、无溢出、控件不小于 44px、axe 无违规");
 } finally {
   await browser.close();
   await app.close();

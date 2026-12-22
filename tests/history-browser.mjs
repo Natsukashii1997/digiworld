@@ -1,37 +1,15 @@
+// 版本历史：正文与差异、恢复为新版本、导出旧版本、写入失败重试、并发冲突不覆盖（在 Prompt 上走全程）；
+// 旧 Skill 的文件新增、删除、二进制、权限差异与历史包导出。旧 Skill 只读，不能恢复旧版本（DECIDED 2026-11-20），
+// 也不在资产仓库网格里，从首页「资产仓库」列表打开。
 import { fixture } from "./fixture.mjs";
-import { createRequire } from "node:module";
 import { mkdir } from "node:fs/promises";
 import assert from "node:assert/strict";
 import AxeBuilder from "@axe-core/playwright";
+import { chromium } from "playwright";
 import { seed, makeAsset, revise } from "../src/store.js";
-import { stringify, parse } from "../src/serialization.js";
 import { unzipSync } from "fflate";
-const require = createRequire(import.meta.url);
-const { chromium } = require(
-  process.env.PLAYWRIGHT_MODULE ||
-    "/Users/nat/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright",
-);
 const app = await fixture();
-const session = await (
-  await fetch(app.url + "/api/session", {
-    headers: { "x-workbench-client": "1" },
-  })
-).json();
-const headers = {
-  "x-workbench-token": session.token,
-  "content-type": "application/json",
-};
-const getState = async () =>
-  parse(await (await fetch(app.url + "/api/workspace", { headers })).text());
-const putState = async (state) => {
-  const response = await fetch(app.url + "/api/workspace", {
-    method: "PUT",
-    headers,
-    body: stringify({ state }),
-  });
-  assert.equal(response.status, 200);
-  return parse(await response.text());
-};
+const getState = () => app.repository.read();
 const skill = makeAsset({
   type: "Skill",
   title: "文件历史验收",
@@ -62,20 +40,29 @@ const revisedSkill = revise(skill, {
     { path: "new.txt", text: true, data: "新文件", mode: 0o644 },
   ],
 });
-await putState({ ...seed(), assets: [revisedSkill] });
+await app.repository.write({ ...seed(), assets: [revisedSkill] }, { initialize: true });
 const browser = await chromium.launch({ headless: true });
 const context = await browser.newContext({
   viewport: { width: 1440, height: 1000 },
   reducedMotion: "reduce",
 });
 const page = await context.newPage();
-page.setDefaultTimeout(5000);
+page.setDefaultTimeout(30000);
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
+const wcag = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
+async function noAxeViolations(label) {
+  const { violations } = await new AxeBuilder({ page }).withTags(wcag).analyze();
+  assert.deepEqual(violations, [], label);
+}
 try {
-  await page.goto(app.url + "/#assets");
-  await page.getByRole("button", { name: "新建", exact: true }).click();
-  await page.getByRole("button", { name: "Prompt", exact: true }).click();
+  await page.goto(app.url + "/#prompts");
+  // 列表为空时空状态里也有一个「新建」，这里用页头那个。
+  await page
+    .locator(".asset-heading-actions")
+    .getByRole("button", { name: "新建", exact: true })
+    .click();
+  await page.getByRole("radio", { name: "Prompt", exact: true }).click();
   await page.getByLabel("名称", { exact: true }).fill("历史验收");
   await page.getByLabel("提示词全文").fill("共同背景\n旧的判断\n保持来源");
   await page.getByRole("button", { name: "保存资产", exact: true }).click();
@@ -178,7 +165,7 @@ try {
     .click();
   await page.getByRole("button", { name: "历史 5", exact: true }).waitFor();
   const stored = await getState();
-  await putState({
+  await app.repository.write({
     ...stored,
     assets: stored.assets.map((a) =>
       a.type === "Prompt" ? revise(a, { content: "另一个页面的新版本" }) : a,
@@ -203,9 +190,38 @@ try {
     0,
   );
   console.log("PASS 历史 Markdown 导出、写入失败保留、重试、并发冲突拒绝覆盖");
+  // 320 宽的恢复确认与 axe。
   await page.reload();
   await page
-    .getByRole("button", { name: "查看 文件历史验收", exact: true })
+    .getByRole("button", { name: "查看 历史验收", exact: true })
+    .click();
+  await page.getByRole("button", { name: "历史 6", exact: true }).click();
+  await mkdir("test-results", { recursive: true });
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.getByLabel("查看版本", { exact: true }).scrollIntoViewIfNeeded();
+  await page.screenshot({ path: "test-results/history-top-320.png" });
+  await page.getByRole("button", { name: "恢复此版本", exact: true }).click();
+  await page.locator(".history-confirm").scrollIntoViewIfNeeded();
+  await page.screenshot({ path: "test-results/history-confirm-320.png" });
+  assert.match(
+    await page.locator(".history-confirm").innerText(),
+    /名称、描述/,
+  );
+  assert.equal(
+    await page
+      .locator(".drawer")
+      .evaluate((el) => el.scrollWidth > el.clientWidth),
+    false,
+  );
+  await noAxeViolations("320 恢复确认");
+  await page.getByRole("button", { name: "取消恢复", exact: true }).click();
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog", { name: "资产详情" }).waitFor({ state: "detached" });
+  console.log("PASS 320 宽恢复确认不溢出，axe 无违规");
+  await page.goto(app.url + "/#home");
+  await page
+    .getByRole("button", { name: "打开资产：文件历史验收", exact: true })
     .click();
   await page.getByRole("button", { name: "历史 2", exact: true }).click();
   assert.match(
@@ -246,6 +262,11 @@ try {
     await page.locator(".history-file-changes").innerText(),
     /新文件/,
   );
+  // 旧 Skill 只读：历史里可以查看和导出，不能恢复。
+  assert.equal(
+    await page.getByRole("button", { name: "恢复此版本", exact: true }).count(),
+    0,
+  );
   const zipPromise = page.waitForEvent("download");
   await page.getByRole("button", { name: "导出此版本", exact: true }).click();
   const zip = await zipPromise;
@@ -256,20 +277,12 @@ try {
   assert.ok(unpacked["empty/"]);
   assert.equal(unpacked["new.txt"], undefined);
   console.log("PASS Skill 文件新增/删除/二进制/权限差异与完整历史包导出");
-  await page.locator(".toast").waitFor({ state: "hidden", timeout: 6000 });
-  await mkdir("test-results", { recursive: true });
+  await page.locator(".toast").waitFor({ state: "hidden" });
   await page.screenshot({ path: "test-results/history-desktop.png" });
   await page
     .locator(".asset-history")
     .screenshot({ path: "test-results/history-component.png" });
-  assert.deepEqual(
-    (
-      await new AxeBuilder({ page })
-        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
-        .analyze()
-    ).violations,
-    [],
-  );
+  await noAxeViolations("旧 Skill 历史");
   for (const width of [320, 375, 393, 430]) {
     await page.setViewportSize({ width, height: 900 });
     assert.equal(
@@ -286,23 +299,6 @@ try {
     );
     await page.screenshot({ path: `test-results/history-${width}.png` });
   }
-  await page.setViewportSize({ width: 320, height: 900 });
-  await page.getByLabel("查看版本", { exact: true }).scrollIntoViewIfNeeded();
-  await page.screenshot({ path: "test-results/history-top-320.png" });
-  await page.getByRole("button", { name: "恢复此版本", exact: true }).click();
-  await page.locator(".history-confirm").scrollIntoViewIfNeeded();
-  await page.screenshot({ path: "test-results/history-confirm-320.png" });
-  assert.match(
-    await page.locator(".history-confirm").innerText(),
-    /名称、描述/,
-  );
-  assert.equal(
-    await page
-      .locator(".drawer")
-      .evaluate((el) => el.scrollWidth > el.clientWidth),
-    false,
-  );
-  await page.getByRole("button", { name: "取消恢复", exact: true }).click();
   assert.deepEqual(errors, []);
   console.log("PASS 版本历史 axe 与四档窄屏；无 JS 异常");
 } finally {

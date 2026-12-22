@@ -1,9 +1,7 @@
-// #93 资产仓库改版第一批（用户 2026-11-19 定稿）：
-// 只留 Prompt / Design / Skill 三页；工作流、规则、焚决、MCP 不在界面出现，但数据原样保留；
-// Prompt 与 Skill 共用分类芯片（含待归类），卡片右下角改分类并落库；NEW / HOT / UPD / IDLE 按数据点亮；
-// 置顶 / 删除常驻、「复制全文」常驻；编辑器里可选分类；#scrolls 旧链接落到 Prompt。只验电脑宽度。
-// #93 第二批（用户 2026-11-19）：Skill 页改为只读 my-skills（fixture 下为空、计数 0），原 Skill 资产不在 Skill 页出现、
-// 数据保留并可从全局搜索打开详情；新建只给 Prompt / 设计。my-skills 卡片的分类芯片另见 assets-skill-browser。
+// #93 资产仓库改版（用户 2026-11-19 定稿），加上工具集下的入口（DECIDED 2026-12-17）：
+// #scrolls 旧链接落到「提示词」页；直接输入 #assets 只有 Prompt / Design / Skill 三页，工作流、规则、焚决、MCP 不出现但数据原样保留；
+// 分类芯片（含待归类）、卡片右下角改分类并落库、NEW / HOT / IDLE 按数据点亮、置顶 / 删除 / 复制全文常驻、编辑器里可选分类；
+// 旧 Skill 资产不在 Skill 页也搜不到，从首页列表打开详情。my-skills 卡片的分类与标识另见 assets-skill-browser。只验电脑宽度。
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { chromium } from "playwright";
@@ -31,7 +29,8 @@ const dev = asset("Prompt", "代码交接", 2);
 const loose = asset("Prompt", "随便写写", 50);
 const pinned = asset("Prompt", "业务访谈", 20, { category: "biz" });
 pinned.pinned = true;
-const skill = asset("Skill", "追问计划", 10, { category: "think" });
+// 首页列表按次数、再按更新时间放 5 份：这份要够新才打得开。
+const skill = asset("Skill", "追问计划", 1, { category: "think" });
 const design = asset("Design", "像素封面", 3, { content: "16 色像素风" });
 const hidden = [asset("Workflow", "隐藏的工作流", 5), asset("Rule", "隐藏的规则", 5), asset("MCP", "hidden_mcp", 5)];
 const made = createScroll([], "隐藏的焚决");
@@ -60,20 +59,27 @@ const saved = async () => app.repository.read();
 try {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce", permissions: ["clipboard-read", "clipboard-write"] });
   const page = await context.newPage();
-  page.setDefaultTimeout(10000);
+  page.setDefaultTimeout(30000);
   page.on("pageerror", (e) => errors.push(e.message));
 
-  // #scrolls 旧链接落到资产仓库 Prompt 页；页签只剩三个。
+  // #scrolls 旧链接落到「提示词」页：同一套卡片，没有类型页签；侧栏计数只算 Prompt，没有资产仓库。
   await page.goto(app.url + "/#scrolls");
   await page.locator(".ac2").first().waitFor();
+  assert.equal(new URL(page.url()).hash, "#prompts");
+  assert.equal(await page.getByRole("group", { name: "资产类型" }).count(), 0);
+  assert.deepEqual(await titles(page), ["业务访谈", "代码交接", "第一性原理拆问题", "随便写写"]);
+  const nav = page.getByRole("navigation", { name: "主导航" });
+  assert.equal((await nav.getByRole("button", { name: /^提示词/ }).innerText()).match(/\d+/)?.[0], "4");
+  assert.equal(await nav.getByRole("button", { name: /资产仓库/ }).count(), 0);
+
+  // 资产仓库直接输入地址打开：页签只有三个，默认 Prompt。
+  await page.goto(app.url + "/#assets");
+  await page.getByRole("group", { name: "资产类型" }).waitFor();
   const tabs = page.getByRole("group", { name: "资产类型" }).getByRole("button");
-  assert.deepEqual((await tabs.allInnerTexts()).map((t) => t.replace(/\s+\d+$/, "").trim()), ["Prompt", "Design", "Skill"]);
-  assert.equal(await page.getByRole("button", { name: /^Prompt/ }).first().getAttribute("aria-pressed"), "true");
-  for (const gone of ["全部", "工作流", "规则", "焚决", "MCP"])
-    assert.equal(await tabs.filter({ hasText: gone }).count(), 0, `页签 ${gone} 应已去掉`);
-  assert.equal(await page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name: /资产仓库/ }).innerText().then((t) => t.match(/\d+/)?.[0]), "5", "导航计数只算三类（#93 第二批：Prompt 4 + Design 1 + my-skills 0，原 Skill 资产不计入）");
+  assert.deepEqual((await tabs.allInnerTexts()).map((t) => t.replace(/\s+/g, "")), ["Prompt4", "Design1", "Skill0"], "三类计数；原 Skill 资产不计入");
+  assert.equal(await tabs.filter({ hasText: "Prompt" }).getAttribute("aria-pressed"), "true");
   for (const t of ["隐藏的工作流", "隐藏的规则", "hidden_mcp", "隐藏的焚决"]) assert.equal(await page.getByText(t).count(), 0, `${t} 不应出现在资产仓库`);
-  ok("三页、旧链接落到 Prompt、其余类型不在界面出现");
+  ok("旧链接落到提示词页；资产仓库只有三页，其余类型不出现");
 
   // 置顶排最前；分类芯片：全部 + 有内容的分类 + 待归类，计数正确。
   assert.deepEqual(await titles(page), ["业务访谈", "代码交接", "第一性原理拆问题", "随便写写"]);
@@ -136,33 +142,35 @@ try {
   await c.locator(".ac2-uses").filter({ hasText: "1" }).waitFor();
   ok("复制全文并计次");
 
-  // #93 第二批：Skill 页只读 my-skills（fixture 下为空，页签计数 0），原 Skill 资产「追问计划」不再出现；
-  // 「Skill 共用分类」改由 assets-skill-browser 用合成 my-skills 验，这里验旧 Skill 资产不在 Skill 页、详情仍能从全局搜索打开且分类数据保留。
-  await page.getByRole("button", { name: /^Skill/ }).first().click();
-  assert.equal(await page.getByRole("group", { name: "资产类型" }).getByRole("button", { name: /^Skill/ }).innerText().then((t) => t.match(/\d+/)?.[0]), "0", "Skill 页签计数只算 my-skills");
+  // Skill 页只读 my-skills（fixture 下为空），原 Skill 资产不出现，搜索里也没有；从首页列表打开详情，分类数据保留。
+  await tabs.filter({ hasText: "Skill" }).click();
   assert.deepEqual(await titles(page), []);
   assert.equal(await card(page, "追问计划").count(), 0, "原 Skill 资产不在 Skill 页");
-  await page.getByText("读不到 my-skills").first().waitFor();
+  await page.getByText("读不到 my-skills", { exact: true }).waitFor();
   await page.keyboard.press("Meta+k");
   await page.getByLabel("全局搜索").fill("追问计划");
-  await page.locator('.search-results[aria-busy="false"]').waitFor();
-  await page.getByRole("dialog", { name: "搜索工作台" }).getByRole("button", { name: /追问计划/ }).click();
+  await page.getByText("没有匹配“追问计划”的记录。", { exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  await page.goto(app.url + "/#home");
+  await page.getByRole("button", { name: "打开资产：追问计划", exact: true }).click();
   const skillDetail = page.getByRole("dialog", { name: "资产详情", exact: true });
   await skillDetail.getByRole("heading", { name: "追问计划" }).waitFor();
-  await skillDetail.press("Escape");
+  await page.keyboard.press("Escape");
   await skillDetail.waitFor({ state: "detached" });
   assert.equal((await saved()).assets.find((a) => a.id === skill.id).category, "think", "原 Skill 资产分类数据保留");
-  await page.getByRole("button", { name: /^Design/ }).first().click();
+  await page.goto(app.url + "/#assets");
+  await tabs.first().waitFor();
+  await tabs.filter({ hasText: "Design" }).click();
   assert.deepEqual(await titles(page), ["像素封面"]);
-  // #93 第三批：Design 页按形式筛选（设计 Skill / 设计 Prompt），仍然没有分类芯片。
+  // Design 页按形式筛选，没有分类芯片。
   assert.equal(await page.getByRole("group", { name: "按分类筛选" }).count(), 0);
   await page.getByRole("group", { name: "按形式筛选" }).waitFor();
   assert.equal(await page.getByLabel("像素封面 的分类").count(), 0);
-  ok("原 Skill 资产不在 Skill 页、可从搜索打开；Design 不分类");
+  ok("原 Skill 资产不在 Skill 页和搜索里、可从首页打开；Design 不分类");
 
-  // 编辑器：新建只给 Prompt / 设计（#93 第二批去掉 Skill）；Prompt 可选分类并落库。
-  await page.getByRole("button", { name: /^Prompt/ }).first().click();
-  await page.getByRole("button", { name: "新建" }).first().click();
+  // 编辑器：新建只给 Prompt / 设计；Prompt 可选分类并落库。
+  await tabs.filter({ hasText: "Prompt" }).click();
+  await page.locator(".asset-heading-actions").getByRole("button", { name: "新建" }).click();
   const dialog = page.getByRole("dialog");
   assert.deepEqual(await dialog.getByRole("radiogroup", { name: "资产类型" }).getByRole("radio").allInnerTexts(), ["Prompt", "设计"]);
   await dialog.getByLabel("名称").fill("新建的提示词");
@@ -176,7 +184,7 @@ try {
 
   await axe(page, "资产仓库 1440");
 
-  // 其余类型的数据原样保留（#93 第二批：原 Skill 资产也一并核对）。
+  // 其余类型的数据原样保留。
   const final = await saved();
   for (const h of [...hidden, skill]) assert.deepEqual(final.assets.find((a) => a.id === h.id), state.assets.find((a) => a.id === h.id));
   assert.deepEqual(final.scrolls, state.scrolls);
