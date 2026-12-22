@@ -926,6 +926,7 @@ export function PixelText({ text, size = 13, weight = 700, threshold = 120, scal
 
 // 数码暴龙机（初代造型）：卡扣外壳、双线霓虹描边、旋转的数码文字环、电路边框屏幕、三枚按键与天线。
 // 屏幕内容由 children 提供（像素伙伴或数码蛋）。纯装饰，不可聚焦。
+// 会动的转环和屏幕放在 .dv-base 外面（#207）：外壳带大面积发光，放一起时每动一下整只表的发光都要重算。
 export function DigiviceArt({ children, size = 220, className = "" }) {
   const id = React.useId().replaceAll(":", "");
   return (
@@ -934,77 +935,79 @@ export function DigiviceArt({ children, size = 220, className = "" }) {
       style={{ width: size, height: size }}
       aria-hidden="true"
     >
-      <svg viewBox="0 0 200 200" width={size} height={size}>
-        <defs>
-          <linearGradient id={`${id}b`} x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stopColor="#1b2d4d" />
-            <stop offset="1" stopColor="#0a1426" />
-          </linearGradient>
-          <radialGradient id={`${id}s`} cx=".5" cy=".45" r=".6">
-            <stop offset="0" stopColor="#10283a" />
-            <stop offset="1" stopColor="#07111d" />
-          </radialGradient>
-          <filter id={`${id}g`} x="-20%" y="-20%" width="140%" height="140%">
-            <feGaussianBlur stdDeviation="2.2" result="blur" />
-            <feMerge>
-              <feMergeNode in="blur" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-        </defs>
-        {/* 天线 */}
-        <g className="dv-antenna">
-          <rect x="22" y="10" width="9" height="16" rx="3" transform="rotate(-28 26 18)" />
-          <rect x="24.5" y="24" width="4" height="8" transform="rotate(-28 26 28)" />
-        </g>
-        {/* 外壳 */}
-        <path
-          className="dv-body"
-          fill={`url(#${id}b)`}
-          d="M60 24 H140 Q168 24 176 50 L178 70 Q190 76 190 100 Q190 124 178 130 L176 150 Q168 176 140 176 H60 Q32 176 24 150 L22 130 Q10 124 10 100 Q10 76 22 70 L24 50 Q32 24 60 24 Z"
-        />
-        <g className="dv-lines" filter={`url(#${id}g)`}>
-          <path d="M60 24 H140 Q168 24 176 50 L178 70 Q190 76 190 100 Q190 124 178 130 L176 150 Q168 176 140 176 H60 Q32 176 24 150 L22 130 Q10 124 10 100 Q10 76 22 70 L24 50 Q32 24 60 24 Z" />
+      <div className="dv-base">
+        <svg viewBox="0 0 200 200" width={size} height={size}>
+          <defs>
+            <linearGradient id={`${id}b`} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stopColor="#1b2d4d" />
+              <stop offset="1" stopColor="#0a1426" />
+            </linearGradient>
+            <radialGradient id={`${id}s`} cx=".5" cy=".45" r=".6">
+              <stop offset="0" stopColor="#10283a" />
+              <stop offset="1" stopColor="#07111d" />
+            </radialGradient>
+            <filter id={`${id}g`} x="-20%" y="-20%" width="140%" height="140%">
+              <feGaussianBlur stdDeviation="2.2" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
+          {/* 天线 */}
+          <g className="dv-antenna">
+            <rect x="22" y="10" width="9" height="16" rx="3" transform="rotate(-28 26 18)" />
+            <rect x="24.5" y="24" width="4" height="8" transform="rotate(-28 26 28)" />
+          </g>
+          {/* 外壳 */}
           <path
-            className="dv-inner"
-            d="M62 31 H138 Q162 31 169 53 L171 73 Q182 79 182 100 Q182 121 171 127 L169 147 Q162 169 138 169 H62 Q38 169 31 147 L29 127 Q18 121 18 100 Q18 79 29 73 L31 53 Q38 31 62 31 Z"
+            className="dv-body"
+            fill={`url(#${id}b)`}
+            d="M60 24 H140 Q168 24 176 50 L178 70 Q190 76 190 100 Q190 124 178 130 L176 150 Q168 176 140 176 H60 Q32 176 24 150 L22 130 Q10 124 10 100 Q10 76 22 70 L24 50 Q32 24 60 24 Z"
           />
-          {/* 上下卡扣 */}
-          <rect x="66" y="16" width="22" height="12" rx="3" />
-          <rect x="112" y="16" width="22" height="12" rx="3" />
-          <rect x="66" y="172" width="22" height="12" rx="3" />
-          <rect x="112" y="172" width="22" height="12" rx="3" />
-          {/* 四角斜面 */}
-          <path d="M38 44 L56 58 M162 44 L144 58 M38 156 L56 142 M162 156 L144 142" />
-          {/* 数码文字环（双线） */}
-          <circle cx="100" cy="100" r="66" />
-          <circle cx="100" cy="100" r="48" />
-        </g>
-        <g className="dv-code">
-          <circle cx="100" cy="100" r="57" />
-        </g>
-        <g className="dv-arrows">
-          <path d="M53 86 l-5 -3 m5 3 l-5 3 M147 114 l5 -3 m-5 3 l5 3" />
-        </g>
-        {/* 屏幕与电路边框 */}
-        <circle cx="100" cy="100" r="46" fill={`url(#${id}s)`} className="dv-bezel" />
-        <g className="dv-circuit">
-          <path d="M66 82 h8 v-6 M66 118 h8 v6 M134 82 h-8 v-6 M134 118 h-8 v6 M84 62 v8 h6 M116 62 v8 h-6 M84 138 v-8 h6 M116 138 v-8 h-6 M62 100 h6 M132 100 h6" />
-          <circle cx="74" cy="76" r="1.4" />
-          <circle cx="126" cy="76" r="1.4" />
-          <circle cx="74" cy="124" r="1.4" />
-          <circle cx="126" cy="124" r="1.4" />
-        </g>
-        <rect x="71" y="71" width="58" height="58" rx="7" className="dv-lcd-frame" filter={`url(#${id}g)`} />
-        {/* 按键：左一个圆形，右两个椭圆 */}
-        <g className="dv-buttons" filter={`url(#${id}g)`}>
-          <circle cx="24" cy="100" r="11" />
-          <circle cx="24" cy="100" r="6" />
-          <ellipse cx="176" cy="80" rx="11" ry="9" />
-          <ellipse cx="176" cy="80" rx="6" ry="4.5" />
-          <ellipse cx="176" cy="120" rx="11" ry="9" />
-          <ellipse cx="176" cy="120" rx="6" ry="4.5" />
-        </g>
+          <g className="dv-lines" filter={`url(#${id}g)`}>
+            <path d="M60 24 H140 Q168 24 176 50 L178 70 Q190 76 190 100 Q190 124 178 130 L176 150 Q168 176 140 176 H60 Q32 176 24 150 L22 130 Q10 124 10 100 Q10 76 22 70 L24 50 Q32 24 60 24 Z" />
+            <path
+              className="dv-inner"
+              d="M62 31 H138 Q162 31 169 53 L171 73 Q182 79 182 100 Q182 121 171 127 L169 147 Q162 169 138 169 H62 Q38 169 31 147 L29 127 Q18 121 18 100 Q18 79 29 73 L31 53 Q38 31 62 31 Z"
+            />
+            {/* 上下卡扣 */}
+            <rect x="66" y="16" width="22" height="12" rx="3" />
+            <rect x="112" y="16" width="22" height="12" rx="3" />
+            <rect x="66" y="172" width="22" height="12" rx="3" />
+            <rect x="112" y="172" width="22" height="12" rx="3" />
+            {/* 四角斜面 */}
+            <path d="M38 44 L56 58 M162 44 L144 58 M38 156 L56 142 M162 156 L144 142" />
+            {/* 数码文字环（双线） */}
+            <circle cx="100" cy="100" r="66" />
+            <circle cx="100" cy="100" r="48" />
+          </g>
+          {/* 屏幕与电路边框 */}
+          <circle cx="100" cy="100" r="46" fill={`url(#${id}s)`} className="dv-bezel" />
+          <g className="dv-circuit">
+            <path d="M66 82 h8 v-6 M66 118 h8 v6 M134 82 h-8 v-6 M134 118 h-8 v6 M84 62 v8 h6 M116 62 v8 h-6 M84 138 v-8 h6 M116 138 v-8 h-6 M62 100 h6 M132 100 h6" />
+            <circle cx="74" cy="76" r="1.4" />
+            <circle cx="126" cy="76" r="1.4" />
+            <circle cx="74" cy="124" r="1.4" />
+            <circle cx="126" cy="124" r="1.4" />
+          </g>
+          <rect x="71" y="71" width="58" height="58" rx="7" className="dv-lcd-frame" filter={`url(#${id}g)`} />
+          {/* 按键：左一个圆形，右两个椭圆 */}
+          <g className="dv-buttons" filter={`url(#${id}g)`}>
+            <circle cx="24" cy="100" r="11" />
+            <circle cx="24" cy="100" r="6" />
+            <ellipse cx="176" cy="80" rx="11" ry="9" />
+            <ellipse cx="176" cy="80" rx="6" ry="4.5" />
+            <ellipse cx="176" cy="120" rx="11" ry="9" />
+            <ellipse cx="176" cy="120" rx="6" ry="4.5" />
+          </g>
+        </svg>
+      </div>
+      <svg className="dv-over dv-code" viewBox="0 0 200 200">
+        <circle cx="100" cy="100" r="57" />
+      </svg>
+      <svg className="dv-over dv-arrows" viewBox="0 0 200 200">
+        <path d="M53 86 l-5 -3 m5 3 l-5 3 M147 114 l5 -3 m-5 3 l5 3" />
       </svg>
       <div className="digivice-lcd">{children}</div>
     </div>
