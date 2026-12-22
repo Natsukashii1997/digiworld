@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { PAGES } from '../src/pages.js';
 import { collectionFixture, syntheticNote } from './collection-fixture.mjs';
 import { fixture183, routes183, stamp183 } from './projects-v16-fixture.mjs';
+import { spaceFixture } from './projects-space-fixture.mjs';
 
 const out = process.env.GUIJI_TEST_RESULTS || 'test-results/ui-refine351';
 await mkdir(out, { recursive: true });
@@ -24,6 +25,7 @@ async function open(app, width) {
 // 打开一页，等标题出现、读取点阵退场、字体就位，再量。
 async function visit(page, app, route) {
   await page.goto(app.url + '/#' + route); await page.locator(`main.page-${route} h1`).first().waitFor();
+  if (route === 'projects') await page.locator('#ps-screen').waitFor(); // 卡带先画、读档屏后到，等读档屏出来再量
   await page.waitForFunction(() => !document.querySelector('main .reading') && document.fonts.status === 'loaded');
 }
 async function metrics(page, name) {
@@ -49,8 +51,8 @@ async function metrics(page, name) {
   records.push({ name, ...result });
   const where = `${name}@${result.width}`;
   assert.ok(result.texts > 5, where + ' 页面有内容');
-  // 这三页 10-29、11-08 起重做，只按电脑宽度排版；窄屏溢出单独记在 narrow-fit、cockpit-narrow 两个脚本里。
-  if (result.width > 760 || !['projects', 'agents', 'rules'].includes(name)) assert.equal(result.overflow, 0, where + ' 页面横向溢出');
+  // Agent、规则两页 11-08 起重做，只按电脑宽度排版，原脚本也没有核对过它们的窄屏；溢出记在 cockpit-narrow、narrow-fit 两个脚本里。
+  if (result.width > 760 || !['agents', 'rules'].includes(name)) assert.equal(result.overflow, 0, where + ' 页面横向溢出');
   assert.deepEqual(result.tiny, [], where + ' 有小于 11px 的文字');
   const orange = value => /rgb\(255, (?:1[2-9]\d|2[0-4]\d), (?:\d{1,2}|1[0-2]\d)\)/.test(value);
   assert.ok(result.primary.filter(p => orange(p.fill)).length <= 1, where + ' 最多一个橙色主按钮：' + JSON.stringify(result.primary));
@@ -86,10 +88,13 @@ async function axe(page, name) {
   assert.deepEqual(result.violations.map(v => ({ id: v.id, targets: v.nodes.map(n => n.target) })), [], name + ' axe');
 }
 const shot = (page, name) => page.screenshot({ path: join(out, `${name}-${page.viewportSize().width}.png`), fullPage: true });
+const SLOT_ROW = 44 + 12 + 11 + 2;
 const slots = page => page.locator('.pj-tabs > *,.pj-vacant').evaluateAll(nodes => nodes.map(n => ({ empty: n.classList.contains('pj-vacant'), height: n.getBoundingClientRect().height })));
 
 try {
-  const collection = await collectionFixture();
+  // 项目空间要有名册才有卡带，用另一套合成环境；名册读不到时的窄屏溢出记在 narrow-fit-browser.mjs。
+  const collection = await collectionFixture(), space = await spaceFixture({ staticRoot: process.env.WORKBENCH_TEST_STATIC_ROOT || join(import.meta.dirname, '../dist') });
+  const host = id => id === 'projects' ? space : collection;
   try {
     for (let i = 1; i <= 5; i++) await collection.importNote(syntheticNote(i));
     const desk = await collection.api('/desk-workspace'), groups = [1, 2, 3, 4, 5].map(i => ({ id: 'refine-' + i, name: '合成分组 ' + i, kind: 'custom' }));
@@ -97,7 +102,7 @@ try {
     for (const width of [1440, 1280, 390]) {
       const p = await open(collection, width);
       for (const { id } of PAGES) {
-        await visit(p, collection, id); await metrics(p, id); await shot(p, id);
+        await visit(p, host(id), id); await metrics(p, id); await shot(p, id);
         if (id === 'home' && width === 1440) await homeSpace(p, 'home');
         // #24：分组标签只排一行，放不下在轨道里横滑，右缘渐隐。
         if (id === 'learning' && width === 390) {
@@ -114,10 +119,10 @@ try {
     }
     for (const width of [320, 375, 393, 430]) {
       const p = await open(collection, width);
-      for (const id of ['home', 'projects', 'settings', 'prompts', 'diskslim']) { await visit(p, collection, id); await metrics(p, id); await axe(p, `${id}@${width}`); }
+      for (const id of ['home', 'projects', 'settings', 'prompts', 'diskslim']) { await visit(p, host(id), id); await metrics(p, id); await axe(p, `${id}@${width}`); }
       await p.context().close();
     }
-  } finally { await collection.close(); }
+  } finally { await collection.close(); await space.close(); }
   // 旧项目页（?projects-v16）：三个在推进的项目与一个都没有时的空槽。
   const projects = await fixture183(), none = await fixture183({ noactive: true });
   try {
@@ -129,7 +134,9 @@ try {
       const e = await open(none, width); await routes183(e, none); await e.goto(none.url + '/?projects-v16#projects'); await e.locator('.pj-vacant').waitFor();
       const [vacant, ...rest] = await slots(e); await metrics(e, 'projects-v16-empty'); await shot(e, 'projects-v16-empty');
       assert.ok(vacant.empty && rest.length === 0, '没有在推进的项目时只留一个空槽');
-      assert.ok(vacant.height <= Math.min(...full.map(s => s.height)) + 1, `空槽不比存档高：${JSON.stringify({ vacant, full })}`);
+      // 2026-10-24 改成卡带槽（fb1a665）后，存档本身只剩一行高，「不超过存档一半」不再成立。空槽现在也是一行：44px 加号格 + 上下内边距 12 + 11 + 边框 2 = 69px，
+      // 依据是 src/projects-v16.css 的 .pj-cart / .pj-vacant .plus，以及 docs/design/ui-v17/SYSTEM-BRIEF.md「空槽的高度跟随内容，不跟随满载时的高度」。
+      assert.ok(vacant.height >= 44 && vacant.height <= SLOT_ROW + 1, `空槽只占一行（${SLOT_ROW}px）：${JSON.stringify({ vacant, full })}`);
       assert.match(await e.locator('.pj-vacant small').innerText(), /从库里挑一盘开新档|先登记项目/, '空槽写明下一步');
       records.push({ name: 'projects-v16-slots', width, full, vacant });
       await e.context().close();

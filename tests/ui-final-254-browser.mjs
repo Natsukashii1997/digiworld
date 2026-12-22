@@ -1,11 +1,12 @@
 // 顶栏与资产工具栏的窄处布局：页名不被裁切、不压到搜索框、整页不横向溢出；
 // 1440、1280 宽核对全部 16 个可打开的页面；390、320 宽只保留原来就核对过、现在还在的页面（产品只做电脑版，不给新页面加窄屏要求）。
-// 其中 Agent 页窄屏现在整页横向溢出，单独放在 cockpit-narrow-browser.mjs，等产品处理。
+// 项目空间量两种状态：名册读不到（夹具默认）和有一份合成名册。
+// 现在不通过的两项——Agent 页窄屏、名册读不到时的项目空间窄屏——单独放在 cockpit-narrow-browser.mjs，等产品处理。
 // 资产仓库的排序控件留在工具栏内，没有已取消的网格 / 列表切换。
 // 390、320 宽的首页另核对逐元素不越界、不裁切与 axe（接自已删除的 ui-v14-agents-home-browser）。
 // 原来的知识库 Agent 行与夜巡长名称卡片所在页面已删除，对应断言随之去掉。
 import assert from "node:assert/strict";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium } from "playwright";
 import { PAGES } from "../src/pages.js";
@@ -18,8 +19,9 @@ await mkdir(output, { recursive: true });
 const NARROW = ["home", "assets", "projects", "notes", "references", "settings", "learning"];
 const app = await fixture(), browser = await chromium.launch(), errors = [];
 await app.repository.write(seed(), { initialize: true });
-// 项目空间用一份合成名册，量正常状态的版式。
-await writeFile(join(app.directory, "no-roster.json"), JSON.stringify({ projects: [{ id: "portfolio", name: "作品集", path: join(app.directory, "portfolio") }] }));
+// 夹具默认没有名册文件；写进这一份就换成正常状态。
+const roster = join(app.directory, "no-roster.json");
+const writeRoster = () => writeFile(roster, JSON.stringify({ projects: [{ id: "portfolio", name: "作品集", path: join(app.directory, "portfolio") }] }));
 try {
   for (const width of [1440, 1280, 390, 320]) {
     const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: "reduce" }), page = await context.newPage();
@@ -37,10 +39,16 @@ try {
       }
     };
     const failed = [], routes = width < 1280 ? NARROW : PAGES.map((p) => p.id);
-    for (const id of routes) {
+    const visits = routes.map((id) => ({ id, label: id }));
+    if (width >= 1280) visits.unshift({ id: "projects", label: "projects（名册读不到）", missing: true });
+    for (const { id, label, missing } of visits) {
+      if (missing) await rm(roster, { force: true });
+      else await writeRoster();
       await page.goto(`${app.url}/#${id}`);
       await page.waitForFunction((id) => document.querySelector(`main.page-${id}`) && document.querySelector("main h1"), id);
       await settled(id);
+      // 确认量的就是这一种状态。
+      if (id === "projects") await (missing ? page.getByText(/名册读不到/) : page.getByRole("region", { name: "作品集 档案", exact: true })).first().waitFor();
       const topbar = await page.evaluate(() => {
         const title = document.querySelector(".topbar .crumbs strong"), search = document.querySelector(".topbar-search").getBoundingClientRect();
         const range = document.createRange();
@@ -48,7 +56,7 @@ try {
         const text = range.getBoundingClientRect();
         return { shown: text.width > 0 && !!title.textContent.trim(), gap: search.left - text.right, clipped: title.scrollWidth > title.clientWidth + 1, overflow: document.documentElement.scrollWidth - innerWidth };
       });
-      if (!topbar.shown || topbar.gap < 0 || topbar.clipped || topbar.overflow > 0) failed.push(`${id} ${JSON.stringify(topbar)}`);
+      if (!topbar.shown || topbar.gap < 0 || topbar.clipped || topbar.overflow > 0) failed.push(`${label} ${JSON.stringify(topbar)}`);
     }
     assert.deepEqual(failed, [], `${width} 宽顶栏`);
     if (width < 1280) {

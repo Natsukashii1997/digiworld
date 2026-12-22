@@ -77,8 +77,18 @@ async function open(app, route, { width = 1440, height = 900 } = {}) {
   page.writes = [];
   // 应用启动时用 POST 查询一次规则安装记录（不写入），除此之外两页不应发出任何非 GET 请求。
   page.on("request", (r) => { if (r.method() !== "GET" && !r.url().endsWith("/api/rule-templates/installs")) page.writes.push(`${r.method()} ${r.url()}`); });
+  // 页面自己那次读取的回包（带会话令牌），供核对接口返回的内容。
+  page.reply = page.waitForResponse((r) => new URL(r.url()).pathname === `/api/cockpit/${route}` && r.request().method() === "GET");
+  page.reply.catch(() => {});
   await page.goto(`${app.url}/#${route}`);
   return page;
+}
+// 接口返回里也不能有原值。先确认拿到的是真内容，避免拿报错文本去查。
+async function replyClean(page, where, present) {
+  const reply = await page.reply, body = await reply.text();
+  assert.equal(reply.status(), 200, `${where} 状态`);
+  for (const text of present) assert.ok(body.includes(text), `${where} 应含合成内容「${text}」`);
+  noSecrets(body, where);
 }
 const noSecrets = (text, where) => { for (const s of SECRETS) assert.ok(!text.includes(s), `${where} 出现了不该显示的内容 ${s}`); };
 const fits = async (page, label) => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${label} 整页横向溢出`);
@@ -145,7 +155,7 @@ try {
     await p.getByText(/^未知：本机读不到 .*可能不存在或不在读取白名单里。$/).waitFor();
     assert.equal(await text("Hermes 企业分身").count(), 0);
     noSecrets(await p.content(), "Agent 页");
-    noSecrets(await p.evaluate(async () => (await fetch("/api/cockpit/agents", { headers: { "x-workbench-client": "1" } })).text()), "Agent 接口");
+    await replyClean(p, "Agent 接口", ["Claude Code", "9. UI 设计出三版", "合成的 Codex 指令", MASK]);
     assert.deepEqual(await tree(base), before, "浏览 Agent 页不得改动家目录");
     // 重新读取：磁盘上的指令改了，点一次就看到新内容，仍停在所选 Agent。
     await tabs.nth(0).click();
@@ -186,7 +196,7 @@ try {
     await axe(r, "规则页");
     await fits(r, "规则页 1440");
     noSecrets(await r.content(), "规则页");
-    noSecrets(await r.evaluate(async () => (await fetch("/api/cockpit/rules", { headers: { "x-workbench-client": "1" } })).text()), "规则接口");
+    await replyClean(r, "规则接口", ["P-01", "没跑全量测试", "合成项目", "合成提交说明"]);
     assert.deepEqual(r.writes, []);
     assert.deepEqual(await tree(base), afterEdit, "浏览规则页不得改动家目录");
     await r.context().close();

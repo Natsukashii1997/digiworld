@@ -11,7 +11,7 @@ initial.notes=[{id:'copy-rich',at:'2026-10-19T00:00:00Z',format:'md1',text},{id:
 const results=[],errors=[];
 // 组合输入收尾完成：随手记页的新建按钮恢复可点，便签栏由宿主接口给出状态。
 const imeDone=(page,route)=>route==='#notes'?page.waitForFunction(()=>document.querySelector('.sn-type-tile')?.disabled===false):page.waitForFunction(()=>window.floatingNotesHost?.composition()===false);
-// 复制、删除两个按钮在卡片右上角，与时间同一行，28×28、间隔 2px（2026-10-28 选的样稿，DECIDED 2026-11-20 写明其余样式不变）；触屏仍是 44×44。
+// 复制、删除两个按钮在卡片右上角，与时间同一行，28×28、间隔 2px；触屏仍是 44×44。尺寸和间隔出自 0f03467（2026-10-23），与时间同一行出自 2ad2707（2026-10-28）；28×28 没有单独登记，DECIDED 2026-11-20 只写其余样式不变。
 async function corner(page,size){
  for(const c of await page.locator('.sn[data-note-id]').all()){
   const b=await c.evaluate(e=>{const box=s=>{const r=e.querySelector(s).getBoundingClientRect();return{x:r.x,y:r.y,w:r.width,h:r.height,right:r.right,mid:r.y+r.height/2};},r=e.getBoundingClientRect();return{card:{right:r.right,top:r.y,bottom:r.bottom},copy:box('.sn-copy'),del:box('.sn-corner-actions .delete'),time:box('.sn-time'),shown:e.querySelector('.sn-copy').checkVisibility({checkOpacity:true})};});

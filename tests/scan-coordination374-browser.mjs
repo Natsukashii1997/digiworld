@@ -1,5 +1,6 @@
 // 扫描线协调（派单 374）：在真实页面上逐帧测量，同一处不能叠两道扫描线。
-// 覆盖全部 16 个可打开的页面（含从侧栏隐藏、直接输入地址能打开的）：快 / 慢 / 失败三种读取、侧栏切页、减少动态效果、
+// 覆盖全部 16 个可打开的页面（含从侧栏隐藏、直接输入地址能打开的）：快读取六种宽度，慢与失败读取 1440 宽；
+// 快、慢读取下的侧栏切页（侧栏只有可见页面，隐藏页没有入口）；减少动态效果 390、1440 宽；
 // 连续快速切页、亲手点「重试」后的读取扫描、切页途中打开搜索面板。读取全部是合成数据与隔离服务。
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -19,7 +20,7 @@ const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
 // 页面里的逐帧记录器：扫描区之间是否相交、各类扫描出现过几次。「成功」反馈是复制后的回执，不参与协调。
 function monitor() {
-  window.resetScanAudit = () => { window.scanAudit = { events: [], frames: 0, overlaps: [] }; };
+  window.resetScanAudit = () => { window.scanAudit = { events: [], frames: 0, scanFrames: 0, overlaps: [] }; };
   window.resetScanAudit();
   const frame = () => {
     const a = window.scanAudit;
@@ -28,6 +29,7 @@ function monitor() {
       return { kind: el.dataset.scanKind, left, top, right: left + parseFloat(el.style.width), bottom: top + parseFloat(el.style.height) };
     });
     a.frames++;
+    if (surfaces.length) a.scanFrames++;
     for (let i = 0; i < surfaces.length; i++) for (let j = i + 1; j < surfaces.length; j++) {
       const x = surfaces[i], y = surfaces[j];
       if (Math.max(0, x.left, y.left) < Math.min(innerWidth, x.right, y.right) && Math.max(0, x.top, y.top) < Math.min(innerHeight, x.bottom, y.bottom) && a.overlaps.length < 5) a.overlaps.push([x, y]);
@@ -68,12 +70,17 @@ async function settle({ page, pending }) {
   }
   throw new Error("读取与扫描 60 秒内没有停稳");
 }
+// 停稳后继续看到满 20 帧以上，机器忙、帧率低时就多看一会儿，不放低下限。
 async function capture(view, name) {
   await settle(view);
+  await view.page.waitForFunction(() => window.scanAudit.frames > 20);
   const data = await view.page.evaluate(() => ({ heading: document.querySelector("main h1")?.textContent, ...window.scanAudit }));
   records.push({ name, ...data });
   if (data.overlaps.length) await view.page.screenshot({ path: join(out, `${name}-overlap.png`) });
   assert.deepEqual(data.overlaps, [], `${name}：扫描线叠在一起`);
+  assert.ok(data.frames > 20, `${name}：没有逐帧观察到`);
+  // 出现过扫描，就要有逐帧量到它的时候，否则「没有叠加」不成立。
+  if (data.events.some((kind) => kind !== "success")) assert.ok(data.scanFrames > 0, `${name}：扫描出现过，但一帧都没量到`);
   return data;
 }
 const count = (data, kind) => data.events.filter((e) => e === kind).length;
@@ -84,7 +91,7 @@ const heading = (view, id) => view.page.waitForFunction((t) => document.querySel
 try {
   // 1. 直接打开每一页：只有一道切页扫描，读取慢或失败都不补第二道。
   const jobs = [
-    ...[...[390, 768, 1024, 1440, 1920].map((width) => ["fast", width]), ["slow", 1280], ["error", 1440]].flatMap(([profile, width]) => PAGES.map((p) => ({ profile, width, id: p.id }))),
+    ...[...[390, 768, 1024, 1280, 1440, 1920].map((width) => ["fast", width]), ["slow", 1440], ["error", 1440]].flatMap(([profile, width]) => PAGES.map((p) => ({ profile, width, id: p.id }))),
   ];
   let next = 0;
   await Promise.all(Array.from({ length: 2 }, async () => {
@@ -96,24 +103,28 @@ try {
         const data = await capture(view, name);
         assert.equal(count(data, "route"), 1, `${name}：应只有一道切页扫描`);
         assert.equal(count(data, "read"), 0, `${name}：页面自己发起的首次读取不补扫描`);
-        assert.ok(data.frames > 5, `${name}：没有逐帧观察到`);
       } finally { await view.context.close(); }
     }
   }));
   console.log(`PASS 直接打开 ${jobs.length} 种情形：每次一道切页扫描，不叠加`);
 
-  // 2. 侧栏切页，慢读取。
-  const nav = await open({ profile: "slow" });
-  await nav.page.goto(`${app.url}/#home`);
-  await heading(nav, "home");
-  await settle(nav);
-  const item = (view, p) => view.page.getByRole("navigation").first().getByRole("button", { name: new RegExp(`^${p.label}`) });
-  for (const p of visible.filter((p) => p.id !== "home")) {
-    await nav.page.evaluate(() => window.resetScanAudit());
-    await item(nav, p).click();
-    await heading(nav, p.id);
-    const data = await capture(nav, `侧栏-${p.id}`);
-    assert.equal(count(data, "route"), 1, `侧栏切到${p.label}应有一道切页扫描`);
+  // 2. 侧栏切页，快、慢两种读取；最后切回首页，每个可见页面都切到过。
+  // 首页不在侧栏列表里，入口是左上角的名称。
+  const item = (view, p) => p.id === "home" ? view.page.locator(".brand") : view.page.getByRole("navigation").first().getByRole("button", { name: new RegExp(`^${p.label}`) });
+  let nav;
+  for (const profile of ["fast", "slow"]) {
+    await nav?.context.close();
+    nav = await open({ profile });
+    await nav.page.goto(`${app.url}/#home`);
+    await heading(nav, "home");
+    await settle(nav);
+    for (const p of [...visible.filter((p) => p.id !== "home"), pageInfo("home")]) {
+      await nav.page.evaluate(() => window.resetScanAudit());
+      await item(nav, p).click();
+      await heading(nav, p.id);
+      const data = await capture(nav, `侧栏-${profile}-${p.id}`);
+      assert.equal(count(data, "route"), 1, `${profile} 侧栏切到${p.label}应有一道切页扫描`);
+    }
   }
   // 3. 每页还没扫完就切走：不留下扫描区，也不叠加。
   await nav.page.evaluate(() => window.resetScanAudit());
@@ -160,16 +171,18 @@ try {
   console.log("PASS 亲手刷新有读取扫描；切页途中打开搜索面板由面板接管");
 
   // 6. 减少动态效果：任何页面都不产生扫描区。
-  const calm = await open({ reduced: true });
-  await calm.page.goto(`${app.url}/#home`);
-  for (const p of [...PAGES.filter((p) => p.id !== "home"), PAGES[0]]) {
-    await calm.page.goto(`${app.url}/#${p.id}`);
-    await heading(calm, p.id);
-    const data = await capture(calm, `减少动态效果-${p.id}`);
-    assert.deepEqual(data.events, [], `减少动态效果时${p.label}不应有扫描`);
+  for (const width of [390, 1440]) {
+    const calm = await open({ width, reduced: true });
+    for (const p of [...PAGES.filter((p) => p.id !== "home"), pageInfo("home")]) {
+      await calm.page.goto(`${app.url}/#${p.id}`);
+      await heading(calm, p.id);
+      const data = await capture(calm, `减少动态效果-${width}-${p.id}`);
+      assert.deepEqual(data.events, [], `减少动态效果 ${width} 宽时${p.label}不应有扫描`);
+      await calm.page.evaluate(() => window.resetScanAudit());
+    }
+    await calm.context.close();
   }
-  await calm.context.close();
-  console.log("PASS 减少动态效果：16 页都没有扫描");
+  console.log("PASS 减少动态效果：390、1440 宽 16 页都没有扫描");
   assert.deepEqual(errors, []);
   assert.deepEqual(blocked, [], "不访问外部地址");
 } finally {

@@ -156,9 +156,13 @@ try {
   assert.deepEqual(feishuCalls, [], "打开设置不请求飞书账号");
   await share.check();
   await agree.check();
+  assert.equal(await share.isChecked(), true, "提交的确实是「开放」");
+  const refused = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/api/knowledge/policy");
   await b("保存知识范围").click();
-  await dialog.getByRole("alert").waitFor();
-  await assertSharing("合成飞书", false);
+  assert.equal((await refused).status(), 409, "服务端拒绝开放未核验的飞书范围");
+  await dialog.getByRole("alert").filter({ hasText: "飞书范围尚未核验，不能开放给 Agent" }).waitFor();
+  // 拒绝已经返回之后再读主库，才说明没有开放（开放状态本来就是关，不能只看它是关）。
+  assert.equal((await app.workspace()).connections.knowledgeSources.find((s) => s.name === "合成飞书").agentSharing, false);
   assert.deepEqual(feishuCalls, [], "未核验来源在请求飞书之前就被拒绝");
   console.log("PASS 飞书来源：默认关闭、说明同机访问范围、无排除文件夹、未核验不能开放且不请求账号");
 

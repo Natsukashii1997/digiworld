@@ -32,36 +32,53 @@ async function open(width, route) {
   await settle(p);
   return p;
 }
-// 标题逐行都要落在标题框内：既不横向溢出，也不被裁掉一行。只量文字本身；荧光笔底色（.ac2-hl）左右各多出 3px 是装饰。
+// 资产页登记的小尺寸控件，数值取自 src/assets-v2.css（都由提交 9acb852 引入，只做电脑版）；其余控件仍要 44px。
+const SMALL = [
+  [".ac2-chip", 44, 36], // 分类筛选：第 12 行 min-height 36px
+  [".ac2-acts .pin-button", 30, 30], // 卡片置顶：第 128–133 行 30×30px
+  [".ac2-acts .asset-delete", 30, 30], // 卡片删除：第 128–133 行 30×30px
+  [".ac2-cat select", 44, 22], // 卡片分类标签：第 153–176 行，透明下拉铺满标签，标签由 3px 上下内边距加一行小字撑高
+  [".asset-copy-labeled", 44, 36], // 卡片「复制全文」：第 228 行 min-height 36px
+];
+// 标题逐行都要落在标题框内：既不横向溢出，也不被裁掉一行。
+// 荧光笔底色 .ac2-hl 左右各多铺 3px（src/assets-v2.css 第 189–190 行：内边距 3px、外边距 -3px），会算进 scrollWidth；
+// 量的时候把这两项一起去掉，文字位置不变（下面核对行数和高度没变），量到的就只是文字本身。
 async function completeTitle(p, title) {
   const heading = p.locator(".asset-card h3").filter({ hasText: title }).first();
   assert.equal(await heading.innerText(), title, "主卡标题全文保留");
   const m = await heading.evaluate((e) => {
-    const range = document.createRange();
-    range.selectNodeContents(e.querySelector(".ac2-hl").firstChild);
-    const r = e.getBoundingClientRect();
-    return { box: { left: r.left, right: r.right, top: r.top, bottom: r.bottom }, clientWidth: e.clientWidth, scrollWidth: e.scrollWidth,
+    const mark = e.querySelector(".ac2-hl"), range = document.createRange();
+    range.selectNodeContents(mark.firstChild);
+    const lines = () => range.getClientRects().length, before = [lines(), e.scrollHeight];
+    Object.assign(mark.style, { padding: "0", margin: "0" });
+    const same = before[0] === lines() && before[1] === e.scrollHeight, r = e.getBoundingClientRect();
+    const result = { same, box: { left: r.left, right: r.right, top: r.top, bottom: r.bottom }, clientWidth: e.clientWidth, scrollWidth: e.scrollWidth,
       clientHeight: e.clientHeight, scrollHeight: e.scrollHeight, lines: [...range.getClientRects()].map((x) => ({ left: x.left, right: x.right, top: x.top, bottom: x.bottom })) };
+    mark.removeAttribute("style");
+    return result;
   });
-  assert.ok(m.scrollWidth <= m.clientWidth + 3, `连续英文标题横向溢出 ${m.scrollWidth}>${m.clientWidth}`);
+  assert.equal(m.same, true, "去掉荧光笔底色后折行不变");
+  assert.ok(m.scrollWidth <= m.clientWidth + 1, `连续英文标题横向溢出 ${m.scrollWidth}>${m.clientWidth}`);
   assert.ok(m.scrollHeight <= m.clientHeight + 1, `标题纵向裁切 ${m.scrollHeight}>${m.clientHeight}`);
   assert.ok(m.lines.length > 1, "长标题应折行");
   for (const line of m.lines)
     assert.ok(line.left >= m.box.left - 0.5 && line.right <= m.box.right + 0.5 && line.top >= m.box.top - 0.5 && line.bottom <= m.box.bottom + 0.5, "每行全文在标题框内");
 }
-// 卡片区逐元素不越界、不横向裁切。卡片上的置顶、删除小图标与次数数字按 #93 定稿的小尺寸，不套 44px 与纵向裁切检查。
-async function insideViewport(p, label) {
-  assert.deepEqual(await p.evaluate(() => {
-    const bad = document.documentElement.scrollWidth > innerWidth ? ["整页横向越界"] : [];
-    for (const e of document.querySelectorAll(".page-assets *")) {
-      if (e.closest("svg,.sr-only,.ac2-hl") || !e.checkVisibility({ checkOpacity: true })) continue;
-      const r = e.getBoundingClientRect(), s = getComputedStyle(e), name = `${e.tagName}.${[...e.classList].join(".")}`;
-      if (!r.width || !r.height) continue;
-      if (!e.parentElement.closest(".filter-tabs-row") && (r.left < -0.5 || r.right > innerWidth + 0.5)) bad.push(`${name} 边界 ${r.left}..${r.right}`);
-      if (["hidden", "clip"].includes(s.overflowX) && e.scrollWidth > e.clientWidth + 1) bad.push(`${name} 横向裁切`);
-    }
-    return bad;
-  }), [], label);
+// 整个资产页：逐元素不越界、不裁切，控件 44px（登记的小控件按登记尺寸）。
+// 唯一例外是滚轮计数的数字格 .odo-digit：src/interaction.css 第 171–177 行裁切溢出，字号 28px、行高也是 28px（src/assets-v2.css 第 101 行），
+// 字体自带的行框 30px 比格子高 2px，会被算成纵向裁切。先单独核对只差这 2px、数字笔画高度放得下，再让它不参加整页检查。
+async function wholePage(p, label) {
+  const digits = await p.locator(".page-assets .odo-digit").evaluateAll((els) => els.map((e) => {
+    const pen = document.createElement("canvas").getContext("2d"), s = getComputedStyle(e);
+    pen.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+    const ink = pen.measureText(e.textContent);
+    return { over: e.scrollHeight - e.clientHeight, ink: ink.actualBoundingBoxAscent + ink.actualBoundingBoxDescent, height: e.clientHeight, wide: e.scrollWidth - e.clientWidth };
+  }));
+  assert.ok(digits.length > 0, `${label} 有使用次数`);
+  for (const d of digits) assert.ok(d.over <= 2 && d.wide <= 1 && d.ink > 0 && d.ink <= d.height - 4, `${label} 次数数字被裁 ${JSON.stringify(d)}`);
+  const skip = await p.addStyleTag({ content: ".page-assets .odo-digit{opacity:0!important}" });
+  try { await geometry(p, ".page-assets", label, SMALL); }
+  finally { await skip.evaluate((e) => e.remove()); }
 }
 try {
   app = await fixture({ discovery: { readAgentContents: async () => assert.fail("本专项不读真实 Agent"), skillSourceReader: async () => assert.fail("本专项不读来源") } });
@@ -78,8 +95,7 @@ try {
     await p.locator(".asset-card").first().waitFor();
     await checked(`C03 ${width} 连续英文长标题`, async () => {
       for (const asset of [long, longer]) await completeTitle(p, current(asset).title);
-      await insideViewport(p, `assets${width}`);
-      for (const part of [".asset-toolbar", ".asset-heading-actions"]) await geometry(p, part, `assets${width} ${part}`);
+      await wholePage(p, `assets${width}`);
       await axe(p, `assets${width}`);
     });
     await p.screenshot({ path: join(output, `assets-${width}.png`) });

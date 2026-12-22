@@ -158,45 +158,47 @@ try {
   await check("B5 C 机身键可点、可键盘操作、44px，保留直接点屏幕", async () => {
     const context = await open();
     const page = watch(await context.newPage());
+    await page.clock.install({ time: new Date("2026-12-20T10:00:00+08:00") });
     await page.goto(app.url + "/#home");
     const c = page.getByRole("button", { name: "C 键：戳一下数码蛋", exact: true });
     const box = await c.boundingBox();
     const screen = await page.locator(".digivice-lcd").boundingBox();
     assert.ok(box.width >= 44 && box.height >= 44, "C 键至少 44px");
     assert.ok(box.x + box.width / 2 < screen.x, "C 键在屏幕左侧");
-    // 待机时蛋只上下晃，左右边沿不变；被戳后会压扁、转身或左右扭，左右边沿一定变。
-    await page.evaluate(() => {
-      const canvas = document.querySelector(".digivice-lcd canvas"), ctx = canvas.getContext("2d");
-      window.__sides = new Set();
-      const look = () => {
-        const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
-        let left = canvas.width, right = -1;
-        for (let i = 0; i < data.length; i += 4)
-          if (data[i] > 200 && data[i + 1] > 70 && data[i + 1] < 170 && data[i + 2] < 90 && data[i + 3] > 20) {
-            const x = (i / 4) % canvas.width;
-            left = Math.min(left, x);
-            right = Math.max(right, x);
-          }
-        if (right >= 0) window.__sides.add(`${left}-${right}`);
-        requestAnimationFrame(look);
-      };
-      look();
-    });
-    const pokeMoves = async (press, name) => {
-      await page.evaluate(() => window.__sides.clear());
-      // 机器忙时可能恰好跳过那几帧，所以隔一会儿再戳一次，直到看见动作。
-      for (let i = 0; i < 6; i++) {
-        await press();
-        const moved = await page.waitForFunction(() => window.__sides.size > 1, undefined, { timeout: 3000 }).catch(() => null);
-        if (moved) return;
-      }
-      assert.fail(`${name}后伙伴没有动`);
+    // 用受控时钟一拍一拍（50 毫秒）地推进动画，不受机器快慢影响，戳一次就该看见动作。
+    // 首页的蛋每 80 拍一轮：静置 44 拍，再左右晃、轻跳、落地压扁。只有静置段能连续 12 拍画面不变；
+    // 在那之后再空看 12 拍、戳、看 10 拍，加起来仍在 44 拍以内，看到的变化只能来自戳这一下。
+    await page.clock.pauseAt(new Date("2026-12-20T10:30:00+08:00"));
+    const beat = async () => {
+      await page.clock.runFor(50);
+      return page.locator(".digivice-lcd canvas").evaluate((canvas) => {
+        const { data } = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height);
+        let hash = 0, egg = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          hash = (Math.imul(hash, 31) + (data[i] << 24 | data[i + 1] << 16 | data[i + 2] << 8 | data[i + 3])) | 0;
+          if (data[i] > 200 && data[i + 1] > 70 && data[i + 1] < 170 && data[i + 2] < 90 && data[i + 3] > 20) egg++;
+        }
+        return egg ? String(hash) : "没有画出伙伴";
+      });
     };
-    await page.waitForFunction(() => window.__sides.size === 1);
-    await page.waitForTimeout(2500); // 观察一段待机：没有人戳时左右边沿保持不变
-    assert.equal(await page.evaluate(() => window.__sides.size), 1, "待机时伙伴不应左右变形");
+    const pokeMoves = async (press, name) => {
+      await page.clock.runFor(5000); // 先走完一整轮多，上一次戳的动作和余影都已结束
+      let shape = await beat(), still = 0, moved = false;
+      for (let i = 0; i < 200 && !(moved && still >= 12); i++) {
+        const now = await beat();
+        if (now === shape) still++;
+        else [shape, still, moved] = [now, 0, true];
+      }
+      assert.ok(moved && still >= 12 && shape !== "没有画出伙伴", `${name}前没有等到静置段`);
+      for (let i = 0; i < 12; i++) assert.equal(await beat(), shape, "没有人戳时，静置段里伙伴不动");
+      await press();
+      const after = [];
+      for (let i = 0; i < 10; i++) after.push(await beat());
+      assert.ok(after.some((s) => s !== shape), `${name}后伙伴没有动`);
+    };
     await pokeMoves(async () => { await c.focus(); await page.keyboard.press("Enter"); }, "键盘按 C 键");
     await pokeMoves(() => page.getByRole("button", { name: "戳一下数码蛋", exact: true }).click(), "直接点屏幕");
+    await page.clock.resume();
     assert.deepEqual(
       (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze()).violations,
       [],

@@ -20,8 +20,8 @@ const NOT_IN_BASELINE = new Map([
   ["project-catalog-live-browser.mjs", "连接正式的 5178，不在合成数据上运行"],
   // 下面三个现在不通过，断言留着；产品修好后移进基线，定为不修就删掉。
   ["cockpit-contrast-browser.mjs", "Agent 页、规则页的辅助文字对比度不足"],
-  ["cockpit-narrow-browser.mjs", "1280 以下：Agent 页在 390、320 宽横向溢出，修不修待定"],
-  ["narrow-fit-browser.mjs", "1280 以下：收藏操作条、新建便签按钮、项目空间与规则页放不下，修不修待定"],
+  ["cockpit-narrow-browser.mjs", "1280 以下：Agent 页、名册读不到时的项目空间在 390、320 宽横向溢出，修不修待定"],
+  ["narrow-fit-browser.mjs", "1280 以下：收藏操作条、新建便签按钮、项目空间的名册读取失败提示、规则页放不下，修不修待定"],
 ]);
 
 // 早就没有文件引用的旧助手，不是可以运行的脚本；新文件不要往这里加。
