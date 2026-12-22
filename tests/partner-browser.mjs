@@ -2,6 +2,7 @@
 import { createRequire } from "node:module";
 import { mkdir } from "node:fs/promises";
 import assert from "node:assert/strict";
+import { build } from "esbuild";
 import AxeBuilder from "@axe-core/playwright";
 import { contextFixture } from "./context-fixture.mjs";
 const require = createRequire(import.meta.url);
@@ -96,6 +97,32 @@ try {
   await page.waitForURL(/#home/);
   const stage = page.locator(STAGE);
   await stage.waitFor();
+  // issue 207：会动的转环、屏幕不能放回带大面积发光的外壳里，信号线自成一层，否则每动一下整片重画
+  assert.deepEqual(
+    await page.evaluate(() => ({
+      moving: document.querySelectorAll(".dv-base canvas").length + document.getAnimations().filter((a) => a.effect.target?.closest(".dv-base")).length,
+      ring: getComputedStyle(document.querySelector(".digivice-art .dv-code")).animationName,
+      glow: [...document.querySelectorAll(".dv-wrap, .digivice-art")].map((el) => getComputedStyle(el).filter).join(),
+      layers: [".hx-traces", ".dv-base", ".digivice-art .dv-code", ".digivice-lcd"].map((s) => getComputedStyle(document.querySelector(s)).willChange).join(),
+    })),
+    { moving: 0, ring: "spin", glow: "none,none", layers: "transform,transform,transform,transform" },
+  );
+  // issue 207：微尘睡到快到点再要下一帧，照旧在画
+  const rate = await page.evaluate(async () => {
+    // 按「回调里清的是不是微尘画布」认出微尘自己的循环，只数它要了几次动画帧
+    const raf = window.requestAnimationFrame, clear = CanvasRenderingContext2D.prototype.clearRect, asked = new Map();
+    let running = null, motes = null, drawn = 0;
+    window.requestAnimationFrame = (run) => {
+      asked.set(run, (asked.get(run) || 0) + 1);
+      return raf((t) => { running = run; try { run(t); } finally { running = null; } });
+    };
+    CanvasRenderingContext2D.prototype.clearRect = function (...a) { if (this.canvas.matches(".v14-motes")) { motes = running || motes; drawn++; } return clear.apply(this, a); };
+    await new Promise((r) => setTimeout(r, 2000));
+    window.requestAnimationFrame = raf; CanvasRenderingContext2D.prototype.clearRect = clear;
+    return { asked: asked.get(motes), drawn };
+  });
+  assert.ok(rate.drawn >= 20 && rate.drawn <= 62, `2 秒微尘画了 ${rate.drawn} 次`);
+  assert.ok(rate.asked <= rate.drawn * 1.7, `微尘画了 ${rate.drawn} 次，却要了 ${rate.asked} 次动画帧`);
   assert.equal(await stage.getAttribute("data-motion"), "live");
   await mkdir("test-results", { recursive: true });
   await page.locator(".hx-device").screenshot({ path: "test-results/partner-stage.png" });
@@ -156,6 +183,38 @@ try {
   console.log("PASS 减少动态效果：两块液晶屏都只画一帧");
 
   assert.deepEqual(errors, []);
+
+  // issue 207：真画布上，只重画变了的格子与整屏重画逐像素一致；含浏览器缩放造成的非整数像素比
+  const lcdCode = (await build({ entryPoints: ["src/partner-lcd.js"], bundle: true, write: false, format: "iife", globalName: "Lcd" })).outputFiles[0].text;
+  for (const deviceScaleFactor of [1, 1.1, 1.25, 2]) {
+    const bare = await (await browser.newContext({ deviceScaleFactor })).newPage();
+    await bare.addScriptTag({ content: lcdCode });
+    const bad = await bare.evaluate(() => {
+      let queue = [], now = 0;
+      window.requestAnimationFrame = (run) => queue.push(run);
+      window.setTimeout = (run) => (run(), 0);
+      const make = (options) => {
+        const box = document.createElement("div"), canvas = document.createElement("canvas");
+        box.style.cssText = "width:186px;height:60px"; box.append(canvas); document.body.append(box);
+        window.Lcd.createPartnerLcd(canvas, options);
+        return () => canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+      };
+      return [{ mode: "roam", dot: 3 }, { mode: "roam", dot: 4 }, { mode: "stage", cols: 14, rows: 15 }].map((o) => {
+        const a = make(o), b = make({ ...o, repaintAll: true });
+        let differs = 0;
+        for (let k = 0; k < 400; k++) {
+          now += 50; const due = queue; queue = []; due.forEach((run) => run(now));
+          if (k % 5) continue;
+          const x = a(), y = b();
+          if (x.some((v, i) => v !== y[i])) differs++;
+        }
+        return differs;
+      });
+    });
+    assert.deepEqual(bad, [0, 0, 0], `像素比 ${deviceScaleFactor}：侧栏屏（点距 3、4）、首页屏不一致的次数`);
+    await bare.context().close();
+  }
+  console.log("PASS 真画布像素对比：像素比 1、1.1、1.25、2 都与整屏重画一致");
 } finally {
   await browser.close();
   await app.close();

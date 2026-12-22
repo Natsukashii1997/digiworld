@@ -221,6 +221,11 @@ final class SystemClipboard: Clipboard {
         }
         return out
     }
+    /// 没有纯文字再从 RTF 里取，去掉图片占位符；不读 HTML（导入慢，纯图片也会读出占位符）。
+    func plainText() -> String? {
+        if let text = board.string(forType: .string), !text.isEmpty { return text }
+        return board.data(forType: .rtf).flatMap { NSAttributedString(rtf: $0, documentAttributes: nil) }?.string.replacingOccurrences(of: "\u{FFFC}", with: "")
+    }
     func writeLocalOnly(_ text: String) -> (count: Int, ok: Bool) {
         let count = board.prepareForNewContents(with: .currentHostOnly)
         let ok = board.setString(text, forType: .string) && board.string(forType: .string) == text

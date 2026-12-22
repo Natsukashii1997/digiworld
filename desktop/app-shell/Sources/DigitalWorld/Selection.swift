@@ -24,6 +24,11 @@ final class SelectionController {
     private var downWindow: CGRect?
     private var downTextCursor = false
     private var hideTimer: Timer?
+    private lazy var eggView: FloatingEggButton = {
+        let view = FloatingEggButton(frame: NSRect(x: 0, y: 0, width: 38, height: 38))
+        view.onClick = { [weak self] in self?.iconClicked() }
+        return view
+    }()
     private lazy var icon: NSPanel = makeIcon()
     private let selfPid = ProcessInfo.processInfo.processIdentifier
 
@@ -126,8 +131,9 @@ final class SelectionController {
             }
         case let .found(snapshot):
             // 读不到选区位置的只给看译文，不给替换（同一输入框里两处相同文字分不出来）
-            pending = .read(snapshot, editable: snapshot.range != nil && AXText.editable(snapshot.element.element))
-            showIcon(at: point)
+            let editable = snapshot.range != nil && AXText.editable(snapshot.element.element)
+            pending = .read(snapshot, editable: editable)
+            showIcon(at: point, editable: editable)
         }
     }
 
@@ -135,31 +141,27 @@ final class SelectionController {
     private func offerCopy(pid: Int32, at point: NSPoint) {
         guard !Gesture.windowMoved(down: downWindow, up: AXText.windowFrame(pid: pid)) else { return }
         pending = .copy(pid: pid)
-        showIcon(at: point)
+        showIcon(at: point, editable: false)
     }
 
     private func makeIcon() -> NSPanel {
-        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 30, height: 30),
+        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 38, height: 38),
                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         panel.level = .popUpMenu
         panel.isOpaque = false
         panel.backgroundColor = .clear
-        panel.hasShadow = true
+        panel.hasShadow = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        let button = NSButton(frame: panel.contentRect(forFrameRect: panel.frame))
-        button.image = NSImage(systemSymbolName: "character.bubble", accessibilityDescription: "翻译")
-        button.bezelStyle = .circular
-        button.toolTip = "数码世界 · 翻译"
-        button.target = self
-        button.action = #selector(iconClicked)
-        panel.contentView = button
+        panel.contentView = eggView
         return panel
     }
 
-    private func showIcon(at point: NSPoint) {
+    private func showIcon(at point: NSPoint, editable: Bool) {
         let screen = NSScreen.screens.first { $0.frame.contains(point) }?.visibleFrame ?? NSScreen.main?.visibleFrame ?? .zero
-        let x = min(max(point.x + 8, screen.minX + 4), screen.maxX - 34)
-        let y = min(max(point.y - 38, screen.minY + 4), screen.maxY - 34)
+        let x = min(max(point.x + 6, screen.minX + 4), screen.maxX - 42)
+        let y = min(max(point.y - 42, screen.minY + 4), screen.maxY - 42)
+        eggView.editable = editable
+        eggView.resetInteraction()
         icon.setFrameOrigin(NSPoint(x: x, y: y))
         icon.orderFrontRegardless()
         hideTimer?.invalidate()
@@ -184,5 +186,161 @@ final class SelectionController {
             guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return }
             result.translateByCopy(pid: pid, near: origin)
         }
+    }
+}
+
+/// 划词浮出小图标（2026-12-22 定稿方案 B · v2 精修）：30×30 奶油白圆角像素数码蛋微章；
+/// 悬停亮起 1.5px 橙紫青渐变流光细边（只给视觉反馈，不触发翻译）；可替换场景右上角亮青色微标。
+private final class FloatingEggButton: NSView {
+    var onClick: (() -> Void)?
+    var editable = false { didSet { needsDisplay = true } }
+    private var hovered = false { didSet { if oldValue != hovered { needsDisplay = true } } }
+    private var pressed = false { didSet { if oldValue != pressed { needsDisplay = true } } }
+    private var tracker: NSTrackingArea?
+
+    override var isFlipped: Bool { true }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        toolTip = "数码世界 · 翻译"
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+        setAccessibilityLabel("数码世界 · 翻译")
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func resetInteraction() {
+        hovered = false
+        pressed = false
+        needsDisplay = true
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let tracker { removeTrackingArea(tracker) }
+        let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self, userInfo: nil)
+        addTrackingArea(area)
+        tracker = area
+    }
+
+    override func mouseEntered(with event: NSEvent) { hovered = true }
+    override func mouseExited(with event: NSEvent) { hovered = false; pressed = false }
+    override func mouseDown(with event: NSEvent) { pressed = true }
+    override func mouseUp(with event: NSEvent) {
+        let inside = bounds.contains(convert(event.locationInWindow, from: nil))
+        pressed = false
+        if inside { onClick?() }
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let ctx = NSGraphicsContext.current?.cgContext else { return }
+        ctx.clear(bounds)
+        let yOffset: CGFloat = pressed ? 5.0 : (hovered ? 2.5 : 4.0)
+        let card = CGRect(x: 4.0, y: yOffset, width: 30.0, height: 30.0)
+        let outerPath = CGPath(roundedRect: card, cornerWidth: 9, cornerHeight: 9, transform: nil)
+        let innerCard = card.insetBy(dx: 1.5, dy: 1.5)
+        let innerPath = CGPath(roundedRect: innerCard, cornerWidth: 7.5, cornerHeight: 7.5, transform: nil)
+        let cs = CGColorSpaceCreateDeviceRGB()
+
+        // 柔和浮层投影（悬停泛微紫橙光晕）
+        ctx.saveGState()
+        let shadowColor = hovered
+            ? CGColor(colorSpace: cs, components: [0.58, 0.49, 1.0, 0.34])!
+            : CGColor(colorSpace: cs, components: [0.08, 0.11, 0.18, 0.20])!
+        ctx.setShadow(offset: CGSize(width: 0, height: hovered ? -3.5 : -2.5), blur: hovered ? 8 : 6, color: shadowColor)
+        ctx.addPath(outerPath)
+        ctx.setFillColor(CGColor(colorSpace: cs, components: [1, 1, 1, 1])!)
+        ctx.fillPath()
+        ctx.restoreGState()
+
+        // 1.5px 边框：常态冷银蓝，悬停橙→紫→青流光渐变
+        ctx.saveGState()
+        ctx.addPath(outerPath)
+        ctx.clip()
+        if hovered {
+            let rimColors = [
+                CGColor(colorSpace: cs, components: [1.0, 0.604, 0.235, 1])!,
+                CGColor(colorSpace: cs, components: [0.608, 0.510, 1.0, 1])!,
+                CGColor(colorSpace: cs, components: [0.173, 0.776, 0.925, 1])!,
+            ] as CFArray
+            if let grad = CGGradient(colorsSpace: cs, colors: rimColors, locations: [0, 0.5, 1]) {
+                ctx.drawLinearGradient(grad, start: CGPoint(x: card.minX, y: card.minY), end: CGPoint(x: card.maxX, y: card.maxY), options: [])
+            }
+        } else {
+            ctx.setFillColor(CGColor(colorSpace: cs, components: [0.827, 0.863, 0.922, 1])!)
+            ctx.fill(card)
+        }
+        ctx.restoreGState()
+
+        // 奶油白内底（#FFFFFF → #FFFBF4）
+        ctx.saveGState()
+        ctx.addPath(innerPath)
+        ctx.clip()
+        let fillColors = [
+            CGColor(colorSpace: cs, components: [1.0, 1.0, 1.0, 1])!,
+            CGColor(colorSpace: cs, components: [1.0, 0.984, 0.957, 1])!,
+        ] as CFArray
+        if let grad = CGGradient(colorsSpace: cs, colors: fillColors, locations: [0, 1]) {
+            ctx.drawLinearGradient(grad, start: CGPoint(x: innerCard.midX, y: innerCard.minY), end: CGPoint(x: innerCard.midX, y: innerCard.maxY), options: [])
+        }
+        ctx.restoreGState()
+
+        // 原生像素数码蛋（12×14，居中绘制）
+        drawPixelEgg(in: ctx, center: CGPoint(x: card.midX, y: card.midY), colorSpace: cs)
+
+        // 可替换场景：右上角 8×8 数码青微标 + 白色细描边
+        if editable {
+            let dot = CGRect(x: card.maxX - 5.5, y: card.minY - 2.5, width: 8, height: 8)
+            let dotPath = CGPath(roundedRect: dot, cornerWidth: 2.5, cornerHeight: 2.5, transform: nil)
+            ctx.saveGState()
+            ctx.addPath(dotPath)
+            ctx.setFillColor(CGColor(colorSpace: cs, components: [0.071, 0.639, 0.769, 1])!)
+            ctx.fillPath()
+            ctx.addPath(dotPath)
+            ctx.setStrokeColor(CGColor(colorSpace: cs, components: [1, 1, 1, 1])!)
+            ctx.setLineWidth(1.5)
+            ctx.strokePath()
+            ctx.restoreGState()
+        }
+    }
+
+    private func drawPixelEgg(in ctx: CGContext, center: CGPoint, colorSpace cs: CGColorSpace) {
+        let rows = [
+            "....XXXX....",
+            "..XXOOOOXX..",
+            ".XOHOOOOOOX.",
+            ".XHOOSSOOOX.",
+            "XOOOSSSSOOOX",
+            "XOOOOSSOOOOX",
+            "XOSOOOOOOSOX",
+            "XOSSOOOOSSOX",
+            "XOOOOOOOOOOX",
+            "XOOOSSSOOOOX",
+            ".XOOSSSSOOX.",
+            ".XOOOOOOOOX.",
+            "..XXOOOOXX..",
+            "....XXXX....",
+        ]
+        let unit: CGFloat = 1.15
+        let ox = floor((center.x - CGFloat(12) * unit / 2) * 2) / 2
+        let oy = floor((center.y - CGFloat(14) * unit / 2) * 2) / 2
+        let palette: [Character: CGColor] = [
+            "X": CGColor(colorSpace: cs, components: [0.078, 0.110, 0.180, 1])!,
+            "O": CGColor(colorSpace: cs, components: [1.0, 0.984, 0.941, 1])!,
+            "H": CGColor(colorSpace: cs, components: [1.0, 1.0, 1.0, 1])!,
+            "S": CGColor(colorSpace: cs, components: [1.0, 0.541, 0.141, 1])!,
+        ]
+        ctx.saveGState()
+        ctx.setShouldAntialias(false)
+        for (r, line) in rows.enumerated() {
+            for (c, ch) in line.enumerated() {
+                guard let color = palette[ch] else { continue }
+                ctx.setFillColor(color)
+                ctx.fill(CGRect(x: ox + CGFloat(c) * unit, y: oy + CGFloat(r) * unit, width: unit, height: unit))
+            }
+        }
+        ctx.restoreGState()
     }
 }

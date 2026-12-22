@@ -3,7 +3,8 @@
 .page-home.v16 .hx::before { content:""; position:absolute; inset:0; z-index:-1; pointer-events:none; background:repeating-linear-gradient(0deg,color-mix(in srgb,var(--text-hi) 2%,transparent) 0 1px,transparent 1px 4px); }
 .page-home.v16 .hx-floor { position:absolute; left:0; right:0; bottom:0; height:44%; z-index:-1; pointer-events:none; background:linear-gradient(180deg,var(--hw-pit),transparent 35%),repeating-linear-gradient(0deg,color-mix(in srgb,var(--cyan) 18%,transparent) 0 1px,transparent 1px 36px),linear-gradient(110deg,transparent 34.9%,color-mix(in srgb,var(--cyan) 22%,transparent) 35%,transparent 35.1%),linear-gradient(70deg,transparent 34.9%,color-mix(in srgb,var(--cyan) 22%,transparent) 35%,transparent 35.1%),linear-gradient(96deg,transparent 44.9%,color-mix(in srgb,var(--cyan) 22%,transparent) 45%,transparent 45.1%),linear-gradient(84deg,transparent 44.9%,color-mix(in srgb,var(--cyan) 22%,transparent) 45%,transparent 45.1%); mask-image:linear-gradient(180deg,transparent,#000 30%); }
 .page-home.v16 .hx-floor::before { content:""; position:absolute; left:0; right:0; top:0; height:2px; background:linear-gradient(90deg,transparent,var(--cyan),transparent); box-shadow:0 0 24px var(--cyan); }
-.page-home.v16 .hx-traces { position:absolute; inset:0; width:100%; height:100%; z-index:0; pointer-events:none; overflow:visible; }
+/* 单独一层（issue 207）：信号线每帧都动，和面板背景画在一起会连背景一起重画。 */
+.page-home.v16 .hx-traces { position:absolute; inset:0; width:100%; height:100%; z-index:0; pointer-events:none; overflow:visible; will-change:transform; }
 .page-home.v16 .hx-tr { fill:none; stroke:color-mix(in srgb,var(--cyan) 22%,transparent); stroke-width:1.5; vector-effect:non-scaling-stroke; transition:stroke var(--t-fast) var(--ease); }
 .page-home.v16 .hx-traces g.active .hx-tr { stroke:var(--cyan); filter:drop-shadow(0 0 5px var(--cyan)); }
 .page-home.v16 .hx-sig { fill:none; stroke-width:2.5; stroke-linecap:round; stroke-dasharray:3 46; vector-effect:non-scaling-stroke; animation:hx-flow 2.4s linear infinite; }
@@ -63,7 +64,8 @@
 .page-home.v16 .hx-device { position:relative; display:grid; justify-items:center; gap:var(--s-2); margin:var(--s-2) 0 0; }
 .page-home.v16 .hx-crest-stage { --r:min(180px,calc(50cqw - 30px)); position:relative; display:grid; place-items:center; width:calc(var(--r) * 2 + 60px); height:calc(var(--r) * 2 + 60px); }
 .page-home.v16 .hx-crest-stage .hero-orbit.a::after { content:none; }
-.page-home.v16 .hx-crest-stage .dv-wrap { z-index:1; width:calc(var(--r) * 1.6); filter:drop-shadow(0 0 26px color-mix(in srgb,var(--cyan) 45%,transparent)); }
+.page-home.v16 .hx-crest-stage .dv-wrap { z-index:1; width:calc(var(--r) * 1.6); }
+.page-home.v16 .hx-crest-stage .dv-base svg { filter:drop-shadow(0 0 26px color-mix(in srgb,var(--cyan) 22%,transparent)) drop-shadow(0 0 26px color-mix(in srgb,var(--cyan) 45%,transparent)); }
 .page-home.v16 .hx-crest-stage .digivice-art { width:100%!important; }
 .page-home.v16 .hx-device .lcd-stage canvas:not([data-view="number"]) { filter:brightness(1.28) saturate(1.2); }
 .page-home.v16 .hx-cmd { display:flex; align-items:center; gap:var(--s-3); width:100%; max-width:380px; min-height:50px; margin-top:var(--s-2); padding:0 3px 0 var(--s-4); border:1px solid color-mix(in srgb,var(--cyan) 35%,transparent); border-radius:var(--r-pill); background:color-mix(in srgb,var(--hw-pit) 85%,transparent); box-shadow:0 0 0 4px color-mix(in srgb,var(--cyan) 5%,transparent),0 0 28px -8px var(--cyan); }.page-home.v16 .hx-cmd:focus-within { border-color:var(--cyan); }

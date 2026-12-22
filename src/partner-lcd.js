@@ -1,7 +1,7 @@
 // 伙伴液晶屏（UI v13.1）：固定点阵、三级墨色、液晶残影、逐帧光栅化的数码蛋。
 // 用户 2026-09-29：伙伴固定为数码蛋；滚动有节奏、在中间停下；四季循环轮换；不做蛋壳裂纹。
 // 纯画布绘制，不依赖 React；装饰性内容，调用方负责 aria-hidden。
-// 设计预览经用户确认（2026-09-29）；startStep 只用于测试时直接定位到某一帧。
+// 设计预览经用户确认（2026-09-29）；startStep 只用于测试时直接定位到某一帧，repaintAll 只用于测试时作整屏重画的参照。
 
 export const SEASONS = [
   { id: "spring", label: "春 · 花开" },
@@ -10,6 +10,7 @@ export const SEASONS = [
   { id: "winter", label: "冬 · 初雪" },
 ];
 const SEASON_STEPS = 15 * 20; // 每季 15 秒，模拟步长 20 步/秒
+const REFRESH_STEPS = 3 * 20; // 每 3 秒整屏补画一次：图形进程重启会丢掉画布内容，WKWebView 不发任何通知
 
 // ---------- 蛋：最初那颗像素蛋（12×14 原图），按任意角度旋转后落到点阵 ----------
 // 用户 2026-09-30：“按之前这个圆蛋来”。直立时与原图逐格一致；旋转时按最近邻取原图，再重描一圈轮廓。
@@ -99,7 +100,7 @@ function prng(seed) {
 
 // mode: "roam"（侧栏：滚动 + 四季）或 "stage"（首页暴龙机：蛋居中，定时晃动）
 // dot 给定时按容器大小铺满（点数 = 容器尺寸 ÷ 点距，向下取整）；否则按固定 cols×rows 取最大整数点距。
-export function createPartnerLcd(canvas, { mode = "roam", cols: fixedCols, rows: fixedRows, dot: fixedDot, onSeason, reduced = false, startStep = 0 } = {}) {
+export function createPartnerLcd(canvas, { mode = "roam", cols: fixedCols, rows: fixedRows, dot: fixedDot, onSeason, reduced = false, startStep = 0, repaintAll = false } = {}) {
   const ctx = canvas.getContext("2d");
   const rnd = prng(11);
   const box = canvas.parentElement;
@@ -109,8 +110,12 @@ export function createPartnerLcd(canvas, { mode = "roam", cols: fixedCols, rows:
   const glow = new Float32Array(cols * rows);
   let target = new Uint8Array(cols * rows);
   const tint = new Uint8Array(cols * rows);
+  // 每格上次画成什么样（颜色编号 × 10 + 透明度）；-1 表示这格是空的，必须重画
+  const painted = new Float64Array(cols * rows).fill(-1);
+  let wholeScreen = repaintAll;
   let step = startStep,
     raf = 0,
+    timer = 0,
     last = 0,
     acc = 0,
     running = false;
@@ -124,12 +129,17 @@ export function createPartnerLcd(canvas, { mode = "roam", cols: fixedCols, rows:
     snowOnEgg = 0;
   let dot = 3;
 
+  const cellSize = () => (mode === "stage" ? dot : dot - (dot > 2 ? 1 : 0));
+
   // 按外层容器可用空间取整数点距（画布自身尺寸由这里设定，不能拿来反算）
   function fit() {
     const w = box?.clientWidth || cols * 3,
       h = box?.clientHeight || rows * 3;
     dot = fixedDot || Math.max(2, Math.floor(Math.min(w / cols, h / rows)));
     const ratio = window.devicePixelRatio || 1;
+    painted.fill(-1); // 改画布尺寸会清空内容
+    // 浏览器缩放到 110%、125% 时格子边缘落在半个像素上，单格擦不干净会留残线，只能整屏重画
+    wholeScreen = repaintAll || !Number.isInteger(dot * ratio) || !Number.isInteger(cellSize() * ratio);
     canvas.width = cols * dot * ratio;
     canvas.height = rows * dot * ratio;
     canvas.style.width = `${cols * dot}px`;
@@ -421,11 +431,14 @@ export function createPartnerLcd(canvas, { mode = "roam", cols: fixedCols, rows:
     step++;
   }
 
+  // 只重画和上次不一样的格子（#207）：静止的底格占大多数，整屏重画会让所在图层每次都重新合成。
   function render() {
-    const w = cols * dot,
-      h = rows * dot,
-      size = mode === "stage" ? dot : dot - (dot > 2 ? 1 : 0);
-    ctx.clearRect(0, 0, w, h);
+    const size = cellSize();
+    if (step % REFRESH_STEPS === 0) painted.fill(-1);
+    if (wholeScreen) {
+      ctx.clearRect(0, 0, cols * dot, rows * dot);
+      painted.fill(-1);
+    }
     const flash = lightning > 0;
     if (flash) lightning--;
     for (let i = 0; i < glow.length; i++) {
@@ -434,18 +447,20 @@ export function createPartnerLcd(canvas, { mode = "roam", cols: fixedCols, rows:
       if (code) tint[i] = code;
       // 液晶残影：亮起立刻到位，熄灭慢慢褪去（保留最后的颜色）
       glow[i] = code ? want : glow[i] * 0.52;
+      const color = COLOR[tint[i]],
+        colored = color && glow[i] > 0.08;
+      const alpha = colored ? (flash ? glow[i] * 0.6 : glow[i]) : Math.max(flash ? Math.max(0.3, glow[i] * 0.4) : glow[i], 0.06);
+      const look = (colored ? tint[i] : 0) * 10 + alpha;
+      if (painted[i] === look) continue;
+      painted[i] = look;
       const x = (i % cols) * dot,
         y = Math.floor(i / cols) * dot;
-      const color = COLOR[tint[i]];
-      if (color && glow[i] > 0.08) {
+      if (!wholeScreen) ctx.clearRect(x, y, size, size);
+      if (colored) {
         ctx.fillStyle = `rgba(${INK}, 0.06)`;
         ctx.fillRect(x, y, size, size);
-        ctx.fillStyle = `rgba(${color}, ${flash ? glow[i] * 0.6 : glow[i]})`;
-        ctx.fillRect(x, y, size, size);
-        continue;
       }
-      const alpha = flash ? Math.max(0.3, glow[i] * 0.4) : glow[i];
-      ctx.fillStyle = `rgba(${INK}, ${Math.max(alpha, 0.06)})`;
+      ctx.fillStyle = `rgba(${colored ? color : INK}, ${alpha})`;
       ctx.fillRect(x, y, size, size);
     }
   }
@@ -461,16 +476,21 @@ export function createPartnerLcd(canvas, { mode = "roam", cols: fixedCols, rows:
       changed = true;
     }
     if (changed) render();
-    raf = requestAnimationFrame(frame);
+    // 每 50ms 才走一步：睡到快到点再要下一帧，不跟着屏幕刷新率空转（#207）；提前 8ms 醒，画面仍落在原来那一帧
+    timer = setTimeout(() => {
+      raf = requestAnimationFrame(frame);
+    }, Math.max(0, 42 - acc));
   }
   function start() {
     if (running || reduced) return;
     running = true;
     last = 0;
+    painted.fill(-1); // 隐藏期间画布内容可能已丢
     raf = requestAnimationFrame(frame);
   }
   function stop() {
     running = false;
+    clearTimeout(timer);
     cancelAnimationFrame(raf);
   }
   // 切换画面后立即重画；静止模式没有后续帧让残影褪去，所以直接画干净的当前画面
@@ -486,6 +506,7 @@ export function createPartnerLcd(canvas, { mode = "roam", cols: fixedCols, rows:
   };
   document.addEventListener("visibilitychange", visibility);
   window.addEventListener("resize", resize);
+  canvas.addEventListener("contextrestored", resize); // Chromium 恢复画布时缩放也会复位，要重新 fit
 
   fit();
   canvas.dataset.motion = reduced ? "static" : "live";
@@ -536,6 +557,7 @@ export function createPartnerLcd(canvas, { mode = "roam", cols: fixedCols, rows:
       stop();
       document.removeEventListener("visibilitychange", visibility);
       window.removeEventListener("resize", resize);
+      canvas.removeEventListener("contextrestored", resize);
     },
   };
 }

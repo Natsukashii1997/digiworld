@@ -105,31 +105,35 @@ test('页面消息：网页里没有 dwNative 返回 null；桌面应用里把�
   } finally { delete globalThis.window; }
 });
 
-test('结果小窗：译完给复制；只有输入框里选中才给「替换」；出错不给替换和复制；写明 Apple 翻译（本机）', () => {
+test('结果小窗（2026-12-22 方案 B v2）：译完给复制；只有输入框里选中才给「替换」；出错不给替换和复制；不显示 Apple 翻译字样；右上轻关闭', () => {
   const render = (data, copied) => renderToStaticMarkup(React.createElement(PopupView, { data, copied, onAction() {} }));
   assert.equal(render(null), '');
   const loading = render({ state: 'loading', source: 'Hello', canReplace: true });
+  assert.match(loading, /is-loading/);
   assert.match(loading, /正在翻译…/);
   assert.doesNotMatch(loading, />替换</);
   const done = render({ state: 'done', source: '今晚七点开会', result: 'Meeting at 7 pm tonight.', from: '中文', to: '英文', canReplace: true });
   assert.match(done, /Meeting at 7 pm tonight\./);
-  assert.match(done, /中文 → 英文 · Apple 翻译（本机）/);
+  assert.match(done, />中文<[\s\S]*>英文</);
+  assert.doesNotMatch(done, /Apple 翻译/);
   assert.match(done, />替换</);
   assert.match(done, />复制</);
+  assert.match(done, /aria-label="关闭"/);
   assert.match(render({ state: 'done', source: 'a', result: 'b', from: '英文', to: '中文', canReplace: true }, true), />已复制</);
   const readOnly = render({ state: 'done', source: 'Hello', result: '你好', from: '英文', to: '中文', canReplace: false });
   assert.doesNotMatch(readOnly, />替换</);
+  assert.match(readOnly, /is-soft-pri/);
   const failed = render({ state: 'error', source: 'Hello', message: '没下载语言包', canReplace: true });
   assert.match(failed, /role="alert">没下载语言包/);
   assert.doesNotMatch(failed, />替换<|>复制</);
-  assert.match(failed, />关闭</);
+  assert.match(failed, /aria-label="关闭"/);
   // 替换没成：照旧显示译文、能复制，不再给替换，写明原因（第 4 轮 P2-10）
   const notice = render({ state: 'done', source: '开会', result: 'meeting', notice: '这个输入框没法确认粘贴结果，没有自动替换；可以点「复制」后自己粘贴。', canReplace: false });
   assert.match(notice, /meeting/);
   assert.match(notice, /role="alert">这个输入框没法确认粘贴结果/);
   assert.match(notice, />复制</);
   assert.doesNotMatch(notice, />替换</);
-  assert.match(notice, /Apple 翻译（本机）/);
+  assert.doesNotMatch(notice, /Apple 翻译/);
   assert.doesNotMatch(notice, /undefined/);
 });
 

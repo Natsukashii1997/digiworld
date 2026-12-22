@@ -9,11 +9,19 @@ public protocol Clipboard: AnyObject {
     var changeCount: Int { get }
     /// 每一项的全部类型与数据；读不到或有一项数据读不出返回 nil。
     func snapshot() -> [[String: Data]]?
+    /// 只读纯文字：别的类型读不出也不影响。
+    func plainText() -> String?
     /// 清空并写入只在本机可用的文字：count 是清空那一刻取得所有权的计数，ok 是写入成功且回读一致。
     func writeLocalOnly(_ text: String) -> (count: Int, ok: Bool)
     /// 还原（只在本机）：count 是清空那一刻取得所有权的计数，ok 是写入成功且回读与备份一致。
     func restore(_ items: [[String: Data]]) -> (count: Int, ok: Bool)
     func clear()
+}
+
+extension Clipboard {
+    public func plainText() -> String? {
+        snapshot()?.lazy.compactMap { $0["public.utf8-plain-text"].flatMap { String(data: $0, encoding: .utf8) } }.first
+    }
 }
 
 public final class ClipboardBorrow {
@@ -34,6 +42,12 @@ public final class ClipboardBorrow {
     private var ownCount = 0
     /// 拷贝取字：还没认领到原应用那一次拷贝（剪贴板还没被动过）
     private var awaitingCopy = false
+    /// 拷贝取字：第一次看到原应用动剪贴板的时刻（可能只清空了，文字还没写进来）
+    private var copySeenAt: Double?
+    /// 拷贝取字：上一次来看剪贴板的时刻。新变化一定发生在它之后
+    private var lastLook: Double?
+    /// 同一次拷贝里先清空再写入的间隔上限（秒）
+    static let burst = 0.15
     private var nextId = 0
     /// 数码世界自己造成的剪贴板变化（写入的临时译文、拷贝取字那一次、事后还原）：剪贴板历史据此跳过（#195）。
     private var ownChanges: [Int] = []
@@ -87,6 +101,8 @@ public final class ClipboardBorrow {
         active = ticket.id
         ownCount = before
         awaitingCopy = true
+        copySeenAt = nil
+        lastLook = nil
         return .success(ticket)
     }
 
@@ -94,23 +110,39 @@ public final class ClipboardBorrow {
         case waiting
         /// 原应用拷贝了：text 是剪贴板里的纯文字（拷贝来的不是文字时为 nil）
         case copied(text: String?)
+        /// 等文字期间用户自己复制了新内容：没认领，剪贴板归用户
+        case userCopied
         case notActive
     }
 
     /// 剪贴板变了就认领为原应用的这次拷贝，读出纯文字。
-    public func claimCopy(_ ticket: Ticket) -> CopyState {
-        guard active == ticket.id else { return .notActive }
-        guard awaitingCopy else { return .notActive }
+    /// giveUp 为 false 时，变了但还读不到文字就继续等：有的应用先清空、隔一会儿才写文字，或紧接着分几次写。
+    /// 紧跟第一次变化（burst 秒内）的新变化算同一次拷贝；再晚的当成用户自己复制的，不认领、不翻译、不覆盖，历史照记。
+    /// 晚不晚按「上一次来看时还没变」推算，不按看到的时刻：主线程卡住、来得晚时，仍算原应用的。
+    /// 到点传 true：仍没有文字就按「拷贝来的不是文字」了结，剪贴板没变过则仍返回 waiting，由调用方取消。
+    public func claimCopy(_ ticket: Ticket, giveUp: Bool = true, at time: Double = ProcessInfo.processInfo.systemUptime) -> CopyState {
+        guard active == ticket.id, awaitingCopy else { return .notActive }
+        defer { lastLook = time }
         let now = board.changeCount
-        guard now != ownCount else { return .waiting }
+        if now != ownCount {
+            if let seen = copySeenAt, let lastLook, lastLook - seen > Self.burst {
+                awaitingCopy = false
+                return .userCopied
+            }
+            ownCount = now
+            own(now)
+            copySeenAt = copySeenAt ?? time
+        }
+        guard copySeenAt != nil else { return .waiting }
+        let text = board.plainText()
+        if board.changeCount != now, !giveUp { return .waiting } // 读的时候又变了：下一次再读
+        let hasText = !(text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        guard hasText || giveUp else { return .waiting }
         awaitingCopy = false
-        ownCount = now
-        own(now)
-        let text = board.snapshot()?.lazy.compactMap { $0["public.utf8-plain-text"].flatMap { String(data: $0, encoding: .utf8) } }.first
         return .copied(text: text)
     }
 
-    /// 没等到拷贝：结束借用，剪贴板没动过所以不还原。
+    /// 没等到拷贝：结束借用，剪贴板没动过所以不还原（动过的要用 claimCopy(giveUp: true) 了结再 end）。
     public func cancelCopy(_ ticket: Ticket) {
         guard active == ticket.id, awaitingCopy else { return }
         awaitingCopy = false
@@ -124,7 +156,8 @@ public final class ClipboardBorrow {
     /// 还原失败不丢备份：借用留着，所有权改认还原时取得的计数，可以再调 end 重试或 release 放弃。
     @discardableResult public func end(_ ticket: Ticket) -> Outcome {
         guard active == ticket.id else { return .keptUserCopy } // 这次借用已经了结
-        if awaitingCopy { cancelCopy(ticket); return .keptUserCopy } // 拷贝取字还没认领到拷贝：剪贴板没动过
+        if awaitingCopy, copySeenAt == nil { cancelCopy(ticket); return .keptUserCopy } // 拷贝取字还没认领到拷贝：剪贴板没动过
+        awaitingCopy = false
         guard board.changeCount == ownCount else { active = nil; return .keptUserCopy }
         if ticket.backup.isEmpty { board.clear(); active = nil; return .clearedEmpty }
         let put = board.restore(ticket.backup)
