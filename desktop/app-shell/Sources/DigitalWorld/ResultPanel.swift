@@ -36,26 +36,36 @@ final class ResultPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate,
         config.websiteDataStore = .default()
         let controller = WKUserContentController()
         config.userContentController = controller
-        web = WKWebView(frame: NSRect(x: 0, y: 0, width: 380, height: 200), configuration: config)
-        panel = NSPanel(contentRect: web.frame, styleMask: [.titled, .closable, .fullSizeContentView, .nonactivatingPanel, .utilityWindow],
+        web = WKWebView(frame: NSRect(x: 0, y: 0, width: 356, height: 132), configuration: config)
+        web.setValue(false, forKey: "drawsBackground")
+        panel = NSPanel(contentRect: web.frame, styleMask: [.borderless, .nonactivatingPanel],
                         backing: .buffered, defer: true)
         super.init()
         controller.add(self, name: "dwTranslate")
         web.navigationDelegate = self
         panel.delegate = self
-        panel.titleVisibility = .hidden
-        panel.titlebarAppearsTransparent = true
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = true
         panel.isFloatingPanel = true
         panel.level = .floating
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
+        panel.isMovableByWindowBackground = true
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         let container = NSView(frame: web.frame)
+        container.wantsLayer = true
+        container.layer?.cornerRadius = 14
+        container.layer?.masksToBounds = true
+        container.layer?.backgroundColor = NSColor.clear.cgColor
         web.autoresizingMask = [.width, .height]
         container.addSubview(web)
-        notice.frame = NSRect(x: 16, y: 80, width: 348, height: 40)
-        notice.autoresizingMask = [.width, .minYMargin]
+        notice.frame = NSRect(x: 0, y: 0, width: 356, height: 132)
+        notice.autoresizingMask = [.width, .height]
         notice.alignment = .center
+        notice.drawsBackground = true
+        notice.backgroundColor = .white
+        notice.textColor = NSColor(srgbRed: 0.263, green: 0.314, blue: 0.420, alpha: 1)
         container.addSubview(notice)
         panel.contentView = container
         load()
@@ -378,7 +388,7 @@ final class ResultPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate,
     }
 
     private func resize(to height: CGFloat) {
-        let h = min(max(height, 96), 520)
+        let h = min(max(height, 84), 520)
         var frame = panel.frame
         frame.origin.y += frame.height - h
         frame.size.height = h
