@@ -57,6 +57,15 @@ enum AXText {
         return settable(element, kAXValueAttribute)
     }
 
+    /// 是不是能打字的输入框：只看角色和值可不可写，不读内容。终端这类只读文本区不算，它们的选区位置不一定准。
+    static func isField(_ element: AXUIElement) -> Bool {
+        guard let role = value(element, kAXRoleAttribute) as? String, textRoles.contains(role) else { return false }
+        return settable(element, kAXValueAttribute)
+    }
+
+    /// 选区标记：网页正文（WebKit、Chromium）用它表示选区起止，不含文字，只拿来比较变了没有。
+    static func selectionMarker(_ element: AXUIElement) -> CFTypeRef? { value(element, "AXSelectedTextMarkerRange") }
+
     /// 鼠标按下处的元素及其父元素（最多 12 层），带角色。
     /// 鼠标所在处最上面那个普通窗口属于哪个进程（不看数码世界自己的窗口）：点在后台窗口上直接拖选时，按下那一刻前台还是别的应用。
     static func pidUnderPointer(_ point: NSPoint, excluding selfPid: Int32) -> Int32? {

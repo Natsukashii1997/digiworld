@@ -166,12 +166,15 @@ test('桌面外壳源码：没有第三方依赖，取字先用辅助功能、�
   assert.match(all, /event\.postToPid\(pid\)/, '⌘V 只发给原进程');
   assert.match(all, /guard NSWorkspace\.shared\.frontmostApplication\?\.processIdentifier == pid else \{ borrow\.cancelCopy\(ticket\); return \}\n\s*KeyPost\.copyToFrontmost\(\)/, '#193 发 ⌘C 前最后核对原应用仍在前台');
   assert.match(all, /downPid = AXText\.pidUnderPointer\(downPoint, excluding: selfPid\)/, '#193 原应用按鼠标所在的窗口认');
-  assert.match(all, /Gesture\.textCursorRescues\(outcome, textCursor: downTextCursor/, '#193 辅助功能说没选中、按下时是文字光标也浮出图标');
+  assert.match(all, /Gesture\.offersCopy\(outcome, textCursor: textCursor/, '#211 辅助功能没读到时，按在文字光标上才浮出图标');
+  assert.match(all, /let textCursor = Gesture\.onText\(atDown: downTextCursor, wasInBackground: background/, '#211 前台应用只认按下那一刻的光标');
+  assert.equal(all.match(/(?<!func )offerCopy\(pid: pid, at: point\)/g).length, 2, '#211 走拷贝兜底只有两处');
+  assert.doesNotMatch(all, /^(?!.*offersCopy).*(?<!func )offerCopy\(pid: pid/m, '#211 每一处都先过文字光标这一关');
   assert.match(all, /extend: event\.modifierFlags\.contains\(\.shift\)/, '#193 Shift 点击扩展选区也算');
   assert.match(all, /case let \.copy\(pid\):[\s\S]*?frontmostApplication\?\.processIdentifier == pid[\s\S]*?result\.translateByCopy\(pid: pid, near: origin\)/, '点了图标、原应用仍在前台才拷贝');
   assert.match(all, /guard !Gesture\.windowMoved\(down: downWindow, up: AXText\.windowFrame\(pid: pid\)\) else \{ return \}/, '拖窗口不浮出图标');
   assert.match(all, /switch borrow\.beginCopy\(\)/, '拷贝取字经同一套剪贴板借用');
-  assert.match(all, /guard AXText\.enableManualAccessibility\(pid: pid\) else \{ return offerCopy\(pid: pid, at: point\) \}/, '打不开辅助功能树（飞书）就走拷贝兜底');
+  assert.match(all, /guard AXText\.enableManualAccessibility\(pid: pid\) else \{\n\s*if Gesture\.offersCopy\([^\n]*\{ offerCopy\(pid: pid, at: point\) \}\n\s*return/, '打不开辅助功能树（飞书）、按在文字上就走拷贝兜底');
   assert.match(all, /\[\.notRegistered, \.notFound\]\.contains\(SMAppService\.mainApp\.status\)/, '#193 没登记过报 notFound 也登记开机自启');
   assert.match(all, /ReplaceCheck\.verify\(saved: target/, '替换前核对原输入框和选区');
   assert.match(all, /book\.takeReplaceable\(id: id\)/, '替换按请求编号取，取出即作废');
