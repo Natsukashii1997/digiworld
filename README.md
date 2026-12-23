@@ -125,7 +125,7 @@ node tests/tool-wheel-browser.mjs            # 工具轮盘（假外壳；快捷
 grep '^tests/' tests/browser-baseline.txt | xargs -n 1 -P 3 sh -c 'node "$0" >/dev/null 2>&1 && echo "PASS $0" || echo "FAIL $0"'
 ```
 
-`npm test` 会核对基线没有漏登记的浏览器脚本。不进基线的只有十二个，名单和原因在 [tests/browser-scripts.test.mjs](tests/browser-scripts.test.mjs)：`project-catalog-live-browser.mjs` 连接正式的 5178，不要当回归跑；另外十一个现在不通过，记录设置页「AI 接入」一行显示不全、随手记重绘后丢失选区、中文输入未完成时复制的未捕获错误、Agent 页和规则页的对比度、小于 44×44 的控件、个人收藏连续拖入时丢掉后一张、悬浮便签重试时多写草稿、项目空间旧页的标题跳级，打开搜索时重读主库过慢（机器空闲时能过），以及 1280 以下放不下的几处；修好后移进基线，定为不修就删掉。CI 不跑浏览器脚本。
+`npm test` 会核对基线没有漏登记的浏览器脚本。不进基线的只有十一个，名单和原因在 [tests/browser-scripts.test.mjs](tests/browser-scripts.test.mjs)：`project-catalog-live-browser.mjs` 连接正式的 5178，不要当回归跑；另外十个现在不通过，记录随手记重绘后丢失选区、中文输入未完成时复制的未捕获错误、Agent 页和规则页的对比度、小于 44×44 的控件、个人收藏连续拖入时丢掉后一张、悬浮便签重试时多写草稿、项目空间旧页的标题跳级，打开搜索时重读主库过慢（机器空闲时能过），以及 1280 以下放不下的几处；修好后移进基线，定为不修就删掉。CI 不跑浏览器脚本。
 
 浏览器脚本不读本机真实的 Agent 指令、规则、项目名册和日历：直接起服务的夹具都要在 `discovery` 最前面展开 [tests/isolated-host.mjs](tests/isolated-host.mjs) 的替身，`npm test` 同样会核对。
 

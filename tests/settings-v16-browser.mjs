@@ -1,6 +1,6 @@
 // 设置页：7 行自检、2 个开关（工作台常驻、AI HOT 网络访问）。模型请求、Agent 配置写入、Vault 写入与资产交付目标已下线（#111、#115），不再有对应行。
 import assert from 'node:assert/strict';import {chromium} from 'playwright';import {mkdir} from 'node:fs/promises';
-import {settingsFixture,settingsRoutes} from './settings-v16-fixture.mjs';import {settingsGeometry,axe} from './ui-v14-checks.mjs';
+import {settingsFixture,settingsRoutes} from './settings-v16-fixture.mjs';import {geometry,axe} from './ui-v14-checks.mjs';
 const app=await settingsFixture(),browser=await chromium.launch(),errors=[],out=process.env.GUIJI_TEST_RESULTS||'test-results/settings-v16';await mkdir(out,{recursive:true});
 const LINES=['ai','aihot','backup','calendar','daemon','knowledge','scan'];
 const line=(p,id)=>p.locator(`[data-line=${id}]`),sw=(p,id)=>line(p,id).getByRole('switch');
@@ -12,7 +12,7 @@ const openCapability=async p=>{const d=p.getByRole('dialog',{name:'配置授权�
 try{for(const width of [320,375,390,393,430,1440]){const p=await open(width);
  assert.deepEqual((await p.locator('[data-line]').evaluateAll(ns=>ns.map(n=>n.dataset.line))).sort(),LINES);
  assert.deepEqual((await p.getByRole('switch').evaluateAll(ns=>ns.map(n=>n.closest('[data-line]').dataset.line))).sort(),['aihot','daemon']);
- await settingsGeometry(p,'main','设置'+width);await axe(p,'设置'+width);await p.screenshot({path:`${out}/设置-${width}.png`,fullPage:true});
+ await geometry(p,'main','设置'+width);await axe(p,'设置'+width);await p.screenshot({path:`${out}/设置-${width}.png`,fullPage:true});
  // 键盘：开关可聚焦，Enter 打开预览抽屉，Esc 关闭回到开关
  await sw(p,'daemon').focus();await p.keyboard.press('Enter');await openCapability(p);await shut(p);await p.waitForFunction(()=>document.activeElement?.closest('[data-line]')?.dataset.line==='daemon'&&document.activeElement.getAttribute('role')==='switch');
  assert.equal(await p.getByText('模型连接意向草稿',{exact:true}).count(),0);await p.context().close();}

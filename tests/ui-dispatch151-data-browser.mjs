@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { fixture } from "./fixture.mjs";
 import { seed } from "../src/store.js";
-import { geometry, settingsGeometry,axe,motion } from "./ui-v14-checks.mjs";
+import { geometry,axe,motion } from "./ui-v14-checks.mjs";
 import { batch3Routes } from "./ui-v14-batch3-fixture.mjs";
 import { openSettingsDrawer } from "./settings-entry.mjs";
 const NOW = "2026-10-04T02:00:00.000Z";
@@ -99,10 +99,9 @@ try {
         assert(statusReads()>beforeReads,"备份成功后重读目录与生成回执");
         await drawer.getByText("合成备份记录不可读取",{exact:false}).waitFor();
       }
-      const check = route === "settings" ? settingsGeometry : geometry;
-      try { await check(page,"main",`${route} ${width} long=${long}`); } catch (e) { console.log(await page.locator("main *").evaluateAll(es=>es.filter(e=>["hidden","clip"].includes(getComputedStyle(e).overflowX)&&e.scrollWidth>e.clientWidth+1).map(e=>({text:e.textContent,html:e.outerHTML,ancestor:e.parentElement.outerHTML.slice(0,1200)})))); throw e; }
+      try { await geometry(page,"main",`${route} ${width} long=${long}`); } catch (e) { console.log(await page.locator("main *").evaluateAll(es=>es.filter(e=>["hidden","clip"].includes(getComputedStyle(e).overflowX)&&e.scrollWidth>e.clientWidth+1).map(e=>({text:e.textContent,html:e.outerHTML,ancestor:e.parentElement.outerHTML.slice(0,1200)})))); throw e; }
       await axe(page,`${route} ${width} long=${long}`);
-      await motion(page,"main",check); await axe(page,`${route} reduce切换`);
+      await motion(page,"main",geometry); await axe(page,`${route} reduce切换`);
       await page.context().close();
     }
     await app.close();app=null;

@@ -18,8 +18,7 @@ const files = (await readdir(dir)).filter((name) => name.endsWith(".mjs"));
 const NODE_ONLY = new Set(["model-learning-reverse-fixture.mjs", "savepoint-relay-desk-calendar-fixture.mjs"]);
 const NOT_IN_BASELINE = new Map([
   ["project-catalog-live-browser.mjs", "连接正式的 5178，不在合成数据上运行"],
-  // 下面十一个现在不通过（search-reload 只在机器忙时不通过），断言留着；产品修好后移进基线，定为不修就删掉。
-  ["settings-ai-line-browser.mjs", "设置页自检「AI 接入」一行在 1440、1280 宽被截成省略号（#200 起）"],
+  // 下面十个现在不通过（search-reload 只在机器忙时不通过），断言留着；产品修好后移进基线，定为不修就删掉。
   ["notes-selection-browser.mjs", "随手记选中一段字后，页面重绘会丢掉选区，炼入变成整条"],
   ["notes-copy-ime-browser.mjs", "中文输入未完成时点复制，偶尔冒出未捕获错误"],
   ["cockpit-contrast-browser.mjs", "Agent 页、规则页的辅助文字对比度不足"],
