@@ -12,7 +12,8 @@ import { buildProjects } from "./project-status-fixture.mjs";
 import { gitRunner, resolveProjectRoot } from "../server/project-status.mjs";
 
 // 产品读目录身份限时 2.5 秒、读 Git 限时 5 秒，机器忙时会超时，页面如实显示「读不到」，后面的断言就跟着失败。
-// 合成环境只在超时时重读；其余错误（不是仓库、没有提交、目录不对）第一次就照原样返回。
+// Git 只在超时时重读。目录身份的超时与其他核实失败在产品里是同一句「项目目录无法核实」，分不开，都会重读；一直失败的仍照原样返回。
+// 其余错误（目录不存在、不是仓库、没有提交）第一次就返回。
 const RETRIES = 10;
 export async function resolveRootWhenBusy(project, connections, resolve = resolveProjectRoot) {
   let found = await resolve(project, connections);
