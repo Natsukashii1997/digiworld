@@ -51,7 +51,7 @@ async function metrics(page, name) {
   records.push({ name, ...result });
   const where = `${name}@${result.width}`;
   assert.ok(result.texts > 5, where + ' 页面有内容');
-  // Agent、规则两页 11-08 起重做，只按电脑宽度排版，原脚本也没有核对过它们的窄屏；溢出记在 cockpit-narrow、narrow-fit 两个脚本里。
+  // Agent、规则两页 11-08 起重做，只按电脑宽度排版，窄屏现在会溢出。Agent 页 390 宽原来就在这里核对，断言移到 cockpit-narrow-browser.mjs 留红；规则页是后加的，记在 narrow-fit-browser.mjs。
   if (result.width > 760 || !['agents', 'rules'].includes(name)) assert.equal(result.overflow, 0, where + ' 页面横向溢出');
   assert.deepEqual(result.tiny, [], where + ' 有小于 11px 的文字');
   const orange = value => /rgb\(255, (?:1[2-9]\d|2[0-4]\d), (?:\d{1,2}|1[0-2]\d)\)/.test(value);
