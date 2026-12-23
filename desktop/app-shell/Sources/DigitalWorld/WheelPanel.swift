@@ -55,6 +55,9 @@ private final class WheelButton {
     private let pressed: () -> Void
     private(set) var state = WheelRules.Button.off
 
+    /// 真的还在接着：系统可能已经把监听停了。
+    var live: Bool { state == .ready && tap.map { CGEvent.tapIsEnabled(tap: $0) } == true }
+
     init(pressed: @escaping () -> Void) { self.pressed = pressed }
 
     func set(_ on: Bool) {
@@ -203,7 +206,7 @@ final class WheelController: NSObject, WKScriptMessageHandlerWithReply, WKNaviga
         show.keyEquivalentModifierMask = .option
         trustChanged()
         let middle = NSMenuItem(title: "按鼠标滚轮键呼出轮盘", action: #selector(toggleButton), keyEquivalent: "")
-        middle.toolTip = "按住 ⌘、⌥、⌃ 或 ⇧ 再按滚轮键，照常交给原来的应用。"
+        middle.toolTip = "打开后，网页里按滚轮键开链接、画布里按住滚轮键拖动都不再起作用。按住 ⌘、⌥、⌃ 或 ⇧ 再按，会连同修饰键一起交给原来的应用。"
         middle.state = button.state == .ready ? .on : .off
         if button.state == .untrusted {
             middle.title = "鼠标滚轮键呼出要先授权辅助功能…"
@@ -225,7 +228,7 @@ final class WheelController: NSObject, WKScriptMessageHandlerWithReply, WKNaviga
     }
     /// 授权变了、打开菜单时重看一次：撤掉授权后不留着失效的监听，给了就接上。
     func trustChanged() {
-        if wantsButton, button.state != .ready || !AXIsProcessTrusted() { button.set(true) }
+        if wantsButton, !button.live || !AXIsProcessTrusted() { button.set(true) }
     }
     // 主菜单里的「工具轮盘」：每次点开重新列
     func menuNeedsUpdate(_ menu: NSMenu) {

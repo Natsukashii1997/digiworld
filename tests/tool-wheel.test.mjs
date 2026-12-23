@@ -333,7 +333,7 @@ test('外壳源码：快捷键独占登记且能关；只认本站主页面；�
   const [wheel, history, main, resident] = await Promise.all(['DigitalWorld/WheelPanel.swift', 'DigitalWorld/ClipboardHistoryController.swift', 'DigitalWorld/main.swift', 'DigitalWorld/Resident.swift'].map(swift));
   assert.match(wheel, /RegisterEventHotKey\(UInt32\(kVK_Tab\), UInt32\(optionKey\).*kEventHotKeyExclusive/); assert.match(wheel, /wheelHotKeyOff/);
   assert.doesNotMatch(wheel, /addGlobalMonitorForEvents|URLSession/, '不联网，不另开监听'); assert.equal(wheel.split('CGEvent.tapCreate').length, 2);
-  assert.match(wheel, /let types: \[CGEventType\] = \[\.otherMouseDown, \.otherMouseDragged, \.otherMouseUp\]\n/, '只盯左右键以外的鼠标键，不看键盘和左右键'); assert.match(wheel, /guard AXIsProcessTrusted\(\) else \{ state = \.untrusted; return \}/); assert.match(wheel, /wheelButtonOff/);
+  assert.match(wheel, /let types: \[CGEventType\] = \[\.otherMouseDown, \.otherMouseDragged, \.otherMouseUp\]\n/, '只盯左右键以外的鼠标键，不看键盘和左右键'); assert.match(wheel, /guard AXIsProcessTrusted\(\) else \{ state = \.untrusted; return \}/); assert.match(wheel, /wheelButtonOff/); assert.match(wheel, /if wantsButton, !button\.live \|\|/, '监听被系统停掉后会重新接上');
   assert.match(resident, /wheel\.askAccess = /); assert.match(resident, /func trustChanged\(\) \{\n\s*wheel\.trustChanged\(\)/, '授权变了，滚轮键跟着接上或撤掉');
   assert.match(wheel, /guard clipboard\.trusted\(message\)/); assert.match(wheel, /\.nonactivatingPanel/); assert.match(wheel, /ignoresMouseEvents = false/);
   assert.match(wheel, /frontmostApplication\?\.processIdentifier == pid else \{ return \}\n\s*KeyPost\.pasteToFrontmost\(\)/);
