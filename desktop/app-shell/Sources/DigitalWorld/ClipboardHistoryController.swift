@@ -81,8 +81,11 @@ final class ClipboardHistoryController: NSObject, WKScriptMessageHandlerWithRepl
         let now = Date.now.timeIntervalSince1970
         if now - lastPrune > 3600 { lastPrune = now; write { try $0.prune(now: now) } }
         let count = board.changeCount
-        guard watch.step(count: count, claim: borrow.claim(on: count)) == .capture, access.records else { return }
+        guard watch.step(count: count, claim: borrow.claim(on: count)) == .capture else { return }
         let app = NSWorkspace.shared.frontmostApplication
+        // 系统还没允许读时也先记住来源：之后在轮盘上点「存剪贴板」，不记录的应用照样不读
+        if ClipRules.skip(types: [], app: app?.bundleIdentifier, paused: false, excluded: Set(excluded)) == .excludedApp { secret = count }
+        guard access.records else { return }
         // 先只看类型：带密码类标记、被排除的应用、暂停时都不去读内容
         let boardItems = board.pasteboardItems ?? []
         let types = Set(((board.types ?? []) + boardItems.flatMap(\.types)).map(\.rawValue)) // 任何一项带标记都算

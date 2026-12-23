@@ -2,7 +2,7 @@
 // 一块铺满当前屏幕的透明浮窗，里面是本站网页 #/wheel，启动时就加载好；样子和每一步做什么都在网页里，以后改只发网页。
 // 浮窗能接键盘但不激活数码世界（同剪贴板小窗），原应用一直在前台，所以能贴回去。
 // 铺满屏幕，页面万一卡住就会挡住别的操作，所以有几条不靠网页的退路：再按一次 ⌥Tab、点到别处失焦、
-// 点击或按键后 1 秒页面还没应答，都会收起；页面没就绪时只出一行小提示，不铺满。
+// 呼出后 2 秒还没画好、点击或按键后 1 秒页面还没应答，都会收起；页面没就绪时只出一行小提示，不铺满。
 import AppKit
 import ApplicationServices
 import Carbon.HIToolbox
@@ -61,6 +61,8 @@ final class WheelController: NSObject, WKScriptMessageHandlerWithReply, WKNaviga
     /// 每次打开、收起都加一：没画好的那次、还在淡出的那次据此作废。
     private var seq = 0
     private var opened = false
+    /// 这一次打开，页面回过「画好了」没有。
+    private var drawn = false
     /// 按下时页面还没就绪：几秒内就绪了就接着打开。
     private var asked = 0.0
     private var target: Int32?
@@ -138,12 +140,12 @@ final class WheelController: NSObject, WKScriptMessageHandlerWithReply, WKNaviga
         case .failed(let code): title = "⌥Tab 登记不上（\(code)），轮盘先从上面这项打开"
         }
         let key = NSMenuItem(title: title, action: #selector(toggleHotKey), keyEquivalent: "")
-        key.state = hotKey.state == .ready ? .on : .off
+        key.state = !wanted ? .off : hotKey.state == .ready ? .on : .mixed // 开着但没登记上：半勾，点一下可以关掉不用
         [show, key].forEach { $0.target = self }
         return [show, key]
     }
     @objc private func toggleHotKey() {
-        UserDefaults.standard.set(wanted && hotKey.state == .ready, forKey: Self.offKey)
+        UserDefaults.standard.set(wanted, forKey: Self.offKey)
         hotKey.set(wanted)
     }
     /// 从菜单栏点开时鼠标在屏幕最上面，圆盘放到这块屏幕中间。
@@ -175,6 +177,7 @@ final class WheelController: NSObject, WKScriptMessageHandlerWithReply, WKNaviga
         target = front?.processIdentifier
         seq += 1
         opened = true
+        drawn = false
         notice.isHidden = true
         web.isHidden = false
         window.ignoresMouseEvents = false // 透明的地方也要接得到点击：点圆盘外面收起，不点穿到下面
@@ -191,6 +194,11 @@ final class WheelController: NSObject, WKScriptMessageHandlerWithReply, WKNaviga
               "area": ["left": place.area.left, "top": place.area.top, "right": place.area.right, "bottom": place.area.bottom]])
         // 等页面画好这一次再露出来，免得闪一下上次的样子；页面没回话也不能一直不出来
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in self?.reveal(mine) }
+        // 过了 2 秒还没画好，铺满屏幕的就是一层看不见的挡板：收掉重来
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            guard let self, self.opened, self.seq == mine, !self.drawn else { return }
+            self.recover("没画出来")
+        }
     }
     private func reveal(_ which: Int?) {
         guard opened, which == seq else { return }
@@ -243,17 +251,24 @@ final class WheelController: NSObject, WKScriptMessageHandlerWithReply, WKNaviga
     private func probe() {
         guard opened, alive == nil else { return }
         let timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: false) { [weak self] _ in
-            guard let self else { return }
-            self.alive = nil
-            NSLog("数码世界：轮盘页面没有应答，已收起并重新加载")
-            self.close(fade: false)
-            self.load()
+            self?.alive = nil
+            self?.recover("没有应答")
         }
         alive = timer
-        web.evaluateJavaScript("1") { [weak self] _, _ in
+        // 页面活着但轮盘没了（网页出错会整块清空），一样是挡板
+        web.evaluateJavaScript("!!document.querySelector('.tw')") { [weak self] there, _ in
             timer.invalidate()
-            if self?.alive === timer { self?.alive = nil }
+            guard let self, self.alive === timer else { return }
+            self.alive = nil
+            if there as? Bool == false { self.recover("网页出错，轮盘没了") }
         }
+    }
+    /// 轮盘用不了了：收起、重新加载，并在鼠标旁说一声。
+    private func recover(_ why: String) {
+        NSLog("数码世界：轮盘页面%@，已收起并重新加载", why)
+        close(fade: false)
+        load()
+        say("轮盘出了点问题，正在重新加载…")
     }
 
     private func tell(_ detail: [String: Any]) {
@@ -280,7 +295,9 @@ final class WheelController: NSObject, WKScriptMessageHandlerWithReply, WKNaviga
         guard clipboard.trusted(message), let body = message.body as? [String: Any], let action = body["action"] as? String else { return replyHandler(nil, "不认识的请求") }
         switch action {
         case "ready": pageReady(navigation: body["nav"] as? Int)
-        case "shown": reveal(body["seq"] as? Int)
+        case "shown":
+            if body["seq"] as? Int == seq { drawn = true }
+            reveal(body["seq"] as? Int)
         case "close": close()
         case "reload": if !opened { load() } // 网页发布了新版，趁收着的时候换上
         case "open":
@@ -288,9 +305,11 @@ final class WheelController: NSObject, WKScriptMessageHandlerWithReply, WKNaviga
             close(fade: false)
             openPage(page, body["detail"] as? [String: Any])
         case "paste":
-            guard let text = body["text"] as? String, !text.isEmpty else { return replyHandler(["ok": false], nil) }
+            guard opened, let text = body["text"] as? String, !text.isEmpty else { return replyHandler(["ok": false], nil) } // 已经收起：刚取消的不再贴
             return replyHandler(pasteBack(clipboard.putText(text)), nil)
-        case "pasteClip": return replyHandler(pasteBack(clipboard.putBack(id: (body["id"] as? NSNumber)?.int64Value ?? -1)), nil)
+        case "pasteClip":
+            guard opened else { return replyHandler(["ok": false], nil) }
+            return replyHandler(pasteBack(clipboard.putBack(id: (body["id"] as? NSNumber)?.int64Value ?? -1)), nil)
         case "clipboard":
             let got = clipboard.currentText(clicked: body["peek"] as? Bool != true)
             return replyHandler(["text": got.text ?? "", "reason": got.reason ?? ""], nil)

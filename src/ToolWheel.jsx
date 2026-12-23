@@ -29,7 +29,7 @@ const ICON = {
 const EDGE = 1.5, TOP = SIZE.fanOuter + EDGE; // 流光细边的宽度；裁切图形的圆心位置
 const slice = (r, count) => sectorPath(SIZE.hole + 4, r, -180 / count, 180 / count, 6);
 
-function Card({ item, armed, peek, full, image }) {
+function Card({ item, armed, pastes, peek, full, image }) {
   if (!item) return null;
   const given = item.peek ? { title: "刚复制的内容", text: peek?.text || peek?.reason || (peek ? "剪贴板里没有文字" : "正在读取…") } : item.preview;
   if (!given) return null;
@@ -39,6 +39,7 @@ function Card({ item, armed, peek, full, image }) {
     <p className="tw-card-meta">{[given.meta, given.at && ago(given.at), item.run?.type !== "undo" && text.length > 60 && `${text.length} 字`].filter(Boolean).join(" · ")}</p>
     {(given.image || image) && <img className="tw-card-image" src={given.image || image} alt="" />}
     {text && <p className="tw-card-text">{long ? text.slice(0, 1200) + "…" : text}</p>}
+    {pastes && item.run?.type === "paste" && <p className="tw-card-meta">贴过去以后，剪贴板里也换成这一段。</p>}
     {armed && <p className="tw-card-warn" role="alert">再点一次就执行，点别处取消。</p>}
   </>;
 }
@@ -159,7 +160,7 @@ export function ToolWheel() {
   const [view, send] = useReducer(reduce, CLOSED);
   const [frame, setFrame] = useState(null), [busy, setBusy] = useState(""), [draft, setDraft] = useState(draftStore.read), [draftError, setDraftError] = useState("");
   const { data, errors, load, ensure, renew } = useReadings(shell);
-  const root = useRef(null), trail = useRef([]), hold = useRef(null), settle = useRef(0), later = useRef(0), turned = useRef({ sum: 0, at: 0 }), angle = useRef(0), working = useRef(false), old = useRef(false), turnOf = useRef(0); // turnOf：每次打开、收起都加一，没办完的事据此认出不是这一次了
+  const root = useRef(null), trail = useRef([]), hold = useRef(null), settle = useRef(0), later = useRef(0), turned = useRef({ sum: 0, at: 0 }), angle = useRef(0), working = useRef(false), old = useRef(false), leaving = useRef(false), turnOf = useRef(0); // turnOf：每次打开、收起都加一，没办完的事据此认出不是这一次了
 
   const ctx = { data, errors, shell, app: frame?.app || "", canPaste: !!frame?.accessibility };
   const tool = tools[view.tool], all = tool ? itemsOf(tool.id, ctx) : [];
@@ -174,7 +175,9 @@ export function ToolWheel() {
 
   const leave = useCallback(() => {
     clearTimeout(later.current); clearTimeout(settle.current);
-    if (shell) void askWheel("close").catch(() => {}); else send({ type: "close" });
+    if (!shell) return send({ type: "close" });
+    leaving.current = true; // 外壳还在淡出的这一瞬间，按键和点击都不算：刚取消的不能又执行
+    void askWheel("close").catch(() => { leaving.current = false; });
   }, [shell]);
 
   const execute = useCallback(async run => {
@@ -195,7 +198,7 @@ export function ToolWheel() {
   const runItem = useCallback(index => {
     const { items, view } = now.current, one = items[index];
     if (!one?.run) return;
-    if (one.run.type === "compose") { setDraftError(""); return send({ type: "compose", on: true }); }
+    if (one.run.type === "compose") { clearTimeout(later.current); setDraftError(""); return send({ type: "compose", on: true }); }
     if (one.run.type === "reload") return load(one.run.source);
     if (one.confirm && view.armed !== one.id) return send({ type: "arm", id: one.id });
     void execute(one.run);
@@ -209,9 +212,10 @@ export function ToolWheel() {
     const result = await runner({ type: "note", text });
     working.current = false; setBusy("");
     if (result.bad) return mine === turnOf.current ? setDraftError(result.bad) : undefined;
-    draftStore.write(""); setDraft("");
+    const now = draftStore.read(), rest = now.startsWith(text) ? now.slice(text.length) : now, more = !!rest.trim(); // 正在存的时候又接着打的字，留着
+    draftStore.write(more ? rest : ""); setDraft(more ? rest : "");
     result.refresh?.forEach(load);
-    if (mine !== turnOf.current) return undefined;
+    if (more || mine !== turnOf.current) return undefined;
     send({ type: "compose", on: false });
     send({ type: "notice", notice: { tone: "ok", text: result.ok } });
     later.current = setTimeout(leave, result.close);
@@ -223,7 +227,7 @@ export function ToolWheel() {
     html.classList.add("tw-root");
     html.classList.toggle("tw-plain", !shell);
     const open = detail => {
-      clearTimeout(later.current); clearTimeout(settle.current); turnOf.current++;
+      clearTimeout(later.current); clearTimeout(settle.current); turnOf.current++; leaving.current = false;
       const at = placeWheel({ x: detail.x, y: detail.y }, detail.area);
       setFrame({ ...detail, ...at });
       trail.current = []; hold.current = { x: detail.x - at.x, y: detail.y - at.y }; turned.current = { sum: 0, at: 0 };
@@ -301,7 +305,7 @@ export function ToolWheel() {
   }, [turn]);
 
   const onClick = event => {
-    if (event.detail === 0 || !view.open || event.target.closest(".tw-card")) return;
+    if (event.detail === 0 || !view.open || leaving.current || event.target.closest(".tw-card")) return;
     const at = place(event), { fan, tools, view: is } = now.current, hit = zoneAt(at.x, at.y, { count: tools.length, fan });
     if (hit.zone === "outside") return leave();
     if (is.compose) return send({ type: "compose", on: false });
@@ -311,7 +315,7 @@ export function ToolWheel() {
   };
   const keys = useRef(null);
   keys.current = event => {
-    if (!view.open) return;
+    if (!view.open || leaving.current) return;
     const step = wheelKey(event, now.current.view, { tools: tools.length, items: items.length });
     if (!step) return;
     event.preventDefault();
@@ -329,7 +333,7 @@ export function ToolWheel() {
   return <main ref={root} className="tw" tabIndex={-1} onPointerMove={onPointerMove} onMouseDown={onMouseDown} onClick={onClick} onContextMenu={event => event.preventDefault()}>
     {frame && view.open && <WheelView key={frame.seq} frame={frame} view={{ ...view, page }} tools={tools} ctx={ctx} items={items} pages={pages} fan={fan} spin={angle.current} busy={busy}
       idle={shell ? "点这里打开数码世界" : "指到工具，展开下一步"} onTool={runTool} onItem={runItem}
-      card={item && (item.peek || item.preview) ? <Card item={item} armed={view.armed === item.id} {...extra} /> : null}
+      card={item && (item.peek || item.preview) ? <Card item={item} armed={view.armed === item.id} pastes={shell && ctx.canPaste} {...extra} /> : null}
       compose={view.compose ? <Compose draft={draft} setDraft={text => { setDraft(text); draftStore.write(text); }} busy={!!busy} error={draftError} onSave={saveNote} /> : null} />}
     {!shell && frame && !view.open && <button type="button" className="tw-button tw-again" onClick={event => { event.stopPropagation(); renew(); send({ type: "open" }); }}>再打开工具轮盘</button>}
   </main>;

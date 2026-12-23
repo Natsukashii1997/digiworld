@@ -73,7 +73,11 @@ export function InspirationPage({ state, adoptState, notify, navigate }) {
     finally { if (live.current) setJob(null); }
   };
   // 工具轮盘里点「采集网址」带过来的（#232）：填上就开始
-  useHandoff("inspiration", detail => { if (typeof detail.url === "string") { setUrl(detail.url); void collect(detail.url); } });
+  useHandoff("inspiration", detail => {
+    if (typeof detail.url !== "string") return;
+    setUrl(detail.url);
+    if (job || saving) setError("上一个还没弄完，新网址先填好了，等它结束再点「采集」。"); else void collect(detail.url);
+  });
   const save = async () => {
     if (saving || job) return;
     setSaving(true); setError("");

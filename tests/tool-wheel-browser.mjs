@@ -87,7 +87,7 @@ try {
 
   await step("贴回：指到提示词看得到全文，点一下把正文交给外壳，并记一次使用", async w => {
     await w.open(); await w.tool("prompts"); await w.item("prompts", 1);
-    assert.match(await w.center(), /合成提示词乙[\s\S]*点一下贴进 ChatGPT/); assert.match(await w.page.locator(".tw-card").innerText(), /还没用过[\s\S]*乙的正文\n第二行/);
+    assert.match(await w.center(), /合成提示词乙[\s\S]*点一下贴进 ChatGPT/); assert.match(await w.page.locator(".tw-card").innerText(), /还没用过[\s\S]*乙的正文\n第二行[\s\S]*剪贴板里也换成这一段/);
     await w.click(); await w.page.waitForFunction(() => window.__sent.some(one => one.action === "paste"));
     assert.equal((await w.sent("wheel", "paste"))[0].text, "乙的正文\n第二行");
     for (let i = 0; i < 40 && !(await app.repository.read()).assetActivity?.length; i++) await w.page.waitForTimeout(50);
@@ -118,6 +118,20 @@ try {
     await w.page.locator("#tw-note").press("Meta+Enter"); await w.page.locator(".tw-say", { hasText: "已存到随手记" }).waitFor();
     assert.equal((await app.repository.read()).notes.find(note => note.text.startsWith("盘上记的"))?.text, "盘上记的一条，接着写");
     await w.page.waitForFunction(() => window.__sent.some(one => one.to === "wheel" && one.action === "close")); assert.equal(await w.page.evaluate(() => localStorage.getItem("dw-wheel-draft")), null);
+  });
+
+  await step("刚存完一条马上再记：不会写到一半自己收起；正在存的时候接着打的字留着", async w => {
+    const again = async () => { await w.tool("notes"); await w.item("notes", 0); await w.click(); await w.page.locator("#tw-note").waitFor(); };
+    await w.open(); await again(); await w.page.keyboard.type("第一条"); await w.page.keyboard.press("Meta+Enter"); await w.page.locator(".tw-say", { hasText: "已存到随手记" }).waitFor();
+    await again(); await w.page.keyboard.type("第二条写得久一点", { delay: 160 }); assert.equal((await w.sent("wheel", "close")).length, 0, "上一条的自动收起不能关掉正在写的"); assert.equal(await w.page.locator("#tw-note").inputValue(), "第二条写得久一点");
+    await w.page.route("**/api/**", async route => { if (route.request().method() !== "GET") await new Promise(done => setTimeout(done, 400)); await route.continue(); });
+    await w.page.keyboard.press("Meta+Enter"); await w.page.keyboard.type("，后半句"); await w.page.waitForFunction(() => document.querySelector("#tw-note")?.value === "，后半句"); assert.equal(await w.page.evaluate(() => localStorage.getItem("dw-wheel-draft")), "，后半句");
+    await w.page.evaluate(() => localStorage.removeItem("dw-wheel-draft"));
+  });
+
+  await step("按 Esc 收起的那一瞬间又按回车：刚取消的不会执行", async w => {
+    await w.open(); await w.tool("prompts"); await w.item("prompts", 0); await w.page.keyboard.press("Escape"); await w.page.keyboard.press("Enter"); await w.click(); await w.page.waitForTimeout(120);
+    assert.deepEqual((await w.sent("wheel")).filter(one => ["paste", "open", "close"].includes(one.action)).map(one => one.action), ["close"]);
   });
 
   await step("存剪贴板：指到只是预览，停一下才读；划过不读", async w => {

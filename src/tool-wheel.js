@@ -155,7 +155,7 @@ export function clipLabel(clip) {
 const hostOf = url => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return ""; } };
 const latest = key => (a, b) => String(b[key] || "").localeCompare(String(a[key] || ""));
 
-export const recentNotes = state => (state?.notes || []).map(note => ({ ...note, plain: plainText(note.text || "").trim() })).filter(note => note.plain).sort(latest("at"));
+export const recentNotes = state => (state?.notes || []).filter(note => !note.archivedAt).map(note => ({ ...note, plain: plainText(note.text || "").trim() })).filter(note => note.plain).sort(latest("at"));
 
 // 提示词：置顶的在前，再按最近用过、最近改过排。
 export function topPrompts(state) {
@@ -220,7 +220,7 @@ const ITEMS = {
     return [...rows.slice(0, PER_PAGE - 1), lead, ...rows.slice(PER_PAGE - 1)];
   }),
   organizer: ctx => listed(ctx, "organizer", data => {
-    const last = (data.runs || []).find(run => run.canUndo);
+    const last = data.runs?.[0]?.canUndo ? data.runs[0] : null; // 只认最近一次：它撤完了，不能让同一个按钮悄悄指向更早那批文件
     return [
       data.available ? { id: "org-choose", label: "选文件夹", icon: "folder", hint: "选好后打开页面看方案", run: { type: "page", page: "organizer", detail: { action: "choose" } } }
         : { id: "org-none", label: "这里用不了", icon: "lock", hint: "请用正式的数码世界" },
@@ -262,7 +262,7 @@ export function toolState(id, { data = {}, shell } = {}) {
     case "diskslim": return !disk?.installed ? "" : { fresh: `可用 ${gb(disk.availableBytes)} GB`, stale: "读数过期了" }[disk.state] || "还没有读数";
     case "inspiration": return workspace ? `采集过 ${inspirationsOf(workspace).length} 个` : "";
     case "clipboard": return !shell || !clips?.status ? "" : clips.status.paused ? "已暂停记录" : accessProblem(clips.status) ? "没在记录" : `记着 ${clips.status.total} 条`;
-    case "organizer": return organizer?.runs?.some(run => run.canUndo) ? "上次整理可撤销" : "";
+    case "organizer": return organizer?.runs?.[0]?.canUndo ? "上次整理可撤销" : "";
     case "overlay": return !overlay ? "" : overlay.items?.length ? `开着 ${overlay.items.length} 个` : "没有开着的";
     case "selection": return !native ? "" : !native.accessibility ? "还没授权" : native.enabled ? "开着" : "关着";
     case "settings": return ai?.defaultExecutor ? `AI 用 ${ai.defaultExecutor.label}` : "";

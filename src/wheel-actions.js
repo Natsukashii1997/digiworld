@@ -37,7 +37,7 @@ export function createRunner({ shell, wheel, clipboard, overlay, native, request
     async paste({ text, use }) {
       const reply = shell ? await wheel("paste", { text }) : (await browser.navigator.clipboard.writeText(text), { ok: true });
       const result = pasted(reply);
-      if (use) await record(use).catch(() => {});
+      if (use) void record(use).catch(() => {}); // 不等它：等的时候再呼出，点条目会没反应
       return result;
     },
     async clip({ id }) { return pasted(await wheel("pasteClip", { id })); },
