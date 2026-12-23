@@ -1,4 +1,4 @@
-# 2026-12-22 Claude：#216 其余旧浏览器脚本的去向，回归基线 115 个
+# 2026-12-22 Claude：#216 其余旧浏览器脚本的去向，回归基线 116 个
 
 ## 时间与授权
 
@@ -7,7 +7,7 @@
 
 ## 结果
 
-不在原基线里的 77 个旧脚本：改写 51 个、删除 25 个，`project-catalog-live-browser.mjs` 连接正式的 5178，保留但不跑。另新写 `cockpit-browser.mjs`，把 #215 修好后转绿的 `notes-save-retry-browser.mjs` 也收进来，加上 #215 自带的 `notes-save-failure-browser.mjs`，基线由 61 个增加到 115 个。
+不在原基线里的 77 个旧脚本：改写 51 个、删除 25 个，`project-catalog-live-browser.mjs` 连接正式的 5178，保留但不跑。另新写 `cockpit-browser.mjs`，把 #215 修好后转绿的 `notes-save-retry-browser.mjs` 也收进来，加上 #215 自带的 `notes-save-failure-browser.mjs`，基线由 61 个增加到 115 个，加上 #232 自带的 `tool-wheel-browser.mjs` 现在是 116 个。
 
 另有 13 个脚本现在不通过（`search-reload`、`projects-space-swap`、`backup-wait` 只在机器忙时不通过），不在基线里（见「发现的产品问题」）：`settings-ai-line`、`notes-selection`、`notes-copy-ime`、`cockpit-contrast`、`cockpit-narrow`、`narrow-fit`、`small-controls`、`collection-drop-busy`、`search-reload`、`projects-space-swap`、`backup-wait`、`notes-reconnect-retry`、`projects-heading`。`notes-selection`、`notes-copy-ime`、`collection-drop-busy` 是为第 14、12、17 条新写的；`narrow-fit` 里的规则页是新增的；其余是从改写的脚本里拆出来的原有断言，没有删掉也没有放宽。`small-controls` 收着改写时按现有尺寸登记的小控件原来的 44px 要求。
 
