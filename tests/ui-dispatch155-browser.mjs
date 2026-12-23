@@ -119,7 +119,7 @@ try {
         assert.ok(edit.width >= 44 && edit.height >= 44, "编辑笔 44px");
         await geometry(p, "[role=dialog]", `${asset.type} 详情 ${width}`);
         await axe(p, `${asset.type} 详情 ${width}`);
-        if (width === 1440) await motion(p, "[role=dialog]");
+        if (width !== 320) await motion(p, "[role=dialog]"); // 390 是原来就查的宽度，1440 是电脑版
       });
       await p.screenshot({ path: join(output, `detail-${asset.type}-${width}.png`) });
       await p.emulateMedia({ reducedMotion: "reduce" });

@@ -234,15 +234,21 @@ try {
         return Math.round(performance.now() - start);
       }, { text, done: String(done) });
     await page.keyboard.press("Meta+k");
+    await page.getByLabel("全局搜索").waitFor();
+    const openedAt = Date.now();
+    // 首次搜索：浮层一打开就输入，到结果出现为止，不等主库先读完，和原来一致。
+    const timings = {};
+    timings.首次搜索 = await measure("全局搜索", "唯一标记-zeta", () =>
+      [...document.querySelectorAll(".search-results button .search-hit")].some((el) => el.textContent.includes("容量资产 377"))
+      && [...document.querySelectorAll(".search-results .nav-heading")].some((el) => el.textContent.trim() === "提示词 · 1"));
+    // 每次打开搜索都会重读一遍主库（src/useSearchSources.js）。这里合成了 22 MB，机器忙时要几秒，期间结果照常显示，只是仍标着读取中。
+    // 它是打开浮层的耗时，不算在再次搜索里，所以先等它读完；用时打印出来，不设上限。
     await page.locator('.search-results[aria-busy="false"]').waitFor();
-    const timings = {
-      首次搜索: await measure("全局搜索", "唯一标记-zeta", () =>
-        [...document.querySelectorAll(".search-results button .search-hit")].some((el) => el.textContent.includes("容量资产 377"))
-        && [...document.querySelectorAll(".search-results .nav-heading")].some((el) => el.textContent.trim() === "提示词 · 1")),
-      // 加一个标题里的词，命中位置随之变成「标题、正文」。
-      再次搜索: await measure("全局搜索", "唯一标记-zeta 容量资产", () =>
-        document.querySelector(".search-results .hit-where")?.textContent === "命中：标题、正文"),
-    };
+    console.log(`打开搜索到主库读完 ${Date.now() - openedAt}ms`);
+    // 再次搜索：到结果更新、且全部来源读完（含收藏的 150 毫秒去抖和请求）为止。加一个标题里的词，命中位置随之变成「标题、正文」。
+    timings.再次搜索 = await measure("全局搜索", "唯一标记-zeta 容量资产", () =>
+      !!document.querySelector('.search-results[aria-busy="false"]')
+      && document.querySelector(".search-results .hit-where")?.textContent === "命中：标题、正文");
     await page.keyboard.press("Escape");
     await palette(page).waitFor({ state: "detached" });
     timings.页内搜索 = await measure("在资产中搜索", "唯一标记-zeta", () => document.querySelectorAll(".asset-card").length === 1);

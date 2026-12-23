@@ -106,10 +106,12 @@ try{
    records.push({name:'interactions',keyboard:true,renamePersisted:true,groupReorderPersisted:true,emptyFrameDropPersisted:true});
    const current=await app.api('/desk-workspace'),externalGroup={id:'plate-external-empty',name:'外部拖入空框',kind:'custom'};
    await app.api('/desk-workspace',{workspace:{...current,groups:[...current.groups,externalGroup]},expectedRevision:current.revision},'PUT');
-   await page.reload();await page.locator(`[data-empty-group-id="${externalGroup.id}"]`).waitFor();
+   await page.reload();await page.locator(`[data-empty-group-id="${externalGroup.id}"]`).waitFor();await page.waitForLoadState('networkidle');
    for(const [index,selector] of [[20,`[data-empty-group-id="${externalGroup.id}"]`],[21,`.collection-group[data-group-id="${externalGroup.id}"]`]]){
     const note=syntheticNote(index),payload='KANKAN_NOTE:'+JSON.stringify(note);
     const transfer=await page.evaluateHandle(value=>{const data=new DataTransfer();data.setData('application/x-kankan-note',value);data.setData('text/plain',value);return data;},payload);
+    // 加载中或上一次收藏没收尾时，页面会不声不响地忽略拖入（见 collection-drop-busy-browser.mjs），等加载结束再拖。
+    await page.locator('.collection-loading').waitFor({state:'detached'});
     const target=page.locator(selector);await target.dispatchEvent('dragenter',{dataTransfer:transfer});await target.dispatchEvent('dragover',{dataTransfer:transfer});await target.dispatchEvent('drop',{dataTransfer:transfer});
     await until(async()=>(await app.api('/notes')).notes.some(n=>n.id===note.id));
     await until(async()=>await page.locator(`[data-note-id="${note.id}"]`).count()===1);
