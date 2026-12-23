@@ -86,8 +86,9 @@ GitHub 查询是带探针运行时发现的：`project-status-fixture.mjs` 原�
 | 设置页没有任何文字被截断 | 只免去「AI 接入」一行的横向裁切判断，断言在 `settings-ai-line-browser.mjs` 留红 | 产品问题第 13 条 |
 | 与本机旧发布包比较（`notes-copy-layout` 逐像素、`notes-paper` 比卡片几何） | `notes-copy-layout` 核对绝对的位置和尺寸关系；`notes-paper` 只核对颜色和内容，几何由前者核对 | 旧包只在一台电脑上有，样式 10-28 已改 |
 | 搜索 400 份在 500 毫秒内，在测试进程计时 | 上限和「一轮必须达标」都不变，改在页面内计时；再次搜索仍等到全部来源读完，但先等打开浮层时的主库重读结束再起算 | 不把测试进程自己的往返算进去；连同重读一起算的原有核对没有删，移到 `search-reload-browser.mjs`，机器忙时不通过，见产品问题第 18 条 |
-| 脚本的默认等待上限 5–15 秒 | 约 40 个脚本改为 15–60 秒（`scan-coordination374` 为 60 秒），`accessibility` 不变，`ui-final-254` 由 30 秒收到 20 秒 | 机器忙时页面几秒才出来。它是找元素的兜底时间，不是性能要求；代价是变慢类的退化要更久才会失败。写明的时限没有加长：提示消失 6 秒、复制动效收尾 4 秒、「打开前读取超时」10 秒内出现、搜索 500 毫秒 |
-| 等保存、等状态收敛的轮询上限 | `evolution-loop`、`notes-rich`、`notes-v16` 由 50 次改 200 次，`notes-quick-create` 由 60 次改 200 次，`collection-redesign` 由 5 秒改 15 秒，`scan-coordination374` 等停稳由 10 秒改 60 秒 | 与上一行同理；等到之后的内容断言不变 |
+| 脚本的默认等待上限 5–15 秒 | 约 40 个脚本改为 15–60 秒（`scan-coordination374` 为 60 秒），`accessibility` 不变，`ui-final-254` 由 30 秒收到 20 秒 | 机器忙时页面几秒才出来。它是找元素的兜底时间，不是性能要求；代价是变慢类的退化要更久才会失败。写明的时限没有加长：提示消失 6 秒、复制动效收尾 4 秒（画布失败时 2.3 秒，从使用记录落库后起算）、「打开前读取超时」10 秒内出现、搜索 500 毫秒 |
+| `projects-space`（原基线脚本）技能统计完成后 15 秒内页面自己换上 | 等待上限改为 60 秒，「不刷新也自己换上」不变 | 平时约 4 秒。`diskutil` 被多个进程同时调用时会超过产品的 2.5 秒限时，夹具重读，实测整段拖到 32 秒；单纯占满处理器只要 4.4 秒 |
+| 等保存、等状态收敛的轮询上限 | `evolution-loop`、`notes-rich`、`notes-v16` 由 50 次改 200 次，`notes-quick-create` 由 60 次改 200 次，`collection-redesign` 由 5 秒改 15 秒，`scan-coordination374` 等停稳由 10 秒改 60 秒，`projects-freshness` 等请求发出由约 1 秒改约 10 秒 | 与上一行同理；等到之后的内容断言不变 |
 | `scan-coordination374` 的合成接口延迟 | 调短，例如 900→700、200→100 毫秒 | 仍能区分快慢两种读取 |
 | `ui-refine351` 空槽高度不超过存档的一半 | 空槽只占一行，69 像素以内 | 改成卡带槽（`fb1a665`）后存档本身只剩一行高；依据是 `docs/design/ui-v17/SYSTEM-BRIEF.md` |
 | 共用的溢出检查（`ui-v14-checks`） | 不查筛选标签横滑轨道 `.filter-tabs-row` 里面的元素 | 轨道本来就横滑，由 `filter-tabs-browser` 核对 |
@@ -121,13 +122,14 @@ GitHub 查询是带探针运行时发现的：`project-status-fixture.mjs` 原�
 | `efd575a` | 115/0、115/0 | 之后按清单审查补强断言，需重跑 |
 | `c85599a` | 112/3、第二轮跑 37 个时 2 个失败后停 | 负载 53–175，等待超时；其中 `collection-plate375` 见产品问题第 17 条 |
 | `7575d95` | 第一轮跑 28 个时 `collection-plate375` 失败后停 | 产品问题第 17 条 |
+| `4cda529` | 115/0、114/1 | `projects-space` 等技能统计超过 15 秒，与大量调用 `diskutil` 的 `project-status` 同时跑；当时没有留下请求记录，原因是复现后的推断 |
 
 机器负载很高时，仍可能有脚本等待超时。
 
 ## 发现的产品问题（没有改）
 
 1. **安全体检没读到 Git 状态时仍写「未发现问题」**（`src/ProjectStatus.jsx:183-191`）。
-2. **机器很忙时项目状态整屏变未知**：`server/directory-identity.mjs:14` 给 `df`、`diskutil` 限时 2.5 秒，超时就当目录无法核实。
+2. **机器很忙时项目状态整屏变未知**：`server/directory-identity.mjs:14` 给 `df`、`diskutil` 限时 2.5 秒，超时就当目录无法核实。实测单次 `diskutil` 平时 0.12 秒，16 个并发 0.88 秒，28 个并发约 2.5 秒；每次读项目都会重新调用。
 3. **Agent 页、规则页辅助文字对比度 2.85–3.59，要求 4.5**（`src/tokens.css:59` 的 `--faint`）。断言在 `cockpit-contrast-browser.mjs`。
 4. **卡片「复制全文」的 TRANSFER OK 铺满整张卡片约 1.3 秒**，遮住标题和正文：`.asset-copy-labeled`（`src/assets-v2.css:223`）没有定位，覆盖层落到了卡片上。没有断言。
 5. **个人收藏第一次读取分组失败后点「重新读取分组」**，没有草稿也弹出「丢弃未保存的分组草稿」，取消就不重读（`src/collection/app/components/DeskView.tsx:811`）。没有断言。

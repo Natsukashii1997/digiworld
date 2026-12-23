@@ -109,7 +109,7 @@ try {
       await copy.click();
       // 复制成功后按钮先进入演出，再因画布失败收尾；等使用记录落库后核对没有残留。
       await page.getByText("使用记录已保存", { exact: true }).waitFor();
-      await page.waitForFunction(() => !document.querySelector(".transfer-lcd, .transfer-spark, button.is-transferring, button.is-transferred"));
+      await page.waitForFunction(() => !document.querySelector(".transfer-lcd, .transfer-spark, button.is-transferring, button.is-transferred"), undefined, { timeout: 2300 });
       assert.equal(await page.locator("button.is-transferring, button.is-transferred").count(), 0);
       assert.equal(await copy.innerText(), "复制全文");
       await page.evaluate(() => (window.__breakLcd = false));
