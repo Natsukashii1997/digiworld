@@ -174,7 +174,8 @@ try {
 
   await step("滚轮：圆盘上转工具，第二圈里翻页；翻页时扇面不变大小", async w => {
     await w.page.evaluate(() => Object.defineProperty(Event.prototype, "timeStamp", { get: () => 0 })); // 鼠标工具补发的滚轮事件在 WebKit 里就是这样
-    const at = await w.open(); await w.page.mouse.wheel(0, 40); await w.page.locator("#tw-tool-notes.is-on").waitFor(); await w.page.waitForTimeout(90); await w.page.mouse.wheel(0, 40); await w.page.locator("#tw-tool-learning.is-on").waitFor();
+    const at = await w.open(); await w.page.mouse.wheel(0, 40); await w.page.waitForTimeout(300); assert.equal(await w.page.locator(".tw-tool.is-on").count(), 0, "刚呼出时带出来的一格滚动不算");
+    await w.page.mouse.wheel(0, 40); await w.page.locator("#tw-tool-notes.is-on").waitFor(); await w.page.waitForTimeout(90); await w.page.mouse.wheel(0, 40); await w.page.locator("#tw-tool-learning.is-on").waitFor();
     await w.page.mouse.move(at.x + 2, at.y + 2); assert.equal(await w.page.locator("#tw-tool-learning.is-on").count(), 1, "手抖一下不丢");
     await w.tool("clipboard"); await w.item("clipboard", 2); const shape = () => w.page.locator(".tw-face .tw-grow").getAttribute("d"), before = await shape();
     await w.page.mouse.wheel(0, 40); await w.page.locator(".tw-item", { hasText: "合成记录 6" }).waitFor(); assert.equal(await shape(), before);

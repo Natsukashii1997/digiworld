@@ -18,7 +18,7 @@ import {
 } from "./tool-wheel.js";
 import "./tool-wheel.css";
 
-// 工具轮盘（#232）：在任何应用里按 ⌥Tab 呼出，第一圈是全部工具，指到哪个就在外面展开它的下一步。
+// 工具轮盘（#232）：在任何应用里按鼠标滚轮键或 ⌥Tab 呼出，第一圈是全部工具，指到哪个就在外面展开它的下一步。
 // 外壳把这一页铺在鼠标所在的屏幕上（透明），位置、原应用名经 dw-wheel 事件给过来；在浏览器里打开 #/wheel 只能看样子和用网页能做的部分。
 
 const ICON = {
@@ -231,7 +231,7 @@ export function ToolWheel() {
       clearTimeout(later.current); clearTimeout(settle.current); turnOf.current++; leaving.current = false;
       const at = placeWheel({ x: detail.x, y: detail.y }, detail.area);
       setFrame({ ...detail, ...at });
-      trail.current = []; hold.current = { x: detail.x - at.x, y: detail.y - at.y }; turned.current = { sum: 0, at: 0 };
+      trail.current = []; hold.current = { x: detail.x - at.x, y: detail.y - at.y }; turned.current = { sum: 0, at: 0, since: performance.now() };
       setDraft(draftStore.read()); setDraftError("");
       send({ type: "open" });
       renew();
@@ -292,6 +292,7 @@ export function ToolWheel() {
       const { frame, view, fan, tools } = now.current;
       if (!frame || !view.open || view.compose) return;
       const mark = turned.current, move = Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : event.deltaX, time = performance.now();
+      if (time - mark.since < 250) return; // 按滚轮键呼出时手指常带出一格滚动，不算
       if (time - mark.at > 250) mark.sum = 0;
       mark.sum += move * (event.deltaMode === 1 ? 16 : 1);
       if (Math.abs(mark.sum) < 24 || time - (mark.stepped || 0) < 70) { mark.at = time; return; }

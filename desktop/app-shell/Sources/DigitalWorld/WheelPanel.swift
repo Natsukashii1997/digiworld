@@ -1,7 +1,7 @@
-// 工具轮盘（#232）：按 ⌥Tab，在鼠标旁边呼出一圈工具，指到哪个就在外面展开它的下一步。
+// 工具轮盘（#232）：按鼠标滚轮键或 ⌥Tab，在鼠标旁边呼出一圈工具，指到哪个就在外面展开它的下一步。
 // 一块铺满当前屏幕的透明浮窗，里面是本站网页 #/wheel，启动时就加载好；样子和每一步做什么都在网页里，以后改只发网页。
 // 浮窗能接键盘但不激活数码世界（同剪贴板小窗），原应用一直在前台，所以能贴回去。
-// 铺满屏幕，页面万一卡住就会挡住别的操作，所以有几条不靠网页的退路：再按一次 ⌥Tab、点到别处失焦、
+// 铺满屏幕，页面万一卡住就会挡住别的操作，所以有几条不靠网页的退路：再按一次滚轮键或 ⌥Tab、点到别处失焦、
 // 呼出后 2 秒还没画好、点击或按键后 1 秒页面还没应答，都会收起；页面没就绪时只出一行小提示，不铺满。
 import AppKit
 import ApplicationServices
@@ -46,6 +46,66 @@ private final class HotKey {
     }
 }
 
+/// 鼠标滚轮键。只盯左右键以外的鼠标键，不看键盘和左右键；这一下要接住，不然下面的网页会同时打开链接、关掉标签。
+/// 接住要辅助功能权限（贴回也要），没给就不接，⌥Tab 照用。
+private final class WheelButton {
+    private var tap: CFMachPort?
+    private var source: CFRunLoopSource?
+    private var held = false
+    private let pressed: () -> Void
+    private(set) var state = WheelRules.Button.off
+
+    init(pressed: @escaping () -> Void) { self.pressed = pressed }
+
+    func set(_ on: Bool) {
+        if let tap { CGEvent.tapEnable(tap: tap, enable: false); CFMachPortInvalidate(tap) }
+        if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
+        tap = nil
+        source = nil
+        held = false
+        guard on else { state = .off; return }
+        guard AXIsProcessTrusted() else { state = .untrusted; return }
+        let types: [CGEventType] = [.otherMouseDown, .otherMouseDragged, .otherMouseUp]
+        let made = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
+                                     eventsOfInterest: types.reduce(0) { $0 | CGEventMask(1) << $1.rawValue }, callback: { _, type, event, context in
+            guard let context else { return Unmanaged.passUnretained(event) }
+            return Unmanaged<WheelButton>.fromOpaque(context).takeUnretainedValue().handle(type, event)
+        }, userInfo: Unmanaged.passUnretained(self).toOpaque())
+        guard let made, let loop = CFMachPortCreateRunLoopSource(nil, made, 0) else { state = .failed; return }
+        CFRunLoopAddSource(CFRunLoopGetMain(), loop, .commonModes)
+        tap = made
+        source = loop
+        state = .ready
+    }
+
+    private func handle(_ type: CGEventType, _ event: CGEvent) -> Unmanaged<CGEvent>? {
+        let press: WheelRules.Press
+        switch type {
+        case .otherMouseDown: press = .down
+        case .otherMouseDragged: press = .drag
+        case .otherMouseUp: press = .up
+        default: // 系统停掉了监听（主线程忙过头之类）：接着开，手上这一下作废
+            held = false
+            if let tap, AXIsProcessTrusted() { CGEvent.tapEnable(tap: tap, enable: true) }
+            return Unmanaged.passUnretained(event)
+        }
+        let modified = !event.flags.isDisjoint(with: [.maskCommand, .maskAlternate, .maskControl, .maskShift])
+        let result = WheelRules.take(press, button: event.getIntegerValueField(.mouseEventButtonNumber), modified: modified, held: held)
+        held = result.held
+        switch result.take {
+        case .pass: break
+        case .swallow: return nil
+        case .open:
+            DispatchQueue.main.async(execute: pressed) // 先把这一下还给系统，再开轮盘
+            return nil
+        case .move:
+            event.type = .mouseMoved
+            event.setIntegerValueField(.mouseEventButtonNumber, value: 0)
+        }
+        return Unmanaged.passUnretained(event)
+    }
+}
+
 final class WheelController: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegate, NSWindowDelegate, NSMenuDelegate {
     private let home: URL
     private let clipboard: ClipboardHistoryController
@@ -57,6 +117,7 @@ final class WheelController: NSObject, WKScriptMessageHandlerWithReply, WKNaviga
     private let notice = NSTextField(labelWithString: "")
     private let loader = PanelLoader(now: ProcessInfo.processInfo.systemUptime)
     private lazy var hotKey = HotKey { [weak self] in self?.toggle() }
+    private lazy var button = WheelButton { [weak self] in self?.toggle() }
     private var timer: Timer?, alive: Timer?, quiet: Timer?
     private var monitor: Any?
     private var backoff = 5.0
@@ -70,8 +131,11 @@ final class WheelController: NSObject, WKScriptMessageHandlerWithReply, WKNaviga
     private var target: Int32?
     private var mouse = NSPoint.zero
 
-    private static let offKey = "wheelHotKeyOff"
+    private static let offKey = "wheelHotKeyOff", buttonOffKey = "wheelButtonOff"
     private var wanted: Bool { !UserDefaults.standard.bool(forKey: Self.offKey) }
+    private var wantsButton: Bool { !UserDefaults.standard.bool(forKey: Self.buttonOffKey) }
+    /// 弹系统的辅助功能授权，由 Resident 接上。
+    var askAccess: () -> Void = {}
 
     init(home: URL, clipboard: ClipboardHistoryController, openPage: @escaping (String, [String: Any]?) -> Void) {
         self.home = home
@@ -120,6 +184,8 @@ final class WheelController: NSObject, WKScriptMessageHandlerWithReply, WKNaviga
         load()
         hotKey.set(wanted)
         if hotKey.state != .ready, wanted { NSLog("数码世界：⌥Tab 没登记上 %@", String(describing: hotKey.state)) }
+        button.set(wantsButton)
+        if wantsButton, button.state != .ready { NSLog("数码世界：滚轮键没接上 %@", String(describing: button.state)) }
         // 核对用：open 数码世界.app --args --try-wheel ｜ --try-wheel-at x,y（鼠标所在屏幕，左下为原点）
         let args = CommandLine.arguments
         let at = args.firstIndex(of: "--try-wheel-at").flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil }?.split(separator: ",").compactMap { Double($0) }
@@ -135,6 +201,17 @@ final class WheelController: NSObject, WKScriptMessageHandlerWithReply, WKNaviga
         if wanted, hotKey.state != .ready { hotKey.set(true) }
         let show = NSMenuItem(title: "工具轮盘", action: #selector(openCentered), keyEquivalent: hotKey.state == .ready ? "\t" : "")
         show.keyEquivalentModifierMask = .option
+        trustChanged()
+        let middle = NSMenuItem(title: "按鼠标滚轮键呼出轮盘", action: #selector(toggleButton), keyEquivalent: "")
+        middle.toolTip = "按住 ⌘、⌥、⌃ 或 ⇧ 再按滚轮键，照常交给原来的应用。"
+        middle.state = button.state == .ready ? .on : .off
+        if button.state == .untrusted {
+            middle.title = "鼠标滚轮键呼出要先授权辅助功能…"
+            middle.action = #selector(askForAccess)
+        } else if button.state == .failed {
+            middle.title = "鼠标滚轮键没接上，先用 ⌥Tab"
+            middle.state = .mixed
+        }
         let title: String
         switch hotKey.state {
         case .off, .ready: title = "用 ⌥Tab 呼出轮盘"
@@ -143,8 +220,12 @@ final class WheelController: NSObject, WKScriptMessageHandlerWithReply, WKNaviga
         }
         let key = NSMenuItem(title: title, action: #selector(toggleHotKey), keyEquivalent: "")
         key.state = !wanted ? .off : hotKey.state == .ready ? .on : .mixed // 开着但没登记上：半勾，点一下可以关掉不用
-        [show, key].forEach { $0.target = self }
-        return [show, key]
+        [show, middle, key].forEach { $0.target = self }
+        return [show, middle, key]
+    }
+    /// 授权变了、打开菜单时重看一次：撤掉授权后不留着失效的监听，给了就接上。
+    func trustChanged() {
+        if wantsButton, button.state != .ready || !AXIsProcessTrusted() { button.set(true) }
     }
     // 主菜单里的「工具轮盘」：每次点开重新列
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -153,6 +234,11 @@ final class WheelController: NSObject, WKScriptMessageHandlerWithReply, WKNaviga
     }
     /// ⌥Tab 由系统级登记来接，按别的快捷键时不用翻这里。
     func menuHasKeyEquivalent(_ menu: NSMenu, for event: NSEvent, target: AutoreleasingUnsafeMutablePointer<AnyObject?>, action: UnsafeMutablePointer<Selector?>) -> Bool { false }
+    @objc private func toggleButton() {
+        UserDefaults.standard.set(wantsButton, forKey: Self.buttonOffKey)
+        button.set(wantsButton)
+    }
+    @objc private func askForAccess() { askAccess() }
     @objc private func toggleHotKey() {
         UserDefaults.standard.set(wanted, forKey: Self.offKey)
         hotKey.set(wanted)

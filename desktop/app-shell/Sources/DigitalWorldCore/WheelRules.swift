@@ -1,4 +1,4 @@
-// 工具轮盘（#232）里不碰 AppKit 的判断：屏幕坐标换算、快捷键登记结果、剪贴板给不给看、磁盘瘦身的入口。便于单测。
+// 工具轮盘（#232）里不碰 AppKit 的判断：屏幕坐标换算、快捷键登记结果、滚轮键归谁、剪贴板给不给看、磁盘瘦身的入口。便于单测。
 import CoreGraphics
 import Foundation
 
@@ -17,6 +17,20 @@ public enum WheelRules {
         case 0: return .ready
         case -9878: return .taken
         default: return .failed(status)
+        }
+    }
+
+    public enum Button: Equatable { case off, ready, untrusted, failed }
+    public enum Press { case down, drag, up }
+    public enum Take: Equatable { case pass, open, swallow, move }
+    /// 鼠标上按了左右键以外的键，这一下归谁。只认滚轮键（2 号），侧键照旧；按住 ⌘⌥⌃⇧ 再按的交给原应用。
+    /// 按下归了轮盘，拖动和松开也得归它，不然原应用会收到半个点击；拖动改成普通移动，按着滚轮键滑，圆盘照样跟着指。
+    public static func take(_ press: Press, button: Int64, modified: Bool, held: Bool) -> (take: Take, held: Bool) {
+        guard button == 2 else { return (.pass, held) }
+        switch press {
+        case .down: return modified ? (.pass, false) : (.open, true)
+        case .drag: return (held ? .move : .pass, held)
+        case .up: return (held ? .swallow : .pass, false)
         }
     }
 

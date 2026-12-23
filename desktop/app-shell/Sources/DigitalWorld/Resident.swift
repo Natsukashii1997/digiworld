@@ -49,6 +49,7 @@ final class Resident: NSObject, WKScriptMessageHandlerWithReply, NSMenuDelegate 
         clipboard.start()
         wheel.answer("dwNative", with: self)
         wheel.answer("dwOverlay", with: overlay)
+        wheel.askAccess = { [weak self] in self?.requestAccessibility() }
         wheel.start()
         watchTrust()
     }
@@ -63,6 +64,7 @@ final class Resident: NSObject, WKScriptMessageHandlerWithReply, NSMenuDelegate 
     }
 
     private func trustChanged() {
+        wheel.trustChanged() // 滚轮键呼出靠这项授权（#232）
         guard AXIsProcessTrusted() else {
             ranUntrusted = true
             if trustTimer == nil { trustTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.trustChanged() } }
