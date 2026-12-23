@@ -1,4 +1,4 @@
-// 常驻：关掉窗口不退出，菜单栏留一个图标（打开数码世界、划词翻译开关、开机自启、退出）；第一次启动登记开机自启。
+// 常驻：关掉窗口不退出，菜单栏留一个图标（打开数码世界、工具轮盘、划词翻译开关、开机自启、退出）；第一次启动登记开机自启。
 // #selection 页经 dwNative 消息读划词状态、请求辅助功能授权。PRD v2 第 4 节第 2 条（常浩 12-18「都按推荐」）。
 import AppKit
 import ApplicationServices
@@ -9,6 +9,7 @@ final class Resident: NSObject, WKScriptMessageHandlerWithReply, NSMenuDelegate 
     let selection: SelectionController
     let clipboard: ClipboardHistoryController
     let overlay: OverlayController
+    let wheel: WheelController
     let openWindow: () -> Void
     private var status: NSStatusItem?
     /// 这次运行里有过没授权的时候：之后再授权，这个进程仍读不到别的应用（#214 实测），要重启才生效。
@@ -21,10 +22,11 @@ final class Resident: NSObject, WKScriptMessageHandlerWithReply, NSMenuDelegate 
     /// 只有装在「应用程序」或「个人应用程序」里的正式版才登记开机自启、弹授权：试装副本（work/app-shell）不碰这两项
     let installed = ["/Applications/", NSHomeDirectory() + "/Applications/"].contains { Bundle.main.bundlePath.hasPrefix($0) }
 
-    init(selection: SelectionController, clipboard: ClipboardHistoryController, overlay: OverlayController, openWindow: @escaping () -> Void) {
+    init(selection: SelectionController, clipboard: ClipboardHistoryController, overlay: OverlayController, wheel: WheelController, openWindow: @escaping () -> Void) {
         self.selection = selection
         self.clipboard = clipboard
         self.overlay = overlay
+        self.wheel = wheel
         self.openWindow = openWindow
     }
 
@@ -45,6 +47,10 @@ final class Resident: NSObject, WKScriptMessageHandlerWithReply, NSMenuDelegate 
         }
         selection.start()
         clipboard.start()
+        wheel.answer("dwNative", with: self)
+        wheel.answer("dwOverlay", with: overlay)
+        wheel.askAccess = { [weak self] in self?.requestAccessibility() }
+        wheel.start()
         watchTrust()
     }
 
@@ -58,6 +64,7 @@ final class Resident: NSObject, WKScriptMessageHandlerWithReply, NSMenuDelegate 
     }
 
     private func trustChanged() {
+        wheel.trustChanged() // 滚轮键呼出靠这项授权（#232）
         guard AXIsProcessTrusted() else {
             ranUntrusted = true
             if trustTimer == nil { trustTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.trustChanged() } }
@@ -83,6 +90,8 @@ final class Resident: NSObject, WKScriptMessageHandlerWithReply, NSMenuDelegate 
             menu.addItem(item)
         }
         add("打开数码世界", #selector(open))
+        wheel.menuItems().forEach(menu.addItem) // 工具轮盘（#232）
+        menu.addItem(.separator())
         add("剪贴板历史…", #selector(openClipboard)) // 菜单栏太挤、剪贴板图标被挡住时从这里开（#195）
         menu.addItem(overlay.menuItem()) // 万物悬浮窗（#199）
         menu.addItem(.separator())

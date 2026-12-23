@@ -3,6 +3,7 @@ import { Button, PageHeading } from "./components.jsx";
 import { fmtTime } from "./cockpit-ui.jsx";
 import { request } from "./api.js";
 import { cancelJob, waitJob } from "./tool-job.js";
+import { useHandoff } from "./handoff.js";
 import "./new-tools.css";
 
 // AI 文件整理器（#199）：选文件夹 → 看清会发出去什么 → AI 出方案 → 逐条确认 → 程序执行 → 可撤销。
@@ -75,6 +76,8 @@ export function OrganizerPage({ navigate }) {
     const picked = await waitJob("organizer", await request("/organizer/choose", {}), { alive: () => live.current });
     if (picked?.folder) await read(picked.folder);
   });
+  // 工具轮盘里点「选文件夹」带过来的（#232）
+  useHandoff("organizer", detail => { if (detail.action === "choose") void choose(); });
   const chosen = scan ? scan.files.filter(file => !off.has(file.id)) : [];
   const ask = () => run("plan", async () => {
     // 带上页面写明的执行方：别处换过就先停下，更新这一页，让人看清楚再点

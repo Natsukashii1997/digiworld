@@ -1,0 +1,108 @@
+/* 工具轮盘（issue 232）。只用 .tw- 开头的选择器；白盘、流光细边沿用 2026-12-22 定稿的划词小窗。
+   坐标以圆心为原点：.tw-wheel 是放在圆心的一个点，里面的东西都从它往外摆。只做电脑版。 */
+@keyframes tw-open { from { opacity: 0; transform: scale(0.86); } }
+@keyframes tw-grow { from { opacity: 0; transform: scale(0.9); } }
+@keyframes tw-fade { from { opacity: 0; } }
+@keyframes tw-arrive { from { opacity: 0; transform: scale(0.7); } }
+@keyframes tw-card { from { opacity: 0; transform: translateY(-50%) scale(0.97); } }
+@keyframes tw-turn { to { transform: rotate(360deg); } }
+
+html.tw-root, .tw-root body, .tw-root #root { height: 100%; min-height: 0; margin: 0; background: transparent; color-scheme: light; overflow: hidden; }
+.tw-root body::before, .tw-root body::after { display: none; }
+html.tw-plain, .tw-plain body { background: var(--tp-btn-line); }
+
+.tw { position: fixed; inset: 0; outline: none; color: var(--tp-ink); font-family: var(--sans); font-size: var(--fs-body); line-height: 1.5; user-select: none; -webkit-user-select: none; -webkit-font-smoothing: antialiased; }
+.tw button { padding: 0; border: 0; background: none; color: inherit; font: inherit; }
+.tw svg { display: block; flex: none; }
+.tw p, .tw h2 { margin: 0; }
+.tw-wheel { position: absolute; width: 0; height: 0; animation: tw-open var(--t-fast) var(--ease); }
+
+/* 底下三层：影子、流光细边、白面。第二圈和圆盘各画一份叠在一起，看上去是连着的一整块。 */
+.tw-shade, .tw-face { position: absolute; top: -300px; left: -300px; width: 600px; height: 600px; overflow: visible; }
+.tw-shade { fill: var(--tw-shade); opacity: 0.3; filter: blur(22px); transform: translateY(16px); }
+.tw-face { fill: var(--tp-surface); }
+.tw-grow { transform-origin: 0 0; animation: tw-grow var(--t-fast) var(--ease); }
+.tw-sector { fill: var(--tw-sector); transform-origin: 0 0; transition: transform var(--t-fast) var(--ease); animation: tw-fade var(--t-fast) var(--ease); }
+.tw-rim { position: absolute; top: -263.5px; left: -263.5px; width: 527px; height: 527px; overflow: hidden; }
+.tw-rim.tw-grow { transform-origin: center; }
+.tw-rim-disc { top: -161.5px; left: -161.5px; width: 323px; height: 323px; border-radius: 50%; }
+.tw-rim i {
+  position: absolute; inset: 0;
+  background: conic-gradient(var(--tp-rim-mist), var(--tp-rim-orange) 16%, var(--tp-rim-violet) 38%, var(--tp-rim-cyan) 58%, var(--tp-rim-mist) 74%, var(--tp-rim-side) 88%, var(--tp-rim-mist));
+  animation: tw-turn 7.5s linear infinite;
+}
+
+/* 第一圈 */
+.tw-tool { position: absolute; display: grid; justify-items: center; align-content: center; gap: 5px; width: 66px; height: 66px; margin: -33px 0 0 -33px; animation: tw-arrive var(--t-fast) var(--ease) both; animation-delay: calc(var(--late) * 5ms); }
+.tw-tile { position: relative; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--r-2); background: linear-gradient(160deg, var(--tw-from), var(--tw-to)); color: #fff; box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 32%, transparent), 0 4px 9px -4px color-mix(in srgb, var(--tw-to) 60%, transparent); transition: transform var(--t-fast) var(--ease); }
+.tw-tool.is-on .tw-tile { transform: translate(var(--out-x), var(--out-y)) scale(1.12); }
+.tw-name { color: var(--tp-ink-2); font-size: var(--fs-micro); line-height: 14px; white-space: nowrap; }
+.tw-tool.is-on .tw-name { color: var(--tp-ink); font-weight: 600; }
+.tw-badge { position: absolute; right: -6px; bottom: -5px; min-width: 17px; padding: 0 4px; border-radius: var(--r-pill); background: var(--tw-badge); color: #fff; font-size: var(--fs-micro); font-weight: 700; line-height: 17px; text-align: center; box-shadow: 0 0 0 1.5px var(--tp-surface); }
+/* 没单独配色的（设置、以后新加的工具）用灰底 */
+.tw-tool, .tw-items { --tw-from: var(--tw-settings); --tw-to: var(--tw-settings-2); }
+.tw-c-notes { --tw-from: var(--tw-notes); --tw-to: var(--tw-notes-2); }
+.tw-c-learning { --tw-from: var(--tw-learning); --tw-to: var(--tw-learning-2); }
+.tw-c-prompts { --tw-from: var(--tw-prompts); --tw-to: var(--tw-prompts-2); }
+.tw-c-diskslim { --tw-from: var(--tw-diskslim); --tw-to: var(--tw-diskslim-2); }
+.tw-c-inspiration { --tw-from: var(--tw-inspiration); --tw-to: var(--tw-inspiration-2); }
+.tw-c-clipboard { --tw-from: var(--tw-clipboard); --tw-to: var(--tw-clipboard-2); }
+.tw-c-organizer { --tw-from: var(--tw-organizer); --tw-to: var(--tw-organizer-2); }
+.tw-c-overlay { --tw-from: var(--tw-overlay); --tw-to: var(--tw-overlay-2); }
+.tw-c-selection { --tw-from: var(--tw-selection); --tw-to: var(--tw-selection-2); }
+
+/* 圆心：名字、读数、点下去会怎样 */
+.tw-center { position: absolute; top: 0; left: -66px; display: grid; justify-items: center; gap: 2px; width: 132px; transform: translateY(-50%); text-align: center; pointer-events: none; }
+.tw-center .pixel { margin-bottom: 3px; }
+.tw-title { display: -webkit-box; overflow: hidden; color: var(--tp-ink); font-size: var(--fs-title); font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.tw-state { color: var(--tp-ink-2); font-size: var(--fs-small); line-height: 1.4; }
+.tw-hint { color: var(--tp-muted); font-size: var(--fs-micro); line-height: 1.4; text-wrap: balance; }
+.tw-said { display: grid; place-items: center; width: 34px; height: 34px; margin-bottom: 3px; border-radius: 50%; animation: tw-arrive var(--t-fast) var(--ease); }
+.is-ok .tw-said { background: var(--tp-ok-bg); color: var(--tp-ok-ink); }
+.is-bad .tw-said { background: var(--tp-warn-bg); color: var(--tp-warn-ink); }
+.tw-say { font-size: var(--fs-small); font-weight: 600; line-height: 1.45; text-wrap: balance; }
+.is-ok .tw-say { color: var(--tp-ok-ink); }
+.is-bad .tw-say { color: var(--tp-warn-ink); }
+
+/* 第二圈 */
+.tw-items { animation: tw-fade var(--t-fast) var(--ease); }
+.tw-item { position: absolute; display: grid; justify-items: center; align-content: center; gap: 4px; width: 80px; height: 62px; margin: -31px 0 0 -40px; border-radius: var(--r); transition: background var(--t-fast) var(--ease); }
+.tw button.tw-item { padding: 0 3px; color: var(--tp-muted); }
+.tw button.tw-item.is-on { background: var(--tw-item); color: var(--tw-to); }
+.tw button.tw-item.is-armed { background: var(--tp-warn-bg); color: var(--tp-warn-ink); }
+.tw-item-name { display: -webkit-box; overflow: hidden; color: var(--tp-ink); font-size: var(--fs-small); line-height: 15px; text-align: center; text-wrap: balance; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.tw-item.is-dim .tw-item-name { color: var(--tp-muted); }
+.tw-item.is-armed .tw-item-name { color: var(--tp-warn-ink); font-weight: 600; }
+.tw-thumb { width: 46px; height: 26px; border-radius: var(--r-xs); object-fit: cover; box-shadow: 0 0 0 1px var(--tp-btn-line); }
+.tw-wait { animation: tw-turn 1.2s linear infinite; }
+.tw-dot { position: absolute; width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; border-radius: 50%; background: var(--tp-btn-line); }
+.tw-dot.is-on { background: var(--tp-ink-2); }
+
+/* 旁边的详情卡和「记一条」 */
+.tw-card { position: absolute; top: 0; box-sizing: border-box; display: grid; gap: var(--s-2); max-height: 480px; padding: 14px var(--s-4); overflow: auto; border: 1px solid var(--tp-line); border-radius: var(--r-l); background: var(--tp-surface); box-shadow: 0 18px 44px -14px color-mix(in srgb, var(--tw-shade) 42%, transparent); transform: translateY(-50%); animation: tw-card var(--t-fast) var(--ease); }
+.tw .tw-card-title { color: var(--tp-ink); font-size: var(--fs-body); font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+.tw .tw-card-meta { color: var(--tp-muted); font-size: var(--fs-small); }
+.tw .tw-card-meta:empty { display: none; }
+.tw .tw-card-text { color: var(--tp-ink-2); font-size: var(--fs-caption); line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tw-card-image { display: block; width: 100%; max-height: 220px; border-radius: var(--r-s); object-fit: contain; background: var(--tp-foot); }
+.tw .tw-card-warn { padding: var(--s-2) 10px; border: 1px solid var(--tp-warn-line); border-radius: var(--r-s); background: var(--tp-warn-bg); color: var(--tp-warn-ink); font-size: var(--fs-small); }
+.tw-compose { display: grid; gap: var(--s-2); }
+.tw-input { box-sizing: border-box; width: 100%; height: 168px; padding: 10px var(--s-3); border: 1px solid var(--tp-btn-line); border-radius: var(--r-s); background: var(--tp-surface); color: var(--tp-ink); font: inherit; line-height: 1.6; resize: none; user-select: text; -webkit-user-select: text; }
+.tw-input::placeholder { color: var(--tp-muted); }
+.tw-input:focus { outline: 2px solid var(--tp-cyan-focus); outline-offset: -1px; }
+.tw-compose-foot { display: grid; gap: var(--s-2); color: var(--tp-muted); font-size: var(--fs-small); }
+.tw button.tw-button { min-height: 44px; padding: 0 var(--s-4); border: 1px solid var(--tp-pri-line); border-radius: var(--r-s); background: var(--orange); color: var(--orange-ink); font-size: var(--fs-body); font-weight: 700; transition: background var(--t-fast) var(--ease); }
+.tw button.tw-button:hover { background: var(--tp-pri-hover); }
+.tw button.tw-button:disabled { border-color: var(--tp-btn-line); background: var(--tp-close-hover); color: var(--tp-muted); }
+.tw button.tw-button:focus-visible { outline: 2px solid var(--tp-cyan-focus); outline-offset: 2px; }
+.tw-again { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); }
+
+/* 用键盘走的时候，选中的那个描一圈 */
+.is-key .tw-tool.is-on .tw-tile, .is-key .tw-item.is-on { outline: 2px solid var(--tp-cyan-focus); outline-offset: 2px; }
+.is-key:has(.tw-item.is-on) .tw-tool.is-on .tw-tile { outline: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tw-wheel, .tw-card { animation: tw-fade var(--t-fast) linear; }
+  .tw-grow, .tw-tool, .tw-items, .tw-sector, .tw-said, .tw-rim i, .tw-wait { animation: none; }
+  .tw-tile, .tw-sector, .tw-item { transition: none; }
+}

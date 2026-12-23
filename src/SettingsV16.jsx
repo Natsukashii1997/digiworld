@@ -4,6 +4,7 @@ import { LcdText, useReducedMotion } from "./v14.jsx";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Dialog } from "./components.jsx";
 import { request } from "./api.js";
+import { useHandoff } from "./handoff.js";
 import { StoragePanel, downloadFullBackup, fullBackupNotice, exportMergeJson, MERGE_JSON_NOTICE } from "./StoragePanel.jsx";
 import { CapabilitySettings } from "./CapabilitySettings.jsx";
 import { DaemonCapabilityUI } from "./DaemonCapabilityUI.jsx";
@@ -176,6 +177,8 @@ export function SettingsV16({ state, save, notify, adoptState, navigate }) {
       window.removeEventListener("focus", focus);
     };
   }, [refresh]);
+  // 工具轮盘里点了哪一块就直接打开哪一块（#232）；正在写配置时不换
+  useHandoff("settings", ({ panel: wanted }) => { if (!busy.current && !policyBusy && ["ai", "storage", "knowledge", "calendar", "network"].includes(wanted)) setPanel({ type: wanted }); });
   const [summary] = useZoneSummary();
   const c = state.connections || {},
     sources = c.knowledgeSources || [];
