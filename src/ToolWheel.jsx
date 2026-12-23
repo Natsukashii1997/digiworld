@@ -190,7 +190,7 @@ export function ToolWheel() {
     if (mine !== turnOf.current) return result;
     if (result.gone) { if (!shell) send({ type: "close" }); return result; }
     send({ type: "notice", notice: { tone: result.bad ? "bad" : "ok", text: result.bad || result.ok } });
-    if (result.close) later.current = setTimeout(leave, result.close);
+    if (result.close && !now.current.view.compose) later.current = setTimeout(leave, result.close); // 等结果的时候已经开始写便签了，就别收
     return result;
   }, [runner, load, leave, shell]);
 
@@ -215,7 +215,8 @@ export function ToolWheel() {
     const now = draftStore.read(), rest = now.startsWith(text) ? now.slice(text.length) : now, more = !!rest.trim(); // 正在存的时候又接着打的字，留着
     draftStore.write(more ? rest : ""); setDraft(more ? rest : "");
     result.refresh?.forEach(load);
-    if (more || mine !== turnOf.current) return undefined;
+    if (mine !== turnOf.current) return undefined;
+    if (more) return send({ type: "notice", notice: { tone: "ok", text: "刚才那段已存，剩下的再存会另记一条" } });
     send({ type: "compose", on: false });
     send({ type: "notice", notice: { tone: "ok", text: result.ok } });
     later.current = setTimeout(leave, result.close);

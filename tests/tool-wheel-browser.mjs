@@ -125,8 +125,15 @@ try {
     await w.open(); await again(); await w.page.keyboard.type("第一条"); await w.page.keyboard.press("Meta+Enter"); await w.page.locator(".tw-say", { hasText: "已存到随手记" }).waitFor();
     await again(); await w.page.keyboard.type("第二条写得久一点", { delay: 160 }); assert.equal((await w.sent("wheel", "close")).length, 0, "上一条的自动收起不能关掉正在写的"); assert.equal(await w.page.locator("#tw-note").inputValue(), "第二条写得久一点");
     await w.page.route("**/api/**", async route => { if (route.request().method() !== "GET") await new Promise(done => setTimeout(done, 400)); await route.continue(); });
-    await w.page.keyboard.press("Meta+Enter"); await w.page.keyboard.type("，后半句"); await w.page.waitForFunction(() => document.querySelector("#tw-note")?.value === "，后半句"); assert.equal(await w.page.evaluate(() => localStorage.getItem("dw-wheel-draft")), "，后半句");
+    await w.page.keyboard.press("Meta+Enter"); await w.page.keyboard.type("，后半句"); await w.page.waitForFunction(() => document.querySelector("#tw-note")?.value === "，后半句"); assert.equal(await w.page.evaluate(() => localStorage.getItem("dw-wheel-draft")), "，后半句"); await w.page.locator(".tw-say", { hasText: "刚才那段已存" }).waitFor();
     await w.page.evaluate(() => localStorage.removeItem("dw-wheel-draft"));
+  });
+
+  await step("上一件事还没办完就开始写便签：等它办完也不收", async w => {
+    await w.page.route("**/api/**", async route => { if (route.request().method() !== "GET") await new Promise(done => setTimeout(done, 600)); await route.continue(); });
+    await w.open(); await w.tool("notes"); await w.item("notes", 1); await w.click(); await w.item("notes", 0); await w.click(); await w.page.locator("#tw-note").waitFor(); assert.equal(await w.page.locator(".tw-say").count(), 0, "这时上一件还没办完");
+    await w.page.locator("#tw-note").pressSequentially("等结果的时候写的", { delay: 220 }); await w.page.locator(".tw-say", { hasText: "已存到随手记" }).waitFor(); await w.page.waitForTimeout(400);
+    assert.equal((await w.sent("wheel", "close")).length, 0); assert.equal(await w.page.locator("#tw-note").inputValue(), "等结果的时候写的"); await w.page.evaluate(() => localStorage.removeItem("dw-wheel-draft"));
   });
 
   await step("按 Esc 收起的那一瞬间又按回车：刚取消的不会执行", async w => {
