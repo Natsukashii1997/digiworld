@@ -127,6 +127,12 @@ try {
   assert.equal((await mcp("read_profile", {})).isError, true, "开放知识源不等于开放个人说明");
   await geometry(page, "[role=dialog]", "知识源范围");
   await axe(page, "知识源范围");
+  for (const width of [320, 390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const boxes = await dialog.locator(".kh-policy .confirm-line,.kh-policy textarea,.kh-policy button").evaluateAll((els) => els.map((e) => ({ w: e.getBoundingClientRect().width, h: e.getBoundingClientRect().height })));
+    assert.ok(boxes.length > 0 && boxes.every((box) => box.w >= 44 && box.h >= 44), `知识权限控件44px ${width} ${JSON.stringify(boxes)}`);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `知识源范围 ${width} 无横向溢出`);
+  }
   await closeDrawer();
   await openDrawer();
   await sourceRow("我的 Vault").getByText("已开放", { exact: true }).waitFor();

@@ -100,6 +100,8 @@ try {
   for (const [id, label] of VISIBLE.slice(1)) {
     await navItem(page, label).click();
     await shown(page, id);
+    // 页头成熟度只有「部分可用」会影响使用者判断；个人收藏现在是这一档（src/pages.js）。
+    if (id === "learning") assert.equal(await page.locator("main .page-heading .maturity").innerText(), "部分可用");
     assert.equal(new URL(page.url()).hash, `#${id}`);
     assert.equal(await navItem(page, label).getAttribute("aria-current"), "page");
     assert.equal(await nav(page).locator('[aria-current="page"]').count(), 1);

@@ -69,6 +69,7 @@ try {
    assert.deepEqual(await page.locator('.nav-item > span').allTextContents(),expectedNav);
    assert.equal(await page.locator('.nav-zone-title,.nav-divider,.nav-zone').count(),0);
    assert.deepEqual(await page.locator('.sidebar .nav-heading').allTextContents(),['小工具','新工具']);
+   assert.equal(await page.locator('.sidebar .nav-sep').count(),0);
    assert.equal(await page.locator('.hx-mod-a .hx-count b').innerText(),'6');
    assert.equal(await page.locator('.nav-item').filter({hasText:'提示词'}).locator('.nav-count').innerText(),String(prompts.length));
    assert.equal(await page.locator('.hx-mod-b .hx-count b').innerText(),'3');

@@ -156,6 +156,7 @@ try {
   // 4. 390 宽（旧脚本留下的窄屏核对）：恢复登录后重读，无横向溢出、链接不小于 44px、axe 无违规。
   await app.gh.mode("ok");
   const narrow = await open(390, 844);
+  await atLeast44(button(narrow, "刷新"), "390 刷新 GitHub");
   await button(narrow, "刷新").click();
   const ng = await openGithub(narrow, "协同项目");
   await atLeast44(ng.getByRole("link", { name: "#7 状态卡返修" }), "390 PR 链接");

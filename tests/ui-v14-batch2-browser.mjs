@@ -9,7 +9,7 @@ import {fixture} from "./fixture.mjs";
 import {geometry,axe,motion} from "./ui-v14-checks.mjs";
 const browser=await chromium.launch(),errors=[],root=".notes-v16",AT="2026-10-03T08:00:00.000Z";
 const button=(p,name)=>p.getByRole("button",{name,exact:true});
-// 小于 44px 的控件逐项写明，其余仍要至少 44px。只有勾选框是登记过的决定；其他几项没有 DECIDED 登记，数值只是 src/notes-types.css 现有样式的值。
+// 小于 44px 的控件逐项写明，其余仍要至少 44px。只有勾选框是登记过的决定；其他几项没有 DECIDED 登记，数值只是 src/notes-types.css 现有样式的值：这里只防继续变小，44px 的要求留在 small-controls-browser.mjs。
 const registered=[
  [".sn-task-hit input",44,28], // 勾选点击区：DECIDED 2026-11-20
  [".sn-corner-actions .sn-ico",28,28], // 复制、删除：现有样式，0f03467（2026-10-23）

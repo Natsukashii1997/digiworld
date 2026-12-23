@@ -32,20 +32,21 @@ try {
       const live = document.getAnimations().filter((a) => a.playState === "running");
       return live.length > 0 && !live.some((a) => a instanceof CSSTransition);
     });
-    // 切换生效后数 9 帧（60 帧每秒约 150 毫秒）就看结果：自己快播完的动画也不能等它播完。按帧数算，机器忙时不会误判。
+    // 切换生效后数 9 帧（60 帧每秒约 150 毫秒）就看结果：动画要停，背景微尘要清空，不等它们自己结束。按帧数算，机器忙时不会误判。
     await page.evaluate(() => { window.__armed = false; });
     const left = page.evaluate(() => new Promise((done) => {
       const media = matchMedia("(prefers-reduced-motion: reduce)");
       window.__armed = true;
       media.addEventListener("change", async () => {
         for (let i = 0; i < 9; i++) await new Promise((r) => requestAnimationFrame(r));
-        done(document.getAnimations().filter((a) => a.playState === "running").map((a) => a.animationName || a.constructor.name));
+        const c = document.querySelector(".v14-motes");
+        const ink = !!c?.width && c.getContext("2d").getImageData(0, 0, c.width, c.height).data.some(Boolean);
+        done([...document.getAnimations().filter((a) => a.playState === "running").map((a) => a.animationName || a.constructor.name), ...(ink ? ["微尘"] : [])]);
       }, { once: true });
     }));
     await page.waitForFunction(() => window.__armed);
     await page.emulateMedia({ reducedMotion: "reduce" });
-    assert.deepEqual(await left, [], `${label}：减少动态效果后动画没有立即停`);
-    await page.waitForFunction(() => { const c = document.querySelector(".v14-motes"); return !c?.width || !c.getContext("2d").getImageData(0, 0, c.width, c.height).data.some(Boolean); });
+    assert.deepEqual(await left, [], `${label}：减少动态效果后动画没有立即停，或微尘没有清空`);
     // 停下之后连续 20 帧都不能再动、不能再画。
     const again = await page.evaluate(async () => {
       const seen = [];
