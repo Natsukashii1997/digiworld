@@ -63,11 +63,8 @@ try {
     assert.ok(fade.top >= 0.4 && fade.bottom <= 0.84, `卡带文字在走线淡出带里（${fade.top.toFixed(2)}–${fade.bottom.toFixed(2)}）`);
     assert.match(await page.locator('[data-ps-cart="collab"] .flag').textContent(), /待人工验收 1 张/);
     assert.match(await screen.locator("[data-ps-next]").textContent(), /#3 修窄屏/, "下一步取 ready-for-agent 编号最小的");
-    // 实战默认开启：第一次在后台统计（合成会话目录为空），统计完页面自己换上。
-    // 页面每 4 秒看一眼统计，15 秒内必须看过一次；看到新统计后重读全部项目再换上，平时不到 1 秒。
-    // 换上的上限放到 60 秒：重读要用 diskutil 核实目录，产品限时 2.5 秒，同时调用的多了会超时，合成夹具会再读几次，实测等过 32 秒。
-    await page.waitForFunction(() => performance.getEntriesByType("resource").some((r) => r.name.endsWith("/api/projects-space/skill-usage")), undefined, { timeout: 15000 });
-    await screen.locator(".g7-field").filter({ hasText: "近 30 天没有调用技能的会话" }).waitFor({ timeout: 60000 });
+    // 实战默认开启：第一次在后台统计（合成会话目录为空），统计完页面自己换上
+    await screen.locator(".g7-field").filter({ hasText: "近 30 天没有调用技能的会话" }).waitFor({ timeout: 15000 });
     assert.equal(await page.locator(".cnt .lcd.violet [role=img]").getAttribute("aria-label"), "0", "实战开启时页头技能数是读数");
     assert.equal(await page.locator(".projects-space .lcd svg > g:first-child").evaluateAll((gs) => gs.filter((g) => getComputedStyle(g).display !== "none").length), 0, "液晶数不画不亮像素的暗格");
     assert.equal(await page.locator(".projects-space .lcd svg g.on").count(), 0, "液晶数不用逐格渐亮（Safari 里会停在半透明）");

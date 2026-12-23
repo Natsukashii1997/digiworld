@@ -18,16 +18,14 @@ const files = (await readdir(dir)).filter((name) => name.endsWith(".mjs"));
 const NODE_ONLY = new Set(["model-learning-reverse-fixture.mjs", "savepoint-relay-desk-calendar-fixture.mjs"]);
 const NOT_IN_BASELINE = new Map([
   ["project-catalog-live-browser.mjs", "连接正式的 5178，不在合成数据上运行"],
-  // 下面十三个现在不通过（其中三个只在机器忙时不通过），断言留着；产品修好后移进基线，定为不修就删掉。
+  // 下面十一个现在不通过（search-reload 只在机器忙时不通过），断言留着；产品修好后移进基线，定为不修就删掉。
   ["settings-ai-line-browser.mjs", "设置页自检「AI 接入」一行在 1440、1280 宽被截成省略号（#200 起）"],
   ["notes-selection-browser.mjs", "随手记选中一段字后，页面重绘会丢掉选区，炼入变成整条"],
   ["notes-copy-ime-browser.mjs", "中文输入未完成时点复制，偶尔冒出未捕获错误"],
   ["cockpit-contrast-browser.mjs", "Agent 页、规则页的辅助文字对比度不足"],
   ["cockpit-narrow-browser.mjs", "1280 以下：Agent 页、名册读不到时的项目空间在 390、320 宽横向溢出，修不修待定"],
   ["collection-drop-busy-browser.mjs", "个人收藏上一次收藏没收尾时再拖入一张，会被忽略且没有提示"],
-  ["projects-space-swap-browser.mjs", "项目空间统计完技能使用后 15 秒内换上，机器忙、diskutil 变慢时做不到"],
   ["projects-heading-browser.mjs", "项目空间旧页去掉「在推进」标题后，存档标题从 h1 跳到 h3"],
-  ["backup-wait-browser.mjs", "生成完整备份时整个本机服务停住，机器忙时一步超过 12 秒"],
   ["notes-reconnect-retry-browser.mjs", "悬浮便签资料位置不符时点重试，会把原草稿再写 2 次本机草稿区"],
   ["search-reload-browser.mjs", "每次打开搜索都重读整个主库，22 MB 时机器一忙就超过 500 毫秒"],
   ["small-controls-browser.mjs", "资产页、新建设计、随手记有小于 44×44 的控件，没有登记依据，改产品还是登记待定"],

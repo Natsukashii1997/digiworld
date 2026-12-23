@@ -63,7 +63,9 @@ try{
  // 点击后读取卡住会在限定时间内提示；取消后的迟到响应不能再跳转。
  await search('提问定位620');let releaseOpen,openDone;const openGate=new Promise(resolve=>releaseOpen=resolve),openLate=new Promise(resolve=>openDone=resolve);
  await page.route('**/api/workspace',async r=>{await openGate;try{await r.continue();}catch{}openDone();});
- await result('同名提示词').click();await palette().getByRole('alert').filter({hasText:'打开前读取超时'}).waitFor({timeout:10000});
+ await result('同名提示词').click();
+ // 12-23 连跑时在这里失败过 1 次，原样循环 225 次没有复现；再失败时把当时的页面一起报出来。
+ await palette().getByRole('alert').filter({hasText:'打开前读取超时'}).waitFor({timeout:10000}).catch(async error=>{throw new Error(`${error.message}\n当时的页面：${page.url()}\n${(await palette().allInnerTexts()).join('')||'搜索浮层已关闭'}\n禁用的结果 ${await palette().locator('.search-results button:disabled').count()} 个`);});
  assert.equal(await result('同名提示词').isEnabled(),true);releaseOpen();await openLate;await page.unroute('**/api/workspace');
  await search('提问定位');assert.equal(await palette().count(),1);assert.equal(await detail().count(),0,'迟到响应不打开详情');
  await result('同名提示词').click();await promptOpened();await closeDetail();console.log('PASS 点击超时后可重试');

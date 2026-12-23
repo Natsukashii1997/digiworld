@@ -186,7 +186,7 @@ try {
 
   // 6. 旧脚本留下的窄屏核对：抽屉导航、44px、无横向溢出、axe。不是现在的设计目标，只防已有行为退化。
   // Agent、规则两页照旧只核对读取失败时的版面：这两页的稿子只做电脑版（docs/design/cockpit/README.md），有内容时窄屏会横向溢出。
-  // 项目空间读完名册后在 390、320 宽同样溢出（40px、110px），这里不核对，已报告。
+  // 项目空间在名册读不到时，390、320 宽同样溢出（40px、110px），这里不核对，已报告。
   for (const width of [390, 320]) {
     const narrow = await open(width);
     await narrow.route("**/api/cockpit/**", (r) => r.fulfill({ status: 503, json: { error: "合成：不读本机配置" } }));

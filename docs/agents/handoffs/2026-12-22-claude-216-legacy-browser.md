@@ -3,13 +3,13 @@
 ## 时间与授权
 
 - 接 [#180、#172 的交接](2026-12-22-claude-180-browser-tests.md)「未做」第一条，由协调会话 12-22 派单。只改测试和说明，不改界面和产品行为。
-- 分支 `claude/216-legacy-browser`，从 `0269ce6` 开始，合并前变基到含 #215 的 `76dcc9c`，之后随主干变基，最后一次到 `ee86837`。
+- 分支 `claude/216-legacy-browser`，从 `0269ce6` 开始，合并前变基到含 #215 的 `76dcc9c`，之后随主干变基，最后一次到 `f5538f9`。
 
 ## 结果
 
 不在原基线里的 77 个旧脚本：改写 51 个、删除 25 个，`project-catalog-live-browser.mjs` 连接正式的 5178，保留但不跑。另新写 `cockpit-browser.mjs`，把 #215 修好后转绿的 `notes-save-retry-browser.mjs` 也收进来，加上 #215 自带的 `notes-save-failure-browser.mjs`，基线由 61 个增加到 115 个，加上 #232 自带的 `tool-wheel-browser.mjs` 现在是 116 个。
 
-另有 13 个脚本现在不通过（`search-reload`、`projects-space-swap`、`backup-wait` 只在机器忙时不通过），不在基线里（见「发现的产品问题」）：`settings-ai-line`、`notes-selection`、`notes-copy-ime`、`cockpit-contrast`、`cockpit-narrow`、`narrow-fit`、`small-controls`、`collection-drop-busy`、`search-reload`、`projects-space-swap`、`backup-wait`、`notes-reconnect-retry`、`projects-heading`。`notes-selection`、`notes-copy-ime`、`collection-drop-busy` 是为第 14、12、17 条新写的；`narrow-fit` 里的规则页是新增的；其余是从改写的脚本里拆出来的原有断言，没有删掉也没有放宽。`small-controls` 收着改写时按现有尺寸登记的小控件原来的 44px 要求。
+另有 11 个脚本现在不通过（`search-reload` 只在机器忙时不通过），不在基线里（见「发现的产品问题」）：`settings-ai-line`、`notes-selection`、`notes-copy-ime`、`cockpit-contrast`、`cockpit-narrow`、`narrow-fit`、`small-controls`、`collection-drop-busy`、`search-reload`、`notes-reconnect-retry`、`projects-heading`。`notes-selection`、`notes-copy-ime`、`collection-drop-busy` 对应第 14、12、17 条：情形出自改写前的脚本，步骤重写成能稳定触发的；`narrow-fit` 里的规则页是新增的；其余是从改写的脚本里拆出来的原有断言，没有删掉也没有放宽。`small-controls` 收着改写时按现有尺寸登记的小控件原来的 44px 要求。
 
 ## 隔离
 
@@ -87,7 +87,6 @@ GitHub 查询是带探针运行时发现的：`project-status-fixture.mjs` 原�
 | 与本机旧发布包比较（`notes-copy-layout` 逐像素、`notes-paper` 比卡片几何） | `notes-copy-layout` 核对绝对的位置和尺寸关系；`notes-paper` 只核对颜色和内容，几何由前者核对 | 旧包只在一台电脑上有，样式 10-28 已改 |
 | 搜索 400 份在 500 毫秒内，在测试进程计时 | 上限和「一轮必须达标」都不变，改在页面内计时；再次搜索仍等到全部来源读完，但先等打开浮层时的主库重读结束再起算 | 不把测试进程自己的往返算进去；连同重读一起算的原有核对没有删，移到 `search-reload-browser.mjs`，机器忙时不通过，见产品问题第 18 条 |
 | 脚本的默认等待上限 5–15 秒 | 约 40 个脚本改为 15–60 秒（`scan-coordination374` 为 60 秒），`accessibility` 不变，`ui-final-254` 由 30 秒收到 20 秒 | 机器忙时页面几秒才出来。它是找元素的兜底时间，不是性能要求；代价是变慢类的退化要更久才会失败。写明的时限没有加长：提示消失 6 秒、复制动效收尾 4 秒（画布失败时点击后 2.3 秒）、「打开前读取超时」10 秒内出现、搜索 500 毫秒 |
-| `projects-space`（原基线脚本）技能统计完成后 15 秒内页面自己换上 | 拆成两步：15 秒内页面必须去看过统计；看过一次之后，重读并换上的上限改为 60 秒。「不刷新也自己换上」不变；原来的 15 秒上限在 `projects-space-swap-browser.mjs` 留红 | 平时约 4 秒。`diskutil` 被多个进程同时调用时会超过产品的 2.5 秒限时，夹具重读，实测这一步等过 32 秒；单纯占满处理器只要 4.4 秒 |
 | 等保存、等状态收敛的轮询上限 | `evolution-loop`、`notes-rich`、`notes-v16` 由 50 次改 200 次，`notes-quick-create` 由 60 次改 200 次，`collection-redesign` 由 5 秒改 15 秒，`scan-coordination374` 等停稳由 10 秒改 60 秒，`projects-freshness` 等请求发出由约 1 秒改约 10 秒 | 与上一行同理；等到之后的内容断言不变 |
 | `scan-coordination374` 的合成接口延迟 | 调短，例如 900→700、200→100 毫秒 | 仍能区分快慢两种读取 |
 | `ui-refine351` 空槽高度不超过存档的一半 | 空槽只占一行，69 像素以内 | 改成卡带槽（`fb1a665`）后存档本身只剩一行高；依据是 `docs/design/ui-v17/SYSTEM-BRIEF.md` |
@@ -98,11 +97,38 @@ GitHub 查询是带探针运行时发现的：`project-status-fixture.mjs` 原�
 | 读取失败的页面用 axe 全部规则，只放行第三个机架的标题跳级 | 规则范围不变，只放行 `.projects-v16` 里的 `h3` 和第一个机架的 `h4` 标题跳级 | 机架 `h4` 是同一个跳级，位置随合成数据变了；`h3` 是 `fb1a665` 去掉「在推进」那个 `h2` 后新出现的，在 `projects-heading-browser.mjs` 留红，见产品问题第 20 条 |
 | 资料位置不符时点「重试」，本机草稿区写 0 次、记录逐字不变 | 等 1 秒后的自动保存也过去，逐次核对写入内容：都是原草稿、原资料位置，只多 `phase:'draft'`，共 2 次 | 点外面保存退出（`0d3c248`）；2 次**没有已定依据**，是现在的实际行为；原断言在 `notes-reconnect-retry-browser.mjs` 留红，见产品问题第 21 条 |
 
+下面这些要求在改写后的脚本里没有守住，原样留在不进基线的脚本里，现在不通过。这些脚本在主干上都不在基线，所以没有哪条要求是从基线里移出去的；要让它们进基线，得先改产品或登记为已定，两样都不在本次范围内。
+
+| 改写后的脚本 | 没守住的要求 | 留红的脚本 |
+|---|---|---|
+| `accessibility` | Agent、规则页 `#5d6987` 文字的对比度 | `cockpit-contrast` |
+| `assets-pin`、`assets-warehouse`、`notes-copy`、`ui-dispatch155`、`ui-v14-batch2` | 若干控件至少 44×44（置顶按钮 32） | `small-controls` |
+| `collection-redesign` | 320、1024 宽展开确认删除后按钮不越界 | `narrow-fit` |
+| `notes-copy` | 中文输入未完成时复制没有未捕获错误 | `notes-copy-ime` |
+| `notes-rich` | 选中一段字后立即炼入，只炼入选中的字（现在先等后台读取结束再选字） | `notes-selection` |
+| `ui-final-254` | Agent 页、名册读不到时的项目空间，390、320 宽不溢出 | `cockpit-narrow` |
+| `ui-refine351` | Agent 页 390 宽不溢出 | `cockpit-narrow` |
+| `ui-refine351` | 名册读不到时的项目空间，窄屏不溢出 | `narrow-fit` |
+| `nav-zones` | Agent 页有内容时 390 宽不溢出（现在只核对读取失败的版面） | `cockpit-narrow` |
+| `ui-v14-batch2` | 320 宽两个新建按钮的文字放得下 | `narrow-fit` |
+| `notes-reconnect` | 点重试写 0 次、记录逐字不变 | `notes-reconnect-retry` |
+| `search` | 主库重读算在内的 500 毫秒 | `search-reload` |
+| `settings-v16`、`ui-dispatch151-data` | 设置页「AI 接入」一行不截断 | `settings-ai-line` |
+| `ui-refine358` | 存档标题 `h3` 不跳级 | `projects-heading` |
+
+原基线脚本自己的断言没有放宽，但有三处改动让它们比以前更容易通过：
+
+- `tests/projects-space-fixture.mjs`：目录核实失败或读 Git 超时时最多重读 10 次，用到它的有 `projects-space`、`project-relations`、`projects-tiers`。
+- `tests/seed-projects.mjs`：登记合成项目时目录核实不了最多重读 20 次，仍不行就报错（以前是不报错地漏登记），用到它的有 `partner`、`project-catalog`、`project-relations`、`projects-space`、`projects-tiers`、`transfer-reduce`、`ui-v14-projects`。
+- `collection-plate375`：等上一次收藏收尾再拖入，避开产品问题第 17 条；原来的情形在 `collection-drop-busy-browser.mjs` 留红。
+
+前两处避开的是产品问题第 2 条：机器忙时 `diskutil` 超时，页面显示目录无法核实。以前这种情况会让脚本失败，现在多数会被重读盖过去，所以基线全绿不代表这条已修好。
+
 ## 验证
 
 最终代码的 SHA、`npm test`、两轮基线、清单审查和独立审查结论写在 [PR 229](https://github.com/Natsukashii1997/digiworld/pull/229) 正文，绑定到那个 SHA；本节只记跑法和过程，不代替正文里的结果。
 
-- 基线跑法：2–3 个并行，连跑两轮，假家目录加已装的 Chromium。
+- 基线跑法：2 个并行，连跑两轮，每个脚本起跑前等 1 分钟负载降到 40 以下，假家目录加已装的 Chromium。
 - 探针（第一轮，挂在每个脚本的进程里）：没有启动真实 `gh`、日历或逆向助手，`gh` 只有合成桩；没有访问真实的 `~/.claude`、`~/.codex`、`Documents`、`Library/Application Support`。
 - 破坏检查：复审后补的几处断言逐个改坏产品代码，都会失败；审查方另在自己的副本里做过。
 - 独立审查：没参与写代码的 Claude，逐版复审。清单审查另查出计时起止点、动效核对范围等几处放松，均已恢复或单独留红。
@@ -121,10 +147,11 @@ GitHub 查询是带探针运行时发现的：`project-status-fixture.mjs` 原�
 | `efd575a` | 115/0、115/0 | 之后按清单审查补强断言，需重跑 |
 | `c85599a` | 112/3、第二轮跑 37 个时 2 个失败后停 | 负载 53–175，等待超时；其中 `collection-plate375` 见产品问题第 17 条 |
 | `7575d95` | 第一轮跑 28 个时 `collection-plate375` 失败后停 | 产品问题第 17 条 |
-| `4cda529` | 115/0、114/1 | `projects-space` 等技能统计超过 15 秒，与大量调用 `diskutil` 的 `project-status` 同时跑；当时没有留下请求记录，原因是复现后的推断 |
+| `4cda529` | 115/0、114/1 | `projects-space` 等技能统计超过 15 秒，与大量调用 `diskutil` 的 `project-status` 同时跑；当时没有留下请求记录，原因是复现后的推断。平时这一步约 4 秒，`diskutil` 被多个进程同时调用时拖到 32 秒。15 秒上限保留，没有放宽 |
+| `200c60c` | 116/0、114/2 | `ui-v14-batch3`（与主干完全一致）查出设置页「AI 接入」一行截断，就是产品问题第 13 条：这一行读完得早才会量到，单独跑 24 次也失败 1 次；修好之前基线会偶尔因它失败，没有放宽。`search-c1` 等「打开前读取超时」的提示 10 秒没等到，原因没查明：同一段原样循环 225 次、另写的点击循环 200 次都没有复现，脚本改为失败时报出当时的页面，时限不变 |
 | `97bef49` | 第一轮跑 68 个时 1 个失败后停 | `collection-cocktail`（原基线脚本）拖卡片后没有进组。推断是落点贴着窗口底边，触发自动滚屏，松手慢了就落空：停 1.5 秒再松手，两次都复现；先滚开边区后停同样久也能进组。`collection-plate375` 有两处同类，一并改 |
 
-机器负载很高时，仍可能有脚本等待超时。
+`ui-v14-batch3` 会因产品问题第 13 条偶尔失败，与机器负载无关。机器负载很高时，仍可能有脚本等待超时，已知的有 `batch-b`（产品问题第 11 条）和 `projects-space`（产品问题第 2 条）；两个脚本的等待上限都是原来的；`projects-space` 的夹具另加了重读，见上一节末尾。
 
 ## 发现的产品问题（没有改）
 
@@ -138,7 +165,7 @@ GitHub 查询是带探针运行时发现的：`project-status-fixture.mjs` 原�
 8. **提示指向已不存在的入口**：个人说明写「进入待处理」（`src/KnowledgeZones.jsx:101`，#116），飞书来源要求登记节点（`src/KnowledgeV16.jsx:35`）。
 9. **1280 以下放不下**：收藏阅读面板操作条（320、1024）、新建便签按钮（320）、项目空间「名册读不到」提示里的长路径（320–430）、规则页（390）在 `narrow-fit-browser.mjs`，Agent 页（390、320）在 `cockpit-narrow-browser.mjs`。产品只做电脑版，如果定为不修，这两个脚本可以删。
 10. Agent、资产、提示词、随手记四页标题跳级，不违反 WCAG A/AA，已在 `accessibility.mjs` 按页登记。
-11. **生成完整备份时整个本机服务停住**：`server/full-backup.mjs` 的 `packDirectory` 用同步压缩，76 MB 数据约占 3.3 秒 CPU，机器忙时几十秒，期间其他请求都在等。实测生成期间另一个请求等了 3.9 秒。`batch-b-browser.mjs` 只给生成、预览、恢复这几步放宽等待，其余恢复原来的 12 秒；这几步原来的 12 秒上限在 `backup-wait-browser.mjs` 里核对，机器忙时不通过。
+11. **生成完整备份时整个本机服务停住**：`server/full-backup.mjs` 的 `packDirectory` 用同步压缩，76 MB 数据约占 3.3 秒 CPU，机器忙时几十秒，期间其他请求都在等。本机空闲时实测一次，生成期间另一个请求等了 3.9 秒。`batch-b-browser.mjs` 每步 12 秒的上限没有放宽，机器很忙时会因此失败。
 12. **便签正在输入中文时点「复制」，偶尔冒出未捕获错误**：`src/note-clipboard.js` 的 `copyNote` 把同一个失败分给纯文本、HTML 两份剪贴板内容，浏览器没来得及接手就报错。45 次里 3 次，提示每次都正常显示。`notes-copy-browser.mjs` 只在这一步放过这一句原文；不放过任何错误的断言在 `notes-copy-ime-browser.mjs`（连续点 200 次）。
 13. **设置页「AI 接入」一行显示不全**（#200 起）：约需 1094px，1440 宽只有约 748px，1280 宽约 588px，后半句被截成省略号，也没有悬停提示（`src/settings-v16.css:228`、`src/settings-selftest.js:94`）。断言在 `settings-ai-line-browser.mjs`。
 

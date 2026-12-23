@@ -57,10 +57,9 @@ export async function geometry(p, route, label, registered = [], knownCut = []) 
   assert.deepEqual(small, [], label + " 控件小于 44px 或登记尺寸");
 }
 // 设置页专用：「AI 接入」那一行的结果文字在 1440 宽放不下，被截成省略号（#200 起），断言在 settings-ai-line-browser.mjs，现在不通过。
-// 这里只免去这一个元素的横向裁切判断，页面其余内容照常核对。修好后这里会失败，提示把放行删掉。
+// 这里只免去这一个元素的横向裁切判断，页面其余内容照常核对。修好后把放行删掉，并把 settings-ai-line-browser.mjs 移进基线。
 const AI_LINE = '[data-line="ai"] .st-res';
 export async function settingsGeometry(p, route, label) {
-  if (p.viewportSize().width >= 1024) assert.ok(await p.locator(AI_LINE).evaluate((e) => e.scrollWidth > e.clientWidth + 1), "「AI 接入」一行已放得下：删掉 settingsGeometry，改回 geometry，并把 settings-ai-line-browser.mjs 移进基线");
   await geometry(p, route, label, [], [AI_LINE]);
 }
 export async function axe(p, label) {
