@@ -29,9 +29,9 @@ try {
   await drop(first);
   await page.locator(`[data-note-id="${first.id}"]`).waitFor();
   assert.equal(await saved(first.id), true);
-  // 第一张自己的「正在核对」提示条先收起，再记下已有的提示，只认第二张带来的新提示。
+  // 第一张自己的「正在核对」提示条先收起，再记下已有的提示，只认第二张带来的新提示；「正在核对」只是进度，不算说明了去向。
   await page.locator(".collection-import-feedback").waitFor({ state: "detached" });
-  const notices = async () => (await page.locator('.collection-import-feedback,.collection-error,.toast,[role="alert"]').allInnerTexts()).map((text) => text.trim()).filter(Boolean);
+  const notices = async () => (await page.locator('.collection-import-feedback:not([data-phase="processing"]),.collection-error,.toast,[role="alert"]').allInnerTexts()).map((text) => text.trim()).filter(Boolean);
   const before = await notices();
   await drop(second);
   let notice = "", kept = false;

@@ -23,8 +23,8 @@ const count=kind=>page.evaluate(kind=>window.scans.filter(s=>s.kind===kind).leng
 const idle=()=>page.waitForFunction(sel=>!document.querySelector(sel),DECOR);
 // 「不应发生」的断言要给够时间：延后触发的重播在这段时间里会露出来，不能只看装饰消失的那一刻。
 const watch=ms=>page.waitForTimeout(ms);
-async function open(name,route,reduced='no-preference'){
- context=await browser.newContext({viewport:{width:1440,height:900},reducedMotion:reduced,permissions:['clipboard-read','clipboard-write'],recordVideo:{dir:join(out,'raw-video'),size:{width:1440,height:900}}});
+async function open(name,route,reduced='no-preference',width=1440){
+ context=await browser.newContext({viewport:{width,height:900},reducedMotion:reduced,permissions:['clipboard-read','clipboard-write'],recordVideo:{dir:join(out,'raw-video'),size:{width:1440,height:900}}});
  page=await context.newPage();page.setDefaultTimeout(15000);page.on('pageerror',e=>errors.push(e.message));await page.addInitScript(record);
  await page.route('**/*',r=>{assert.equal(new URL(r.request().url()).origin,new URL(app.url).origin,'禁止外连');return r.continue();});
  await page.goto(app.url+'/#'+route);await page.locator('main h1').waitFor();await watch(700);await idle();page.videoName=name;
@@ -93,6 +93,8 @@ try{
  await nav(/^随手记/).click();await page.locator('.notes-v16').waitFor();await enterNew175(page);await replace175(page,'合成扫描线保存验证');await post175(page);
  await page.waitForFunction(()=>window.caught>=2);await watch(1300);await idle();assert.equal(await page.evaluate(()=>window.caught),2,'一次确认保存只飞一次');assert.ok((await app.repository.read()).notes.some(n=>n.text==='合成扫描线保存验证'));await close();
 
+ await open('06-reduced-390','prompts','reduce',390);await prompt().click();await copy();await page.waitForFunction(()=>window.caught===1);
+ assert.deepEqual(await page.evaluate(()=>[window.scans.length,window.frames,window.bits]),[0,0,0],'390 宽减少动态效果时也没有任何装饰');await close();
  await open('06-reduced','prompts','reduce');await prompt().click();await copy();await page.waitForFunction(()=>window.caught===1);
  assert.deepEqual(await page.evaluate(()=>[window.scans.length,window.frames,window.bits]),[0,0,0],'减少动态效果时没有任何扫描线、描边、像素');
  await page.screenshot({path:join(out,'reduced-1440.png'),fullPage:true});await closeDrawer();

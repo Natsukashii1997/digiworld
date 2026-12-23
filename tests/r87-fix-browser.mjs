@@ -51,7 +51,8 @@ const recordLcd = (page) =>
   });
 // 等第 n 次液晶出现并收尾，返回它出现时的几何。
 const lcdShown = async (page, n = 1) => {
-  await page.waitForFunction((n) => window.__lcd.length >= n && !document.querySelector(".transfer-lcd"), n);
+  await page.waitForFunction((n) => window.__lcd.length >= n, n);
+  await page.locator(".transfer-lcd").waitFor({ state: "detached", timeout: 4000 });
   return page.evaluate((n) => window.__lcd[n - 1], n);
 };
 

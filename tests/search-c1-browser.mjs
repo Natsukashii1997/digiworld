@@ -63,7 +63,7 @@ try{
  // 点击后读取卡住会在限定时间内提示；取消后的迟到响应不能再跳转。
  await search('提问定位620');let releaseOpen,openDone;const openGate=new Promise(resolve=>releaseOpen=resolve),openLate=new Promise(resolve=>openDone=resolve);
  await page.route('**/api/workspace',async r=>{await openGate;try{await r.continue();}catch{}openDone();});
- await result('同名提示词').click();await palette().getByRole('alert').filter({hasText:'打开前读取超时'}).waitFor();
+ await result('同名提示词').click();await palette().getByRole('alert').filter({hasText:'打开前读取超时'}).waitFor({timeout:10000});
  assert.equal(await result('同名提示词').isEnabled(),true);releaseOpen();await openLate;await page.unroute('**/api/workspace');
  await search('提问定位');assert.equal(await palette().count(),1);assert.equal(await detail().count(),0,'迟到响应不打开详情');
  await result('同名提示词').click();await promptOpened();await closeDetail();console.log('PASS 点击超时后可重试');

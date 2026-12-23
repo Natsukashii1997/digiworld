@@ -1,6 +1,6 @@
-// 搜索：打开浮层就连续输入两次，第二次到全部来源读完不超过 500 毫秒。机器忙时不通过，等产品处理后再进基线。
+// 搜索：打开浮层就连续输入两次，每次到结果不超过 500 毫秒，主库重读算在内。机器忙时不通过（多数是首次搜索超），等产品处理后再进基线。
 // 每次打开搜索都会重读整个主库（src/useSearchSources.js），这里合成 22 MB：空闲时零点几秒，机器忙时要几秒，期间一直标着读取中。
-// 数据、步骤、计时起止点和上限都与 search-browser.mjs 改写前的「palette-cold」「palette-warm」相同；那里只核对主库读完之后的搜索。
+// 数据、计时起止点和上限都与 search-browser.mjs 改写前的「palette-cold」「palette-warm」相同，只有入口从资产页换成提示词页；那里只核对主库读完之后的再次搜索。
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { fixture } from "./fixture.mjs";
