@@ -209,4 +209,30 @@
   --tp-fs-out: 17px;
   --tp-r-inner: 12.5px;
   --tp-r-btn: 7px;
+
+  /* ---------- 工具轮盘（#232）：白盘沿用上面的亮色小窗令牌；每个工具一块底色，白图标在两端对比度都不低于 3:1 ---------- */
+  --tw-sector: #e8ebf1;
+  --tw-item: #edf0f6;
+  --tw-badge: #0b0e18;
+  --tw-shade: #22304f;
+  --tw-notes: #ec6a1c;
+  --tw-notes-2: #cf5208;
+  --tw-learning: #f4587c;
+  --tw-learning-2: #d42a55;
+  --tw-prompts: #8a74f5;
+  --tw-prompts-2: #6344e6;
+  --tw-diskslim: #74819c;
+  --tw-diskslim-2: #4a5872;
+  --tw-inspiration: #c757f2;
+  --tw-inspiration-2: #9a2fd0;
+  --tw-clipboard: #3f8ff0;
+  --tw-clipboard-2: #1c66d6;
+  --tw-organizer: #bd8210;
+  --tw-organizer-2: #966200;
+  --tw-overlay: #14a193;
+  --tw-overlay-2: #0b7f76;
+  --tw-selection: #1d9dc4;
+  --tw-selection-2: #0a78a0;
+  --tw-settings: #828ca0;
+  --tw-settings-2: #5b667b;
 }

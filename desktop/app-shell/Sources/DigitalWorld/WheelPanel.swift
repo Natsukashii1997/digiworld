@@ -1,0 +1,352 @@
+// 工具轮盘（#232）：按 ⌥Tab，在鼠标旁边呼出一圈工具，指到哪个就在外面展开它的下一步。
+// 一块铺满当前屏幕的透明浮窗，里面是本站网页 #/wheel，启动时就加载好；样子和每一步做什么都在网页里，以后改只发网页。
+// 浮窗能接键盘但不激活数码世界（同剪贴板小窗），原应用一直在前台，所以能贴回去。
+// 铺满屏幕，页面万一卡住就会挡住别的操作，所以有几条不靠网页的退路：再按一次 ⌥Tab、点到别处失焦、
+// 点击或按键后 1 秒页面还没应答，都会收起；页面没就绪时只出一行小提示，不铺满。
+import AppKit
+import ApplicationServices
+import Carbon.HIToolbox
+import DigitalWorldCore
+import WebKit
+
+private final class WheelWindow: NSPanel {
+    override var canBecomeKey: Bool { true }
+    // 轮盘开着时键盘在它手里：⌘Q、⌘W、⌘R 多半是按给原应用的，别拿去退出或刷新数码世界。写便签要的编辑键和 ⌘回车照常
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let editing = ["a", "c", "v", "x", "z", "\r"].contains(event.charactersIgnoringModifiers?.lowercased() ?? "")
+        return event.modifierFlags.contains(.command) && !editing ? true : super.performKeyEquivalent(with: event)
+    }
+}
+/// 浮窗不激活数码世界，第一下点击就要算数（同划词结果小窗，#214）。
+private final class WheelWebView: WKWebView {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
+/// 系统级快捷键 ⌥Tab，不需要任何权限。用独占登记：别的应用已经占着时系统会明说，不会两边一起响。
+private final class HotKey {
+    private var ref: EventHotKeyRef?
+    private var handler: EventHandlerRef?
+    private let pressed: () -> Void
+    private(set) var state = WheelRules.HotKey.off
+
+    init(pressed: @escaping () -> Void) {
+        self.pressed = pressed
+        var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+        InstallEventHandler(GetEventDispatcherTarget(), { _, _, context in
+            if let context { Unmanaged<HotKey>.fromOpaque(context).takeUnretainedValue().pressed() }
+            return noErr
+        }, 1, &spec, Unmanaged.passUnretained(self).toOpaque(), &handler)
+    }
+    func set(_ on: Bool) {
+        if let ref { UnregisterEventHotKey(ref) }
+        ref = nil
+        guard on else { state = .off; return }
+        let id = EventHotKeyID(signature: 0x4457_4845, id: 1) // DWHE
+        state = WheelRules.hotKey(status: RegisterEventHotKey(UInt32(kVK_Tab), UInt32(optionKey), id, GetEventDispatcherTarget(), OptionBits(kEventHotKeyExclusive), &ref))
+    }
+}
+
+final class WheelController: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegate, NSWindowDelegate {
+    private let home: URL
+    private let clipboard: ClipboardHistoryController
+    private let openPage: (String, [String: Any]?) -> Void
+    private let window: NSPanel
+    private let web: WKWebView
+    private let notice = NSTextField(labelWithString: "")
+    private let loader = PanelLoader(now: ProcessInfo.processInfo.systemUptime)
+    private lazy var hotKey = HotKey { [weak self] in self?.toggle() }
+    private var timer: Timer?, alive: Timer?, quiet: Timer?
+    private var monitor: Any?
+    private var backoff = 5.0
+    /// 每次打开、收起都加一：没画好的那次、还在淡出的那次据此作废。
+    private var seq = 0
+    private var opened = false
+    /// 按下时页面还没就绪：几秒内就绪了就接着打开。
+    private var asked = 0.0
+    private var target: Int32?
+    private var mouse = NSPoint.zero
+
+    private static let offKey = "wheelHotKeyOff"
+    private var wanted: Bool { !UserDefaults.standard.bool(forKey: Self.offKey) }
+
+    init(home: URL, clipboard: ClipboardHistoryController, openPage: @escaping (String, [String: Any]?) -> Void) {
+        self.home = home
+        self.clipboard = clipboard
+        self.openPage = openPage
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .default()
+        web = WheelWebView(frame: NSRect(x: 0, y: 0, width: 800, height: 800), configuration: config)
+        web.setValue(false, forKey: "drawsBackground")
+        window = WheelWindow(contentRect: web.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        super.init()
+        answer("dwWheel", with: self)
+        answer("dwClipboard", with: clipboard)
+        web.navigationDelegate = self
+        window.delegate = self
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        window.hasShadow = false
+        window.isFloatingPanel = true
+        window.level = .popUpMenu // 和弹出菜单一层：常驻在屏幕边上的小组件（实测有 26 层的）盖不住第二圈；输入法候选窗更高，照常在上面
+        window.hidesOnDeactivate = false
+        window.isReleasedWhenClosed = false
+        window.animationBehavior = .none
+        window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        let container = NSView(frame: web.frame)
+        web.autoresizingMask = [.width, .height]
+        container.addSubview(web)
+        notice.isHidden = true
+        notice.wantsLayer = true
+        notice.layer?.cornerRadius = 10
+        notice.alignment = .center
+        notice.font = .systemFont(ofSize: 13)
+        notice.drawsBackground = true
+        notice.backgroundColor = .white
+        notice.textColor = .black
+        container.addSubview(notice)
+        window.contentView = container
+    }
+
+    /// 网页里要用的别的消息（悬浮窗、划词状态）由各自的控制器来答。
+    func answer(_ name: String, with handler: WKScriptMessageHandlerWithReply) {
+        web.configuration.userContentController.addScriptMessageHandler(handler, contentWorld: .page, name: name)
+    }
+
+    func start() {
+        load()
+        hotKey.set(wanted)
+        if hotKey.state != .ready, wanted { NSLog("数码世界：⌥Tab 没登记上 %@", String(describing: hotKey.state)) }
+        // 核对用：open 数码世界.app --args --try-wheel ｜ --try-wheel-at x,y（鼠标所在屏幕，左下为原点）
+        let args = CommandLine.arguments
+        let at = args.firstIndex(of: "--try-wheel-at").flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil }?.split(separator: ",").compactMap { Double($0) }
+        if args.contains("--try-wheel") || at?.count == 2 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.open(at: at.map { NSPoint(x: $0[0], y: $0[1]) }) }
+        }
+    }
+
+    // MARK: 菜单栏
+
+    func menuItems() -> [NSMenuItem] {
+        // 占着的应用可能已经退了：每次打开菜单再登记一次
+        if wanted, hotKey.state != .ready { hotKey.set(true) }
+        let show = NSMenuItem(title: "工具轮盘", action: #selector(openCentered), keyEquivalent: hotKey.state == .ready ? "\t" : "")
+        show.keyEquivalentModifierMask = .option
+        let title: String
+        switch hotKey.state {
+        case .off, .ready: title = "用 ⌥Tab 呼出轮盘"
+        case .taken: title = "⌥Tab 被别的应用占着，轮盘先从上面这项打开"
+        case .failed(let code): title = "⌥Tab 登记不上（\(code)），轮盘先从上面这项打开"
+        }
+        let key = NSMenuItem(title: title, action: #selector(toggleHotKey), keyEquivalent: "")
+        key.state = hotKey.state == .ready ? .on : .off
+        [show, key].forEach { $0.target = self }
+        return [show, key]
+    }
+    @objc private func toggleHotKey() {
+        UserDefaults.standard.set(wanted && hotKey.state == .ready, forKey: Self.offKey)
+        hotKey.set(wanted)
+    }
+    /// 从菜单栏点开时鼠标在屏幕最上面，圆盘放到这块屏幕中间。
+    @objc private func openCentered() {
+        let area = Self.screen(at: NSEvent.mouseLocation).visibleFrame
+        open(at: NSPoint(x: area.midX, y: area.midY))
+    }
+
+    // MARK: 打开和收起
+
+    private func toggle() { opened ? close() : open() }
+
+    private static func screen(at point: NSPoint) -> NSScreen {
+        NSScreen.screens.first { NSMouseInRect(point, $0.frame, false) } ?? NSScreen.main ?? NSScreen.screens[0]
+    }
+
+    func open(at point: NSPoint? = nil) {
+        mouse = point ?? NSEvent.mouseLocation
+        let now = ProcessInfo.processInfo.systemUptime
+        guard loader.state == .ready else {
+            let down = loader.state == .failed
+            asked = now
+            if loader.needsReload(now: now) { load() }
+            return say(down ? "没连上数码世界，正在重试…" : "数码世界还在准备，马上就好…")
+        }
+        asked = 0
+        quiet?.invalidate()
+        let front = NSWorkspace.shared.frontmostApplication, screen = Self.screen(at: mouse)
+        target = front?.processIdentifier
+        seq += 1
+        opened = true
+        notice.isHidden = true
+        web.isHidden = false
+        window.ignoresMouseEvents = false // 透明的地方也要接得到点击：点圆盘外面收起，不点穿到下面
+        fadeTo(0, over: 0)
+        window.setFrame(screen.frame, display: false)
+        window.orderFrontRegardless()
+        window.makeKey()
+        window.makeFirstResponder(web)
+        if monitor == nil {
+            monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown]) { [weak self] event in self?.probe(); return event }
+        }
+        let place = WheelRules.place(mouse: mouse, screen: screen.frame, visible: screen.visibleFrame), mine = seq
+        tell(["type": "open", "seq": mine, "x": place.at.x, "y": place.at.y, "app": front?.localizedName ?? "", "accessibility": AXIsProcessTrusted(),
+              "area": ["left": place.area.left, "top": place.area.top, "right": place.area.right, "bottom": place.area.bottom]])
+        // 等页面画好这一次再露出来，免得闪一下上次的样子；页面没回话也不能一直不出来
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in self?.reveal(mine) }
+    }
+    private func reveal(_ which: Int?) {
+        guard opened, which == seq else { return }
+        fadeTo(1, over: 0)
+    }
+    /// 都走动画接口：直接改透明度压不住还没走完的那次淡出。
+    private func fadeTo(_ alpha: CGFloat, over seconds: Double, then done: (() -> Void)? = nil) {
+        NSAnimationContext.runAnimationGroup({ $0.duration = seconds; window.animator().alphaValue = alpha }, completionHandler: done)
+    }
+
+    /// fade：平常淡出；要马上把键盘还给原应用时（贴回、打开别的）直接收。
+    func close(fade: Bool = true) {
+        guard opened else { return }
+        opened = false
+        seq += 1
+        alive?.invalidate(); alive = nil
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+        window.ignoresMouseEvents = true // 淡出的这一瞬间点下去的归下面的窗口
+        let mine = seq
+        let done = { [weak self] in
+            guard let self, self.seq == mine else { return } // 淡出时又打开了
+            self.window.orderOut(nil)
+            self.tell(["type": "close"])
+        }
+        if fade { fadeTo(0, over: 0.12, then: done) } else { done() }
+    }
+    func windowDidResignKey(_ notification: Notification) { close() }
+
+    /// 页面没就绪：在鼠标旁边出一行小提示，过一会儿自己收，不挡别的操作。
+    private func say(_ text: String) {
+        notice.stringValue = text
+        notice.isHidden = false
+        web.isHidden = true
+        let size = NSSize(width: 240, height: 24)
+        window.ignoresMouseEvents = true
+        window.setFrame(NSRect(x: mouse.x - size.width / 2, y: mouse.y + 12, width: size.width, height: size.height), display: true)
+        notice.frame = NSRect(origin: .zero, size: size)
+        fadeTo(1, over: 0)
+        window.orderFrontRegardless()
+        quiet?.invalidate()
+        quiet = Timer.scheduledTimer(withTimeInterval: 2.5, repeats: false) { [weak self] _ in
+            guard let self, !self.opened else { return }
+            self.window.orderOut(nil)
+        }
+    }
+
+    /// 每次点击、按键都看一眼页面还应不应答；1 秒没回就收起并重载，不让整块屏幕跟着卡住。
+    /// 不能再短：闲置久了页面进程会被系统挂起，叫醒要一点时间。
+    private func probe() {
+        guard opened, alive == nil else { return }
+        let timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: false) { [weak self] _ in
+            guard let self else { return }
+            self.alive = nil
+            NSLog("数码世界：轮盘页面没有应答，已收起并重新加载")
+            self.close(fade: false)
+            self.load()
+        }
+        alive = timer
+        web.evaluateJavaScript("1") { [weak self] _, _ in
+            timer.invalidate()
+            if self?.alive === timer { self?.alive = nil }
+        }
+    }
+
+    private func tell(_ detail: [String: Any]) {
+        guard loader.state == .ready else { return }
+        web.callAsyncJavaScript("window.dispatchEvent(new CustomEvent('dw-wheel',{detail}))", arguments: ["detail": detail], in: nil, in: .page) { _ in }
+    }
+
+    // MARK: 网页消息
+
+    /// 贴回原应用，和剪贴板小窗同一套：放进剪贴板 → 收起 → 核对原应用仍在前台 → 发 ⌘V。没有辅助功能权限就只复制，轮盘留着给提示。
+    private func pasteBack(_ put: Bool) -> [String: Any] {
+        guard put else { return ["ok": false] }
+        guard AXIsProcessTrusted(), let pid = target else { return ["ok": true, "pasted": false] }
+        close(fade: false)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+            guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return }
+            KeyPost.pasteToFrontmost()
+        }
+        return ["ok": true, "pasted": true]
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
+                               replyHandler: @escaping (Any?, String?) -> Void) {
+        guard clipboard.trusted(message), let body = message.body as? [String: Any], let action = body["action"] as? String else { return replyHandler(nil, "不认识的请求") }
+        switch action {
+        case "ready": pageReady(navigation: body["nav"] as? Int)
+        case "shown": reveal(body["seq"] as? Int)
+        case "close": close()
+        case "reload": if !opened { load() } // 网页发布了新版，趁收着的时候换上
+        case "open":
+            guard let page = body["page"] as? String, !page.isEmpty else { return replyHandler(nil, "没说打开哪一页") }
+            close(fade: false)
+            openPage(page, body["detail"] as? [String: Any])
+        case "paste":
+            guard let text = body["text"] as? String, !text.isEmpty else { return replyHandler(["ok": false], nil) }
+            return replyHandler(pasteBack(clipboard.putText(text)), nil)
+        case "pasteClip": return replyHandler(pasteBack(clipboard.putBack(id: (body["id"] as? NSNumber)?.int64Value ?? -1)), nil)
+        case "clipboard":
+            let got = clipboard.currentText(clicked: body["peek"] as? Bool != true)
+            return replyHandler(["text": got.text ?? "", "reason": got.reason ?? ""], nil)
+        case "link":
+            guard let url = (body["url"] as? String).flatMap(ClipRules.link).flatMap({ URL(string: $0) }) else { return replyHandler(nil, "这个链接打不开") }
+            close(fade: false)
+            NSWorkspace.shared.open(url)
+        case "diskslim":
+            close(fade: false)
+            NSWorkspace.shared.open(WheelRules.diskSlim(at: mouse, mainTop: NSScreen.screens.first?.frame.maxY ?? 0))
+        default: return replyHandler(nil, "不认识的请求")
+        }
+        replyHandler(["ok": true], nil)
+    }
+
+    // MARK: 页面加载（写法同剪贴板小窗：服务可能比外壳晚起来，失败、超时、页面进程被杀都重载；只认当前这次加载）
+
+    private func load() {
+        timer?.invalidate()
+        let n = loader.startLoad(now: ProcessInfo.processInfo.systemUptime)
+        var url = URLComponents(url: home, resolvingAgainstBaseURL: false)!
+        url.queryItems = [URLQueryItem(name: "nav", value: String(n))]
+        url.fragment = "/wheel"
+        web.load(URLRequest(url: url.url!))
+        timer = Timer.scheduledTimer(withTimeInterval: loader.timeout + 0.1, repeats: false) { [weak self] _ in
+            guard let self, self.loader.timedOut(navigation: n, now: ProcessInfo.processInfo.systemUptime) else { return }
+            self.failed()
+        }
+    }
+    private func pageReady(navigation n: Int?) {
+        guard let n, loader.ready(navigation: n, currentId: nil).accepted else { return }
+        timer?.invalidate()
+        backoff = 5
+        if ProcessInfo.processInfo.systemUptime - asked < 3 { open(at: mouse) }
+    }
+    private func failed() {
+        let n = loader.navigation
+        guard loader.failed(navigation: n) else { return }
+        timer?.invalidate()
+        timer = Timer.scheduledTimer(withTimeInterval: backoff, repeats: false) { [weak self] _ in
+            guard let self, self.loader.shouldRetry(navigation: n) else { return }
+            self.load()
+        }
+        backoff = min(backoff * 2, 60)
+    }
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        if (error as NSError).code != NSURLErrorCancelled { failed() } // 被新的加载顶掉的不算失败
+    }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        close(fade: false)
+        loader.terminated()
+        load()
+    }
+    // 轮盘里只留本站
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        guard let url = action.request.url, url.scheme != "about" else { return decisionHandler(.allow) }
+        decisionHandler(url.host == home.host && url.port == home.port ? .allow : .cancel)
+    }
+}

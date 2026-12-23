@@ -49,7 +49,8 @@ test("main.jsx 第一条导入就是样式顺序清单", () => {
 // 2026-12-18（#185）：AI 划词助手页加 selection-assistant.css（只用 .sa- 开头的选择器），紧跟 pending-tool.css。
 // 2026-12-21（#195）：超级剪贴板加 clipboard.css（只用 .cb- 开头的选择器），紧跟 selection-assistant.css。
 // 2026-12-22（#199）：悬浮窗、采集器、文件整理器共用 new-tools.css（只用 .nt- 开头的选择器），紧跟 clipboard.css。
-const ORDER_FINGERPRINT = "1c8cd917902c970c";
+// 2026-12-23（#232）：工具轮盘加 tool-wheel.css（只用 .tw- 开头的选择器），紧跟 new-tools.css。
+const ORDER_FINGERPRINT = "0771eb6bc0f00e18";
 test("样式先后顺序没有被悄悄改动", () => {
   const actual = createHash("sha256").update(specsOf(ORDER).join("\n")).digest("hex").slice(0, 16);
   assert.equal(actual, ORDER_FINGERPRINT, `样式顺序清单变了（增删或换了位置）。确认是有意的、页面层叠没问题后，把 ORDER_FINGERPRINT 换成 ${actual}`);

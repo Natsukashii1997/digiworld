@@ -14,6 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     var resident: Resident!
     var clipboard: ClipboardHistoryController!
     var overlay: OverlayController!
+    var wheel: WheelController!
 
     func applicationDidFinishLaunching(_ note: Notification) {
         buildMenu()
@@ -27,7 +28,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         overlay = OverlayController(home: home) { [weak self] in
             self?.web.evaluateJavaScript("window.dispatchEvent(new CustomEvent('dw-overlay'))")
         }
-        resident = Resident(selection: selection, clipboard: clipboard, overlay: overlay) { [weak self] in self?.showWindow() }
+        wheel = WheelController(home: home, clipboard: clipboard) { [weak self] page, detail in self?.openPage(page, detail) }
+        resident = Resident(selection: selection, clipboard: clipboard, overlay: overlay, wheel: wheel) { [weak self] in self?.showWindow() }
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
         config.userContentController.addScriptMessageHandler(resident, contentWorld: .page, name: "dwNative")
@@ -70,6 +72,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         NSApp.setActivationPolicy(.regular)
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    /// 轮盘点开一页（#232），带着要接着办的事：页面挂好或收到 dw-handoff 时取走，见 src/handoff.js。
+    func openPage(_ page: String, _ detail: [String: Any]?) {
+        showWindow()
+        let script = "window.dwHandoff=detail?{page,detail,at:Date.now()}:null;location.hash='#'+page;window.dispatchEvent(new Event('dw-handoff'))"
+        web.callAsyncJavaScript(script, arguments: ["page": page, "detail": detail ?? NSNull()], in: nil, in: .page) { _ in }
     }
 
     // 离开确认：页面的 beforeunload 监听调用了 preventDefault 就问一次，选「离开」才继续

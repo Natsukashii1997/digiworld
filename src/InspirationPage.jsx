@@ -5,6 +5,7 @@ import { current, makeAsset } from "./store.js";
 import { saveWorkspaceEdit } from "./workspace-refresh.js";
 import { readDesignImage, uploadDesignImage } from "./design-images.js";
 import { cancelJob, waitJob } from "./tool-job.js";
+import { useHandoff } from "./handoff.js";
 import "./new-tools.css";
 
 // 设计灵感采集器（#199）：贴公开网址，量出配色、字体、间距和 DESIGN.md，存进现有的 Design 资产。
@@ -59,12 +60,11 @@ export function InspirationPage({ state, adoptState, notify, navigate }) {
   const copy = async (text, what) => {
     try { await navigator.clipboard.writeText(text); notify(`已复制 ${what}`); } catch { setError("没复制上，请重试。"); }
   };
-  const collect = async event => {
-    event.preventDefault();
+  const collect = async target => {
     if (job || saving) return; // 正在保存上一份时不换结果，免得存的是 A、显示成 B 已保存
     setError(""); setResult(null); setSaved(false); draft.current = null;
     try {
-      const started = await request("/inspiration", { url });
+      const started = await request("/inspiration", { url: target });
       if (!live.current) return;
       setJob(started);
       const done = await waitJob("inspiration", started, { alive: () => live.current });
@@ -72,6 +72,8 @@ export function InspirationPage({ state, adoptState, notify, navigate }) {
     } catch (problem) { if (live.current) setError(problem.message); }
     finally { if (live.current) setJob(null); }
   };
+  // 工具轮盘里点「采集网址」带过来的（#232）：填上就开始
+  useHandoff("inspiration", detail => { if (typeof detail.url === "string") { setUrl(detail.url); void collect(detail.url); } });
   const save = async () => {
     if (saving || job) return;
     setSaving(true); setError("");
@@ -89,7 +91,7 @@ export function InspirationPage({ state, adoptState, notify, navigate }) {
     <PageHeading page="inspiration" />
     <section className="nt-card" aria-labelledby="in-new">
       <h2 id="in-new" className="nt-h">采集一个网页</h2>
-      <form className="nt-form" onSubmit={collect}>
+      <form className="nt-form" onSubmit={event => { event.preventDefault(); void collect(url); }}>
         <input className="nt-input" type="text" inputMode="url" autoCorrect="off" autoCapitalize="off" spellCheck={false} aria-label="网址" placeholder="贴一个公开网址，比如 https://linear.app" value={url} onChange={e => setUrl(e.target.value)} />
         <Button type="submit" disabled={!!job || saving || !url.trim()}>{job ? "正在采集…" : "采集"}</Button>
         {job && <Button secondary type="button" onClick={() => void cancelJob("inspiration", job.id).catch(() => {})}>取消</Button>}

@@ -53,6 +53,7 @@ tests/rule-templates-fix-browser.mjs
 tests/search-c1-safety-browser.mjs
 tests/settings-knowledge-browser.mjs
 tests/skill-source-browser.mjs
+tests/tool-wheel-browser.mjs
 tests/transfer-reduce-browser.mjs
 tests/ui-continuous362-notes-browser.mjs
 tests/ui-dispatch151-assets-browser.mjs

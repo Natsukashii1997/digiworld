@@ -21,6 +21,8 @@ final class ClipboardHistoryController: NSObject, WKScriptMessageHandlerWithRepl
     private var vault: ClipVault?
     private var timer: Timer?
     private var lastPrune = 0.0
+    /// 密码类、来自不记的应用的那次复制（记变化计数）：轮盘读「刚复制的文字」时避开（#232）
+    private var secret = -1
     private lazy var panel = ClipboardPanel(home: home, history: self, openPage: openPage)
 
     private static let pausedKey = "clipboardPaused", excludedKey = "clipboardExcluded"
@@ -84,7 +86,9 @@ final class ClipboardHistoryController: NSObject, WKScriptMessageHandlerWithRepl
         // 先只看类型：带密码类标记、被排除的应用、暂停时都不去读内容
         let boardItems = board.pasteboardItems ?? []
         let types = Set(((board.types ?? []) + boardItems.flatMap(\.types)).map(\.rawValue)) // 任何一项带标记都算
-        guard ClipRules.skip(types: types, app: app?.bundleIdentifier, paused: paused, excluded: Set(excluded)) == nil else { return }
+        let skip = { ClipRules.skip(types: types, app: app?.bundleIdentifier, paused: $0, excluded: Set(self.excluded)) }
+        if [.marked, .excludedApp].contains(skip(false)) { secret = count } // 暂停时也要认出来
+        guard skip(paused) == nil else { return }
         let items = boardItems.map { item in
             // 有的应用复制图片只给不压缩的 TIFF，一张全屏图就几十 MB：转成 PNG 再按 5MB 判
             let onlyTIFF = item.types.contains(.tiff) && !item.types.contains(.png)
@@ -142,6 +146,26 @@ final class ClipboardHistoryController: NSObject, WKScriptMessageHandlerWithRepl
         watch.markOwn(count)
         if ok { write { try $0.touch(id: id, at: Date.now.timeIntervalSince1970) } }
         return ok
+    }
+
+    /// 把一段文字放进剪贴板（只在本机），给轮盘贴回用（#232）；自己写的不进历史。
+    func putText(_ text: String) -> Bool {
+        poll()
+        let count = board.prepareForNewContents(with: .currentHostOnly)
+        let ok = board.setString(text, forType: .string)
+        watch.markOwn(count)
+        return ok
+    }
+
+    /// 轮盘要的「刚复制的文字」（#232）。clicked 为 false 是鼠标指到时的预览。读不了的带着原因。
+    func currentText(clicked: Bool) -> (text: String?, reason: String?) {
+        poll() // 先让历史认一遍来源，才知道是不是不记的应用
+        let types = Set((board.types ?? []).map(\.rawValue))
+        let marked = ClipRules.skip(types: types, app: nil, paused: false, excluded: []) == .marked
+        if let reason = WheelRules.withheld(secret: marked || secret == board.changeCount, quiet: paused || !access.records, clicked: clicked) { return (nil, reason) }
+        let text = board.string(forType: .string) ?? ""
+        if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return (nil, access == .denied ? "系统设置里关掉了数码世界读取剪贴板的权限。" : "剪贴板里没有文字，先复制点内容。") }
+        return (text, nil)
     }
 
     // MARK: 网页消息
