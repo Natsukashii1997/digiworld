@@ -51,6 +51,7 @@ tests/restore-preview-layout-browser.mjs
 tests/reverse-flow-browser.mjs
 tests/rule-templates-fix-browser.mjs
 tests/search-c1-safety-browser.mjs
+tests/settings-ai-line-browser.mjs
 tests/settings-knowledge-browser.mjs
 tests/skill-source-browser.mjs
 tests/tool-wheel-browser.mjs
