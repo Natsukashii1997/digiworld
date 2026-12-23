@@ -17,7 +17,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     var wheel: WheelController!
 
     func applicationDidFinishLaunching(_ note: Notification) {
-        buildMenu()
         let result = ResultPanel(home: home)
         let selection = SelectionController(result: result)
         clipboard = ClipboardHistoryController(home: home, borrow: result.borrow) { [weak self] in
@@ -30,6 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         }
         wheel = WheelController(home: home, clipboard: clipboard) { [weak self] page, detail in self?.openPage(page, detail) }
         resident = Resident(selection: selection, clipboard: clipboard, overlay: overlay, wheel: wheel) { [weak self] in self?.showWindow() }
+        buildMenu()
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
         config.userContentController.addScriptMessageHandler(resident, contentWorld: .page, name: "dwNative")
@@ -157,6 +157,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         reloadItem.target = self
         homeItem.target = self
         add("显示", [reloadItem, homeItem])
+        let wheelMenu = NSMenu(title: "工具轮盘"), wheelItem = NSMenuItem() // 和菜单栏图标里那两项同一份：自带屏菜单栏挤，图标可能被刘海挡住
+        wheelMenu.delegate = wheel
+        wheelItem.submenu = wheelMenu
+        main.addItem(wheelItem)
         add("窗口", [mi("最小化", #selector(NSWindow.miniaturize(_:)), "m"), mi("关闭", #selector(NSWindow.performClose(_:)), "w")])
         NSApp.mainMenu = main
     }

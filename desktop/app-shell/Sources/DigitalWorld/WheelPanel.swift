@@ -46,12 +46,14 @@ private final class HotKey {
     }
 }
 
-final class WheelController: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegate, NSWindowDelegate {
+final class WheelController: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegate, NSWindowDelegate, NSMenuDelegate {
     private let home: URL
     private let clipboard: ClipboardHistoryController
     private let openPage: (String, [String: Any]?) -> Void
     private let window: NSPanel
     private let web: WKWebView
+    /// 没法开轮盘时的一行提示：白底圆角条，里面一行字。
+    private let pill = NSView()
     private let notice = NSTextField(labelWithString: "")
     private let loader = PanelLoader(now: ProcessInfo.processInfo.systemUptime)
     private lazy var hotKey = HotKey { [weak self] in self?.toggle() }
@@ -97,15 +99,15 @@ final class WheelController: NSObject, WKScriptMessageHandlerWithReply, WKNaviga
         let container = NSView(frame: web.frame)
         web.autoresizingMask = [.width, .height]
         container.addSubview(web)
-        notice.isHidden = true
-        notice.wantsLayer = true
-        notice.layer?.cornerRadius = 10
+        pill.isHidden = true
+        pill.wantsLayer = true
+        pill.layer?.cornerRadius = 10
+        pill.layer?.backgroundColor = .white
         notice.alignment = .center
         notice.font = .systemFont(ofSize: 13)
-        notice.drawsBackground = true
-        notice.backgroundColor = .white
         notice.textColor = .black
-        container.addSubview(notice)
+        pill.addSubview(notice)
+        container.addSubview(pill)
         window.contentView = container
     }
 
@@ -144,6 +146,13 @@ final class WheelController: NSObject, WKScriptMessageHandlerWithReply, WKNaviga
         [show, key].forEach { $0.target = self }
         return [show, key]
     }
+    // 主菜单里的「工具轮盘」：每次点开重新列
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        menuItems().forEach(menu.addItem)
+    }
+    /// ⌥Tab 由系统级登记来接，按别的快捷键时不用翻这里。
+    func menuHasKeyEquivalent(_ menu: NSMenu, for event: NSEvent, target: AutoreleasingUnsafeMutablePointer<AnyObject?>, action: UnsafeMutablePointer<Selector?>) -> Bool { false }
     @objc private func toggleHotKey() {
         UserDefaults.standard.set(wanted, forKey: Self.offKey)
         hotKey.set(wanted)
@@ -178,7 +187,7 @@ final class WheelController: NSObject, WKScriptMessageHandlerWithReply, WKNaviga
         seq += 1
         opened = true
         drawn = false
-        notice.isHidden = true
+        pill.isHidden = true
         web.isHidden = false
         window.ignoresMouseEvents = false // 透明的地方也要接得到点击：点圆盘外面收起，不点穿到下面
         fadeTo(0, over: 0)
@@ -231,12 +240,14 @@ final class WheelController: NSObject, WKScriptMessageHandlerWithReply, WKNaviga
     /// 页面没就绪：在鼠标旁边出一行小提示，过一会儿自己收，不挡别的操作。
     private func say(_ text: String) {
         notice.stringValue = text
-        notice.isHidden = false
+        pill.isHidden = false
         web.isHidden = true
         let size = NSSize(width: 240, height: 24)
         window.ignoresMouseEvents = true
         window.setFrame(NSRect(x: mouse.x - size.width / 2, y: mouse.y + 12, width: size.width, height: size.height), display: true)
-        notice.frame = NSRect(origin: .zero, size: size)
+        pill.frame = NSRect(origin: .zero, size: size)
+        let line = notice.intrinsicContentSize.height // 文本框把字画在最上面，按一行的高度居中放
+        notice.frame = NSRect(x: 0, y: ((size.height - line) / 2).rounded(), width: size.width, height: line)
         fadeTo(1, over: 0)
         window.orderFrontRegardless()
         quiet?.invalidate()
