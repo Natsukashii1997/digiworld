@@ -25,7 +25,8 @@ const small = async (page, root, place) => {
 try {
   await app.repository.write({ ...seed(), assets: [makeAsset({ type: "Prompt", title: "合成提示词", content: "合成正文" })],
     notes: [{ id: "small-note", at: "2026-12-22T00:00:00Z", text: "合成便签\n- [ ] 合成待办", format: "md1" }] }, { initialize: true });
-  for (const width of [1280, 1440]) {
+  // 320、390 是原脚本就量的窄屏宽度；产品只做电脑版，窄屏修不修待定。
+  for (const width of [320, 390, 1280, 1440]) {
     const page = await browser.newPage({ viewport: { width, height: 1000 }, reducedMotion: "reduce" });
     page.setDefaultTimeout(20000);
     await page.goto(`${app.url}/#assets`);
