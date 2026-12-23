@@ -155,7 +155,7 @@ GitHub 查询是带探针运行时发现的：`project-status-fixture.mjs` 原�
 
 CI 曾经卡住：合成项目登记失败时直接报错的写法在 Linux 上每次触发，`project-relations.test.mjs` 失败后服务没有关闭，`npm test` 到 15 分钟被取消。本机是 macOS，`npm test` 一直全过，所以改夹具后要看 CI，不能只看本机。
 
-## 发现的产品问题（没有改）
+## 发现的产品问题（第 13 条已由 #234 修好，其余没有改）
 
 1. **安全体检没读到 Git 状态时仍写「未发现问题」**（`src/ProjectStatus.jsx:183-191`）。
 2. **机器很忙时项目状态整屏变未知**：`server/directory-identity.mjs:14` 给 `df`、`diskutil` 限时 2.5 秒，超时就当目录无法核实。实测单次 `diskutil` 平时 0.12 秒，16 个并发 0.88 秒，28 个并发约 2.5 秒；每次读项目都会重新调用。

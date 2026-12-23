@@ -12,10 +12,9 @@ export async function settle(p) {
   );
 }
 // registered：已登记的小尺寸控件，[选择器, 宽, 高]；命中的按登记值核对，其余仍要至少 44px。
-// knownCut：已知放不下、断言另有脚本的元素，只免去它自己的横向裁切判断。
-export async function geometry(p, route, label, registered = [], knownCut = []) {
+export async function geometry(p, route, label, registered = []) {
   assert.deepEqual(
-    await p.evaluate(([selector, knownCut]) => {
+    await p.evaluate((selector) => {
       const root = document.querySelector(selector),
         bad = [];
       if (document.documentElement.scrollWidth > innerWidth)
@@ -31,8 +30,7 @@ export async function geometry(p, route, label, registered = [], knownCut = []) 
           bad.push(name + " 边界 " + r.left + ".." + r.right);
         if (
           ["hidden", "clip"].includes(s.overflowX) &&
-          e.scrollWidth > e.clientWidth + 1 &&
-          !knownCut.some((known) => e.matches(known))
+          e.scrollWidth > e.clientWidth + 1
         )
           bad.push(name + " 横向裁切");
         if (
@@ -42,7 +40,7 @@ export async function geometry(p, route, label, registered = [], knownCut = []) 
           bad.push(name + " 纵向裁切");
       }
       return bad;
-    }, [route, knownCut]),
+    }, route),
     [],
     label,
   );

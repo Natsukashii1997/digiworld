@@ -89,7 +89,13 @@ export async function spaceFixture({ roster, gh, staticRoot, skillUsage, space }
     return { status: r.status, body: parse(await r.text()) };
   };
   await call("/workspace", { state: seed(), initialize: true }, "PUT");
-  await seedProjects(app.repository, { roots: [paths.projects] });
+  // 登记失败要先关服务再报错，否则测试进程退不出来。
+  try {
+    await seedProjects(app.repository, { roots: [paths.projects] });
+  } catch (error) {
+    await app.close().catch(() => {}); await rm(dir, { recursive: true, force: true });
+    throw error;
+  }
   // 首次读 /projects-space 会起后台技能统计并写缓存进 data；服务关闭不等它，删除目录时可能撞上新写入（ENOTEMPTY），故清理带重试。
   return { ...app, dir, paths, call, calls, rosterPath, async close() { await app.close(); await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); } };
 }

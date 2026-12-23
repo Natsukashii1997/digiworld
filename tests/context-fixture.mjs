@@ -65,7 +65,13 @@ export async function contextFixture() {
     return { status: r.status, body: parse(await r.text()) };
   };
   await call("/workspace", { state: seed(), initialize: true }, "PUT");
-  await seedProjects(app.repository, { roots: [join(dir, "projects")], scanLocal });
+  // 登记失败要先关服务再报错，否则测试进程退不出来。
+  try {
+    await seedProjects(app.repository, { roots: [join(dir, "projects")], scanLocal });
+  } catch (error) {
+    await app.close().catch(() => {}); await rm(dir, { recursive: true, force: true });
+    throw error;
+  }
   let stopped = false;
   async function stop() {
     if (!stopped) {
