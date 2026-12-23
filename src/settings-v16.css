@@ -226,6 +226,8 @@
 .settings-v16 .st-name { font: 700 var(--fs-body) var(--sans); color: var(--text); }
 .settings-v16 .st-dots { color: var(--muted); white-space: pre; }
 .settings-v16 .st-res { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 「AI 接入」逐项列在用的 AI 功能，一行放不下就换行（issue 234）；其余各行仍是单行 */
+.settings-v16 .st-line[data-line="ai"] .st-res { padding-block: var(--s-1); line-height: 1.5; white-space: normal; }
 .settings-v16 .st-ctl { display: flex; align-items: center; justify-content: flex-end; gap: 10px; min-width: 150px; }
 .settings-v16 .st-ctl .button { min-height: 44px; }
 /* 动效统一（issue 127）：下载恢复包按钮在「下载恢复包 / 打包中 ▮▯▯▯」之间切换时不变宽，不挤动结果句 */
