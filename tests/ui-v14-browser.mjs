@@ -27,10 +27,24 @@ try {
     await page.goto(`${app.url}/#${id}`);
     await page.waitForFunction((id) => document.querySelector(`main.page-${id}`) && document.querySelector("main h1"), id);
     await page.waitForFunction(motesInk);
-    await page.waitForFunction(() => document.getAnimations().some((a) => a.playState === "running"));
+    // 侧栏切页时有 160 毫秒的文字变色（CSS 过渡），运行中切换不会打断它；等它过去再切换，其余没播完的动画照样要立即停。
+    await page.waitForFunction(() => {
+      const live = document.getAnimations().filter((a) => a.playState === "running");
+      return live.length > 0 && !live.some((a) => a instanceof CSSTransition);
+    });
+    // 切换生效后数 9 帧（60 帧每秒约 150 毫秒）就看结果：自己快播完的动画也不能等它播完。按帧数算，机器忙时不会误判。
+    await page.evaluate(() => { window.__armed = false; });
+    const left = page.evaluate(() => new Promise((done) => {
+      const media = matchMedia("(prefers-reduced-motion: reduce)");
+      window.__armed = true;
+      media.addEventListener("change", async () => {
+        for (let i = 0; i < 9; i++) await new Promise((r) => requestAnimationFrame(r));
+        done(document.getAnimations().filter((a) => a.playState === "running").map((a) => a.animationName || a.constructor.name));
+      }, { once: true });
+    }));
+    await page.waitForFunction(() => window.__armed);
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running")).catch(async () =>
-      assert.fail(`${label}：减少动态效果后仍有动画 ${await page.evaluate(running)}`));
+    assert.deepEqual(await left, [], `${label}：减少动态效果后动画没有立即停`);
     await page.waitForFunction(() => { const c = document.querySelector(".v14-motes"); return !c?.width || !c.getContext("2d").getImageData(0, 0, c.width, c.height).data.some(Boolean); });
     // 停下之后连续 20 帧都不能再动、不能再画。
     const again = await page.evaluate(async () => {

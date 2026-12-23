@@ -233,31 +233,21 @@ try {
         }
         return Math.round(performance.now() - start);
       }, { text, done: String(done) });
-    // 机器忙时单次会被别的进程拖慢：每轮重新加载页面（没有缓存），最多三轮，每项至少两轮达标。
-    const rounds = {};
-    const met = () => Object.keys(rounds).length > 0 && Object.values(rounds).every((all) => all.filter((ms) => ms <= 500).length >= 2);
-    for (let round = 0; round < 3 && !met(); round++) {
-      if (round) {
-        await page.reload();
-        await page.locator(".asset-card").first().waitFor({ timeout: 60000 }); // 22 MB 主库，机器忙时加载慢
-      }
-      await page.keyboard.press("Meta+k");
-      await page.locator('.search-results[aria-busy="false"]').waitFor();
-      const timings = {
-        首次搜索: await measure("全局搜索", "唯一标记-zeta", () =>
-          [...document.querySelectorAll(".search-results button .search-hit")].some((el) => el.textContent.includes("容量资产 377"))
-          && [...document.querySelectorAll(".search-results .nav-heading")].some((el) => el.textContent.trim() === "提示词 · 1")),
-        // 加一个标题里的词，命中位置随之变成「标题、正文」。
-        再次搜索: await measure("全局搜索", "唯一标记-zeta 容量资产", () =>
-          document.querySelector(".search-results .hit-where")?.textContent === "命中：标题、正文"),
-      };
-      await page.keyboard.press("Escape");
-      await palette(page).waitFor({ state: "detached" });
-      timings.页内搜索 = await measure("在资产中搜索", "唯一标记-zeta", () => document.querySelectorAll(".asset-card").length === 1);
-      console.log(`第 ${round + 1} 轮耗时`, JSON.stringify(timings));
-      for (const [label, ms] of Object.entries(timings)) (rounds[label] ??= []).push(ms);
-    }
-    assert.ok(met(), `每项至少两轮不超过 500ms，实际 ${JSON.stringify(rounds)}`);
+    await page.keyboard.press("Meta+k");
+    await page.locator('.search-results[aria-busy="false"]').waitFor();
+    const timings = {
+      首次搜索: await measure("全局搜索", "唯一标记-zeta", () =>
+        [...document.querySelectorAll(".search-results button .search-hit")].some((el) => el.textContent.includes("容量资产 377"))
+        && [...document.querySelectorAll(".search-results .nav-heading")].some((el) => el.textContent.trim() === "提示词 · 1")),
+      // 加一个标题里的词，命中位置随之变成「标题、正文」。
+      再次搜索: await measure("全局搜索", "唯一标记-zeta 容量资产", () =>
+        document.querySelector(".search-results .hit-where")?.textContent === "命中：标题、正文"),
+    };
+    await page.keyboard.press("Escape");
+    await palette(page).waitFor({ state: "detached" });
+    timings.页内搜索 = await measure("在资产中搜索", "唯一标记-zeta", () => document.querySelectorAll(".asset-card").length === 1);
+    console.log("耗时", JSON.stringify(timings));
+    for (const [label, ms] of Object.entries(timings)) assert.ok(ms <= 500, `${label} ${ms}ms > 500ms`);
     console.log("PASS 400 份提示词约 1520 万字符正文，输入到结果 ≤ 500 ms");
   }
   assert.deepEqual(errors, []);

@@ -10,10 +10,10 @@ if(output)await mkdir(output,{recursive:true});const results=[];
 async function open(records=[]){
  const context=await browser.newContext({viewport:{width:368,height:600},reducedMotion:'reduce'}),page=await context.newPage();
  await page.addInitScript(records=>{
-  window.fixtureRecovery={version:1,rootIdentity:'a'.repeat(64),records};window.fixtureSaves=0;
+  window.fixtureRecovery={version:1,rootIdentity:'a'.repeat(64),records};window.fixtureSaves=0;window.fixtureWrites=[];
   window.webkit={messageHandlers:{floatingNotes:{postMessage:async({action,value})=>{
    if(action==='loadDrafts')return structuredClone(window.fixtureRecovery);
-   if(action==='saveDrafts'){window.fixtureSaves++;window.fixtureRecovery=structuredClone(value);return true;}
+   if(action==='saveDrafts'){window.fixtureSaves++;window.fixtureWrites.push(structuredClone(value));window.fixtureRecovery=structuredClone(value);return true;}
    if(action==='activateNote')return false;return true;
   }}}};
  },records);
@@ -37,16 +37,16 @@ try{
  await page.goto(app.url+'/?floatingNotes=1#/float');await page.getByRole('button',{name:'重试',exact:true}).waitFor();assert.match(await refusal.innerText(),/本机资料位置已变化，草稿已保留/);
  const text=page.getByRole('textbox',{name:'随手记内容'});await text.waitFor();assert.match(await text.innerText(),/未保存草稿不能串库/);
  assert.deepEqual(await page.evaluate(()=>window.fixtureRecovery.records),[record]);assert.equal(await page.evaluate(()=>window.fixtureSaves),0);
- // 点重试等于点到卡片外（2026-10-28 起点外面就保存退出），草稿会原样重写一次本机草稿区，但仍归在原来的资料位置下。
- // 原断言是重试后写入 0 次、记录逐字不变；点外面保存退出是 0d3c248 加的，之后点重试必然先走一次保存。这里仍核对草稿内容、原资料位置都不变，
- // 只多出 phase:'draft'、只写 1 次。这个次数是现在的实际行为，没有已定依据；变了要先弄清原因，不能直接改数字。
+ // 点重试等于点到卡片外（2026-10-28 起点外面就保存退出，0d3c248）。原断言是重试后写入 0 次、记录逐字不变；现在退出时立刻写一次本机草稿区，
+ // 300 毫秒后的延时保存把同样内容再写一次。这里等 1 秒后的自动保存也过去，再逐次核对：每次写的都是原草稿、仍归原来的资料位置，只多出 phase:'draft'。
+ // 两次是现在的实际行为，没有已定依据；变了要先弄清原因，不能直接改数字。
  await page.getByRole('button',{name:'重试',exact:true}).click();await text.waitFor({state:'detached'});
- // 重试用的是已取得的会话，不再发请求；补一次往返，重试若读了便签，这时一定已经记到。
- await page.evaluate(()=>fetch('/api/session',{headers:{'X-Workbench-Client':'1'}}).then(r=>r.json()));
+ await page.waitForTimeout(1500);/* 等过 1 秒后的自动保存；它在资料位置不符时不发请求，没有别的信号可等 */
+ await page.evaluate(()=>fetch('/api/session',{headers:{'X-Workbench-Client':'1'}}).then(r=>r.json()));/* 补一次往返，前面若读写过便签，这时一定已经记到 */
  assert.match(await refusal.innerText(),/本机资料位置已变化，草稿已保留/);assert.equal(await page.getByRole('button',{name:'重试',exact:true}).count(),1);
  // 连上之前不显示新建入口（2026-10-28 改为三个常驻入口，连上后才出现；原来是一个禁用的按钮），快捷键也不能新建。
  assert.equal(await create.count(),0);await page.keyboard.press('Meta+n');assert.equal(await text.count(),0);assert.match(await page.locator('[data-note-id="reconnect-note"]').innerText(),/未保存草稿不能串库/);
  assert.deepEqual(notesCalls,[],'不读也不写另一个位置的便签');
- assert.deepEqual(await page.evaluate(()=>window.fixtureRecovery),{version:1,rootIdentity:'a'.repeat(64),records:[{...record,phase:'draft'}]});assert.equal(await page.evaluate(()=>window.fixtureSaves),1,'重试后本机草稿区只重写一次');assert.deepEqual(errors,[]);await context.close();results.push({scenario:'有未保存草稿时拒绝连到另一个资料位置，草稿原样保留',pass:true});
+ const kept={version:1,rootIdentity:'a'.repeat(64),records:[{...record,phase:'draft'}]};assert.deepEqual(await page.evaluate(()=>window.fixtureRecovery),kept);assert.deepEqual(await page.evaluate(()=>window.fixtureWrites),[kept,kept],'重试后每次写本机草稿区都原样保留草稿和资料位置');assert.deepEqual(errors,[]);await context.close();results.push({scenario:'有未保存草稿时拒绝连到另一个资料位置，草稿原样保留',pass:true});
  assert.deepEqual((await app.repository.read()).notes,[note]);if(output)await writeFile(join(output,'results.json'),JSON.stringify(results,null,2));console.log(JSON.stringify(results));
 }finally{await browser.close();await app.close();}

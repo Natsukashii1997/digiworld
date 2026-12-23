@@ -47,8 +47,11 @@ async function errorState(page, name, selector, retained) {
   assert.ok(!/操作结果未确认|请保留当前内容|。。/.test(text), `${name}@${width} 读取失败不用写入失败的说法：${text}`);
   assert.equal(text.includes('下面是上次内容'), retained, `${name}@${width} 只有留着旧内容才说「上次内容」：${text}`);
   if (width === 1440) assert.ok(lines <= 2, `${name} 提示不超过两行`);
-  const axe = await new AxeBuilder({ page }).include(selector).withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa']).analyze();
-  assert.deepEqual(axe.violations.map(v => ({ id:v.id, nodes:v.nodes.map(n => n.target) })), [], `${name}@${width} axe`);
+  // 用 axe 的全部规则，不只 WCAG A/AA。只放行项目状态页已登记的标题跳级（358 基线就有，当时在第三个机架，现在是下面两处），别的都算失败。
+  const HEADINGS = selector === '.projects-v16' ? ['h3', '.pj-rack:nth-child(1) > h4'] : [];
+  const axe = await new AxeBuilder({ page }).include(selector).analyze();
+  const found = axe.violations.map(v => ({ id:v.id, nodes:v.nodes.map(n => n.target.join(' ')).filter(t => v.id !== 'heading-order' || !HEADINGS.includes(t)) }));
+  assert.deepEqual(found.filter(v => v.nodes.length), [], `${name}@${width} axe`);
   records.push({ name, width, text, lines });
   await page.screenshot({ path:join(out, `${name}-${width}.png`), fullPage:true });
 }
