@@ -188,7 +188,7 @@ try {
   const refineButtons=card().getByRole('button',{name:refineName});await card().hover();await atLeast44(refineButtons,'炼入焚决按钮');
   await refineButtons.click();const dialog=page.getByRole('dialog',{name:'炼入焚决'});await dialog.waitFor();await page.keyboard.press('Escape');await dialog.waitFor({state:'detached'});assert.equal(await refineButtons.evaluate(e=>e===document.activeElement),true,'Esc回焦真实炼入入口');
   // 产品问题（#216 交接第 14 条）：普通、待办便签（没有富文本结构时）一重绘就换掉整段正文，选区随之丢失，会变成整条炼入。这里只核对「有选区时只炼选中部分」，
-  // 所以等刷新后的后台读取都回来、正文连续 1 秒没被换掉再选字；修好后可去掉这段等待。
+  // 所以等刷新后的后台读取都回来、正文连续 1 秒没被换掉再选字；重绘后选区还在的断言在 notes-selection-browser.mjs，产品修好前不进基线，修好后去掉这段等待。
   await page.waitForLoadState('networkidle');
   await card().locator('.sn-body').evaluate(body=>new Promise(done=>{let timer;const settle=()=>{clearTimeout(timer);timer=setTimeout(()=>{watch.disconnect();done();},1000);};const watch=new MutationObserver(settle);watch.observe(body,{childList:true,subtree:true});settle();}));
   await card().locator('ol.sn-ol > li [data-note-text]').first().evaluate(el=>{const r=document.createRange();r.selectNodeContents(el);window.getSelection().removeAllRanges();window.getSelection().addRange(r);});

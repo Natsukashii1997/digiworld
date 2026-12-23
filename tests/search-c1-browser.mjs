@@ -55,9 +55,11 @@ try{
  let release,arrived,answered;const gate=new Promise(resolve=>release=resolve),started=new Promise(resolve=>arrived=resolve),late=new Promise(resolve=>answered=resolve);
  await page.route('**/api/collection/search?*',async r=>{if(new URL(r.request().url()).searchParams.get('q')==='旧查询620'){arrived();await gate;try{await r.fulfill({json:{total:1,hits:[{id:'stale',title:'过期结果620',source:'旧',groupName:'旧',where:'标题'}]}});}catch{}answered();return;}await r.continue();});
  await page.getByLabel('全局搜索').fill('旧查询620');await started;
+ // 从放行迟到响应起一直盯着画面：过期结果闪一下也算失败。
+ await page.evaluate(()=>{window.__stale=0;new MutationObserver(()=>{if(document.body.textContent.includes('过期结果620'))window.__stale++;}).observe(document.body,{childList:true,subtree:true,characterData:true});});
  await search('收藏定位620');release();await late;await result(note.title).waitFor();
- // 迟到响应送达后再走一次完整查询，结束时画面上没有过期结果。
- await search('收藏定位');await result(note.title).waitFor();assert.equal(await palette().getByText('过期结果620').count(),0);await page.unroute('**/api/collection/search?*');console.log('PASS 迟到的查询响应被忽略');
+ // 迟到响应送达后再走一次完整查询，给它留出上屏的时间。
+ await search('收藏定位');await result(note.title).waitFor();assert.equal(await palette().getByText('过期结果620').count(),0);assert.equal(await page.evaluate(()=>window.__stale),0,'迟到的结果出现过');await page.unroute('**/api/collection/search?*');console.log('PASS 迟到的查询响应被忽略');
  // 点击后读取卡住会在限定时间内提示；取消后的迟到响应不能再跳转。
  await search('提问定位620');let releaseOpen,openDone;const openGate=new Promise(resolve=>releaseOpen=resolve),openLate=new Promise(resolve=>openDone=resolve);
  await page.route('**/api/workspace',async r=>{await openGate;try{await r.continue();}catch{}openDone();});

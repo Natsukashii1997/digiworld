@@ -99,9 +99,13 @@ try {
       assert.deepEqual(axe.violations.map((v) => ({ tag, id: v.id, nodes: v.nodes.map((n) => n.target) })), []);
       await page.screenshot({ path: join(out, `${route}-${width}.png`) });
       if (route === "assets" && width === 1440) {
-        await row.getByRole("button", { name: /^Prompt/ }).click();
-        assert.equal(await row.getByRole("button", { name: /^Prompt/ }).getAttribute("aria-pressed"), "true");
-        assert.equal(await row.locator("button[aria-pressed=true]").count(), 1);
+        // 打开时选中的就是 Prompt，要先切到别的页签再切回来，才算核对了切换。
+        for (const name of [/^Design/, /^Prompt/]) {
+          assert.equal(await row.getByRole("button", { name }).getAttribute("aria-pressed"), "false", `切换前 ${name} 没有选中`);
+          await row.getByRole("button", { name }).click();
+          assert.equal(await row.getByRole("button", { name }).getAttribute("aria-pressed"), "true");
+          assert.equal(await row.locator("button[aria-pressed=true]").count(), 1);
+        }
       }
       await page.close();
     }

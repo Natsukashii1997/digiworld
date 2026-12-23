@@ -38,7 +38,8 @@ try{
  const text=page.getByRole('textbox',{name:'随手记内容'});await text.waitFor();assert.match(await text.innerText(),/未保存草稿不能串库/);
  assert.deepEqual(await page.evaluate(()=>window.fixtureRecovery.records),[record]);assert.equal(await page.evaluate(()=>window.fixtureSaves),0);
  // 点重试等于点到卡片外（2026-10-28 起点外面就保存退出），草稿会原样重写一次本机草稿区，但仍归在原来的资料位置下。
- // 只写 1 次、并多出 phase:'draft'，是现在的实际行为，没有已定依据；次数变了要先弄清原因，不能直接改数字。
+ // 原断言是重试后写入 0 次、记录逐字不变；点外面保存退出是 0d3c248 加的，之后点重试必然先走一次保存。这里仍核对草稿内容、原资料位置都不变，
+ // 只多出 phase:'draft'、只写 1 次。这个次数是现在的实际行为，没有已定依据；变了要先弄清原因，不能直接改数字。
  await page.getByRole('button',{name:'重试',exact:true}).click();await text.waitFor({state:'detached'});
  // 重试用的是已取得的会话，不再发请求；补一次往返，重试若读了便签，这时一定已经记到。
  await page.evaluate(()=>fetch('/api/session',{headers:{'X-Workbench-Client':'1'}}).then(r=>r.json()));

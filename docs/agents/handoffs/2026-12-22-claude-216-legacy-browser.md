@@ -9,7 +9,7 @@
 
 不在原基线里的 77 个旧脚本：改写 51 个、删除 25 个，`project-catalog-live-browser.mjs` 连接正式的 5178，保留但不跑。另新写 `cockpit-browser.mjs`，把 #215 修好后转绿的 `notes-save-retry-browser.mjs` 也收进来，加上 #215 自带的 `notes-save-failure-browser.mjs`，基线由 61 个增加到 115 个。
 
-另有 4 个脚本现在不通过，不在基线里（见「发现的产品问题」）：`settings-ai-line`、`cockpit-contrast`、`cockpit-narrow`、`narrow-fit`。除 `narrow-fit` 里的规则页是新增的，其余是从改写的脚本里拆出来的原有断言，没有删掉也没有放宽。
+另有 6 个脚本现在不通过，不在基线里（见「发现的产品问题」）：`settings-ai-line`、`notes-selection`、`notes-copy-ime`、`cockpit-contrast`、`cockpit-narrow`、`narrow-fit`。`notes-selection`、`notes-copy-ime` 是为第 14、12 条新写的；`narrow-fit` 里的规则页是新增的；其余是从改写的脚本里拆出来的原有断言，没有删掉也没有放宽。
 
 ## 隔离
 
@@ -55,7 +55,7 @@ GitHub 查询是带探针运行时发现的：`project-status-fixture.mjs` 原�
 | knowledge-browser | 连接、扫描、切源、版本冲突、部分结果 | `knowledge-connections.test.mjs:98,134,157,188,205,226,286,320`、`knowledge-http.test.mjs:114,187`；设置页「重新确认目录」用的同一张表单，回包丢失、版本冲突后先刷新核对、不自动重发 `knowledge-reconfirm-browser.mjs:11-58`（复审后补）。其余界面没有覆盖（#180 前页面已删） |
 | knowledge-query-browser | 正文查询的失败、过期、迟到、分页 | `knowledge-query.test.mjs:26,95,144,246,314`、`knowledge-search.test.mjs:101,127,164,189,206,227`、`knowledge-http.test.mjs:60`。界面没有覆盖（#180 前页面已删） |
 | knowledge-agent-bright-browser | 各 Agent 的 MCP 接入状态 | `knowledge-agent-status.test.mjs:29,54,76`。界面没有覆盖（#180 前页面已删） |
-| knowledge-feishu-browser | 飞书核验、跨源检索、撤权 | `knowledge-feishu.test.mjs:19,35,109,152,179,217,277,346`；普通连接接口拒绝飞书地址没有覆盖；默认关与未核验不能开放的界面 `knowledge-v16-browser.mjs` 第 3 段。登记与检索界面没有覆盖（#180 前页面已删） |
+| knowledge-feishu-browser | 飞书核验、跨源检索、撤权 | `knowledge-feishu.test.mjs`；普通连接接口拒绝飞书地址、不读取账号，由同一文件「普通连接入口不接受飞书地址」核对（合并前审查后补）；默认关与未核验不能开放的界面 `knowledge-v16-browser.mjs` 第 3 段。登记与检索界面没有覆盖（#180 前页面已删） |
 | knowledge-feishu-space-browser | 飞书整库登记与核验 | `knowledge-feishu-space.test.mjs:80,114,132,145`。界面没有覆盖（#180 前页面已删） |
 | knowledge-zones-browser | 三区统计、划分规则、个人说明 MCP、建议采纳 | `knowledge-zones.test.mjs:18,35,45,89,207`、`knowledge-profile.test.mjs:124,144,180,207,231,263,308`；个人说明 MCP 界面 `knowledge-v16-browser.mjs` 第 1 段。三区与采纳界面没有覆盖（#180 前页面已删，#116） |
 
@@ -124,12 +124,12 @@ GitHub 查询是带探针运行时发现的：`project-status-fixture.mjs` 原�
 9. **1280 以下放不下**：收藏阅读面板操作条（320、1024）、新建便签按钮（320）、项目空间「名册读不到」提示里的长路径（320–430）、规则页（390）在 `narrow-fit-browser.mjs`，Agent 页（390、320）在 `cockpit-narrow-browser.mjs`。产品只做电脑版，如果定为不修，这两个脚本可以删。
 10. Agent、资产、提示词、随手记四页标题跳级，不违反 WCAG A/AA，已在 `accessibility.mjs` 按页登记。
 11. **生成完整备份时整个本机服务停住**：`server/full-backup.mjs` 的 `packDirectory` 用同步压缩，76 MB 数据约占 3.3 秒 CPU，机器忙时几十秒，期间其他请求都在等。`batch-b-browser.mjs` 因此偶发超时，已放宽等待。
-12. **便签正在输入中文时点「复制」，偶尔冒出未捕获错误**：`src/note-clipboard.js` 的 `copyNote` 把同一个失败分给纯文本、HTML 两份剪贴板内容，浏览器没来得及接手就报错。45 次里 3 次，提示每次都正常显示。`notes-copy-browser.mjs` 只在这一步放过这一句原文。
+12. **便签正在输入中文时点「复制」，偶尔冒出未捕获错误**：`src/note-clipboard.js` 的 `copyNote` 把同一个失败分给纯文本、HTML 两份剪贴板内容，浏览器没来得及接手就报错。45 次里 3 次，提示每次都正常显示。`notes-copy-browser.mjs` 只在这一步放过这一句原文；不放过任何错误的断言在 `notes-copy-ime-browser.mjs`（连续点 200 次）。
 13. **设置页「AI 接入」一行显示不全**（#200 起）：约需 1094px，1440 宽只有约 748px，1280 宽约 588px，后半句被截成省略号，也没有悬停提示（`src/settings-v16.css:228`、`src/settings-selftest.js:94`）。断言在 `settings-ai-line-browser.mjs`。
 
-14. **随手记里选中一段字后，页面一重绘选区就没了，再点「炼入焚决」会变成整条炼入**：没有富文本结构的便签（现在新建的普通、待办便签，以及旧便签）每次重绘都重新生成行编号（`src/note-document.js:8,49`，`src/NotesV16.jsx:34`、`src/NoteEditor.jsx:25`），整段正文被换掉。按代码，卡片任何一次重绘都会这样；用探针派发一次窗口 `focus` 可稳定触发，切走窗口再切回来走的就是这条重新读取（`src/App.jsx:250-264`）。对话框会照实显示整条内容。存有富文本结构的便签（时间轴、带样式、用工具栏切过列表或粘贴过富文本的）不受影响。`notes-rich-browser.mjs` 改为等正文不再变化后再选字，没有为这个问题留断言；修复卡片已写明先补稳定复现的失败测试，修好后去掉这段等待。
+14. **随手记里选中一段字后，页面一重绘选区就没了，再点「炼入焚决」会变成整条炼入**：没有富文本结构的便签（现在新建的普通、待办便签，以及旧便签）每次重绘都重新生成行编号（`src/note-document.js:8,49`，`src/NotesV16.jsx:34`、`src/NoteEditor.jsx:25`），整段正文被换掉。按代码，卡片任何一次重绘都会这样；用探针派发一次窗口 `focus` 可稳定触发，切走窗口再切回来走的就是这条重新读取（`src/App.jsx:250-264`）。对话框会照实显示整条内容。存有富文本结构的便签（时间轴、带样式、用工具栏切过列表或粘贴过富文本的）不受影响。`notes-rich-browser.mjs` 改为等正文不再变化后再选字；重绘后选区还在的断言在 `notes-selection-browser.mjs`，修好后移进基线并去掉这段等待。
 
-第 3、9、13 条由脚本复现，第 14 条用探针稳定复现，第 5 条用探针复现，第 11 条实测过压缩用时，第 12 条由探针复现，其余来自改写脚本时的观察和读代码。
+第 3、9、12、13、14 条由脚本复现，第 5 条用探针复现，第 11 条实测过压缩用时，其余来自改写脚本时的观察和读代码。
 
 上一份交接登记的随手记两个问题已由 #215（`76dcc9c`）修好。改写时发现它还会让当场「核对并重试」存不上，修好后对应断言已通过。
 
