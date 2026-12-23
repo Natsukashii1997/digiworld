@@ -277,7 +277,7 @@ try {
   assert.ok(unpacked["empty/"]);
   assert.equal(unpacked["new.txt"], undefined);
   console.log("PASS Skill 文件新增/删除/二进制/权限差异与完整历史包导出");
-  await page.locator(".toast").waitFor({ state: "hidden" });
+  await page.locator(".toast").waitFor({ state: "hidden", timeout: 6000 });
   await page.screenshot({ path: "test-results/history-desktop.png" });
   await page
     .locator(".asset-history")

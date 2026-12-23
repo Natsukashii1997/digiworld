@@ -242,7 +242,7 @@ try {
       [...document.querySelectorAll(".search-results button .search-hit")].some((el) => el.textContent.includes("容量资产 377"))
       && [...document.querySelectorAll(".search-results .nav-heading")].some((el) => el.textContent.trim() === "提示词 · 1"));
     // 每次打开搜索都会重读一遍主库（src/useSearchSources.js）。这里合成了 22 MB，机器忙时要几秒，期间结果照常显示，只是仍标着读取中。
-    // 它是打开浮层的耗时，不算在再次搜索里，所以先等它读完；用时打印出来，不设上限。
+    // 它是打开浮层的耗时，不算在再次搜索里，所以先等它读完；连同重读一起算、上限 500 毫秒的原有核对在 search-reload-browser.mjs。
     await page.locator('.search-results[aria-busy="false"]').waitFor();
     console.log(`打开搜索到主库读完 ${Date.now() - openedAt}ms`);
     // 再次搜索：到结果更新、且全部来源读完（含收藏的 150 毫秒去抖和请求）为止。加一个标题里的词，命中位置随之变成「标题、正文」。

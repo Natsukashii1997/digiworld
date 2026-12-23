@@ -1,4 +1,4 @@
-// 个人收藏：上一次收藏还没收尾时再拖进一张，应该存下来，或者明确提示没收下。现在不通过，等产品处理后再进基线。
+// 个人收藏：上一次收藏还没收尾时再拖进一张，应该存下来，或者给出新的提示。现在不通过，等产品处理后再进基线。
 // src/collection/app/components/DeskView.tsx 的 runImport 在上一次未完成（importInFlight）或正在加载（isLoading）时直接返回：不发请求，也没有提示。
 // 这里把第一次收尾的健康检查推迟 4 秒，稳定复现机器忙时的情形。原来是 collection-plate375-browser.mjs 偶发失败的原因，那里改为等加载结束再拖。
 import assert from "node:assert/strict";
@@ -29,12 +29,16 @@ try {
   await drop(first);
   await page.locator(`[data-note-id="${first.id}"]`).waitFor();
   assert.equal(await saved(first.id), true);
+  // 第一张自己的「正在核对」提示条先收起，再记下已有的提示，只认第二张带来的新提示。
+  await page.locator(".collection-import-feedback").waitFor({ state: "detached" });
+  const notices = async () => (await page.locator('.collection-import-feedback,.collection-error,.toast,[role="alert"]').allInnerTexts()).map((text) => text.trim()).filter(Boolean);
+  const before = await notices();
   await drop(second);
   let notice = "", kept = false;
   for (let i = 0; i < 80 && !kept && !notice; i++) {
     await page.waitForTimeout(100);
     kept = await saved(second.id);
-    notice = (await page.locator('[role="alert"],.collection-error').allInnerTexts()).join(" ").trim();
+    notice = (await notices()).filter((text) => !before.includes(text)).join(" ");
   }
   console.log(JSON.stringify({ kept, notice }));
   assert.ok(kept || notice, "第二张既没有存下来，也没有任何提示");

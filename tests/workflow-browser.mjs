@@ -242,7 +242,7 @@ try {
     copied.replace(/\r\n/g, "\n"),
   );
   await mkdir("test-results", { recursive: true });
-  await page.locator(".toast").waitFor({ state: "hidden" });
+  await page.locator(".toast").waitFor({ state: "hidden", timeout: 6000 });
   await page.setViewportSize({ width: 320, height: 900 });
   await page
     .getByLabel("完整流程说明", { exact: true })
@@ -379,7 +379,7 @@ try {
   console.log(
     "PASS 显式升级引用保存新版本→历史引用差异→恢复旧版引用，交付仍用引用资产的 v1",
   );
-  await page.locator(".toast").waitFor({ state: "hidden" });
+  await page.locator(".toast").waitFor({ state: "hidden", timeout: 6000 });
   await page.locator(".workflow-detail-references").scrollIntoViewIfNeeded();
   await page.screenshot({ path: "test-results/workflow-detail-desktop.png" });
   assert.deepEqual(
