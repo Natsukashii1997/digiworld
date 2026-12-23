@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { fixture } from "./fixture.mjs";
 import { makeAsset, revise, seed } from "../src/store.js";
+import { stringify } from "../src/serialization.js";
 
 const lineCount = 499;
 const browser = await chromium.launch({ headless: true });
@@ -36,8 +37,13 @@ try {
       const updated = revise(original, {
         files: skillFiles(fileCount, "new"),
       });
-      // 写入会走主库的正常校验。
-      await app.repository.write({ ...seed(), assets: [updated] }, { initialize: true });
+      const session = await (await fetch(`${app.url}/api/session`, { headers: { "x-workbench-client": "1" } })).json();
+      const response = await fetch(`${app.url}/api/workspace`, {
+        method: "PUT",
+        headers: { "content-type": "application/json", "x-workbench-token": session.token },
+        body: stringify({ state: { ...seed(), assets: [updated] }, initialize: true }),
+      });
+      assert.equal(response.status, 200, "容量样本必须通过主库正常校验");
 
       page = await browser.newPage();
       page.setDefaultTimeout(30000);
