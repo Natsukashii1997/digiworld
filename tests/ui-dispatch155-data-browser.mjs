@@ -14,7 +14,8 @@ state.connections.projects=[0,1].map(i=>({id:'synthetic-project-'+i,name:'合成
 let asset=state.assets.find(a=>a.type==='Prompt');
 asset={...asset,versions:[{...current(asset),content:'甲'.repeat(100001)}]};
 asset=revise(asset,{...current(asset),title:'合成长正文版本',content:'乙'.repeat(100001)});
-state.assets=state.assets.map(a=>a.id===asset.id?asset:a);
+// 首页列表只放 5 份，都没用过时按版本时间排：其余几份写成更早的时间，否则同一毫秒造出来的会把长包挤出列表。
+state.assets=state.assets.map(a=>a.id===asset.id?asset:{...a,createdAt:stamp,versions:a.versions.map(v=>({...v,at:stamp}))});
 let packaged=makeAsset({type:'Skill',title:'合成长包文件版本',files:[{path:'SKILL.md',text:true,data:'甲'.repeat(100001),mode:0o644}]});packaged=revise(packaged,{...current(packaged),files:[{path:'SKILL.md',text:true,data:'乙'.repeat(150001),mode:0o644}]});state.assets.push(packaged);
 const app=await fixture(),browser=await chromium.launch(),errors=[];let collabCount=0;
 const connections=state.connections;await app.repository.write({...state,connections:undefined},{initialize:true});await app.repository.updateConnections(()=>connections);
