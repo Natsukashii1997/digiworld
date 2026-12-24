@@ -2,6 +2,7 @@
 // #selection 页经 dwNative 消息读划词状态、请求辅助功能授权。PRD v2 第 4 节第 2 条（常浩 12-18「都按推荐」）。
 import AppKit
 import ApplicationServices
+import DigitalWorldCore
 import ServiceManagement
 import WebKit
 
@@ -19,8 +20,8 @@ final class Resident: NSObject, WKScriptMessageHandlerWithReply, NSMenuDelegate 
     private(set) var relaunching = false
 
     static let loginOffKey = "loginItemUserOff"
-    /// 只有装在「应用程序」或「个人应用程序」里的正式版才登记开机自启、弹授权：试装副本（work/app-shell）不碰这两项
-    let installed = ["/Applications/", NSHomeDirectory() + "/Applications/"].contains { Bundle.main.bundlePath.hasPrefix($0) }
+    /// 只有装在「应用程序」或「个人应用程序」里的正式版才登记开机自启、弹授权：试装副本（work/app-shell）不碰这两项，拷进「应用程序」也不算
+    let installed = !AppCopy.trial(Bundle.main.bundleIdentifier) && ["/Applications/", NSHomeDirectory() + "/Applications/"].contains { Bundle.main.bundlePath.hasPrefix($0) }
 
     init(selection: SelectionController, clipboard: ClipboardHistoryController, overlay: OverlayController, wheel: WheelController, openWindow: @escaping () -> Void) {
         self.selection = selection

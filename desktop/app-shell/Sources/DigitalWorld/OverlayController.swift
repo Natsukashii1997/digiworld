@@ -231,7 +231,7 @@ final class OverlayController: NSObject, WKScriptMessageHandlerWithReply, SCCont
 
     // MARK: 核对用
 
-    /// open 数码世界.app --args --try-overlay-image /绝对路径 ｜ --try-overlay-region x,y,宽,高（主屏，左下为原点）｜ --try-overlay-window 应用名 ｜ --try-overlay-pick（弹系统选择器）（区域、应用名两项要屏幕录制权限）
+    /// open 数码世界试装.app --args --try-overlay-image /绝对路径 ｜ --try-overlay-region x,y,宽,高（主屏，左下为原点）｜ --try-overlay-window 应用名 ｜ --try-overlay-pick（弹系统选择器）（区域、应用名两项要屏幕录制权限）
     func tryFromArguments() {
         func argument(_ name: String) -> String? {
             let args = CommandLine.arguments

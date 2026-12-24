@@ -50,7 +50,7 @@ final class ClipboardHistoryController: NSObject, WKScriptMessageHandlerWithRepl
 
     func start() {
         let path = Self.argument("--clipboard-store")
-            ?? URL.applicationSupportDirectory.appending(path: "digiworld/clipboard/history.sqlite").path
+            ?? URL.applicationSupportDirectory.appending(path: AppCopy.clipboardStore(Bundle.main.bundleIdentifier)).path
         vault = ClipVault(path: path)
         logError()
         NSLog("数码世界：读剪贴板的系统授权 %@", access.rawValue)
