@@ -49,3 +49,11 @@ test('中文组合期间刷新不前移编辑起点；空闲记录刷新为远�
  const reopened=createFloatingNotes(options);await reopened.init();await reopened.flush();assert.equal(puts,0);assert.equal(await reopened.remove('one',base),'unknown');assert.equal(deletes,1);await assert.rejects(async()=>reopened.change('one',{text:'误编辑'}),/查询删除结果/);
  offlineRead=false;assert.equal(await reopened.remove('one',base),'deleted');assert.equal(deletes,1);assert.equal(disk.records.length,0);
  });
+
+test('便签条手里还没写字的那张，刷新时留着；没说要留的空白照旧清掉，在别处删掉的也照旧清掉',async()=>{
+ const old={id:'old',at:'2026-12-24T00:00:00.000Z',text:'合成'};let notes=[old],held=null,n=0;
+ const c=createFloatingNotes({api:async()=>({notes}),storage:{load:async()=>null,save:async()=>{}},identity:async()=>({dataRootIdentity:'a'.repeat(64)}),newId:()=>`blank-${++n}`,keepBlank:id=>id===held});
+ await c.init();held=c.begin();const loose=c.begin();await c.refresh();assert.ok(c.snapshot().records[held]);assert.equal(c.snapshot().records[loose],undefined);
+ c.finish(held);assert.equal(c.snapshot().records[held],undefined);
+ held=c.begin(old);notes=[];await c.refresh();assert.equal(c.snapshot().records.old,undefined);
+});

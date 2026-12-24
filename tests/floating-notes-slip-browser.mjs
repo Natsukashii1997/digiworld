@@ -79,5 +79,24 @@ try {
     await w.page.keyboard.press("Meta+Enter"); await w.editor.waitFor({ state: "detached" }); const before = await notes(); await w.clear(); await w.page.locator(".sn").hover(); await w.page.getByRole("button", { name: /删除/ }).first().click(); await w.page.getByRole("button", { name: /^(删除|确认删除|删掉)/ }).last().click();
     await until("收起", async () => (await w.sent("close")).length === 1); const after = await notes(); assert.equal(after.length, before.length - 1); assert.equal((await app.repository.read()).notes.some(note => note.id === "n-old"), true);
   });
+  // 外壳把键盘交给便签条时页面会收到 focus，前后顺序不保证；focus 会去服务器刷新一遍
+  const focus = () => w.page.evaluate(() => { window.dispatchEvent(new Event("focus")); }), shown = async what => { await w.page.waitForTimeout(500); assert.equal(await w.page.locator(".sn").count(), 1, `${what}：有一张卡`); };
+  await step("空白的一张：点走再点回来还在；收起再打开，焦点先到后到都有卡，接着打的字存得进", async () => {
+    await w.tell("open"); await w.editor.waitFor(); await w.page.evaluate(() => { window.dispatchEvent(new Event("blur")); }); await focus(); await shown("点走再点回来");
+    for (const order of [["焦点先到", async () => { await focus(); await w.tell("open"); }], ["焦点后到", async () => { await w.tell("open"); await focus(); }]]) {
+      await w.clear(); await w.tell("close"); await until("收起", async () => (await w.sent("close")).length === 1); await order[1](); await shown(order[0]); await w.editor.waitFor();
+    }
+    await w.editor.click(); await w.page.keyboard.type("回来以后写的合成便签"); await until("存进去", async () => (await notes()).some(note => note.text === "回来以后写的合成便签"));
+  });
+  await step("删除确认没点完就收起：当作不删，再打开是新的一张", async () => {
+    await w.page.locator(".sn").hover(); await w.page.getByRole("button", { name: /删除/ }).first().click(); await w.page.getByRole("alertdialog").waitFor(); await w.clear(); await w.tell("close"); await until("收起", async () => (await w.sent("close")).length === 1);
+    await w.tell("open"); await focus(); await shown("再打开"); await w.editor.waitFor(); assert.equal(await w.page.getByRole("alertdialog").count(), 0); assert.equal((await w.editor.innerText()).trim(), ""); assert.equal((await notes()).some(note => note.text === "回来以后写的合成便签"), true);
+  });
+  await step("删到一半断网再收起：下次打开还是那一张，问得到结果", async () => {
+    await w.editor.click(); await w.page.keyboard.type("断网时删的合成便签"); await until("存进去", async () => (await notes()).some(note => note.text === "断网时删的合成便签")); await w.page.keyboard.press("Meta+Enter"); await w.editor.waitFor({ state: "detached" });
+    await w.page.locator(".sn").hover(); await w.page.getByRole("button", { name: /删除/ }).first().click(); await w.page.getByRole("alertdialog").waitFor(); await w.page.route("**/api/notes/**", route => route.abort("failed")); await w.page.getByRole("button", { name: "确认删除" }).click(); await w.page.getByRole("button", { name: "查询删除结果" }).waitFor();
+    await w.clear(); await w.tell("close"); await until("收起", async () => (await w.sent("close")).length === 1); await w.page.unroute("**/api/notes/**"); w.errors.length = 0; await w.tell("open"); await shown("再打开"); assert.match(await w.page.locator(".sn").innerText(), /断网时删的合成便签/);
+    await w.page.getByRole("button", { name: "查询删除结果" }).click(); await until("有结果", async () => !(await w.page.getByRole("button", { name: "查询删除结果" }).count())); assert.equal(await w.page.locator(".sn").count(), 1);
+  });
   assert.deepEqual(w.errors, [], "页面报错");
 } finally { await browser.close(); await app.close(); }
