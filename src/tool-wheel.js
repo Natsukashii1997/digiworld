@@ -12,8 +12,9 @@ import { SOURCE, inspirationsOf } from "./InspirationPage.jsx";
 
 // ---------- 形状 ----------
 
-// hole 圆心区半径；disc 圆盘；icon 图标中心；fan 第二圈条目中心；fanOuter 第二圈外沿。
-export const SIZE = { hole: 56, disc: 160, icon: 113, fan: 212, fanOuter: 262, margin: 12, card: 300, cardGap: 18 };
+// hole 中间掏空的半径；rim 表圈外沿，lug 四角凸耳的外沿；disc 落点算作第一圈的范围；icon 图标中心；
+// keyIn、keyOut 十格按键的内外沿；fanIn、fanOuter 第二圈的内外沿，fan 条目中心。样子是 2026-12-24 定稿的 A（#236）。
+export const SIZE = { hole: 84, keyIn: 89, icon: 124, keyOut: 159.5, rim: 180, lug: 186, disc: 190, fanIn: 193, fan: 237.5, fanOuter: 282, margin: 12, card: 300, cardGap: 16 };
 export const PER_PAGE = 6;
 
 export const norm = a => ((a % 360) + 360) % 360;
@@ -26,8 +27,10 @@ export const point = (r, a) => ({ x: r * Math.sin((a * Math.PI) / 180), y: -r * 
 export function fanOf(count, axis) {
   if (!count) return null;
   const step = count <= 4 ? 28 : 25, turn = norm(axis + 45) < 180 ? 1 : -1;
-  return { count, axis, step, turn, half: ((count - 1) / 2 + 0.6) * step, angles: Array.from({ length: count }, (_, i) => norm(axis + turn * (i - (count - 1) / 2) * step)) };
+  return { count, axis, step, turn, half: (count / 2) * step, angles: Array.from({ length: count }, (_, i) => axis + turn * (i - (count - 1) / 2) * step) };
 }
+// 第二圈条目的中心：越靠两侧越往里收一点，长名字离内外沿差不多远。
+export const itemAt = a => point(SIZE.fan - 3 * Math.abs(Math.sin((a * Math.PI) / 180)), a);
 
 // 指针落在哪：圆心、第几个工具、第二圈第几条，还是外面。
 export function zoneAt(x, y, { count, fan }) {
@@ -68,17 +71,27 @@ export function placeCard(center, area) {
   return right >= left ? { side: "right", x: area.right - center.x - SIZE.margin - SIZE.card } : { side: "left", x: area.left - center.x + SIZE.margin };
 }
 
-// 一块扇形：inner 为 0 时从圆心起。round 是外沿两角的圆角；shift 是圆心在图形坐标里的位置（裁切用的路径从左上角算起）。
-export function sectorPath(inner, outer, from, to, round = 0, shift = 0) {
-  const at = (r, a) => { const p = point(r, a); return `${(p.x + shift).toFixed(2)} ${(p.y + shift).toFixed(2)}`; };
-  const large = (a, b) => (b - a > 180 ? 1 : 0), o = ((round / outer) * 180) / Math.PI;
-  const start = inner ? `M${at(inner, from)}` : `M${shift} ${shift}`;
-  const edge = `L${at(outer - round, from)}Q${at(outer, from)} ${at(outer, from + o)}A${outer} ${outer} 0 ${large(from + o, to - o)} 1 ${at(outer, to - o)}Q${at(outer, to)} ${at(outer - round, to)}`;
-  return inner ? `${start}${edge}L${at(inner, to)}A${inner} ${inner} 0 ${large(from, to)} 0 ${at(inner, from)}Z` : `${start}${edge}Z`;
+const xy = (r, a) => { const p = point(r, a); return `${p.x.toFixed(2)} ${p.y.toFixed(2)}`; };
+// 环上的一格：四个角都是圆角。按键、第二圈、高亮块都用它。
+export function blockPath(inner, outer, from, to, round) {
+  const deg = 180 / Math.PI, o = Math.asin(round / (outer - round)) * deg, i = Math.asin(round / (inner + round)) * deg;
+  const out = (outer - round) * Math.cos(o / deg), into = (inner + round) * Math.cos(i / deg), large = d => (d > 180 ? 1 : 0), corner = to => `A${round} ${round} 0 0 1 ${to}`;
+  return `M${xy(outer, from + o)}A${outer} ${outer} 0 ${large(to - from - 2 * o)} 1 ${xy(outer, to - o)}${corner(xy(out, to))}L${xy(into, to)}${corner(xy(inner, to - i))}`
+    + `A${inner} ${inner} 0 ${large(to - from - 2 * i)} 0 ${xy(inner, from + i)}${corner(xy(into, from))}L${xy(out, from)}${corner(xy(outer, from + o))}Z`;
 }
+// 表盘外形：圆环外沿四角各有一块凸耳，照首页那台暴龙机。shrink 是整体往里收多少，描边用。
+export function dialPath(shrink = 0) {
+  const r = SIZE.rim - shrink, lug = SIZE.lug - shrink, hole = SIZE.hole + shrink;
+  const outer = [45, 135, 225, 315].map(a => `A${r} ${r} 0 0 1 ${xy(r, a - 12)}L${xy(lug, a - 9.8)}A${lug} ${lug} 0 0 1 ${xy(lug, a + 9.8)}L${xy(r, a + 12)}`).join("");
+  return `M${xy(r, 0)}${outer}A${r} ${r} 0 0 1 ${xy(r, 0)}ZM${xy(hole, 0)}A${hole} ${hole} 0 1 0 ${xy(hole, 180)}A${hole} ${hole} 0 1 0 ${xy(hole, 0)}Z`;
+}
+export const fanPath = fan => blockPath(SIZE.fanIn, SIZE.fanOuter, fan.axis - fan.half, fan.axis + fan.half, 11);
 
-// 翻页的小点：贴着圆盘外沿排一小段弧，和条目同一个方向。
-export const pageDots = (pages, fan) => Array.from({ length: pages }, (_, i) => point(SIZE.disc + 7, fan.axis + fan.turn * (i - (pages - 1) / 2) * 3.4));
+// 翻页的小点：贴着第二圈内沿排一小段弧，和条目同一个方向。
+export const pageDots = (pages, fan) => Array.from({ length: pages }, (_, i) => point(SIZE.fanIn + 8, fan.axis + fan.turn * (i - (pages - 1) / 2) * 2.8));
+
+// 表圈上刻的字占多宽（从正中到一边，单位度）：这一段的刻度要让开。汉字按字号算，西文按六成。
+export const textSpan = text => Math.max(18, Math.ceil(([...text].reduce((sum, c) => sum + (c > "\u2e80" ? 11.5 : 6.8), 0) / 2 / 172 * 180) / Math.PI) + 3);
 
 // ---------- 走法 ----------
 
@@ -105,7 +118,7 @@ export function reduce(state, action) {
     case "page": return state.compose || action.page === state.page ? state : { ...state, page: action.page, item: action.item ?? -1, by: action.by || "", armed: "" };
     case "compose": return { ...state, compose: action.on, notice: null, armed: "" };
     case "notice": return { ...state, notice: action.notice, armed: "" };
-    case "arm": return { ...state, armed: action.id };
+    case "arm": return { ...state, armed: action.id, notice: null }; // 上次没办成的提示让开，别盖住「再点一次」
     default: return state;
   }
 }
@@ -252,7 +265,7 @@ const ITEMS = {
 // 某个工具第二圈的全部条目（没分页）。以后新加、还没写第二圈的工具，只有第一圈的「打开」。
 export const itemsOf = (id, ctx) => ITEMS[id]?.(ctx) || [];
 
-// 指到工具时圆心第二行的读数；没读到就不写，不猜。
+// 指到工具时刻在表圈上的读数；没读到就不写，不猜。
 export function toolState(id, { data = {}, shell } = {}) {
   const { workspace, collection, disk, clips, organizer, overlay, native, ai } = data;
   switch (id) {
@@ -270,7 +283,7 @@ export function toolState(id, { data = {}, shell } = {}) {
   }
 }
 
-// 图标右下角的小标记：开着几个悬浮窗、剪贴板停了、磁盘快满。只标需要留意的。
+// 图标右上角的小标记：开着几个悬浮窗、剪贴板停了、磁盘快满。只标需要留意的。
 export function badgeOf(id, { data = {} } = {}) {
   if (id === "overlay" && data.overlay?.items?.length) return String(data.overlay.items.length);
   if (id === "clipboard" && data.clips?.status?.paused) return "停";

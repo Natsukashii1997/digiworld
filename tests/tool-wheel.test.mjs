@@ -20,8 +20,8 @@ const root = join(import.meta.dirname, '..');
 const out = join(root, 'test-results/tool-wheel'); await fs.mkdir(out, { recursive: true });
 const bundle = entry => build({ absWorkingDir: root, entryPoints: [`src/${entry}`], outfile: join(out, entry.replace(/\.jsx?$/, '.mjs')), bundle: true, platform: 'node', format: 'esm', packages: 'external', loader: { '.css': 'empty', '.png': 'dataurl' }, logLevel: 'silent' });
 await Promise.all([bundle('tool-wheel.js'), bundle('ToolWheel.jsx')]);
-const W = await import(pathToFileURL(join(out, 'tool-wheel.mjs'))), { WheelView } = await import(pathToFileURL(join(out, 'ToolWheel.mjs')));
-const { SIZE, CLOSED, aimsAtFan, badgeOf, clipLabel, fanOf, itemsOf, norm, pageOf, placeCard, placeWheel, point, reduce, toolState, topPrompts, wheelKey, wheelTools, zoneAt } = W;
+const W = await import(pathToFileURL(join(out, 'tool-wheel.mjs'))), { Card, WheelView } = await import(pathToFileURL(join(out, 'ToolWheel.mjs')));
+const { SIZE, CLOSED, aimsAtFan, badgeOf, blockPath, clipLabel, dialPath, fanOf, itemAt, itemsOf, norm, pageOf, placeCard, placeWheel, point, reduce, toolState, textSpan, topPrompts, wheelKey, wheelTools, zoneAt } = W;
 
 const at = minutes => new Date(Date.UTC(2026, 11, 23, 4, minutes)).toISOString();
 const prompt = (title, content, extra = {}) => ({ ...makeAsset({ type: 'Prompt', title, content }), ...extra });
@@ -123,10 +123,10 @@ test('落点：圆心、十个工具、第二圈和外面都分得清', () => {
   const zone = (r, a, fan) => { const p = point(r, a); return zoneAt(p.x, p.y, { count: 10, fan }); };
   assert.deepEqual(zone(20, 90), { zone: 'center' });
   for (let i = 0; i < 10; i++) for (const off of [-17, 0, 17]) assert.deepEqual(zone(SIZE.icon, i * 36 + off), { zone: 'tool', index: i }, `${i} ${off}`);
-  assert.deepEqual(zone(212, 0), { zone: 'outside' }, '没展开时圆盘外面就是外面');
+  assert.deepEqual(zone(SIZE.fan, 0), { zone: 'outside' }, '没展开时表盘外面就是外面');
   for (const axis of [0, 36, 72, 108, 144, 180, 216, 252, 288, 324]) for (const count of [1, 2, 4, 6]) {
     const fan = fanOf(count, axis);
-    fan.angles.forEach((a, i) => assert.deepEqual(zone(SIZE.fan, a, fan), { zone: 'item', index: i }, `${axis} ${count} ${i}`));
+    fan.angles.forEach((a, i) => { const p = itemAt(a); assert.deepEqual(zoneAt(p.x, p.y, { count: 10, fan }), { zone: 'item', index: i }, `${axis} ${count} ${i}`); });
     assert.deepEqual(zone(SIZE.fan, axis + 180, fan), { zone: 'outside' }); assert.deepEqual(zone(SIZE.fanOuter + 3, axis, fan), { zone: 'outside' });
   }
   assert.equal(fanOf(0, 0), null);
@@ -138,14 +138,14 @@ test('第二圈照着读的方向排：上下两边从左到右，左右两边�
   for (const axis of [72, 108, 252, 288]) { const spots = place(axis); assert.ok(spots[0].y < spots[5].y, `${axis} 第一条在上边`); }
 });
 
-test('第二圈的格子互不重叠，也不出外沿、不压圆盘', () => {
-  const w = 80, h = 62, round = 12;
+test('第二圈的字不碰到隔壁，也不出内外沿', () => {
+  // 名字最宽六个字（72px）；一行时图标加字高 42，两行时高 57
   for (let tool = 0; tool < 10; tool++) for (let count = 1; count <= 6; count++) {
-    const spots = fanOf(count, tool * 36).angles.map(a => point(SIZE.fan, a));
-    for (let i = 1; i < spots.length; i++) assert.ok(Math.abs(spots[i].x - spots[i - 1].x) >= w - 1 || Math.abs(spots[i].y - spots[i - 1].y) >= h - 1 || Math.hypot(spots[i].x - spots[i - 1].x, spots[i].y - spots[i - 1].y) > 90, `${tool}/${count}/${i}`);
-    for (const p of spots) {
-      const far = Math.hypot(Math.abs(p.x) + w / 2 - round, Math.abs(p.y) + h / 2 - round) + round;
-      assert.ok(far <= SIZE.fanOuter + 0.5, `第 ${tool} 个工具 ${count} 条时出了外沿：${far.toFixed(1)}`);
+    const spots = fanOf(count, tool * 36).angles.map(itemAt);
+    for (let i = 1; i < spots.length; i++) assert.ok(Math.abs(spots[i].x - spots[i - 1].x) >= 72 || Math.abs(spots[i].y - spots[i - 1].y) >= 57, `${tool}/${count}/${i}`);
+    for (const p of spots) for (const [h, spare] of [[42, 0], [57, 4]]) { // 两行都写满时，行高里的空白可以探出内沿一点
+      const x = Math.abs(p.x), y = Math.abs(p.y), far = Math.hypot(x + 36, y + h / 2), near = Math.hypot(Math.max(0, x - 36), Math.max(0, y - h / 2));
+      assert.ok(far <= SIZE.fanOuter && near >= SIZE.fanIn - spare, `第 ${tool} 个工具 ${count} 条，高 ${h}：内 ${near.toFixed(1)} 外 ${far.toFixed(1)}`);
     }
   }
 });
@@ -176,6 +176,13 @@ test('从图标斜着划向第二圈的边上，路过旁边的工具不切换�
   assert.equal(aimsAtFan(point(SIZE.icon, 72), point(SIZE.icon, 92), fan), false, '沿着圈走');
   assert.equal(aimsAtFan(point(SIZE.icon, 72), point(60, 60), fan), false, '往圆心走');
   assert.equal(aimsAtFan(from, from, fan), false, '没动'); assert.equal(aimsAtFan(from, aim, null), false);
+});
+
+test('外形：表盘是镂空的一圈加四块凸耳；按键和第二圈的角收得拢；表圈上的字越长，让开的刻度越多', () => {
+  const numbers = d => [...d.matchAll(/-?\d+(?:\.\d+)?/g)].map(Number), dial = dialPath();
+  assert.equal(dial.match(/M/g).length, 2, '外圈一圈、圆心一圈'); assert.equal(dial.match(/L/g).length, 8, '四块凸耳，每块两条斜边'); assert.match(dial, new RegExp(`A${SIZE.lug} ${SIZE.lug} `)); assert.ok(numbers(dial).every(Number.isFinite));
+  for (const [from, to] of [[-16.6, 16.6], [0, 28], [-75, 75]]) { const d = blockPath(SIZE.fanIn, SIZE.fanOuter, from, to, 11); assert.equal(d.match(/A11 11 /g).length, 4); assert.ok(numbers(d).every(Number.isFinite)); assert.ok(d.endsWith('Z')); }
+  assert.equal(textSpan('开着'), 18); assert.ok(textSpan('AI 用 Claude Code') > textSpan('5 条提示词')); assert.ok(textSpan('AI 用 Claude Code') < 27);
 });
 
 // ---------- 走法 ----------
@@ -296,27 +303,32 @@ test('真实接口：贴提示词记上一次使用，记一条、收藏各多�
 const FRAME = { seq: 1, x: 700, y: 480, area: { left: 0, top: 30, right: 1920, bottom: 1015 } };
 const render = (patch = {}, context = ctx()) => {
   const tools = wheelTools(), view = { ...CLOSED, open: true, ...patch }, tool = tools[view.tool], { items, pages, page: now } = pageOf(tool ? itemsOf(tool.id, context) : [], view.page);
-  return renderToStaticMarkup(React.createElement(WheelView, { frame: FRAME, view: { ...view, page: now }, tools, ctx: context, items, pages, fan: tool ? fanOf(pages > 1 ? 6 : items.length, view.tool * 36) : null }));
+  return renderToStaticMarkup(React.createElement(WheelView, { frame: FRAME, view: { ...view, page: now }, tools, ctx: context, items, pages, fan: tool ? fanOf(pages > 1 ? 6 : items.length, view.tool * 36) : null,
+    card: items[view.item] ? React.createElement(Card, { item: items[view.item], armed: view.armed === items[view.item].id }) : null }));
 };
 
-test('渲染：十个入口都有全名；圆心写清是什么、点了会怎样；选中的报给读屏', () => {
+test('渲染：十个入口都有全名；读数刻在表圈上，点了会怎样写在详情卡上；选中的报给读屏', () => {
   const idle = render();
   for (const tool of wheelTools()) assert.match(idle, new RegExp(`aria-label="${tool.name}[^"]*"`), tool.name);
-  assert.match(idle, /role="menu" aria-label="工具轮盘"/); assert.match(idle, />数码世界</); assert.doesNotMatch(idle, /tw-items/);
-  assert.match(idle, /磁盘清理，磁盘空间紧张/);
-  const notes = render({ tool: 0 }); assert.match(notes, /aria-activedescendant="tw-tool-notes"/); assert.match(notes, /4 条便签/); assert.match(notes, /点一下打开这一页/); assert.match(notes, /aria-label="随手记：下一步"/);
-  const item = render({ tool: 0, item: 2 }); assert.match(item, /aria-activedescendant="tw-item-2"/); assert.match(item, /点一下贴进 ChatGPT/);
-  const armed = render({ tool: 6, item: 1, armed: 'org-undo' }); assert.equal(armed.match(/再点一次撤销/g).length, 2, '圆心和格子上都说');
+  assert.match(idle, /role="menu" aria-label="工具轮盘"/); assert.match(idle, />DIGITAL WORLD</); assert.doesNotMatch(idle, /tw-items|tw-card/);
+  assert.match(idle, /磁盘清理，磁盘空间紧张，可用 [\d.]+ GB/); assert.match(idle, /aria-label="随手记，4 条便签"/, '表圈上的读数读屏也读得到');
+  const notes = render({ tool: 0 }); assert.match(notes, /aria-activedescendant="tw-tool-notes"/); assert.match(notes, /<textPath[^>]*>4 条便签</); assert.match(notes, /aria-label="随手记：下一步"/); assert.match(render({ tool: 6 }, ctx({ organizer: null })), /<textPath[^>]*>AI 文件整理器</, '没有读数时写全名');
+  const item = render({ tool: 0, item: 2 }); assert.match(item, /aria-activedescendant="tw-item-2"/); assert.match(item, /tw-card-foot.*点一下贴进 ChatGPT/);
+  const armed = render({ tool: 6, item: 1, armed: 'org-undo' }); assert.equal(armed.match(/再点一次撤销/g).length, 2, '详情卡和格子上都说'); assert.match(armed, /tw-thumb is-on is-armed/);
   assert.match(render({ tool: 0, notice: { tone: 'ok', text: '已存到随手记' } }), /role="status"[^>]*>.*已存到随手记/);
   assert.match(render({ tool: 5 }, ctx({ clips: { ...DATA.clips, items: [{ id: 3, kind: 'text', title: '<img src=x onerror=alert(1)>', at: 1 }] } })), /&lt;img src=x/, '复制来的内容只当文字');
 });
 
-test('底色够深：每个工具的白图标在渐变两端都不低于 3:1', async () => {
+test('颜色够深：玻璃最暗的地方，字不低于 4.5:1，图标不低于 3:1', async () => {
   const css = await fs.readFile(join(root, 'src/tokens.css'), 'utf8'), lum = hex => { const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
-  for (const { id } of wheelTools()) for (const name of [`--tw-${id}`, `--tw-${id}-2`]) {
-    const hex = css.match(new RegExp(`${name}: (#[0-9a-f]{6});`))?.[1]; assert.ok(hex, `缺 ${name}`);
-    assert.ok(1.05 / (lum(hex) + 0.05) >= 3, `${name} ${hex} 上的白图标看不清`);
-  }
+  const dark = lum('#d0d4dc') + 0.05; // 真机上纯黑背景时，玻璃上放字的地方量到的底色
+  const hexOf = name => { const hex = css.match(new RegExp(`${name}: (#[0-9a-f]{6});`))?.[1]; assert.ok(hex, `缺 ${name}`); return hex; }, ink = hexOf('--tw-ink');
+  const mix = (hex, part) => '#' + [1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * part + parseInt(ink.slice(i, i + 2), 16) * (1 - part)).toString(16).padStart(2, '0')).join('');
+  const clear = (hex, least, name) => assert.ok(dark / (lum(hex) + 0.05) >= least, `${name} ${hex} 在玻璃上看不清`), sheet = await fs.readFile(join(root, 'src/tool-wheel.css'), 'utf8');
+  for (const name of ['--tw-ink', '--tw-ink-2', '--tw-idle']) clear(hexOf(name), 4.5, name);
+  const parts = [...sheet.matchAll(/color-mix\(in srgb, var\(--tw-to\) (\d+)%, var\(--tw-ink\)\)/g)].map(m => m[1] / 100); assert.equal(parts.length, 2, '表圈读数和详情卡底行');
+  for (const { id } of wheelTools()) { const deep = hexOf(`--tw-${id}-2`); clear(deep, 3, `${id} 的图标`); for (const part of parts) clear(mix(deep, part), 4.5, `${id} 的字`); }
+  for (const { id } of wheelTools()) assert.match(css, new RegExp(`--tw-${id}: #[0-9a-f]{6};`));
 });
 
 // ---------- 交给页面、外壳 ----------
@@ -341,5 +353,6 @@ test('外壳源码：快捷键独占登记且能关；只认本站主页面；�
   assert.match(wheel, /withTimeInterval: 1, repeats: false/); assert.match(wheel, /func windowDidResignKey\(_ notification: Notification\) \{ close\(\) \}/);
   assert.ok(history.indexOf('== .excludedApp { secret = count }') < history.indexOf('guard access.records else { return }'), '没授权时也先认来源'); assert.match(history, /if \[\.marked, \.excludedApp\]\.contains\(skip\(false\)\) \{ secret = count \}/); assert.match(history, /WheelRules\.withheld\(secret: marked \|\| secret == board\.changeCount/);
   assert.match(main, /callAsyncJavaScript\(script, arguments: \["page": page, "detail": detail \?\? NSNull\(\)\]/, '内容按参数传，不拼进脚本');
+  assert.match(wheel, /"glass": true, "still": !WheelGlass\.slides,/, '告诉网页垫了玻璃，旧系统的不会滑'); assert.match(wheel, /case "glass":\n\s*guard opened, body\["seq"\] as\? Int == seq else/, '上一次打开的玻璃形状不要'); assert.equal(wheel.split('glass.clear()').length, 4, '打开、收起、只出提示时都先清掉');
   assert.match(resident, /wheel\.menuItems\(\)\.forEach\(menu\.addItem\)/); assert.match(main, /wheelMenu\.delegate = wheel\n/, '图标被刘海挡住时，主菜单里也够得着');
 });

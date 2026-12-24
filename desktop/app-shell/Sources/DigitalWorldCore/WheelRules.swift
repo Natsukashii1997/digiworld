@@ -1,4 +1,4 @@
-// 工具轮盘（#232）里不碰 AppKit 的判断：屏幕坐标换算、快捷键登记结果、滚轮键归谁、剪贴板给不给看、磁盘瘦身的入口。便于单测。
+// 工具轮盘（#232）里不碰 AppKit 的判断：屏幕坐标换算、快捷键登记结果、滚轮键归谁、剪贴板给不给看、磁盘瘦身的入口、网页发来的玻璃形状。便于单测。
 import CoreGraphics
 import Foundation
 
@@ -46,5 +46,53 @@ public enum WheelRules {
     /// 磁盘瘦身把面板开在给它的位置旁边（约定见 disk-slim docs/PRD.md 3.5）：主屏左上为原点，单位是点。
     public static func diskSlim(at point: CGPoint, mainTop: CGFloat) -> URL {
         URL(string: String(format: "diskslim://panel/toggle?x=%.1f&y=%.1f&w=1&h=1", point.x, mainTop - point.y))!
+    }
+
+    /// 网页要外壳垫的一块玻璃（#236）。box 是网页坐标（左上为原点、向下为正），outline 是相对 box 左上角的一圈圈点，几圈之间镂空；没有 outline 就是整块圆角矩形。
+    /// key 变了才放一次出场动画：从 scale 倍张开，或者从 turn 度顺着环滑过来（顺时针为正）。
+    public struct Glass: Equatable {
+        public let id: String, key: String, box: CGRect, corner: CGFloat, outline: [[CGPoint]], scale: CGFloat, turn: CGFloat
+    }
+    /// 网页发来的形状。有一处不对就整个不要：宁可没有玻璃，也不画出错的形状。
+    public static func glass(_ raw: Any?) -> [Glass]? {
+        guard let list = raw as? [[String: Any]], list.count <= 6 else { return nil }
+        var parts: [Glass] = []
+        for one in list {
+            guard let id = one["id"] as? String, !parts.contains(where: { $0.id == id }), let box = numbers(one["box"], most: 4), box.count == 4, box[2] >= 1, box[3] >= 1, box[2] <= 4000, box[3] <= 4000 else { return nil }
+            var outline: [[CGPoint]] = []
+            if let loops = one["outline"] {
+                guard let loops = loops as? [Any], !loops.isEmpty, loops.count <= 8 else { return nil }
+                for loop in loops {
+                    guard let flat = numbers(loop, most: 4000), flat.count >= 6, flat.count % 2 == 0 else { return nil }
+                    outline.append(stride(from: 0, to: flat.count, by: 2).map { CGPoint(x: flat[$0], y: flat[$0 + 1]) })
+                }
+            }
+            let enter = one["enter"] as? [String: Any], corner = number(one["corner"]) ?? 0, half = min(box[2], box[3]) / 2
+            parts.append(Glass(id: id, key: one["key"] as? String ?? "", box: CGRect(x: box[0], y: box[1], width: box[2], height: box[3]), corner: max(0, min(corner, half)), outline: outline,
+                               scale: max(0.5, min(number(enter?["scale"]) ?? 1, 1.5)), turn: max(-45, min(number(enter?["turn"]) ?? 0, 45))))
+        }
+        return parts
+    }
+    private static func number(_ raw: Any?) -> Double? {
+        guard let value = (raw as? NSNumber)?.doubleValue, value.isFinite, abs(value) < 100_000 else { return nil }
+        return value
+    }
+    private static func numbers(_ raw: Any?, most: Int) -> [Double]? {
+        guard let list = raw as? [Any], list.count <= most else { return nil }
+        let values = list.compactMap(number)
+        return values.count == list.count ? values : nil
+    }
+    /// 玻璃的外形：网页向下为正，图层向上为正，翻过来。
+    public static func path(of part: Glass) -> CGPath {
+        let path = CGMutablePath()
+        for loop in part.outline {
+            path.addLines(between: loop.map { CGPoint(x: $0.x, y: part.box.height - $0.y) })
+            path.closeSubpath()
+        }
+        return path
+    }
+    /// 以 center 为定点缩放 scale 倍，图层要用的变换；anchor 是图层锚点所在的位置。
+    public static func zoom(_ scale: CGFloat, about center: CGPoint, anchor: CGPoint) -> CGAffineTransform {
+        CGAffineTransform(a: scale, b: 0, c: 0, d: scale, tx: (center.x - anchor.x) * (1 - scale), ty: (center.y - anchor.y) * (1 - scale))
     }
 }
