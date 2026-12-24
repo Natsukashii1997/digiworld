@@ -19,7 +19,7 @@ export function diskSlimPaths(home, systemApps = "/Applications") {
 // 纯函数：按读到的文本和当前时间给出页面要的读数。读不到、坏的、过期的都如实标出，不冒充正常。
 // readFailed：文件在但读不出来（如权限不足），和「没有文件」分开报。
 export function diskSlimReading({ installed, text, now, readFailed = false }) {
-  const result = { installed, state: "missing", availableBytes: null, totalBytes: null, level: null, updatedAt: null, panelOpen: false };
+  const result = { installed, state: "missing", availableBytes: null, totalBytes: null, level: null, updatedAt: null, panelOpen: false, pickedBytes: null, cleanLink: false };
   if (readFailed) return { ...result, state: "unreadable" };
   if (text == null) return result;
   let file;
@@ -40,9 +40,12 @@ export function diskSlimReading({ installed, text, now, readFailed = false }) {
     totalBytes: total,
     level: file.level,
     panelOpen: file.panelOpen === true,
+    // 一键能清多少；认不认得「直接清」的链接（disk-slim#56，旧版两项都没有）
+    pickedBytes: Number.isSafeInteger(file.pickedBytes) && file.pickedBytes >= 0 ? file.pickedBytes : null,
+    cleanLink: file.cleanLink === true,
   };
   // 和驿窗一样：时钟比磁盘瘦身慢 1 分钟以内照常读；超过 1 小时或时间在未来太远都算过期。
-  if (age < -60 || age >= STALE_SECONDS) return { ...reading, state: "stale", level: null, panelOpen: false };
+  if (age < -60 || age >= STALE_SECONDS) return { ...reading, state: "stale", level: null, panelOpen: false, pickedBytes: null };
   return { ...reading, state: "fresh" };
 }
 

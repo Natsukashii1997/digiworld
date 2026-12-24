@@ -44,11 +44,19 @@
 - 快捷键用系统的 `RegisterEventHotKey` 独占登记，不需要权限，也不监听别的应用的键盘。别的应用已经占着 ⌥Tab 时系统回 -9878，菜单里会写明，每次打开菜单再试一次。
 - 窗口铺满鼠标所在的屏幕、透明、不激活数码世界，层级和弹出菜单一样（盖得过常驻在屏幕边上的小组件），加载本站 `#/wheel`，启动时就加载好。样子和每一步做什么都在网页里（`src/ToolWheel.jsx`、`src/tool-wheel.js`、`src/wheel-actions.js`），改这些只发网页，不用重装外壳：页面每次打开时比对首页引用的脚本，换了就在收起后重新加载。
 - 玻璃（`WheelGlass.swift`，#236）：网页的 `backdrop-filter` 糊不到别的应用的窗口，所以外壳在网页下面垫系统玻璃。形状由网页算好发来（`src/wheel-glass.js`：每块的位置、圆角、外形的点、出场动作），外壳只照着铺，圆心挖空；改样子只发网页。macOS 26 起用 `NSGlassEffectView`，更早用 `NSVisualEffectView`。打开时外壳告诉网页会垫玻璃（`glass: true`），网页才把底色画成半透明；没有这句（旧外壳、浏览器）就画近实色。出场的缩放和淡入由外壳连玻璃带网页一起做，两层才对得齐；旧系统的模糊层跟不上转动和缩放，外壳用 `still: true` 告诉网页，两边都只淡入。形状没通过核对时，网页撤掉玻璃、改画近实色。
-- 网页经 `dwWheel` 消息请求：`ready`、`shown`、`glass`、`close`、`reload`、`open`（打开主窗口的某一页，可带要接着办的事，页面用 `src/handoff.js` 取）、`paste`、`pasteClip`、`clipboard`、`link`、`diskslim`；剪贴板、悬浮窗、划词的开关复用 `dwClipboard`、`dwOverlay`、`dwNative`。外壳只认本站主页面。
+- 网页经 `dwWheel` 消息请求：`ready`、`shown`、`glass`、`close`、`reload`、`open`（打开主窗口的某一页，可带要接着办的事，页面用 `src/handoff.js` 取）、`paste`、`pasteClip`、`clipboard`、`link`、`diskslim`（带 `clean` 是直接清），以及下面「对眼前那个应用做的事」几条；剪贴板、悬浮窗、划词的开关复用 `dwClipboard`、`dwOverlay`、`dwNative`。外壳只认本站主页面。
+- 对眼前那个应用做的事（#240）：第二圈只放点一下就办完的动作，外壳打开轮盘时用 `acts: true` 告诉网页它认得这些，旧外壳没有这句，网页只显示「要更新桌面应用」。
+  - `page`、`press`、`finder` 在 `FrontApp.swift`，都走系统辅助功能、放后台队列：认前台窗口的网址；替用户按收藏插件的按钮；认访达当前文件夹（要开着「显示路径栏」）。鼠标指到「采集当前网页」和两种收藏时读一次网址，用来显示是哪一页，不存盘；另两样点了才做。
+  - 按收藏按钮前临时打开浏览器的 `AXEnhancedUserInterface`，等按钮的动作清单里出现 `AXPress` 才按（早按了系统回成功，网页却收不到），用完还原。网页收到的是真实点击，插件「只认真人点击」没有改；按钮编号和进度文案跟 `browser-extension/collection/content.js` 走，有测试核对。
+  - `text`、`translate` 先收起轮盘，等键盘回到原应用再取选中的字（`Selection.swift` 的 `take`），读不到再借剪贴板拷贝一次并还原。「翻译并替换」译完走和点「替换」同一条路、同样核对，认不准原输入框就只给译文；不会替用户按发送。
+  - `pin` 直接钉住原应用最前面的窗口；没给屏幕录制权限或认不出时退回系统的窗口选择器。
+  - `say` 在鼠标旁出一行结果；轮盘又打开了就不出，由网页写在详情卡上。
+- 便签条（`SlipPanel.swift`，`slip`）：单独一张便签的透明浮窗，内容是本站 `/?noteId=new#/float`，和便签栏里是同一个卡片组件。同时只有一张；按住日期那一行拖动，高度跟着内容走；⌘ 回车或点到别处收成卡片，Esc、⌘W 收起。没存成的草稿留在本机，下次打开接着写。
+- 主窗口里的网页不能发「直接清」：`diskslim://clean…` 一律不转交给系统，只有轮盘能发；`diskslim://panel/…` 照常。
 - 贴回和剪贴板小窗同一套：放进剪贴板（只在本机）、收起、核对原应用仍在前台后发 ⌘V；没有辅助功能权限就只复制。
 - 读「刚复制的文字」：密码类标记、来自不记录的应用的，点了也不读；暂停记录或系统授权不是「允许」时，鼠标指到不读，点了才读。应用启动之前就在剪贴板里的内容认不出来源，只认密码类标记。
 - 铺满屏幕，所以有几条不靠网页的退路：失焦就收；呼出后 2 秒没画好，或者点击、按键后 1 秒页面没应答、轮盘已经不在页面上，就收起并重新加载；页面没就绪时只在鼠标旁出一行提示。
-- 坐标换算、快捷键登记结果、滚轮键归谁、剪贴板给不给看、玻璃形状的核对在 `Sources/DigitalWorldCore/WheelRules.swift`，有单测。形制参考 [LumaRing](https://github.com/potatoQi/LumaRing)（MIT）的双圈轮盘，只参考做法，没有搬代码。
+- 坐标换算、快捷键登记结果、滚轮键归谁、剪贴板给不给看、玻璃形状的核对、便签条放哪在 `Sources/DigitalWorldCore/WheelRules.swift`，网页标题、收藏按钮的结果、当前文件夹和哪些链接不转交在 `FrontRules.swift`，都有单测。形制参考 [LumaRing](https://github.com/potatoQi/LumaRing)（MIT）的双圈轮盘，只参考做法，没有搬代码。
 - 核对：加 `--try-wheel` 启动后直接弹轮盘，`--try-wheel-at x,y` 指定位置（鼠标所在屏幕，左下为原点）。正式版在跑时试装副本的 ⌥Tab 会显示被占用。
 
 ## 构建

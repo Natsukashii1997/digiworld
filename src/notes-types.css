@@ -36,6 +36,15 @@
 .fn-single .fn-scroll{display:block}
 .fn-single .sn{min-height:calc(100dvh - 2 * var(--s-4));box-sizing:border-box;align-content:start}
 .fn-single .sn-body{min-height:100px}
+.fn-single .fn-stack{display:contents}
+/* 便签条：窗口是透明的，只剩便签栏里那样的一张卡。上边留出回形针，四周留出微倾斜和投影。 */
+html:has(.fn-slip){background:none}
+.notes-v16.fn-slip{border:0;border-radius:0;background:none;box-shadow:none;overflow:visible}
+.fn-slip .fn-scroll{padding:0;scrollbar-width:none}
+.fn-slip .fn-stack{display:grid;gap:var(--s-2);padding:24px 20px 44px}
+.fn-slip .sn{min-height:0}
+.fn-slip .sn-body{min-height:0}
+.fn-slip .fn-note,.fn-slip .fn-empty{margin:0;padding:var(--s-3);border-radius:var(--r-s);background:var(--panel);color:var(--text);font-size:var(--fs-caption)}
 .fn-single .fn-single-controls{display:flex;align-items:center;gap:0}
 .notes-v16.fn-single .sn header{gap:0}
 .notes-v16.fn-single .sn header>.sn-copy-wrap{position:relative;top:auto;right:auto;margin-left:auto}

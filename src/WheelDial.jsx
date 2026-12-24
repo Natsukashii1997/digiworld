@@ -1,5 +1,5 @@
 import React, { useRef } from "react";
-import { SIZE, blockPath, delta, dialPath, fanPath, norm, pageDots, point, textSpan } from "./tool-wheel.js";
+import { SIZE, blockPath, delta, dialPath, fanPath, norm, point, textSpan } from "./tool-wheel.js";
 
 // 工具轮盘的表盘（#236，2026-12-24 定稿的 A）：浅色玻璃的圆表圈加四角凸耳、中间掏空，十格按键，第二圈一块分格的扇面。
 // 只画形状和光，文字按钮在 ToolWheel.jsx。玻璃后面的模糊由桌面外壳垫（wheel-glass.js），这里画的是玻璃上的浅色、高光和描边；没有外壳垫时底下补一层近实色（.tw-veil）。
@@ -125,7 +125,7 @@ function Thumb({ fan, picked, armed }) {
 }
 
 // swing 是从上一个工具顺着环滑过来的角度；第一次展开是 null，原地张开。
-export function Fan({ id, fan, page, pages, picked, armed, swing }) {
+export function Fan({ id, fan, picked, armed, swing }) {
   const d = fanPath(fan), { fanIn, fanOuter } = SIZE, mark = Math.min(9, fan.half - 5);
   return <svg className={`tw-full tw-slab tw-c-${id}${swing === null ? "" : " is-swing"}`} viewBox={BOX} aria-hidden="true" style={{ "--swing": `${swing || 0}deg` }}>
     <Shade id="tw-fan" d={d} dy={12} blur={15} thin={DIAL} />
@@ -137,7 +137,6 @@ export function Fan({ id, fan, page, pages, picked, armed, swing }) {
     <path d={blockPath(fanIn + 0.7, fanOuter - 0.7, fan.axis - fan.half + 0.18, fan.axis + fan.half - 0.18, 10.3)} fill="none" stroke="url(#tw-fan-rim)" strokeWidth="1.3" />
     {Array.from({ length: fan.count - 1 }, (_, i) => { const a = fan.axis + fan.turn * (i + 1 - fan.count / 2) * fan.step; return <path key={i} className={`tw-rule${picked === i || picked === i + 1 ? " is-off" : ""}`} d={`M${at(fanIn + 20, a)}L${at(fanOuter - 20, a)}`} />; })}
     <path className="tw-root-mark" d={arcLine(fanIn + 0.6, fan.axis - mark, fan.axis + mark)} />
-    <Thumb key={page} fan={fan} picked={picked} armed={armed} />
-    {pages > 1 && pageDots(pages, fan).map((dot, i) => <circle key={i} className={`tw-dot${i === page ? " is-on" : ""}`} cx={dot.x} cy={dot.y} r="2.2" />)}
+    <Thumb fan={fan} picked={picked} armed={armed} />
   </svg>;
 }

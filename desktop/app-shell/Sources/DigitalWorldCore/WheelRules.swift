@@ -44,8 +44,15 @@ public enum WheelRules {
     }
 
     /// 磁盘瘦身把面板开在给它的位置旁边（约定见 disk-slim docs/PRD.md 3.5）：主屏左上为原点，单位是点。
-    public static func diskSlim(at point: CGPoint, mainTop: CGFloat) -> URL {
-        URL(string: String(format: "diskslim://panel/toggle?x=%.1f&y=%.1f&w=1&h=1", point.x, mainTop - point.y))!
+    /// clean：打开面板后直接清，不出确认页（disk-slim#56，旧版不认，由网页看状态文件决定给不给这一格）。
+    public static func diskSlim(at point: CGPoint, mainTop: CGFloat, clean: Bool = false) -> URL {
+        URL(string: String(format: "diskslim://%@?x=%.1f&y=%.1f&w=1&h=1", clean ? "clean/picked" : "panel/toggle", point.x, mainTop - point.y))!
+    }
+
+    /// 便签条放哪（#240）：左上角对着 top，四边都留在屏幕可用区里；变高变矮时顶边不动，放不下才往上挪。
+    public static func slip(top: CGPoint, size: CGSize, area: CGRect) -> CGRect {
+        let x = max(area.minX, min(top.x, area.maxX - size.width)), y = max(area.minY, min(top.y, area.maxY) - size.height)
+        return CGRect(x: x, y: y, width: size.width, height: size.height)
     }
 
     /// 网页要外壳垫的一块玻璃（#236）。box 是网页坐标（左上为原点、向下为正），outline 是相对 box 左上角的一圈圈点，几圈之间镂空；没有 outline 就是整块圆角矩形。

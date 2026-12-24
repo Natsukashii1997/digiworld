@@ -22,11 +22,11 @@ const prompt = (title, content, pinned) => ({ ...makeAsset({ type: "Prompt", tit
 // 假外壳：记下网页发来的每条消息，按约定回话
 const shell = () => {
   const now = Date.now(), items = Array.from({ length: 13 }, (_, i) => ({ id: i + 1, kind: i === 1 ? "link" : i === 2 ? "file" : "text", title: i === 1 ? "https://www.example.com/a" : i === 2 ? "/合成/报告.pdf" : `合成记录 ${i + 1}`, at: now - i * 60000, appName: "示例应用" }));
-  const state = window.__state = { paused: false, floats: 1, enabled: true, trusted: true, copied: { text: "https://example.com/合成", reason: "" } };
+  const state = window.__state = { paused: false, floats: 1, enabled: true, trusted: true, page: { url: "https://example.com/合成", title: "合成网页" }, pressed: "已收藏", picked: "选中的合成文字" };
   window.__sent = [];
   const on = (name, reply) => ({ postMessage: async message => { window.__sent.push({ to: name, ...message }); return reply(message); } });
   window.webkit = { messageHandlers: {
-    dwWheel: on("wheel", ({ action, parts }) => (action === "glass" && state.refuse && parts.length ? Promise.reject(Error("玻璃的形状不对")) : action === "clipboard" ? state.copied : ["paste", "pasteClip"].includes(action) ? { ok: true, pasted: state.trusted } : { ok: true })),
+    dwWheel: on("wheel", ({ action, parts, leave }) => (action === "say" && leave ? (window.dispatchEvent(new CustomEvent("dw-wheel", { detail: { type: "close" } })), { shown: true }) : action === "glass" && state.refuse && parts.length ? Promise.reject(Error("玻璃的形状不对")) : ["page", "text", "press", "finder"].includes(action) && state.deny ? Promise.reject(Error(state.deny)) : action === "page" ? state.page : action === "press" ? { text: state.pressed } : action === "text" ? { text: state.picked } : action === "finder" ? { folder: "/合成/资料" } : ["paste", "pasteClip"].includes(action) ? { ok: true, pasted: state.trusted } : { ok: true })),
     dwClipboard: on("clipboard", ({ action }) => { if (action === "pause") state.paused = true; if (action === "resume") state.paused = false; return { items, text: "合成记录全文", status: { access: "allowed", paused: state.paused, total: 13, accessibility: true } }; }),
     dwOverlay: on("overlay", ({ action }) => { if (action === "closeAll") state.floats = 0; return { max: 6, screenRecording: true, items: Array.from({ length: state.floats }, (_, id) => ({ id })) }; }),
     dwNative: on("native", ({ action }) => { if (action === "disable") state.enabled = false; if (action === "enable") state.enabled = true; return { enabled: state.enabled, accessibility: state.trusted }; }),
@@ -50,16 +50,16 @@ async function start({ width = 1440, height = 900, reducedMotion = "no-preferenc
     async open(x = width / 2, y = height / 2, extra = {}) {
       const id = ++seq;
       await page.mouse.move(x, y);
-      await page.evaluate(detail => window.dispatchEvent(new CustomEvent("dw-wheel", { detail })), { type: "open", seq: id, x, y, area: box, app: "ChatGPT", accessibility: true, ...extra });
+      await page.evaluate(detail => window.dispatchEvent(new CustomEvent("dw-wheel", { detail })), { type: "open", seq: id, x, y, area: box, app: "ChatGPT", accessibility: true, acts: true, ...extra });
       await page.waitForFunction(id => window.__sent.some(one => one.action === "shown" && one.seq === id), id);
       Object.assign(at, await page.locator(".tw-wheel").evaluate(node => ({ x: parseFloat(node.style.left), y: parseFloat(node.style.top) })));
       return at;
     },
     spot: (r, a) => { const p = point(r, a); return [at.x + p.x, at.y + p.y]; },
     async tool(id) { await page.mouse.move(at.x, at.y); await page.mouse.move(...self.spot(SIZE.icon, index(id) * 36), { steps: 5 }); await page.locator(`#tw-tool-${id}.is-on`).waitFor(); await page.waitForTimeout(60); },
-    // 第几条：按这一页实际有几条算位置，顺着图标的方向划出去
+    // 第几条：按实际有几条算位置，顺着图标的方向划出去
     async item(id, i) {
-      const count = await page.locator(".tw-dot").count() ? 6 : await page.locator(".tw-item").count();
+      const count = await page.locator(".tw-item").count();
       await page.mouse.move(...self.spot(SIZE.fan, fanOf(count, index(id) * 36).angles[i]), { steps: 10 });
       await page.locator(`#tw-item-${i}.is-on`).waitFor();
     },
@@ -89,7 +89,7 @@ try {
 
   await step("贴回：指到提示词看得到全文，点一下把正文交给外壳，并记一次使用", async w => {
     await w.open(); await w.tool("prompts"); await w.item("prompts", 1);
-    assert.equal(await w.read(), "2 条提示词"); assert.match(await w.card(), /合成提示词乙[\s\S]*还没用过[\s\S]*乙的正文\n第二行[\s\S]*剪贴板里也换成这一段[\s\S]*点一下贴进 ChatGPT/);
+    assert.equal(await w.read(), "2 条提示词"); assert.match(await w.card(), /合成提示词乙[\s\S]*还没用过[\s\S]*乙的正文\n第二行[\s\S]*点一下贴进 ChatGPT，不会替你发送/);
     await w.click(); await w.page.waitForFunction(() => window.__sent.some(one => one.action === "paste"));
     assert.equal((await w.sent("wheel", "paste"))[0].text, "乙的正文\n第二行");
     for (let i = 0; i < 40 && !(await app.repository.read()).assetActivity?.length; i++) await w.page.waitForTimeout(50);
@@ -112,30 +112,53 @@ try {
     assert.equal(await w.page.locator(".tw-said").count(), 0); assert.equal(await w.page.locator(".tw-wheel").count(), 1); assert.equal((await w.sent("wheel", "close")).length, 0);
   });
 
-  await step("记一条：盘上写完 ⌘ 回车存进随手记；Esc 先收输入框，草稿留着", async w => {
-    await w.open(); await w.tool("notes"); await w.item("notes", 0); await w.click();
-    const input = w.page.getByLabel("记一条").last(); await input.waitFor(); await w.page.keyboard.type("盘上记的一条");
-    await w.page.keyboard.press("Escape"); await w.page.locator(".tw-compose").waitFor({ state: "detached" }); assert.equal((await w.sent("wheel", "close")).length, 0, "第一下 Esc 只收输入框");
-    await w.tool("notes"); await w.item("notes", 0); await w.click(); await w.page.locator("#tw-note").waitFor(); await w.page.keyboard.type("，接着写"); assert.equal(await w.page.locator("#tw-note").inputValue(), "盘上记的一条，接着写", "有草稿时光标在最后");
-    await w.page.locator("#tw-note").press("Meta+Enter"); await w.page.locator(".tw-said", { hasText: "已存到随手记" }).waitFor();
-    assert.equal((await app.repository.read()).notes.find(note => note.text.startsWith("盘上记的"))?.text, "盘上记的一条，接着写");
-    await w.page.waitForFunction(() => window.__sent.some(one => one.to === "wheel" && one.action === "close")); assert.equal(await w.page.evaluate(() => localStorage.getItem("dw-wheel-draft")), null);
+  await step("提示词铺满半圈：8 条，置顶在前；再多也只摆 8 条", async w => {
+    const more = Array.from({ length: 9 }, (_, i) => prompt(`合成常用 ${i + 1}`, `正文 ${i + 1}`));
+    await w.page.route("**/api/workspace", async route => { const reply = await route.fetch(), now = await reply.json(); await route.fulfill({ response: reply, json: { ...now, assets: [...now.assets, ...more] } }); });
+    const at = await w.open(); await w.tool("prompts"); await w.page.waitForFunction(() => document.querySelectorAll(".tw-item").length === 8); assert.match(await w.page.locator(".tw-item").first().textContent(), /合成提示词甲/); assert.equal(await w.read(), "11 条提示词");
+    const spread = await w.page.locator(".tw-item").evaluateAll((nodes, at) => nodes.map(node => { const r = node.getBoundingClientRect(); return Math.atan2(r.y + r.height / 2 - at.y, r.x + r.width / 2 - at.x); }), at);
+    assert.ok(Math.abs(Math.abs(spread[0] - spread[7]) * 180 / Math.PI - 157.5) < 6, "首尾两条隔 157.5 度，加上各自半格正好半圈");
+    const boxes = await w.page.locator(".tw-item").evaluateAll(nodes => nodes.map(node => { const r = node.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }));
+    for (let i = 1; i < 8; i++) { const [a, b] = [boxes[i - 1], boxes[i]]; assert.ok(Math.min(a[2], b[2]) - Math.max(a[0], b[0]) < 6 || Math.min(a[3], b[3]) - Math.max(a[1], b[1]) < 6, `第 ${i} 和 ${i + 1} 条叠在一起`); }
+    await w.item("prompts", 7); assert.match(await w.card(), /不会替你发送/);
   });
 
-  await step("刚存完一条马上再记：不会写到一半自己收起；正在存的时候接着打的字留着", async w => {
-    const again = async () => { await w.tool("notes"); await w.item("notes", 0); await w.click(); await w.page.locator("#tw-note").waitFor(); };
-    await w.open(); await again(); await w.page.keyboard.type("第一条"); await w.page.keyboard.press("Meta+Enter"); await w.page.locator(".tw-said", { hasText: "已存到随手记" }).waitFor();
-    await again(); await w.page.keyboard.type("第二条写得久一点", { delay: 160 }); assert.equal((await w.sent("wheel", "close")).length, 0, "上一条的自动收起不能关掉正在写的"); assert.equal(await w.page.locator("#tw-note").inputValue(), "第二条写得久一点");
-    await w.page.route("**/api/**", async route => { if (route.request().method() !== "GET") await new Promise(done => setTimeout(done, 400)); await route.continue(); });
-    await w.page.keyboard.press("Meta+Enter"); await w.page.keyboard.type("，后半句"); await w.page.waitForFunction(() => document.querySelector("#tw-note")?.value === "，后半句"); assert.equal(await w.page.evaluate(() => localStorage.getItem("dw-wheel-draft")), "，后半句"); await w.page.locator(".tw-said", { hasText: "刚才那段已存" }).waitFor();
-    await w.page.evaluate(() => localStorage.removeItem("dw-wheel-draft"));
+  await step("随手记：便签条交给外壳开；选中的字先收起轮盘再取，存好了在鼠标旁边说一声", async w => {
+    await w.open(); await w.tool("notes"); assert.equal(await w.page.locator(".tw-item").count(), 2); await w.item("notes", 0); await w.click();
+    await w.page.waitForFunction(() => window.__sent.some(one => one.action === "slip")); await w.clear();
+    await w.open(); await w.tool("notes"); await w.item("notes", 1); await w.click();
+    await w.page.waitForFunction(() => window.__sent.filter(one => one.action === "say").length === 2);
+    const said = (await w.sent("wheel")).filter(one => ["say", "text"].includes(one.action)); assert.deepEqual(said.map(one => [one.action, one.text || "", !!one.leave]), [["say", "", true], ["text", "", false], ["say", "已存进随手记：选中的合成文字", false]]);
+    assert.equal((await app.repository.read()).notes.filter(note => note.text === "选中的合成文字").length, 1);
   });
 
-  await step("上一件事还没办完就开始写便签：等它办完也不收", async w => {
-    await w.page.route("**/api/**", async route => { if (route.request().method() !== "GET") await new Promise(done => setTimeout(done, 600)); await route.continue(); });
-    await w.open(); await w.tool("notes"); await w.item("notes", 1); await w.click(); await w.item("notes", 0); await w.click(); await w.page.locator("#tw-note").waitFor(); assert.equal(await w.page.locator(".tw-said").count(), 0, "这时上一件还没办完");
-    await w.page.locator("#tw-note").pressSequentially("等结果的时候写的", { delay: 220 }); await w.page.locator(".tw-said", { hasText: "已存到随手记" }).waitFor(); await w.page.waitForTimeout(400);
-    assert.equal((await w.sent("wheel", "close")).length, 0); assert.equal(await w.page.locator("#tw-note").inputValue(), "等结果的时候写的"); await w.page.evaluate(() => localStorage.removeItem("dw-wheel-draft"));
+  await step("没取到选中的字：原因照原话说，什么都不存", async w => {
+    const many = (await app.repository.read()).notes.length; await w.page.evaluate(() => { window.__state.deny = "没取到选中的文字。"; });
+    await w.open(); await w.tool("notes"); await w.item("notes", 1); await w.click();
+    await w.page.waitForFunction(() => window.__sent.some(one => one.action === "say" && one.bad)); assert.equal((await w.sent("wheel", "say")).at(-1).text, "没取到选中的文字。"); assert.equal((await app.repository.read()).notes.length, many);
+  });
+
+  await step("旧版轮盘里没存的草稿：加载时存成一条便签再清掉，不悄悄丢", async w => {
+    await w.page.evaluate(() => localStorage.setItem("dw-wheel-draft", "旧版写了一半的合成草稿")); await w.page.reload(); await w.page.waitForFunction(() => localStorage.getItem("dw-wheel-draft") === null);
+    assert.equal((await app.repository.read()).notes.filter(note => note.text === "旧版写了一半的合成草稿").length, 1);
+  });
+
+  await step("采集当前网页：先说正在采集，办完存进 Design 资产再说结果；等的时候又打开了，结果写在卡片上", async w => {
+    let release, asked = 0; const gate = new Promise(done => { release = done; }), pixel = "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////2wBDAf//////////////////////////////////////////////////////////////////////////////////////wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAf/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAAAP/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AKAAH//Z";
+    await w.page.route("**/api/inspiration", async route => { asked++; assert.deepEqual(route.request().postDataJSON(), { url: "https://example.com/合成" }); await route.fulfill({ contentType: "application/json", body: JSON.stringify({ id: "job", state: "running" }) }); });
+    await w.page.route("**/api/inspiration/**", async route => { await gate; await route.fulfill({ contentType: "application/json", body: JSON.stringify({ id: "job", state: "done", result: { url: "https://example.com/合成", siteName: "合成站点", designMd: "# 合成", image: pixel } }) }); });
+    await w.open(); await w.tool("inspiration"); assert.equal(await w.page.locator(".tw-item").count(), 1); await w.item("inspiration", 0); await w.page.locator(".tw-card", { hasText: "合成网页" }).waitFor(); assert.match(await w.card(), /example\.com/); await w.click();
+    await w.page.waitForFunction(() => window.__sent.some(one => one.action === "say" && one.leave)); assert.match((await w.sent("wheel", "say"))[0].text, /正在采集 example\.com/);
+    await w.open(); release(); await w.page.locator(".tw-said", { hasText: "已存进 Design 资产：" }).waitFor(); assert.equal(asked, 1);
+    assert.equal((await app.repository.read()).assets.filter(asset => asset.type === "Design").length, 1);
+  });
+
+  await step("收藏：小红书、抖音替你按插件的按钮；普通网页只存标题和链接，Get 说清楚只支持那两家", async w => {
+    const kept = []; await w.page.route("**/api/collection/import*", route => { kept.push(route.request().postDataJSON()); return route.fulfill({ contentType: "application/json", body: JSON.stringify({ created: true, note: { id: "合成" } }) }); });
+    const pick = async (i, url) => { await w.page.evaluate(url => { window.__state.page = { url, title: "合成作品" }; }, url); await w.clear(); await w.open(); await w.tool("learning"); assert.equal(await w.page.locator(".tw-item").count(), 2); await w.item("learning", i); await w.click(); };
+    for (const [i, mode, url] of [[0, "direct", "https://www.xiaohongshu.com/explore/1"], [1, "get", "https://www.douyin.com/video/1"]]) { await pick(i, url); await w.page.waitForFunction(() => window.__sent.filter(one => one.action === "say").length === 2); assert.deepEqual((await w.sent("wheel", "press")).map(one => one.mode), [mode]); assert.equal((await w.sent("wheel", "say")).at(-1).text, "已收藏"); }
+    assert.equal(kept.length, 0, "走插件的不另存一份");
+    await pick(1, "https://example.com/合成"); await w.page.locator(".tw-said.is-bad", { hasText: "只支持小红书和抖音" }).waitFor(); assert.equal((await w.sent("wheel", "press")).length, 0);
   });
 
   await step("按 Esc 收起的那一瞬间又按回车：刚取消的不会执行", async w => {
@@ -143,29 +166,45 @@ try {
     assert.deepEqual((await w.sent("wheel")).filter(one => ["paste", "open", "close"].includes(one.action)).map(one => one.action), ["close"]);
   });
 
-  await step("存剪贴板：指到只是预览，停一下才读；划过不读", async w => {
-    await w.open(); await w.tool("notes"); await w.clear();
-    const row = fanOf(6, 0).angles; await w.page.mouse.move(...w.spot(SIZE.fan, row[1])); await w.page.mouse.move(...w.spot(SIZE.fan, row[3]), { steps: 3 }); await w.page.waitForTimeout(150);
-    assert.equal((await w.sent("wheel", "clipboard")).length, 0, "只是路过就读了剪贴板");
-    await w.item("notes", 1); await w.page.locator(".tw-card-text", { hasText: "https://example.com/合成" }).waitFor(); assert.deepEqual((await w.sent("wheel", "clipboard")).map(one => one.peek), [true]);
-    await w.page.evaluate(() => { window.__state.copied = { text: "", reason: "刚复制的是密码类内容，或来自不记录的应用，这里不读。" }; });
-    await w.click(); await w.page.locator(".tw-said", { hasText: "密码类内容" }).waitFor();
+  await step("认当前网页：停一下才读，划过不读；认不出来照原话说", async w => {
+    await w.open(); await w.tool("learning"); await w.clear();
+    const row = fanOf(2, 36).angles; await w.page.mouse.move(...w.spot(SIZE.fan, row[0])); await w.page.mouse.move(...w.spot(SIZE.icon, 36), { steps: 2 }); await w.page.waitForTimeout(150);
+    assert.equal((await w.sent("wheel", "page")).length, 0, "只是路过就读了网页");
+    await w.item("learning", 0); await w.page.locator(".tw-card", { hasText: "合成网页" }).waitFor(); assert.equal((await w.sent("wheel", "page")).length, 1);
+    await w.page.evaluate(() => { window.__state.deny = "前面这个窗口不是网页，或者它没告诉系统网址。"; }); await w.click(); await w.page.locator(".tw-said.is-bad", { hasText: "不是网页" }).waitFor();
   });
 
-  await step("开关留在盘上：暂停剪贴板后按钮变成继续，图标带「停」；关掉全部悬浮窗", async w => {
-    await w.open(); await w.tool("clipboard"); await w.item("clipboard", 5); assert.match(await w.card(), /暂停记录/); await w.click();
-    await w.page.locator(".tw-said", { hasText: "已暂停记录" }).waitFor(); await w.page.locator("#tw-tool-clipboard .tw-badge", { hasText: "停" }).waitFor(); await w.page.locator(".tw-item", { hasText: "继续记录" }).waitFor();
-    await w.page.keyboard.press("Escape"); assert.equal((await w.sent("wheel", "close")).length, 1, "点过的按钮换掉了，Esc 照样能收"); await w.open();
-    await w.tool("overlay"); await w.item("overlay", 3); await w.click(); await w.page.locator(".tw-said", { hasText: "都关掉了" }).waitFor(); assert.equal(await w.page.locator("#tw-tool-overlay .tw-badge").count(), 0);
-    await w.item("overlay", 0); await w.clear(); await w.click(); await w.page.waitForFunction(() => window.__sent.some(one => one.action === "pickWindow"));
-    assert.deepEqual((await w.page.evaluate(() => window.__sent.map(one => one.action))).slice(0, 2), ["close", "pickWindow"], "选窗口前先收起轮盘");
+  await step("设置三个开关：点一下切过去，名字跟着变；剪贴板图标带「停」", async w => {
+    await w.page.route("**/api/ai-access", route => route.fulfill({ contentType: "application/json", body: JSON.stringify({ defaultExecutor: { value: "claude", label: "Claude", options: ["claude", "codex"] }, executors: [{ id: "claude", name: "Claude" }, { id: "codex", name: "Codex" }] }) }));
+    const asked = []; await w.page.route("**/api/ai-settings", route => { asked.push(route.request().postDataJSON()); return route.fulfill({ contentType: "application/json", body: "{}" }); });
+    await w.open(); await w.tool("settings"); await w.page.waitForFunction(() => document.querySelectorAll(".tw-item").length === 3); assert.deepEqual(await w.page.locator(".tw-item-name").allTextContents(), ["AI · Claude", "划词 · 开着", "剪贴板 · 在记"]);
+    await w.item("settings", 2); await w.click(); await w.page.locator(".tw-said", { hasText: "已暂停" }).waitFor(); await w.page.locator("#tw-tool-clipboard .tw-badge", { hasText: "停" }).waitFor(); await w.page.locator(".tw-item", { hasText: "剪贴板 · 停了" }).waitFor();
+    await w.item("settings", 1); await w.click(); await w.page.locator(".tw-item", { hasText: "划词 · 关着" }).waitFor(); await w.item("settings", 0); await w.click(); await w.page.locator(".tw-said", { hasText: "已换成 Codex" }).waitFor(); assert.deepEqual(asked, [{ executor: "codex" }]);
+    await w.page.keyboard.press("Escape"); assert.equal((await w.sent("wheel", "close")).length, 1, "点过的按钮换掉了，Esc 照样能收");
   });
 
-  await step("打开页面：点工具打开那一页，点中间空着的地方打开数码世界；采集网址带着网址过去", async w => {
+  await step("悬浮窗、划词、磁盘：钉当前窗口、翻译、直接清都交给外壳；开着悬浮窗才有「全部关掉」；旧版磁盘瘦身只打开面板", async w => {
+    await w.open(); await w.tool("overlay"); assert.equal(await w.page.locator(".tw-item").count(), 3); await w.item("overlay", 2); await w.click(); await w.page.locator(".tw-said", { hasText: "都关掉了" }).waitFor(); assert.equal(await w.page.locator("#tw-tool-overlay .tw-badge").count(), 0); await w.page.waitForFunction(() => document.querySelectorAll(".tw-item").length === 2);
+    await w.item("overlay", 0); await w.click(); await w.page.waitForFunction(() => window.__sent.some(one => one.action === "pin"));
+    await w.clear(); await w.open(); await w.tool("overlay"); await w.item("overlay", 1); await w.click(); await w.page.waitForFunction(() => window.__sent.some(one => one.action === "pickRegion")); assert.deepEqual((await w.page.evaluate(() => window.__sent.map(one => one.action))).filter(one => ["close", "pickRegion"].includes(one)), ["close", "pickRegion"], "框选前先收起轮盘");
+    for (const [i, replace] of [[0, false], [1, true]]) { await w.clear(); await w.open(); await w.tool("selection"); await w.item("selection", i); await w.click(); await w.page.waitForFunction(() => window.__sent.some(one => one.action === "translate")); assert.equal((await w.sent("wheel", "translate"))[0].replace, replace); }
+    for (const [cleanLink, label, want] of [[true, "立即清理", true], [false, "打开磁盘瘦身", undefined]]) {
+      await w.page.unroute("**/api/disk-slim").catch(() => {}); await w.page.route("**/api/disk-slim", route => route.fulfill({ contentType: "application/json", body: JSON.stringify({ installed: true, state: "fresh", level: "ok", availableBytes: 47e9, pickedBytes: 13e9, cleanLink }) }));
+      await w.clear(); await w.open(); await w.page.waitForTimeout(80); await w.tool("diskslim"); await w.page.locator(".tw-item", { hasText: label }).waitFor(); assert.equal(await w.page.locator(".tw-item").count(), 1); await w.item("diskslim", 0); if (cleanLink) assert.match(await w.card(), /现在能清 13(\.0)? GB/);
+      await w.click(); await w.page.waitForFunction(() => window.__sent.some(one => one.action === "diskslim")); assert.equal((await w.sent("wheel", "diskslim"))[0].clean, want);
+    }
+  });
+
+  await step("外壳是旧版、没授权、没开着外壳：只说缺什么，不摆点了没用的格子", async w => {
+    await w.open(720, 430, { acts: false }); await w.tool("learning"); assert.deepEqual(await w.page.locator(".tw-item-name").allTextContents(), ["要更新桌面应用"]);
+    await w.open(720, 430, { accessibility: false }); await w.tool("inspiration"); assert.deepEqual(await w.page.locator(".tw-item-name").allTextContents(), ["授权辅助功能"]); await w.item("inspiration", 0); await w.click(); await w.page.waitForFunction(() => window.__sent.some(one => one.action === "requestAccessibility"));
+  });
+
+  await step("打开页面：点工具打开那一页，点中间空着的地方打开数码世界；整理访达当前文件夹带着路径过去", async w => {
     await w.open(); await w.tool("diskslim"); await w.click(); await w.page.waitForFunction(() => window.__sent.some(one => one.action === "open")); assert.equal((await w.sent("wheel", "open"))[0].page, "diskslim");
     await w.clear(); const at = await w.open(); await w.page.mouse.click(at.x, at.y); await w.page.waitForFunction(() => window.__sent.some(one => one.action === "open")); assert.equal((await w.sent("wheel", "open"))[0].page, "home");
-    await w.clear(); await w.open(); await w.tool("inspiration"); await w.item("inspiration", 0); await w.click(); await w.page.waitForFunction(() => window.__sent.some(one => one.action === "open"));
-    assert.deepEqual((await w.sent("wheel", "open"))[0].detail, { url: "https://example.com/合成" });
+    await w.clear(); await w.open(); await w.page.route("**/api/organizer", route => route.fulfill({ contentType: "application/json", body: JSON.stringify({ available: true, downloads: "/合成/下载", runs: [] }) }));
+    for (const [i, folder] of [[0, "/合成/下载"], [1, "/合成/资料"]]) { await w.clear(); await w.open(); await w.page.waitForTimeout(80); await w.tool("organizer"); await w.page.waitForFunction(() => document.querySelectorAll(".tw-item").length === 2); await w.item("organizer", i); await w.click(); await w.page.waitForFunction(() => window.__sent.some(one => one.action === "open")); assert.deepEqual((await w.sent("wheel", "open"))[0].detail, { folder }); }
   });
 
   await step("收起：Esc、点圆盘外面都收；第二圈上的空当不算外面", async w => {
@@ -174,14 +213,12 @@ try {
     await w.clear(); await w.open(); await w.tool("diskslim"); await w.page.mouse.click(...w.spot(SIZE.fanIn + 5, index("diskslim") * 36)); assert.equal((await w.sent("wheel", "close")).length, 0);
   });
 
-  await step("滚轮：圆盘上转工具，第二圈里翻页；翻页时扇面不变大小", async w => {
+  await step("滚轮：圆盘上转工具；第二圈里不翻页", async w => {
     await w.page.evaluate(() => Object.defineProperty(Event.prototype, "timeStamp", { get: () => 0 })); // 鼠标工具补发的滚轮事件在 WebKit 里就是这样
     const at = await w.open(); await w.page.mouse.wheel(0, 40); await w.page.waitForTimeout(300); assert.equal(await w.page.locator(".tw-tool.is-on").count(), 0, "刚呼出时带出来的一格滚动不算");
     await w.page.mouse.wheel(0, 40); await w.page.locator("#tw-tool-notes.is-on").waitFor(); await w.page.waitForTimeout(90); await w.page.mouse.wheel(0, 40); await w.page.locator("#tw-tool-learning.is-on").waitFor();
     await w.page.mouse.move(at.x + 2, at.y + 2); assert.equal(await w.page.locator("#tw-tool-learning.is-on").count(), 1, "手抖一下不丢");
-    await w.tool("clipboard"); await w.item("clipboard", 2); const shape = () => w.page.locator(".tw-fan-face").getAttribute("d"), before = await shape();
-    await w.page.mouse.wheel(0, 40); await w.page.locator(".tw-item", { hasText: "合成记录 6" }).waitFor(); assert.equal(await shape(), before);
-    await w.page.waitForTimeout(90); await w.page.mouse.wheel(0, 40); await w.page.locator(".tw-item", { hasText: "合成记录 12" }).waitFor(); await w.page.waitForTimeout(90); await w.page.mouse.wheel(0, 40); await w.page.waitForTimeout(60); assert.equal(await w.page.locator(".tw-item", { hasText: "合成记录 12" }).count(), 1, "最后一页不绕回去");
+    await w.tool("clipboard"); await w.page.waitForFunction(() => document.querySelectorAll(".tw-item").length === 4); await w.item("clipboard", 2); const names = () => w.page.locator(".tw-item-name").allTextContents(), before = await names(); await w.page.waitForTimeout(260); await w.page.mouse.wheel(0, 40); await w.page.waitForTimeout(90); assert.deepEqual(await names(), before, "只有最近 4 条"); assert.equal(await w.page.locator("#tw-tool-clipboard.is-on").count(), 1);
   });
 
   await step("斜着划向第二圈最边上，不会半路换成旁边的工具", async w => {
@@ -215,6 +252,7 @@ try {
   await step("玻璃：外壳会垫时把形状发过去，跟着工具和详情卡变；旧版外壳不认识就不发，底下自己补一层实色", async w => {
     const last = async () => (await w.sent("wheel", "glass")).at(-1);
     await w.open(); await w.tool("prompts"); await w.item("prompts", 0); assert.equal((await w.sent("wheel", "glass")).length, 0); assert.equal(await w.page.locator(".tw-veil").first().evaluate(node => getComputedStyle(node).display), "inline");
+    let release; const gate = new Promise(done => { release = done; }); await w.page.route("**/api/disk-slim", async route => { await gate; await route.fulfill({ contentType: "application/json", body: JSON.stringify({ installed: true, state: "fresh", level: "low", availableBytes: 9e9 }) }); });
     await w.clear(); const at = await w.open(720, 430, { glass: true }), first = await last(); assert.equal(await w.page.locator(".tw-veil").first().evaluate(node => getComputedStyle(node).display), "none");
     assert.deepEqual(first.parts.map(one => one.id), ["dial"]); assert.deepEqual(first.parts[0].box, [at.x - SIZE.lug, at.y - SIZE.lug, SIZE.lug * 2, SIZE.lug * 2]); assert.equal(first.parts[0].outline.length, 2, "圆心是空的");
     const order = (await w.sent("wheel")).map(one => one.action); assert.ok(order.indexOf("glass") < order.indexOf("shown"), "先铺玻璃再露出来");
@@ -223,8 +261,8 @@ try {
     await w.item("prompts", 0); await w.page.waitForTimeout(150); now = await last(); assert.deepEqual(now.parts.map(one => one.id), ["dial", "fan", "card"]);
     const box = await w.page.locator(".tw-card").boundingBox(); [box.x, box.y, box.width, box.height].forEach((v, i) => assert.ok(Math.abs(v - now.parts[2].box[i]) < 0.6, "玻璃和详情卡一样大"));
     await w.along("prompts", "diskslim"); now = await last(); assert.deepEqual(now.parts.map(one => one.id), ["dial", "fan"]); assert.equal(now.parts[1].key, String(index("diskslim"))); assert.deepEqual(now.parts[1].enter, { turn: -9 }, "顺时针换工具，从逆时针那一侧滑过来"); assert.equal(await w.page.locator(".tw-slab").evaluate(node => node.style.getPropertyValue("--swing")), "-9deg", "网页和玻璃往同一边滑");
-    await w.tool("notes"); await w.item("notes", 0); await w.click(); await w.page.locator("#tw-note").waitFor(); await w.page.waitForTimeout(100);
-    const many = (await w.sent("wheel", "glass")).length; await w.page.keyboard.type("重新画了几遍"); await w.page.waitForTimeout(80); assert.equal((await w.sent("wheel", "glass")).length, many, "重画但形状没变，不重发");
+    await w.tool("prompts"); await w.item("prompts", 0); await w.page.waitForTimeout(150);
+    const many = (await w.sent("wheel", "glass")).length; release(); await w.page.locator("#tw-tool-diskslim .tw-badge", { hasText: "!" }).waitFor(); await w.page.waitForTimeout(80); assert.equal((await w.sent("wheel", "glass")).length, many, "重画但形状没变，不重发");
     const tall = (await last()).parts[2].box[3]; await w.page.locator(".tw-card").evaluate(node => { node.style.paddingBottom = "60px"; }); await w.page.waitForTimeout(80); assert.ok((await last()).parts[2].box[3] > tall + 20, "卡片自己变高，玻璃跟着变高");
   });
 
@@ -238,23 +276,22 @@ try {
 
   await step("数据晚到：条目变多以后，高亮、玻璃都跟着选中的那一条", async w => {
     let release; const gate = new Promise(done => { release = done; });
-    await w.page.route("**/api/collection/notes", async route => { await gate; await route.fulfill({ contentType: "application/json", body: JSON.stringify({ notes: Array.from({ length: 6 }, (_, i) => ({ id: `c-${i}`, title: `合成收藏 ${i + 1}`, sourceUrl: `https://example.com/${i}`, savedAt: ago(i) })), archived: {} }) }); });
-    await w.open(720, 430, { glass: true }); await w.page.keyboard.press("ArrowRight"); await w.page.keyboard.press("ArrowRight"); await w.page.keyboard.press("ArrowDown"); await w.page.locator("#tw-item-0.is-on").waitFor();
-    const few = await w.page.locator(".tw-item").count(), was = (await w.sent("wheel", "glass")).at(-1).parts[1].outline[0].length;
-    release(); await w.page.waitForFunction(few => document.querySelectorAll(".tw-item").length > few, few); await w.page.waitForTimeout(350);
-    const count = await w.page.locator(".tw-item").count(), want = fanOf(count, index("learning") * 36).angles[0];
-    assert.equal(await w.page.locator(".tw-thumb").evaluate(node => node.style.transform), `rotate(${want}deg)`, "高亮盖在选中的那一条上"); assert.ok((await w.sent("wheel", "glass")).at(-1).parts[1].outline[0].length > was + 40, "玻璃也变长");
+    await w.page.route("**/api/organizer", async route => { await gate; await route.fulfill({ contentType: "application/json", body: JSON.stringify({ available: true, downloads: "/合成/下载", runs: [{ id: "r", canUndo: true, moved: 2, unsure: 0, undone: 0, folder: "/合成/下载", at: ago(60), steps: [] }] }) }); });
+    await w.open(720, 430, { glass: true }); for (let i = 0; i <= index("organizer"); i++) await w.page.keyboard.press("ArrowRight"); await w.page.keyboard.press("ArrowDown"); await w.page.locator("#tw-item-0.is-on").waitFor(); assert.equal(await w.page.locator(".tw-item").count(), 1);
+    const was = (await w.sent("wheel", "glass")).at(-1).parts[1].outline[0].length;
+    release(); await w.page.waitForFunction(() => document.querySelectorAll(".tw-item").length === 3); await w.page.waitForTimeout(350);
+    assert.equal(await w.page.locator(".tw-thumb").evaluate(node => node.style.transform), `rotate(${fanOf(3, index("organizer") * 36).angles[0]}deg)`, "高亮盖在选中的那一条上"); assert.ok((await w.sent("wheel", "glass")).at(-1).parts[1].outline[0].length > was + 40, "玻璃也变长");
   });
 
   await step("正在处理：停在原处不再说「再点一次」，挪开也看得到", async w => {
     let release; const gate = new Promise(done => { release = done; });
-    await w.page.route("**/api/organizer", route => route.fulfill({ contentType: "application/json", body: JSON.stringify({ available: true, runs: [{ id: "r", canUndo: true, moved: 2, unsure: 0, undone: 0, folder: "/合成/下载", at: ago(60), steps: [] }] }) }));
+    await w.page.route("**/api/organizer", route => route.fulfill({ contentType: "application/json", body: JSON.stringify({ available: true, downloads: "/合成/下载", runs: [{ id: "r", canUndo: true, moved: 2, unsure: 0, undone: 0, folder: "/合成/下载", at: ago(60), steps: [] }] }) }));
     await w.page.route("**/api/organizer/undo", async route => { await gate; await route.fulfill({ contentType: "application/json", body: JSON.stringify({ canUndo: false, undone: 2, moved: 0, unsure: 0 }) }); });
-    await w.open(); await w.tool("organizer"); await w.item("organizer", 1); await w.click(); assert.match(await w.card(), /再点一次就执行/); await w.click();
+    await w.open(); await w.tool("organizer"); await w.page.waitForFunction(() => document.querySelectorAll(".tw-item").length === 3); await w.item("organizer", 2); await w.click(); assert.match(await w.card(), /再点一次就执行/); await w.click();
     await w.page.locator(".tw-card", { hasText: "正在处理…" }).waitFor(); assert.doesNotMatch(await w.card(), /再点一次/); assert.equal(await w.page.locator(".tw-item.is-armed, .tw-thumb.is-armed").count(), 0, "第二圈那一格也不再说「再点一次」"); assert.equal(await w.page.locator(".tw-card-foot .lucide-check").count(), 0, "没办完不打勾");
     await w.tool("clipboard"); assert.match(await w.card(), /正在处理…/); release(); await w.page.locator(".tw-said").waitFor();
     await w.page.unroute("**/api/organizer/undo"); await w.page.route("**/api/organizer/undo", route => route.fulfill({ contentType: "application/json", body: JSON.stringify({ canUndo: true, undone: 1, moved: 1, unsure: 0 }) }));
-    await w.tool("organizer"); await w.item("organizer", 1); await w.click(); await w.click(); await w.page.locator(".tw-said.is-bad").waitFor(); await w.click();
+    await w.tool("organizer"); await w.page.waitForFunction(() => document.querySelectorAll(".tw-item").length === 3); await w.item("organizer", 2); await w.click(); await w.click(); await w.page.locator(".tw-said.is-bad").waitFor(); await w.click();
     assert.match(await w.card(), /再点一次就执行/, "没办成以后停在原处再点，照样先问一次");
   });
 
@@ -266,26 +303,23 @@ try {
   });
 
   await step("一次读不成：如实说没读到，点一下重试", async w => {
-    await w.page.route("**/api/collection/notes", route => route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "合成故障" }) }));
-    await w.open(); await w.tool("learning"); await w.page.locator(".tw-item", { hasText: "没读到" }).waitFor(); await w.item("learning", 1); assert.match(await w.card(), /合成故障[\s\S]*点一下重试/);
-    await w.page.unroute("**/api/collection/notes"); await w.click(); await w.page.locator(".tw-item", { hasText: "没读到" }).waitFor({ state: "detached" });
+    await w.page.route("**/api/organizer", route => route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "合成故障" }) }));
+    await w.open(); await w.tool("organizer"); await w.page.locator(".tw-item", { hasText: "没读到" }).waitFor(); await w.item("organizer", 0); assert.match(await w.card(), /合成故障[\s\S]*点一下重试/);
+    await w.page.unroute("**/api/organizer"); await w.click(); await w.page.locator(".tw-item", { hasText: "没读到" }).waitFor({ state: "detached" });
     w.errors.length = 0; // 故意造的 500 会在控制台留一条
   });
 
   // 主窗口这一侧：外壳先放好要接着办的事，再切到那一页
   {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } }), page = await context.newPage(), asked = []; let chosen = 0;
-    await page.route("**/api/inspiration", route => { asked.push(route.request().postDataJSON()); return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ error: "合成：不联网" }) }); });
-    await page.route("**/api/organizer/choose", route => { chosen++; return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ error: "合成：不弹窗" }) }); });
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } }), page = await context.newPage(), asked = [];
+    await page.route("**/api/organizer/scan", route => { asked.push(route.request().postDataJSON()); return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ error: "合成：不读真实文件夹" }) }); });
+    const rest = []; page.on("request", request => { if (/\/organizer\/(plan|apply|choose)/.test(request.url())) rest.push(request.url()); });
     await page.goto(app.url + "/#home"); await page.locator("h1, h2").first().waitFor();
     const hand = (name, detail) => page.evaluate(([name, detail]) => { window.dwHandoff = detail ? { page: name, detail, at: Date.now() } : null; location.hash = "#" + name; window.dispatchEvent(new Event("dw-handoff")); }, [name, detail]);
-    await hand("inspiration", { url: "https://example.com/合成" }); await page.getByText("合成：不联网").waitFor(); assert.deepEqual(asked, [{ url: "https://example.com/合成" }]);
-    await hand("inspiration", { url: "https://example.com/第二个" }); await page.waitForFunction(() => window.dwHandoff === null); for (let i = 0; i < 40 && asked.length < 2; i++) await page.waitForTimeout(50); assert.equal(asked[1]?.url, "https://example.com/第二个", "已经开着这一页也接得到");
-    await hand("home", null); await hand("inspiration", null); await page.waitForTimeout(200); assert.equal(asked.length, 2, "平常打开页面不会自己跑");
-    await hand("organizer", { action: "choose" }); await page.getByText("合成：不弹窗").waitFor(); await hand("home", null); await hand("organizer", null); await page.waitForTimeout(200); assert.equal(chosen, 1, "选文件夹只弹一次，平常打开不弹");
-    for (const [panel, title] of [["ai", "AI 接入"], ["storage", "数据与备份"], ["knowledge", "知识开放"], ["calendar", "日历与提醒权限"], ["network", "配置网络访问"]]) { await hand("home", null); await hand("settings", { panel }); await page.getByRole("dialog", { name: title }).waitFor(); await page.keyboard.press("Escape"); await page.getByRole("dialog").waitFor({ state: "detached" }); }
-    await hand("home", null); await hand("settings", null); await page.getByRole("heading", { name: /设置/ }).first().waitFor(); assert.equal(await page.getByRole("dialog").count(), 0, "平常打开设置不带抽屉");
-    await context.close(); console.log("PASS 交给页面接着办：采集、选文件夹、设置里的五块都接得到，只取一次，平常打开不会自己跑");
+    await hand("organizer", { folder: "/合成/下载" }); await page.getByText("合成：不读真实文件夹").waitFor(); assert.equal(asked.length, 1); assert.equal(asked[0].folder, "/合成/下载");
+    await hand("organizer", { folder: "/合成/资料" }); for (let i = 0; i < 40 && asked.length < 2; i++) await page.waitForTimeout(50); assert.equal(asked[1]?.folder, "/合成/资料", "已经开着这一页也接得到");
+    await hand("home", null); await hand("organizer", null); await page.waitForTimeout(200); assert.equal(asked.length, 2, "平常打开页面不会自己读"); assert.deepEqual(rest, [], "只读清单，没有自己往下走到 AI 那一步");
+    await context.close(); console.log("PASS 交给页面接着办：带着文件夹过去只读清单，只取一次，平常打开不会自己跑");
   }
 
   // 浏览器里直接打开：能看样子，外壳才能做的如实说明

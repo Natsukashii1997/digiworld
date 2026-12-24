@@ -1,6 +1,8 @@
 const native=()=>window.webkit?.messageHandlers?.floatingNotes;
 export const hostMessage=(action,value)=>native()?.postMessage({action,value});
 export const isNative=()=>!!native();
+// 便签条（#240）开在数码世界桌面应用的单张浮窗里：好了没有、多高、收起，都告诉它。
+export const slipHost=(action,value)=>window.webkit?.messageHandlers?.dwSlip?.postMessage({action,value});
 export function recoveryStorage(){
  const noteId=new URLSearchParams(location.search).get('noteId');const key='floating-notes-recovery-v1'+(noteId?'-note:'+noteId:'');let locked=false;
  return {

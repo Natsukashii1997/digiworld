@@ -107,7 +107,7 @@ export function createOrganizer({ directory, home, ask, executor, choose = choos
     async status() {
       const names = home ? await readdir(runsDirectory).catch(() => []) : [], runs = [];
       for (const name of names) if (name.endsWith('.json')) try { runs.push(view(JSON.parse(await readFile(join(runsDirectory, name), 'utf8')))); } catch { /* 坏掉的一条不影响其他记录 */ }
-      return { available: Boolean(home), executor: await executor(), // 还能撤销的一条不落；撤销完的只留最近 20 条
+      return { available: Boolean(home), downloads: home ? join(home, 'Downloads') : null, executor: await executor(), // 还能撤销的一条不落；撤销完的只留最近 20 条
         runs: runs.sort((a, b) => b.at.localeCompare(a.at)).filter((run, i) => run.canUndo || i < 20) };
     },
     choose() { ready(); return jobs.start('choose', async signal => ({ folder: await choose(signal) })); },

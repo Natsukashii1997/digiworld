@@ -11,6 +11,7 @@ final class Resident: NSObject, WKScriptMessageHandlerWithReply, NSMenuDelegate 
     let clipboard: ClipboardHistoryController
     let overlay: OverlayController
     let wheel: WheelController
+    let slip: SlipPanel
     let openWindow: () -> Void
     private var status: NSStatusItem?
     /// 这次运行里有过没授权的时候：之后再授权，这个进程仍读不到别的应用（#214 实测），要重启才生效。
@@ -23,11 +24,12 @@ final class Resident: NSObject, WKScriptMessageHandlerWithReply, NSMenuDelegate 
     /// 只有装在「应用程序」或「个人应用程序」里的正式版才登记开机自启、弹授权：试装副本（work/app-shell）不碰这两项，拷进「应用程序」也不算
     let installed = !AppCopy.trial(Bundle.main.bundleIdentifier) && ["/Applications/", NSHomeDirectory() + "/Applications/"].contains { Bundle.main.bundlePath.hasPrefix($0) }
 
-    init(selection: SelectionController, clipboard: ClipboardHistoryController, overlay: OverlayController, wheel: WheelController, openWindow: @escaping () -> Void) {
+    init(selection: SelectionController, clipboard: ClipboardHistoryController, overlay: OverlayController, wheel: WheelController, slip: SlipPanel, openWindow: @escaping () -> Void) {
         self.selection = selection
         self.clipboard = clipboard
         self.overlay = overlay
         self.wheel = wheel
+        self.slip = slip
         self.openWindow = openWindow
     }
 
@@ -51,6 +53,11 @@ final class Resident: NSObject, WKScriptMessageHandlerWithReply, NSMenuDelegate 
         wheel.answer("dwNative", with: self)
         wheel.answer("dwOverlay", with: overlay)
         wheel.askAccess = { [weak self] in self?.requestAccessibility() }
+        // 对眼前那个应用做的几件事（#240）
+        wheel.grab = { [weak self] pid, done in self?.selection.grab(pid: pid, done: done) }
+        wheel.translate = { [weak self] pid, mouse, replace in self?.selection.translate(pid: pid, near: mouse, replace: replace) }
+        wheel.pin = { [weak self] pid in self?.overlay.pin(pid: pid) }
+        wheel.slip = { [weak self] mouse in self?.slip.open(near: mouse) }
         wheel.start()
         watchTrust()
     }
