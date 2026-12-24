@@ -13,6 +13,12 @@ mkdir -p "$output_dir"
 output_dir="$(cd "$output_dir" && pwd)"
 bundle_id="$(app_identity "$output_dir" | sed -n 1p)"
 app_name="$(app_identity "$output_dir" | sed -n 2p)"
+# 目标其实是「应用程序」，只是换了写法（小写、符号链接）：会被认成试装版，和正式版混在一起，要求写标准路径
+if [ "$bundle_id" != "$OFFICIAL_ID" ]; then
+  for apps in /Applications "$HOME/Applications"; do
+    [ ! "$output_dir" -ef "$apps" ] || { echo "$output_dir 就是 $apps，请直接写 $apps" >&2; exit 2; }
+  done
+fi
 app_dir="$output_dir/$app_name.app"
 if [ -e "$app_dir" ]; then
   existing="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app_dir/Contents/Info.plist" 2>/dev/null || true)"
@@ -36,6 +42,9 @@ PLIST
 rm -rf "$app_dir"
 mv "$work/数码世界.app" "$app_dir"
 touch "$app_dir"   # 让访达和程序坞刷新图标
-# 旧脚本编的试装版叫「数码世界.app」，编号和正式版一样，打开一次系统就会再登记一份。只提醒，不替人删
-[ "$app_name" = 数码世界 ] || [ ! -e "$output_dir/数码世界.app" ] || echo "提示：$output_dir/数码世界.app 是旧脚本编的试装版，编号和正式版相同，别再打开，不用了就删掉（#238）" >&2
+# 旧脚本编的试装版叫「数码世界.app」，编号和正式版一样，打开一次系统就会再登记一份
+old_dir="$output_dir/数码世界.app"
+if [ "$bundle_id" != "$OFFICIAL_ID" ] && [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$old_dir/Contents/Info.plist" 2>/dev/null || true)" = "$OFFICIAL_ID" ]; then
+  echo "提示：$old_dir 的编号和正式版相同，试装请打开「$app_name.app」（#238）" >&2
+fi
 printf '%s\n' "$app_dir"

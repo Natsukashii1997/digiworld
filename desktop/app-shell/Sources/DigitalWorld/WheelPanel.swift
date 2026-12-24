@@ -198,7 +198,7 @@ final class WheelController: NSObject, WKScriptMessageHandlerWithReply, WKNaviga
         if hotKey.state != .ready, wanted { NSLog("数码世界：⌥Tab 没登记上 %@", String(describing: hotKey.state)) }
         button.set(wantsButton)
         if wantsButton, button.state != .ready { NSLog("数码世界：滚轮键没接上 %@", String(describing: button.state)) }
-        // 核对用：open 数码世界.app --args --try-wheel ｜ --try-wheel-at x,y（鼠标所在屏幕，左下为原点）
+        // 核对用：open 数码世界试装.app --args --try-wheel ｜ --try-wheel-at x,y（鼠标所在屏幕，左下为原点）
         let args = CommandLine.arguments
         let at = args.firstIndex(of: "--try-wheel-at").flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil }?.split(separator: ",").compactMap { Double($0) }
         if args.contains("--try-wheel") || at?.count == 2 {
