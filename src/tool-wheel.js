@@ -168,7 +168,8 @@ export function topPrompts(state, now = Date.now()) {
 const collected = data => (data?.notes || []).filter(note => !note.deletedAt && data.archived?.[note.id] === undefined).length;
 
 // 贴回去的说明：有没有辅助功能权限说清楚，不等点了才发现。
-export const pasteHint = ctx => (!ctx.shell || !ctx.canPaste ? "点一下复制" : ctx.app ? `点一下贴进${/^[\x20-\x7e]+$/.test(ctx.app) ? ` ${ctx.app}` : ctx.app}` : "点一下贴回原应用");
+const spaced = (name, tail) => (/^[\x20-\x7e]+$/.test(name) ? ` ${name}${tail}` : name); // 西文应用名和汉字之间空一格
+export const pasteHint = ctx => (!ctx.shell || !ctx.canPaste ? "点一下复制" : ctx.app ? `点一下贴进${spaced(ctx.app, "")}` : "点一下贴回原应用");
 
 const SHELL_ONLY = { id: "shell-only", label: "要用桌面应用", icon: "lock", hint: "这一项在数码世界桌面应用里用" };
 const OLD_SHELL = { id: "shell-old", label: "要更新桌面应用", icon: "lock", hint: "装上新版数码世界桌面应用就能用" };
@@ -231,7 +232,7 @@ const ITEMS = {
     const open = data.items?.length || 0, full = open >= data.max;
     const pin = (id, label, icon, hint, run) => ({ id, label, icon, hint: full ? `最多同时开 ${data.max} 个，先关掉一个` : hint, ...(full ? {} : { run }) });
     return [
-      ctx.acts ? pin("overlay-pin", "钉住当前窗口", "window", data.screenRecording ? `把${ctx.app ? ` ${ctx.app} ` : "眼前"}的窗口一直放在最上层` : "没给屏幕录制权限，先从系统的列表里选", { type: "pin" })
+      ctx.acts ? pin("overlay-pin", "钉住当前窗口", "window", data.screenRecording ? `把${ctx.app ? spaced(ctx.app, " ") : "眼前"}的窗口一直放在最上层` : "没给屏幕录制权限，先从系统的列表里选", { type: "pin" })
         : pin("overlay-pickWindow", "选一个窗口钉住", "window", "选中的窗口一直放在最上层", { type: "overlay", action: "pickWindow", leave: true }),
       pin("overlay-pickRegion", "框一块钉住", "region", data.screenRecording ? "拖一个框，框住的画面置顶" : "要先给屏幕录制权限", { type: "overlay", action: "pickRegion", leave: true }),
       ...(open ? [{ id: "overlay-closeAll", label: "全部关掉", icon: "close", hint: `现在开着 ${open} 个`, run: { type: "overlay", action: "closeAll", done: "都关掉了" } }] : []),

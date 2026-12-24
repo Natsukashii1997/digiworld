@@ -390,6 +390,11 @@ test('外壳源码：快捷键独占登记且能关；只认本站主页面；�
   assert.match(resident, /wheel\.menuItems\(\)\.forEach\(menu\.addItem\)/); assert.match(main, /wheelMenu\.delegate = wheel\n/, '图标被刘海挡住时，主菜单里也够得着');
 });
 
+test('应用名夹在句子里：西文前后空一格，中文不空', () => {
+  const hint = app => itemsOf('overlay', { shell: true, acts: true, canPaste: true, app, data: { overlay: { max: 6, screenRecording: true, items: [] } } })[0].hint;
+  assert.equal(hint('备忘录'), '把备忘录的窗口一直放在最上层'); assert.equal(hint('Google Chrome'), '把 Google Chrome 的窗口一直放在最上层'); assert.equal(hint(''), '把眼前的窗口一直放在最上层');
+});
+
 test('外壳源码：看眼前窗口的几件事在后台做；按收藏按钮前等它接上动作，用完还原；便签条只认本站、不激活应用；网页不能替用户点直接清', async () => {
   const swift = name => fs.readFile(join(root, 'desktop/app-shell/Sources', name), 'utf8');
   const [front, slip, main, overlay, panel, content] = await Promise.all([...['DigitalWorld/FrontApp.swift', 'DigitalWorld/SlipPanel.swift', 'DigitalWorld/main.swift', 'DigitalWorld/OverlayController.swift', 'DigitalWorld/ResultPanel.swift'].map(swift), fs.readFile(join(root, 'browser-extension/collection/content.js'), 'utf8')]);
