@@ -12,7 +12,7 @@ import { pathToFileURL } from "node:url";
 const root = join(import.meta.dirname, ".."), out = join(root, "test-results/tool-wheel");
 await mkdir(out, { recursive: true });
 await build({ absWorkingDir: root, entryPoints: ["src/tool-wheel.js"], outfile: join(out, "browser-model.mjs"), bundle: true, platform: "node", format: "esm", packages: "external", loader: { ".css": "empty", ".png": "dataurl" }, logLevel: "silent" });
-const { SIZE, fanOf, point, wheelTools } = await import(pathToFileURL(join(out, "browser-model.mjs")));
+const { SIZE, fanOf, itemAt, point, wheelTools } = await import(pathToFileURL(join(out, "browser-model.mjs")));
 
 const app = await fixture(), browser = await chromium.launch();
 const TOOLS = wheelTools().map(tool => tool.id), index = id => TOOLS.indexOf(id);
@@ -64,7 +64,8 @@ async function start({ width = 1440, height = 900, reducedMotion = "no-preferenc
       await page.locator(`#tw-item-${i}.is-on`).waitFor();
     },
     click: async () => { await page.mouse.down(); await page.mouse.up(); },
-    center: () => page.locator(".tw-center").innerText(),
+    read: () => page.locator(".tw-read").textContent(), // 表圈上刻的字
+    card: () => page.locator(".tw-card").innerText(),
   };
   return self;
 }
@@ -79,15 +80,15 @@ try {
   await step("呼出：十个工具都在鼠标周围一圈，画好了才回话；没指到工具时没有第二圈", async w => {
     assert.equal((await w.sent("wheel", "ready"))[0].nav, 3);
     const at = await w.open(700, 430); assert.deepEqual({ ...at }, { x: 700, y: 430 }); await w.page.waitForTimeout(300); // 等出场动画走完再量
-    const spots = await w.page.locator(".tw-tool .tw-tile").evaluateAll(nodes => nodes.map(node => { const r = node.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }));
+    const spots = await w.page.locator(".tw-tool").evaluateAll(nodes => nodes.map(node => { const r = node.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }));
     assert.equal(spots.length, 10); for (const [x, y] of spots) assert.ok(Math.abs(Math.hypot(x - at.x, y - at.y) - SIZE.icon) < 14, `${x},${y} 不在圈上`);
-    assert.equal(await w.page.locator(".tw-item").count(), 0); assert.match(await w.center(), /数码世界/);
+    assert.equal(await w.page.locator(".tw-item").count(), 0); assert.equal(await w.read(), "DIGITAL WORLD"); assert.equal(await w.page.locator(".tw-card").count(), 0);
     assert.equal(await w.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && getComputedStyle(document.body).backgroundColor === "rgba(0, 0, 0, 0)"), true, "外壳里背景透明、没有横向溢出");
   });
 
   await step("贴回：指到提示词看得到全文，点一下把正文交给外壳，并记一次使用", async w => {
     await w.open(); await w.tool("prompts"); await w.item("prompts", 1);
-    assert.match(await w.center(), /合成提示词乙[\s\S]*点一下贴进 ChatGPT/); assert.match(await w.page.locator(".tw-card").innerText(), /还没用过[\s\S]*乙的正文\n第二行[\s\S]*剪贴板里也换成这一段/);
+    assert.equal(await w.read(), "2 条提示词"); assert.match(await w.card(), /合成提示词乙[\s\S]*还没用过[\s\S]*乙的正文\n第二行[\s\S]*剪贴板里也换成这一段[\s\S]*点一下贴进 ChatGPT/);
     await w.click(); await w.page.waitForFunction(() => window.__sent.some(one => one.action === "paste"));
     assert.equal((await w.sent("wheel", "paste"))[0].text, "乙的正文\n第二行");
     for (let i = 0; i < 40 && !(await app.repository.read()).assetActivity?.length; i++) await w.page.waitForTimeout(50);
@@ -97,8 +98,8 @@ try {
   await step("没有辅助功能权限：说明是复制，轮盘留着让人看完再收", async w => {
     await w.page.evaluate(() => { window.__state.trusted = false; });
     await w.open(720, 430, { accessibility: false }); await w.tool("prompts"); await w.item("prompts", 0);
-    assert.match(await w.center(), /点一下复制/); await w.click();
-    await w.page.locator(".tw-say", { hasText: "已复制，到输入框按 ⌘V" }).waitFor(); assert.equal((await w.sent("wheel", "close")).length, 0);
+    assert.match(await w.card(), /点一下复制/); await w.click();
+    await w.page.locator(".tw-said", { hasText: "已复制，到输入框按 ⌘V" }).waitFor(); assert.equal((await w.sent("wheel", "close")).length, 0);
     await w.page.waitForFunction(() => window.__sent.some(one => one.to === "wheel" && one.action === "close"));
   });
 
@@ -107,7 +108,7 @@ try {
     await w.open(720, 430, { accessibility: false }); await w.tool("prompts"); await w.item("prompts", 0); await w.click();
     await w.page.evaluate(() => window.dispatchEvent(new CustomEvent("dw-wheel", { detail: { type: "close" } }))); await w.open();
     await w.page.waitForFunction(() => window.__sent.some(one => one.action === "paste")); await w.page.waitForTimeout(2100); // 提示停 1.8 秒后才收
-    assert.equal(await w.page.locator(".tw-say").count(), 0); assert.equal(await w.page.locator(".tw-wheel").count(), 1); assert.equal((await w.sent("wheel", "close")).length, 0);
+    assert.equal(await w.page.locator(".tw-said").count(), 0); assert.equal(await w.page.locator(".tw-wheel").count(), 1); assert.equal((await w.sent("wheel", "close")).length, 0);
   });
 
   await step("记一条：盘上写完 ⌘ 回车存进随手记；Esc 先收输入框，草稿留着", async w => {
@@ -115,24 +116,24 @@ try {
     const input = w.page.getByLabel("记一条").last(); await input.waitFor(); await w.page.keyboard.type("盘上记的一条");
     await w.page.keyboard.press("Escape"); await w.page.locator(".tw-compose").waitFor({ state: "detached" }); assert.equal((await w.sent("wheel", "close")).length, 0, "第一下 Esc 只收输入框");
     await w.tool("notes"); await w.item("notes", 0); await w.click(); await w.page.locator("#tw-note").waitFor(); await w.page.keyboard.type("，接着写"); assert.equal(await w.page.locator("#tw-note").inputValue(), "盘上记的一条，接着写", "有草稿时光标在最后");
-    await w.page.locator("#tw-note").press("Meta+Enter"); await w.page.locator(".tw-say", { hasText: "已存到随手记" }).waitFor();
+    await w.page.locator("#tw-note").press("Meta+Enter"); await w.page.locator(".tw-said", { hasText: "已存到随手记" }).waitFor();
     assert.equal((await app.repository.read()).notes.find(note => note.text.startsWith("盘上记的"))?.text, "盘上记的一条，接着写");
     await w.page.waitForFunction(() => window.__sent.some(one => one.to === "wheel" && one.action === "close")); assert.equal(await w.page.evaluate(() => localStorage.getItem("dw-wheel-draft")), null);
   });
 
   await step("刚存完一条马上再记：不会写到一半自己收起；正在存的时候接着打的字留着", async w => {
     const again = async () => { await w.tool("notes"); await w.item("notes", 0); await w.click(); await w.page.locator("#tw-note").waitFor(); };
-    await w.open(); await again(); await w.page.keyboard.type("第一条"); await w.page.keyboard.press("Meta+Enter"); await w.page.locator(".tw-say", { hasText: "已存到随手记" }).waitFor();
+    await w.open(); await again(); await w.page.keyboard.type("第一条"); await w.page.keyboard.press("Meta+Enter"); await w.page.locator(".tw-said", { hasText: "已存到随手记" }).waitFor();
     await again(); await w.page.keyboard.type("第二条写得久一点", { delay: 160 }); assert.equal((await w.sent("wheel", "close")).length, 0, "上一条的自动收起不能关掉正在写的"); assert.equal(await w.page.locator("#tw-note").inputValue(), "第二条写得久一点");
     await w.page.route("**/api/**", async route => { if (route.request().method() !== "GET") await new Promise(done => setTimeout(done, 400)); await route.continue(); });
-    await w.page.keyboard.press("Meta+Enter"); await w.page.keyboard.type("，后半句"); await w.page.waitForFunction(() => document.querySelector("#tw-note")?.value === "，后半句"); assert.equal(await w.page.evaluate(() => localStorage.getItem("dw-wheel-draft")), "，后半句"); await w.page.locator(".tw-say", { hasText: "刚才那段已存" }).waitFor();
+    await w.page.keyboard.press("Meta+Enter"); await w.page.keyboard.type("，后半句"); await w.page.waitForFunction(() => document.querySelector("#tw-note")?.value === "，后半句"); assert.equal(await w.page.evaluate(() => localStorage.getItem("dw-wheel-draft")), "，后半句"); await w.page.locator(".tw-said", { hasText: "刚才那段已存" }).waitFor();
     await w.page.evaluate(() => localStorage.removeItem("dw-wheel-draft"));
   });
 
   await step("上一件事还没办完就开始写便签：等它办完也不收", async w => {
     await w.page.route("**/api/**", async route => { if (route.request().method() !== "GET") await new Promise(done => setTimeout(done, 600)); await route.continue(); });
-    await w.open(); await w.tool("notes"); await w.item("notes", 1); await w.click(); await w.item("notes", 0); await w.click(); await w.page.locator("#tw-note").waitFor(); assert.equal(await w.page.locator(".tw-say").count(), 0, "这时上一件还没办完");
-    await w.page.locator("#tw-note").pressSequentially("等结果的时候写的", { delay: 220 }); await w.page.locator(".tw-say", { hasText: "已存到随手记" }).waitFor(); await w.page.waitForTimeout(400);
+    await w.open(); await w.tool("notes"); await w.item("notes", 1); await w.click(); await w.item("notes", 0); await w.click(); await w.page.locator("#tw-note").waitFor(); assert.equal(await w.page.locator(".tw-said").count(), 0, "这时上一件还没办完");
+    await w.page.locator("#tw-note").pressSequentially("等结果的时候写的", { delay: 220 }); await w.page.locator(".tw-said", { hasText: "已存到随手记" }).waitFor(); await w.page.waitForTimeout(400);
     assert.equal((await w.sent("wheel", "close")).length, 0); assert.equal(await w.page.locator("#tw-note").inputValue(), "等结果的时候写的"); await w.page.evaluate(() => localStorage.removeItem("dw-wheel-draft"));
   });
 
@@ -147,19 +148,19 @@ try {
     assert.equal((await w.sent("wheel", "clipboard")).length, 0, "只是路过就读了剪贴板");
     await w.item("notes", 1); await w.page.locator(".tw-card-text", { hasText: "https://example.com/合成" }).waitFor(); assert.deepEqual((await w.sent("wheel", "clipboard")).map(one => one.peek), [true]);
     await w.page.evaluate(() => { window.__state.copied = { text: "", reason: "刚复制的是密码类内容，或来自不记录的应用，这里不读。" }; });
-    await w.click(); await w.page.locator(".tw-say", { hasText: "密码类内容" }).waitFor();
+    await w.click(); await w.page.locator(".tw-said", { hasText: "密码类内容" }).waitFor();
   });
 
   await step("开关留在盘上：暂停剪贴板后按钮变成继续，图标带「停」；关掉全部悬浮窗", async w => {
-    await w.open(); await w.tool("clipboard"); await w.item("clipboard", 5); assert.match(await w.center(), /暂停记录/); await w.click();
-    await w.page.locator(".tw-say", { hasText: "已暂停记录" }).waitFor(); await w.page.locator("#tw-tool-clipboard .tw-badge", { hasText: "停" }).waitFor(); await w.page.locator(".tw-item", { hasText: "继续记录" }).waitFor();
+    await w.open(); await w.tool("clipboard"); await w.item("clipboard", 5); assert.match(await w.card(), /暂停记录/); await w.click();
+    await w.page.locator(".tw-said", { hasText: "已暂停记录" }).waitFor(); await w.page.locator("#tw-tool-clipboard .tw-badge", { hasText: "停" }).waitFor(); await w.page.locator(".tw-item", { hasText: "继续记录" }).waitFor();
     await w.page.keyboard.press("Escape"); assert.equal((await w.sent("wheel", "close")).length, 1, "点过的按钮换掉了，Esc 照样能收"); await w.open();
-    await w.tool("overlay"); await w.item("overlay", 3); await w.click(); await w.page.locator(".tw-say", { hasText: "都关掉了" }).waitFor(); assert.equal(await w.page.locator("#tw-tool-overlay .tw-badge").count(), 0);
+    await w.tool("overlay"); await w.item("overlay", 3); await w.click(); await w.page.locator(".tw-said", { hasText: "都关掉了" }).waitFor(); assert.equal(await w.page.locator("#tw-tool-overlay .tw-badge").count(), 0);
     await w.item("overlay", 0); await w.clear(); await w.click(); await w.page.waitForFunction(() => window.__sent.some(one => one.action === "pickWindow"));
     assert.deepEqual((await w.page.evaluate(() => window.__sent.map(one => one.action))).slice(0, 2), ["close", "pickWindow"], "选窗口前先收起轮盘");
   });
 
-  await step("打开页面：点工具打开那一页，点圆心打开数码世界；采集网址带着网址过去", async w => {
+  await step("打开页面：点工具打开那一页，点中间空着的地方打开数码世界；采集网址带着网址过去", async w => {
     await w.open(); await w.tool("diskslim"); await w.click(); await w.page.waitForFunction(() => window.__sent.some(one => one.action === "open")); assert.equal((await w.sent("wheel", "open"))[0].page, "diskslim");
     await w.clear(); const at = await w.open(); await w.page.mouse.click(at.x, at.y); await w.page.waitForFunction(() => window.__sent.some(one => one.action === "open")); assert.equal((await w.sent("wheel", "open"))[0].page, "home");
     await w.clear(); await w.open(); await w.tool("inspiration"); await w.item("inspiration", 0); await w.click(); await w.page.waitForFunction(() => window.__sent.some(one => one.action === "open"));
@@ -168,8 +169,8 @@ try {
 
   await step("收起：Esc、点圆盘外面都收；第二圈上的空当不算外面", async w => {
     const at = await w.open(); await w.page.keyboard.press("Escape"); assert.equal((await w.sent("wheel", "close")).length, 1);
-    await w.clear(); await w.open(); await w.page.mouse.click(at.x + 420, at.y); assert.equal((await w.sent("wheel", "close")).length, 1);
-    await w.clear(); await w.open(); await w.tool("diskslim"); await w.page.mouse.click(...w.spot(SIZE.disc + 10, index("diskslim") * 36)); assert.equal((await w.sent("wheel", "close")).length, 0);
+    await w.clear(); await w.open(); await w.page.mouse.click(at.x + 460, at.y); assert.equal((await w.sent("wheel", "close")).length, 1);
+    await w.clear(); await w.open(); await w.tool("diskslim"); await w.page.mouse.click(...w.spot(SIZE.fanIn + 5, index("diskslim") * 36)); assert.equal((await w.sent("wheel", "close")).length, 0);
   });
 
   await step("滚轮：圆盘上转工具，第二圈里翻页；翻页时扇面不变大小", async w => {
@@ -177,7 +178,7 @@ try {
     const at = await w.open(); await w.page.mouse.wheel(0, 40); await w.page.waitForTimeout(300); assert.equal(await w.page.locator(".tw-tool.is-on").count(), 0, "刚呼出时带出来的一格滚动不算");
     await w.page.mouse.wheel(0, 40); await w.page.locator("#tw-tool-notes.is-on").waitFor(); await w.page.waitForTimeout(90); await w.page.mouse.wheel(0, 40); await w.page.locator("#tw-tool-learning.is-on").waitFor();
     await w.page.mouse.move(at.x + 2, at.y + 2); assert.equal(await w.page.locator("#tw-tool-learning.is-on").count(), 1, "手抖一下不丢");
-    await w.tool("clipboard"); await w.item("clipboard", 2); const shape = () => w.page.locator(".tw-face .tw-grow").getAttribute("d"), before = await shape();
+    await w.tool("clipboard"); await w.item("clipboard", 2); const shape = () => w.page.locator(".tw-fan-face").getAttribute("d"), before = await shape();
     await w.page.mouse.wheel(0, 40); await w.page.locator(".tw-item", { hasText: "合成记录 6" }).waitFor(); assert.equal(await shape(), before);
     await w.page.waitForTimeout(90); await w.page.mouse.wheel(0, 40); await w.page.locator(".tw-item", { hasText: "合成记录 12" }).waitFor(); await w.page.waitForTimeout(90); await w.page.mouse.wheel(0, 40); await w.page.waitForTimeout(60); assert.equal(await w.page.locator(".tw-item", { hasText: "合成记录 12" }).count(), 1, "最后一页不绕回去");
   });
@@ -192,23 +193,36 @@ try {
   await step("键盘：方向键进第二圈，回车执行，选中的描边、报给读屏", async w => {
     await w.open(); for (let i = 0; i < 3; i++) await w.page.keyboard.press("ArrowRight"); await w.page.locator("#tw-tool-prompts.is-on").waitFor(); assert.equal(await w.page.getByRole("menu").getAttribute("aria-activedescendant"), "tw-tool-prompts");
     await w.page.keyboard.press("ArrowDown"); await w.page.keyboard.press("Tab"); await w.page.locator("#tw-item-1.is-on").waitFor(); assert.equal(await w.page.getByRole("menu").getAttribute("aria-activedescendant"), "tw-item-1");
-    assert.equal(await w.page.locator("#tw-item-1").evaluate(node => getComputedStyle(node).outlineStyle), "solid");
+    assert.equal(await w.page.locator("#tw-item-1 > :first-child").evaluate(node => getComputedStyle(node).outlineStyle), "solid"); assert.equal(await w.page.locator("#tw-tool-prompts .tw-mark").evaluate(node => getComputedStyle(node).outlineStyle), "none", "一次只描一处");
     await w.page.keyboard.press("Enter"); await w.page.waitForFunction(() => window.__sent.some(one => one.action === "paste")); assert.equal((await w.sent("wheel", "paste"))[0].text, "乙的正文\n第二行", "置顶的甲在前，刚用过的乙第二");
   });
 
   for (const [width, height] of [[1280, 720], [1440, 900], [1920, 1080]]) await step(`靠边靠角都不出屏 ${width}×${height}`, async w => {
     for (const [x, y] of [[1, 1], [width - 1, 1], [1, height - 1], [width - 1, height - 1], [width / 2, 1], [1, height / 2]]) {
       await w.open(x, y); await w.tool("prompts"); await w.item("prompts", 0); await w.page.locator(".tw-card").waitFor(); await w.page.waitForTimeout(240);
-      const out = await w.page.locator(".tw-tool, .tw-item, .tw-card, .tw-rim").evaluateAll((nodes, [width, height]) => nodes.map(node => ({ name: node.className, r: node.getBoundingClientRect() })).filter(({ r }) => r.left < -1 || r.top < -1 || r.right > width + 1 || r.bottom > height + 1).map(one => one.name), [width, height]);
+      const out = await w.page.locator(".tw-tool, .tw-item, .tw-card, .tw-fan-face, .tw-key").evaluateAll((nodes, [width, height]) => nodes.map(node => ({ name: node.getAttribute("class"), r: node.getBoundingClientRect() })).filter(({ r }) => r.left < -1 || r.top < -1 || r.right > width + 1 || r.bottom > height + 1).map(one => one.name), [width, height]);
       assert.deepEqual(out, [], `${x},${y} 出屏`);
     }
   }, { width, height });
 
-  await step("减少动态效果：流光不转，图标不挪，只淡入", async w => {
+  await step("减少动态效果：流光不转，第二圈不滑，只淡入", async w => {
     await w.open(); await w.tool("notes");
-    assert.deepEqual(await w.page.evaluate(() => [".tw-rim i", ".tw-tool", ".tw-grow"].map(name => getComputedStyle(document.querySelector(name)).animationName)), ["none", "none", "none"]);
-    assert.equal(await w.page.locator(".tw-wheel").evaluate(node => getComputedStyle(node).animationName), "tw-fade");
+    assert.deepEqual(await w.page.evaluate(() => [".tw-flow", ".tw-slab", ".tw-wheel"].map(name => getComputedStyle(document.querySelector(name)).animationName)), ["none", "tw-fade", "tw-fade"]);
   }, { reducedMotion: "reduce" });
+
+  await step("玻璃：外壳会垫时把形状发过去，跟着工具和详情卡变；旧版外壳不认识就不发，底下自己补一层实色", async w => {
+    const last = async () => (await w.sent("wheel", "glass")).at(-1);
+    await w.open(); await w.tool("prompts"); await w.item("prompts", 0); assert.equal((await w.sent("wheel", "glass")).length, 0); assert.equal(await w.page.locator(".tw-veil").first().evaluate(node => getComputedStyle(node).display), "inline");
+    await w.clear(); const at = await w.open(720, 430, { glass: true }), first = await last(); assert.equal(await w.page.locator(".tw-veil").first().evaluate(node => getComputedStyle(node).display), "none");
+    assert.deepEqual(first.parts.map(one => one.id), ["dial"]); assert.deepEqual(first.parts[0].box, [at.x - SIZE.lug, at.y - SIZE.lug, SIZE.lug * 2, SIZE.lug * 2]); assert.equal(first.parts[0].outline.length, 2, "圆心是空的");
+    const order = (await w.sent("wheel")).map(one => one.action); assert.ok(order.indexOf("glass") < order.indexOf("shown"), "先铺玻璃再露出来");
+    for (const [i, r] of [[0, SIZE.lug], [1, SIZE.hole]]) { const flat = first.parts[0].outline[i], far = flat.filter((_, k) => k % 2 === 0).map((x, k) => Math.hypot(x - SIZE.lug, flat[k * 2 + 1] - SIZE.lug)); assert.ok(Math.abs(Math.max(...far) - r) < 0.2, `第 ${i} 圈半径 ${Math.max(...far)}`); assert.ok(flat.length < 4000); }
+    await w.tool("prompts"); let now = await last(); assert.deepEqual(now.parts.map(one => one.id), ["dial", "fan"]); assert.deepEqual(now.parts[1].enter, { scale: 0.975 }, "第一次原地张开");
+    await w.item("prompts", 0); await w.page.waitForTimeout(150); now = await last(); assert.deepEqual(now.parts.map(one => one.id), ["dial", "fan", "card"]);
+    const box = await w.page.locator(".tw-card").boundingBox(); [box.x, box.y, box.width, box.height].forEach((v, i) => assert.ok(Math.abs(v - now.parts[2].box[i]) < 0.6, "玻璃和详情卡一样大"));
+    for (const a of [72, 90, 108]) await w.page.mouse.move(...w.spot(SIZE.icon, a), { steps: 4 }); await w.page.locator("#tw-tool-diskslim.is-on").waitFor(); now = await last(); assert.deepEqual(now.parts.map(one => one.id), ["dial", "fan"]); assert.equal(now.parts[1].key, String(index("diskslim"))); assert.equal(Math.abs(now.parts[1].enter.turn), 9, "换工具时顺着环滑过来");
+    const many = (await w.sent("wheel", "glass")).length; await w.page.waitForTimeout(200); await w.page.mouse.move(...w.spot(SIZE.icon + 4, 109)); await w.page.waitForTimeout(80); assert.equal((await w.sent("wheel", "glass")).length, many, "没变就不重发");
+  });
 
   await step("发布了新版网页：收起后请外壳重新加载；没换就不动", async w => {
     const close = () => w.page.evaluate(() => window.dispatchEvent(new CustomEvent("dw-wheel", { detail: { type: "close" } })));
@@ -219,7 +233,7 @@ try {
 
   await step("一次读不成：如实说没读到，点一下重试", async w => {
     await w.page.route("**/api/collection/notes", route => route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "合成故障" }) }));
-    await w.open(); await w.tool("learning"); await w.page.locator(".tw-item", { hasText: "没读到" }).waitFor(); await w.item("learning", 1); assert.match(await w.center(), /合成故障/);
+    await w.open(); await w.tool("learning"); await w.page.locator(".tw-item", { hasText: "没读到" }).waitFor(); await w.item("learning", 1); assert.match(await w.card(), /合成故障[\s\S]*点一下重试/);
     await w.page.unroute("**/api/collection/notes"); await w.click(); await w.page.locator(".tw-item", { hasText: "没读到" }).waitFor({ state: "detached" });
     w.errors.length = 0; // 故意造的 500 会在控制台留一条
   });

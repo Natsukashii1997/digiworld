@@ -43,11 +43,12 @@
 - 滚轮键用一个只盯左右键以外的鼠标键的 `CGEvent` 监听接住，原应用收不到这一下（否则网页会同时打开链接、关掉标签）；画布软件里按住滚轮键拖动也因此不起作用。按住 ⌘、⌥、⌃ 或 ⇧ 再按，会连同修饰键一起交给原应用；侧键不管。接住要辅助功能权限，没给时不接，菜单里写明，点一下去授权。
 - 快捷键用系统的 `RegisterEventHotKey` 独占登记，不需要权限，也不监听别的应用的键盘。别的应用已经占着 ⌥Tab 时系统回 -9878，菜单里会写明，每次打开菜单再试一次。
 - 窗口铺满鼠标所在的屏幕、透明、不激活数码世界，层级和弹出菜单一样（盖得过常驻在屏幕边上的小组件），加载本站 `#/wheel`，启动时就加载好。样子和每一步做什么都在网页里（`src/ToolWheel.jsx`、`src/tool-wheel.js`、`src/wheel-actions.js`），改这些只发网页，不用重装外壳：页面每次打开时比对首页引用的脚本，换了就在收起后重新加载。
-- 网页经 `dwWheel` 消息请求：`ready`、`shown`、`close`、`reload`、`open`（打开主窗口的某一页，可带要接着办的事，页面用 `src/handoff.js` 取）、`paste`、`pasteClip`、`clipboard`、`link`、`diskslim`；剪贴板、悬浮窗、划词的开关复用 `dwClipboard`、`dwOverlay`、`dwNative`。外壳只认本站主页面。
+- 玻璃（`WheelGlass.swift`，#236）：网页的 `backdrop-filter` 糊不到别的应用的窗口，所以外壳在网页下面垫系统玻璃。形状由网页算好发来（`src/wheel-glass.js`：每块的位置、圆角、外形的点、出场动作），外壳只照着铺，圆心挖空；改样子只发网页。macOS 26 起用 `NSGlassEffectView`，更早用 `NSVisualEffectView`。打开时外壳告诉网页会垫玻璃（`glass: true`），网页才把底色画成半透明；没有这句（旧外壳、浏览器）就画近实色。出场的缩放和淡入由外壳连玻璃带网页一起做，两层才对得齐。
+- 网页经 `dwWheel` 消息请求：`ready`、`shown`、`glass`、`close`、`reload`、`open`（打开主窗口的某一页，可带要接着办的事，页面用 `src/handoff.js` 取）、`paste`、`pasteClip`、`clipboard`、`link`、`diskslim`；剪贴板、悬浮窗、划词的开关复用 `dwClipboard`、`dwOverlay`、`dwNative`。外壳只认本站主页面。
 - 贴回和剪贴板小窗同一套：放进剪贴板（只在本机）、收起、核对原应用仍在前台后发 ⌘V；没有辅助功能权限就只复制。
 - 读「刚复制的文字」：密码类标记、来自不记录的应用的，点了也不读；暂停记录或系统授权不是「允许」时，鼠标指到不读，点了才读。应用启动之前就在剪贴板里的内容认不出来源，只认密码类标记。
 - 铺满屏幕，所以有几条不靠网页的退路：失焦就收；呼出后 2 秒没画好，或者点击、按键后 1 秒页面没应答、轮盘已经不在页面上，就收起并重新加载；页面没就绪时只在鼠标旁出一行提示。
-- 坐标换算、快捷键登记结果、滚轮键归谁、剪贴板给不给看的判定在 `Sources/DigitalWorldCore/WheelRules.swift`，有单测。形制参考 [LumaRing](https://github.com/potatoQi/LumaRing)（MIT）的双圈轮盘，只参考做法，没有搬代码。
+- 坐标换算、快捷键登记结果、滚轮键归谁、剪贴板给不给看、玻璃形状的核对在 `Sources/DigitalWorldCore/WheelRules.swift`，有单测。形制参考 [LumaRing](https://github.com/potatoQi/LumaRing)（MIT）的双圈轮盘，只参考做法，没有搬代码。
 - 核对：加 `--try-wheel` 启动后直接弹轮盘，`--try-wheel-at x,y` 指定位置（鼠标所在屏幕，左下为原点）。试装副本和正式版共用 bundle id 与偏好设置，正式版在跑时试装副本的 ⌥Tab 会显示被占用。
 
 ## 构建

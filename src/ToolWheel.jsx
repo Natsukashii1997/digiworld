@@ -1,11 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import {
   AppWindow, ArrowLeftRight, BookOpen, Bookmark, Calendar, Check, ClipboardPlus, File, FolderOpen, Globe, HardDrive, Image as ImageIcon, KeyRound, LayoutGrid, Link2, Lock,
   MessageSquareText, Palette, Pause, Pin, Play, Power, PowerOff, RefreshCw, ScanSearch, SquareDashed, SquarePen, StickyNote, Text, TriangleAlert, Undo2, Workflow, X,
 } from "lucide-react";
 import { ICONS } from "./Home.jsx";
 import { ago } from "./HomeOverviewContent.jsx";
-import { Pixel } from "./pixel.jsx";
 import { request, writeState } from "./api.js";
 import { askClipboard } from "./clipboard-native.js";
 import { createTransfer } from "./clipboard-transfer.js";
@@ -13,8 +12,10 @@ import { readDesignImage } from "./design-images.js";
 import { NOTE_MAX } from "./rich-note.js";
 import { askNative, askOverlay, askWheel, inShell } from "./wheel-native.js";
 import { createRunner } from "./wheel-actions.js";
+import { glassParts } from "./wheel-glass.js";
+import { Dial, Fan, ToolMark } from "./WheelDial.jsx";
 import {
-  CLOSED, PER_PAGE, SIZE, SOURCES, aimsAtFan, badgeOf, delta, fanOf, itemsOf, pageDots, pageOf, placeCard, placeWheel, point, reduce, sectorPath, toolState, wheelKey, wheelTools, wrap, zoneAt,
+  CLOSED, PER_PAGE, SIZE, SOURCES, aimsAtFan, badgeOf, delta, fanOf, itemAt, itemsOf, pageOf, placeCard, placeWheel, point, reduce, toolState, wheelKey, wheelTools, wrap, zoneAt,
 } from "./tool-wheel.js";
 import "./tool-wheel.css";
 
@@ -26,23 +27,22 @@ const ICON = {
   text: Text, link: Link2, image: ImageIcon, file: File, key: KeyRound, play: Play, pause: Pause, folder: FolderOpen, undo: Undo2, window: AppWindow, region: SquareDashed,
   close: X, on: Power, off: PowerOff, swap: ArrowLeftRight, lock: Lock, retry: RefreshCw, wait: RefreshCw, ai: Workflow, book: BookOpen, calendar: Calendar, globe: Globe,
 };
-const EDGE = 1.5, TOP = SIZE.fanOuter + EDGE; // 流光细边的宽度；裁切图形的圆心位置
-const slice = (r, count) => sectorPath(SIZE.hole + 4, r, -180 / count, 180 / count, 6);
-
-function Card({ item, armed, pastes, peek, full, image }) {
-  if (!item) return null;
+// 详情卡：指到哪一条就说哪一条。圆心是空的，所以点下去会怎样、办成没办成都写在这里。
+export function Card({ item, busy, armed, pastes, peek, full, image }) {
   const given = item.peek ? { title: "刚复制的内容", text: peek?.text || peek?.reason || (peek ? "剪贴板里没有文字" : "正在读取…") } : item.preview;
-  if (!given) return null;
-  const text = given.clip && full ? full : given.text || "", long = text.length > 1200;
+  const text = given ? (given.clip && full ? full : given.text || "") : item.hint || "", long = text.length > 1200;
+  const foot = busy ? "正在处理…" : armed ? item.confirm : (given ? item.hint : item.detail) || "";
   return <>
-    <h2 className="tw-card-title">{given.title}</h2>
-    <p className="tw-card-meta">{[given.meta, given.at && ago(given.at), item.run?.type !== "undo" && text.length > 60 && `${text.length} 字`].filter(Boolean).join(" · ")}</p>
-    {(given.image || image) && <img className="tw-card-image" src={given.image || image} alt="" />}
+    <h2 className="tw-card-title">{given?.title || item.label}</h2>
+    <p className="tw-card-meta">{given && [given.meta, given.at && ago(given.at), item.run?.type !== "undo" && text.length > 60 && `${text.length} 字`].filter(Boolean).join(" · ")}</p>
+    {(given?.image || image) && <img className="tw-card-image" src={given?.image || image} alt="" />}
     {text && <p className="tw-card-text">{long ? text.slice(0, 1200) + "…" : text}</p>}
     {pastes && item.run?.type === "paste" && <p className="tw-card-meta">贴过去以后，剪贴板里也换成这一段。</p>}
     {armed && <p className="tw-card-warn" role="alert">再点一次就执行，点别处取消。</p>}
+    {foot && <p className="tw-card-foot"><Check size={15} strokeWidth={2.4} aria-hidden="true" /><span>{foot}</span></p>}
   </>;
 }
+const Said = ({ tone, text }) => <p className={`tw-said is-${tone}`} role="status">{tone === "ok" ? <Check size={18} aria-hidden="true" /> : <TriangleAlert size={18} aria-hidden="true" />}<span>{text}</span></p>;
 
 function Compose({ draft, setDraft, busy, error, onSave }) {
   const box = useRef(null);
@@ -56,55 +56,62 @@ function Compose({ draft, setDraft, busy, error, onSave }) {
   </form>;
 }
 
-// 圆盘、第二圈、圆心和详情卡。只管画，状态和动作都从外面来。
-export function WheelView({ frame, view, tools, ctx, items, pages, fan, spin = 0, busy = "", idle = "指到工具，展开下一步", card, compose, onTool, onItem }) {
-  const count = tools.length, tool = tools[view.tool], item = items[view.item], side = placeCard(frame, frame.area);
-  const fanShape = fan && sectorPath(0, SIZE.fanOuter, fan.axis - fan.half, fan.axis + fan.half, 16);
-  const said = view.notice, hint = busy ? "正在处理…" : item ? (view.armed === item.id ? item.confirm : item.hint) : tool ? "点一下打开这一页" : idle;
-  const title = item ? item.label : tool ? tool.name : "数码世界", state = !item && tool ? toolState(tool.id, ctx) : item?.at ? ago(item.at) : "";
+// 换工具时第二圈从旧位置那一侧顺着环滑过来：返回起始角度，第一次展开返回 null。
+function useSwing(index, axis) {
+  const was = useRef({ index: -1, axis: 0, from: null }), now = was.current;
+  if (now.index !== index) Object.assign(now, { from: now.index < 0 || index < 0 ? null : Math.max(-9, Math.min(9, delta(now.axis, axis))), index, axis });
+  return now.from;
+}
+// 桌面外壳在网页下面垫玻璃：形状、位置一变就告诉它。旧版外壳不认识这件事，frame.glass 是空的，就不发。
+function useGlass({ frame, fan, tool, swing, card }) {
+  const last = useRef("");
+  useLayoutEffect(() => {
+    if (!frame.glass) return undefined;
+    const send = () => {
+      const parts = glassParts({ frame, fan, tool, swing, card: card.current?.getBoundingClientRect() }), mark = JSON.stringify(parts.map(({ id, key, box, corner }) => [id, key, box, corner, id === "fan" && fan.count]));
+      if (mark === last.current) return;
+      last.current = mark;
+      void askWheel("glass", { seq: frame.seq, parts }).catch(() => {});
+    };
+    send();
+    if (!card.current) return undefined;
+    const watch = new ResizeObserver(send); // 截图读进来、便签写长了，卡片会变高
+    watch.observe(card.current);
+    return () => watch.disconnect();
+  });
+}
+
+// 表盘、第二圈和详情卡。只管画，状态和动作都从外面来。
+export function WheelView({ frame, view, tools, ctx, items, pages, fan, card, compose, onTool, onItem }) {
+  const count = tools.length, tool = tools[view.tool], item = items[view.item], side = placeCard(frame, frame.area), said = view.notice && <Said {...view.notice} />, shown = compose ? <>{compose}{said}</> : said || card; // 正写着便签时，结果写在输入框下面
+  const swing = useSwing(view.tool, (view.tool * 360) / count), box = useRef(null);
+  useGlass({ frame, fan, tool: view.tool, swing, card: box });
   const active = view.item >= 0 && item ? `tw-item-${view.item}` : tool ? `tw-tool-${tool.id}` : undefined;
-  return <div className={`tw-wheel${view.by === "key" ? " is-key" : ""}`} style={{ left: frame.x, top: frame.y }} role="menu" aria-label="工具轮盘" aria-activedescendant={active} data-side={side.side}>
-    <svg className="tw-shade" viewBox="-300 -300 600 600" aria-hidden="true">
-      {fan && <path key={tool.id} className="tw-grow" d={fanShape} />}
-      <circle r={SIZE.disc} />
-    </svg>
-    {fan && <div key={`rim-${tool.id}`} className="tw-rim tw-grow" style={{ clipPath: `path("${sectorPath(0, TOP, fan.axis - fan.half - 0.4, fan.axis + fan.half + 0.4, 17, TOP)}")` }}><i /></div>}
-    <div className="tw-rim tw-rim-disc"><i /></div>
-    <svg className="tw-face" viewBox="-300 -300 600 600" aria-hidden="true">
-      {fan && <path key={tool.id} className="tw-grow" d={fanShape} />}
-      <circle r={SIZE.disc} />
-      {tool && <path className="tw-sector" d={slice(SIZE.disc, count)} style={{ transform: `rotate(${spin}deg)` }} />}
-    </svg>
+  return <div className={`tw-wheel${view.by === "key" ? " is-key" : ""}${tool ? " is-picked" : ""}${frame.glass ? " is-glass" : ""}`} style={{ left: frame.x, top: frame.y }} role="menu" aria-label="工具轮盘" aria-activedescendant={active} data-side={side.side}>
+    <Dial ids={tools.map(one => one.id)} picked={view.tool} text={tool ? toolState(tool.id, ctx) || tool.name : "DIGITAL WORLD"} />
+    {fan && <Fan key={`fan-${tool.id}`} id={tool.id} fan={fan} page={view.page} pages={pages} picked={item ? view.item : -1} armed={!!item && view.armed === item.id} swing={swing} />}
     {tools.map((one, i) => {
-      const at = point(SIZE.icon, (i * 360) / count), out = point(3, (i * 360) / count), Icon = ICONS[one.id] || LayoutGrid, badge = badgeOf(one.id, ctx);
+      const at = point(SIZE.icon, (i * 360) / count), badge = badgeOf(one.id, ctx);
       return <button key={one.id} type="button" role="menuitem" tabIndex={-1} id={`tw-tool-${one.id}`} aria-haspopup="true" aria-expanded={i === view.tool && !!fan} aria-label={`${one.name}${badge === "!" ? "，磁盘空间紧张" : badge === "停" ? "，已暂停记录" : badge ? `，开着 ${badge} 个` : ""}`}
-        className={`tw-tool tw-c-${one.id}${i === view.tool ? " is-on" : ""}`} style={{ left: at.x, top: at.y, "--out-x": `${out.x.toFixed(1)}px`, "--out-y": `${out.y.toFixed(1)}px`, "--late": i }}
+        className={`tw-tool tw-c-${one.id}${i === view.tool ? " is-on" : ""}`} style={{ left: at.x, top: at.y }}
         onClick={event => { if (event.detail === 0) { event.stopPropagation(); onTool?.(i); } }}>
-        <span className="tw-tile"><Icon size={20} strokeWidth={2} aria-hidden="true" />{badge && <b className="tw-badge">{badge}</b>}</span>
+        <ToolMark id={one.id} fallback={ICONS[one.id] || LayoutGrid} />
         <span className="tw-name">{one.label}</span>
+        {badge && <b className="tw-badge">{badge}</b>}
       </button>;
     })}
-    <div className={`tw-center${said ? ` is-${said.tone}` : ""}`} role={said ? "status" : undefined}>
-      {said ? <><span className="tw-said">{said.tone === "ok" ? <Check size={18} aria-hidden="true" /> : <TriangleAlert size={18} aria-hidden="true" />}</span><p className="tw-say">{said.text}</p></> : <>
-        {!tool && <Pixel sprite="egg" size={26} />}
-        <p className="tw-title">{title}</p>
-        {state && <p className="tw-state">{state}</p>}
-        <p className="tw-hint">{hint}</p>
-      </>}
-    </div>
     {fan && <div className={`tw-items tw-c-${tool.id}`} key={`${tool.id}-${view.page}`} role="group" aria-label={`${tool.name}：下一步`}>
       {items.map((one, i) => {
-        const at = point(SIZE.fan, fan.angles[i]), Icon = ICON[one.icon] || LayoutGrid;
+        const at = itemAt(fan.angles[i]), Icon = ICON[one.icon] || LayoutGrid;
         return <button key={one.id} type="button" role="menuitem" tabIndex={-1} id={`tw-item-${i}`} aria-disabled={!one.run || undefined} data-item={one.id}
           className={`tw-item${i === view.item ? " is-on" : ""}${one.run ? "" : " is-dim"}${view.armed === one.id ? " is-armed" : ""}`} style={{ left: at.x, top: at.y }}
           onClick={event => { if (event.detail === 0) { event.stopPropagation(); onItem?.(i); } }}>
-          {one.thumb ? <img className="tw-thumb" src={one.thumb} alt="" /> : <Icon size={18} strokeWidth={1.9} aria-hidden="true" className={one.icon === "wait" ? "tw-wait" : ""} />}
-          <span className="tw-item-name">{view.armed === one.id ? one.confirm : one.label}</span>
+          {one.thumb ? <img className="tw-thumb-image" src={one.thumb} alt="" /> : <Icon size={20} strokeWidth={1.8} aria-hidden="true" className={one.icon === "wait" ? "tw-wait" : ""} />}
+          <span className="tw-item-name">{view.armed === one.id ? one.confirm : one.label.replace(/^AI 换成 /, "AI\u00a0换\u2060成 ")}</span>
         </button>;
       })}
-      {pages > 1 && pageDots(pages, fan).map((at, i) => <i key={i} className={`tw-dot${i === view.page ? " is-on" : ""}`} style={{ left: at.x, top: at.y }} aria-hidden="true" />)}
     </div>}
-    {(card || compose) && <aside className={`tw-card is-${side.side}`} style={{ left: side.x, width: SIZE.card }} aria-label={compose ? "记一条" : "详情"} role={compose ? "dialog" : undefined}>{compose || card}</aside>}
+    {shown && <aside ref={box} className={`tw-card is-${side.side}${tool ? ` tw-c-${tool.id}` : ""}`} style={{ left: side.x, width: SIZE.card }} aria-label={compose ? "记一条" : "详情"} role={compose ? "dialog" : undefined}>{shown}</aside>}
   </div>;
 }
 
@@ -160,14 +167,13 @@ export function ToolWheel() {
   const [view, send] = useReducer(reduce, CLOSED);
   const [frame, setFrame] = useState(null), [busy, setBusy] = useState(""), [draft, setDraft] = useState(draftStore.read), [draftError, setDraftError] = useState("");
   const { data, errors, load, ensure, renew } = useReadings(shell);
-  const root = useRef(null), trail = useRef([]), hold = useRef(null), settle = useRef(0), later = useRef(0), turned = useRef({ sum: 0, at: 0 }), angle = useRef(0), working = useRef(false), old = useRef(false), leaving = useRef(false), turnOf = useRef(0); // turnOf：每次打开、收起都加一，没办完的事据此认出不是这一次了
+  const root = useRef(null), trail = useRef([]), hold = useRef(null), settle = useRef(0), later = useRef(0), turned = useRef({ sum: 0, at: 0 }), working = useRef(false), old = useRef(false), leaving = useRef(false), turnOf = useRef(0); // turnOf：每次打开、收起都加一，没办完的事据此认出不是这一次了
 
   const ctx = { data, errors, shell, app: frame?.app || "", canPaste: !!frame?.accessibility };
   const tool = tools[view.tool], all = tool ? itemsOf(tool.id, ctx) : [];
   const { pages, page, items } = pageOf(all, view.page), axis = (view.tool * 360) / tools.length;
   // 多页时每页扇面一样大，翻页时鼠标下面不会突然落空
   const fan = tool ? fanOf(pages > 1 ? PER_PAGE : items.length, axis) : null, item = items[view.item], extra = useCardExtras(view.compose ? null : item, shell);
-  if (tool) angle.current += delta(axis, angle.current); // 灰底顺着近的方向滑过去
 
   const runner = useMemo(() => createRunner({ shell, wheel: askWheel, clipboard: askClipboard, overlay: askOverlay, native: askNative, request, transfer: createTransfer({ request, writeState }) }), [shell]);
   const now = useRef({}); // 事件里要用的都是最新的
@@ -333,9 +339,8 @@ export function ToolWheel() {
   const onMouseDown = event => { if (!event.target.closest(".tw-card, .tw-again")) event.preventDefault(); }; // 点条目不抢焦点
 
   return <main ref={root} className="tw" tabIndex={-1} onPointerMove={onPointerMove} onMouseDown={onMouseDown} onClick={onClick} onContextMenu={event => event.preventDefault()}>
-    {frame && view.open && <WheelView key={frame.seq} frame={frame} view={{ ...view, page }} tools={tools} ctx={ctx} items={items} pages={pages} fan={fan} spin={angle.current} busy={busy}
-      idle={shell ? "点这里打开数码世界" : "指到工具，展开下一步"} onTool={runTool} onItem={runItem}
-      card={item && (item.peek || item.preview) ? <Card item={item} armed={view.armed === item.id} pastes={shell && ctx.canPaste} {...extra} /> : null}
+    {frame && view.open && <WheelView key={frame.seq} frame={frame} view={{ ...view, page }} tools={tools} ctx={ctx} items={items} pages={pages} fan={fan} onTool={runTool} onItem={runItem}
+      card={item && (item.peek || item.preview || item.hint) ? <Card item={item} busy={!!busy} armed={view.armed === item.id} pastes={shell && ctx.canPaste} {...extra} /> : null}
       compose={view.compose ? <Compose draft={draft} setDraft={text => { setDraft(text); draftStore.write(text); }} busy={!!busy} error={draftError} onSave={saveNote} /> : null} />}
     {!shell && frame && !view.open && <button type="button" className="tw-button tw-again" onClick={event => { event.stopPropagation(); renew(); send({ type: "open" }); }}>再打开工具轮盘</button>}
   </main>;

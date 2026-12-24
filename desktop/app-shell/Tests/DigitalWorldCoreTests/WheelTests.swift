@@ -1,4 +1,4 @@
-// 工具轮盘（#232）：坐标换算、快捷键登记结果、滚轮键归谁、剪贴板给不给看、磁盘瘦身入口。
+// 工具轮盘（#232）：坐标换算、快捷键登记结果、滚轮键归谁、剪贴板给不给看、磁盘瘦身入口、网页发来的玻璃形状（#236）。
 import CoreGraphics
 import Foundation
 import Testing
@@ -59,5 +59,45 @@ import Testing
 
     @Test func diskSlimUsesMainScreenTopLeft() {
         #expect(WheelRules.diskSlim(at: CGPoint(x: 700.25, y: 600), mainTop: 1080).absoluteString == "diskslim://panel/toggle?x=700.2&y=480.0&w=1&h=1")
+    }
+
+    private func piece(_ change: [String: Any] = [:]) -> [String: Any] {
+        ["id": "fan", "key": "2", "box": [10, 20, 100, 60], "corner": 12, "outline": [[0, 0, 100, 0, 100, 60, 0, 60], [40, 20, 60, 20, 50, 30]], "enter": ["turn": 9]].merging(change) { $1 }
+    }
+
+    @Test func glassKeepsTheShapeFromThePage() throws {
+        let parts = try #require(WheelRules.glass([piece(), ["id": "card", "box": [1.5, 2, 300, 80], "corner": 400]]))
+        #expect(parts.count == 2)
+        #expect(parts[0].box == CGRect(x: 10, y: 20, width: 100, height: 60) && parts[0].key == "2" && parts[0].turn == 9 && parts[0].scale == 1)
+        #expect(parts[0].outline.map(\.count) == [4, 3])
+        #expect(parts[1].outline.isEmpty && parts[1].key == "" && parts[1].corner == 40) // 圆角最多到半边
+        #expect(WheelRules.glass([[String: Any]]()) == [])
+    }
+
+    @Test func glassPathIsFlippedAndHollow() throws {
+        let path = WheelRules.path(of: try #require(WheelRules.glass([piece()])).first!)
+        #expect(path.boundingBox == CGRect(x: 0, y: 0, width: 100, height: 60))
+        #expect(path.contains(CGPoint(x: 5, y: 5), using: .evenOdd))
+        #expect(!path.contains(CGPoint(x: 50, y: 36), using: .evenOdd)) // 网页里离上边 24，翻过来离下边 36
+        #expect(path.contains(CGPoint(x: 50, y: 24), using: .evenOdd))
+    }
+
+    @Test func brokenGlassIsRefusedWhole() {
+        let bad: [[String: Any]] = [["box": [0, 0, 100]], ["box": [0, 0, 0, 10]], ["box": [0, 0, 90000, 10]], ["box": [0, Double.nan, 10, 10]], ["box": ["0", 0, 10, 10]], ["outline": [[0, 0, 1]]], ["outline": [[0, 0, 1, 1, 2]]],
+                                    ["outline": [Any]()], ["outline": "M0 0"], ["outline": [[Double](repeating: 1, count: 4002)]], ["id": 3]]
+        for change in bad { #expect(WheelRules.glass([piece(), piece(["id": "x"]).merging(change) { $1 }]) == nil, "\(change)") }
+        #expect(WheelRules.glass([piece(), piece()]) == nil) // 同一块说两遍
+        #expect(WheelRules.glass((0..<7).map { piece(["id": "\($0)"]) }) == nil)
+        #expect(WheelRules.glass(nil) == nil && WheelRules.glass("x") == nil)
+        let wild = WheelRules.glass([piece(["enter": ["turn": 9000, "scale": -3]])])?.first
+        #expect(wild?.turn == 45 && wild?.scale == 0.5)
+    }
+
+    @Test func zoomKeepsTheCenterStill() {
+        let center = CGPoint(x: 700, y: 300)
+        for anchor in [CGPoint.zero, CGPoint(x: 960, y: 540)] { // 图层变换以锚点为原点
+            let move = WheelRules.zoom(0.95, about: center, anchor: anchor), at = CGPoint(x: center.x - anchor.x, y: center.y - anchor.y).applying(move)
+            #expect(abs(at.x + anchor.x - center.x) < 0.001 && abs(at.y + anchor.y - center.y) < 0.001)
+        }
     }
 }
