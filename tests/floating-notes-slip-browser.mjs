@@ -46,6 +46,11 @@ try {
     await w.page.keyboard.press("Meta+Enter"); await w.editor.waitFor({ state: "detached" }); const more = w.page.getByRole("button", { name: "展开全文" }); await more.waitFor(); await w.page.waitForTimeout(300); const low = (await w.sent("size")).at(-1);
     await w.page.screenshot({ path: join(out, "card.png"), omitBackground: true }); await more.click(); await until("变高", async () => (await w.sent("size")).at(-1) > low + 60);
   });
+  await step("窗口有上限时整页能滚到底；卡片外面不套滚动层（WebKit 里窗口变高后它的裁剪框停在旧高度，下半张画不出来）", async () => {
+    assert.equal(await w.page.locator(".fn-scroll").evaluate(node => getComputedStyle(node).overflowY), "visible");
+    await w.page.setViewportSize({ width: 368, height: 260 }); await w.page.mouse.move(180, 130); await w.page.mouse.wheel(0, 5000);
+    await until("滚到底", () => w.page.locator(".sn").evaluate(node => node.getBoundingClientRect().bottom <= innerHeight)); await w.page.setViewportSize({ width: 368, height: 700 });
+  });
   await step("轮盘再点一次：写过的换一张新的；空白的接着用，不多出一张", async () => {
     const many = (await notes()).length; await w.tell("open"); await w.editor.waitFor(); assert.equal(await w.page.locator(".sn").count(), 1); assert.equal((await w.editor.innerText()).trim(), "");
     const id = await w.page.locator(".sn").getAttribute("data-note-id"); await w.tell("open"); await w.page.waitForTimeout(200); assert.equal(await w.page.locator(".sn").getAttribute("data-note-id"), id); assert.equal((await notes()).length, many);

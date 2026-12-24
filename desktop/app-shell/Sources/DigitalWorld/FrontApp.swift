@@ -118,7 +118,8 @@ enum FrontApp {
 
     /// 访达最前面那个窗口开着的文件夹：窗口自己不报位置，路径栏的每一段都带着地址。
     static func folder(done: @escaping ([String: Any]?, String?) -> Void) {
-        let pid = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first?.processIdentifier
+        // 不用 runningApplications(withBundleIdentifier:)：应用里第一次调它偶尔返回空（真机实测），会误报「没开访达」
+        let pid = NSWorkspace.shared.runningApplications.first { $0.bundleIdentifier == "com.apple.finder" }?.processIdentifier
         ask({
             guard let pid, let window = window(app(pid)), let title = AXText.value(window, kAXTitleAttribute) as? String, !title.isEmpty else { throw Refusal(text: "先在访达里打开要整理的文件夹。") }
             let bar = find(in: window, depth: 6, limit: 300) { AXText.value($0, kAXRoleAttribute) as? String == kAXListRole && children($0).contains { AXText.value($0, kAXURLAttribute) != nil } }
