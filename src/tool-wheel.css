@@ -84,8 +84,6 @@ html.tw-plain, .tw-plain body { background: var(--tp-btn-line); }
 .tw-thumb.is-on { opacity: 1; }
 .tw-thumb.is-slide { transition: opacity var(--t-fast) ease-out, transform var(--t-mid) var(--ease); }
 .tw-thumb.is-armed { --tw-from: var(--tp-pri-line); }
-.tw-dot { fill: var(--tw-tick); fill-opacity: 0.28; transition: fill-opacity var(--t-fast) ease-out; }
-.tw-dot.is-on { fill: var(--tw-to); fill-opacity: 1; }
 .tw-items { animation: tw-fade var(--t-fast) ease-out; }
 .tw-item { position: absolute; display: grid; justify-items: center; align-content: center; gap: 7px; width: 84px; height: 66px; margin: -33px 0 0 -42px; }
 .tw button.tw-item { color: var(--tw-ink-2); }
@@ -117,11 +115,6 @@ html.tw-plain, .tw-plain body { background: var(--tp-btn-line); }
 .tw .tw-said { gap: var(--s-2); font-size: var(--fs-body); font-weight: 600; line-height: 1.5; }
 .tw .tw-said.is-ok { color: var(--tp-ok-ink); }
 .tw .tw-said.is-bad { color: var(--tp-warn-ink); }
-.tw-compose { display: grid; gap: var(--s-2); }
-.tw-input { box-sizing: border-box; width: 100%; height: 168px; padding: 10px var(--s-3); border: 1px solid var(--tp-btn-line); border-radius: var(--r-s); background: color-mix(in srgb, #fff 88%, transparent); color: var(--tw-ink); font: inherit; line-height: 1.6; resize: none; user-select: text; -webkit-user-select: text; }
-.tw-input::placeholder { color: var(--tw-ink-2); }
-.tw-input:focus { outline: 2px solid var(--tp-cyan-focus); outline-offset: -1px; }
-.tw-compose-foot { display: grid; gap: var(--s-2); color: var(--tw-ink-2); font-size: var(--fs-small); }
 .tw button.tw-button { min-height: 44px; padding: 0 var(--s-4); border: 1px solid var(--tp-pri-line); border-radius: var(--r-s); background: var(--orange); color: var(--orange-ink); font-size: var(--fs-body); font-weight: 700; transition: background var(--t-fast) var(--ease); }
 .tw button.tw-button:hover { background: var(--tp-pri-hover); }
 .tw button.tw-button:disabled { border-color: var(--tp-btn-line); background: var(--tp-close-hover); color: var(--tp-muted); }

@@ -6,7 +6,8 @@ const same=(a,b)=>JSON.stringify(content(a))===JSON.stringify(content(b));
 const MAX_DRAFTS=100,MAX_BYTES=1500000;
 const validDeleteBase=b=>b===undefined||b&&typeof b==='object'&&!Array.isArray(b)&&typeof b.text==='string'&&b.text.length<=1000000&&validNoteMeta(b)&&validNoteRich(b)&&validNoteImages(b.images);
 const valid=r=>r&&validDeleteBase(r.deleteBase)&&/^[a-zA-Z0-9_-]{1,100}$/.test(r.id)&&typeof r.text==='string'&&(r.text.length<=20000||r.text.length<=1000000&&!r.format&&!r.rich&&r.base?.text===r.text)&&typeof r.at==='string'&&validNoteRich(r)&&validNoteRich(r.base)&&validNoteRich(r.sent)&&validNoteRich(r.current)&&validNoteMeta(r.current||{})&&validNoteMeta(r)&&validNoteMeta(r.base||{})&&validNoteMeta(r.sent||{})&&validNoteImages(r.images)&&validNoteImages(r.base?.images)&&validNoteImages(r.sent?.images)&&validNoteImages(r.current?.images)&&(r.format===undefined||r.format==='md1')&&(r.base===null||typeof r.base?.text==='string');
-export function createFloatingNotes({api,storage,identity,newId=()=>crypto.randomUUID(),onChange=()=>{},protect=()=>false}){
+// keepBlank：便签条手里那张还没写字的，服务器上本来就没有，刷新时别当成在别处删掉了
+export function createFloatingNotes({api,storage,identity,newId=()=>crypto.randomUUID(),onChange=()=>{},protect=()=>false,keepBlank=()=>false}){
  let refreshGeneration=0,initializing=null,savedAt=null,notes=[],records={},rootIdentity=null,online=false,error='',storageError='',loaded=false,bound=false,serial=Promise.resolve();
  const pending=new Map();
  const snapshot=()=>({savedAt,notes:[...notes],records:structuredClone(records),online,error,storageError,recoveryReady:loaded,ready:loaded&&bound});
@@ -22,7 +23,7 @@ export function createFloatingNotes({api,storage,identity,newId=()=>crypto.rando
   const generation=++refreshGeneration;
   const session=await identity();if(!/^[a-f0-9]{64}$/.test(session.dataRootIdentity||''))throw Error('暂时无法核对本机数据，请稍后重试。');
   if(rootIdentity&&rootIdentity!==session.dataRootIdentity)throw Error('本机资料位置已变化，草稿已保留，请回到原工作台核对。');
-  rootIdentity=session.dataRootIdentity;bound=true;const result=await api('/notes');if(generation!==refreshGeneration)return;notes=result.notes;for(const [id,r]of Object.entries(records)){if(r.dirty||r.sent||r.deleteBase||r.phase==='conflict'||pending.has(id)||protect(id))continue;const actual=notes.find(n=>n.id===id);if(!actual){delete records[id];continue;}records[id]={...r,...content(actual),base:content(actual)};for(const key of ['type','title','rich','format','images'])if(actual[key]===undefined)delete records[id][key];}savedAt=new Date().toISOString();online=true;error='';
+  rootIdentity=session.dataRootIdentity;bound=true;const result=await api('/notes');if(generation!==refreshGeneration)return;notes=result.notes;for(const [id,r]of Object.entries(records)){if(r.dirty||r.sent||r.deleteBase||r.phase==='conflict'||pending.has(id)||protect(id))continue;const actual=notes.find(n=>n.id===id);if(!actual){if(r.base!==null||!keepBlank(id))delete records[id];continue;}records[id]={...r,...content(actual),base:content(actual)};for(const key of ['type','title','rich','format','images'])if(actual[key]===undefined)delete records[id][key];}savedAt=new Date().toISOString();online=true;error='';
  }
  async function refresh(){if(!loaded)return init();try{await connect();}catch(e){online=false;error=e.message;}emit();}
  function init(){if(initializing)return initializing;initializing=initialize().finally(()=>initializing=null);return initializing;}

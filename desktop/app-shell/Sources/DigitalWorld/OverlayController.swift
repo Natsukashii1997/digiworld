@@ -59,6 +59,19 @@ final class OverlayController: NSObject, WKScriptMessageHandlerWithReply, SCCont
         picker.isActive = true
         picker.present(using: .window)
     }
+    /// 工具轮盘的「钉住当前窗口」（#240）：直接钉 pid 最前面那个窗口，不用再挑。没给屏幕录制权限、认不出是哪个时，退回系统选择器。
+    func pin(pid: Int32?) {
+        guard room() else { return }
+        guard let pid, CGPreflightScreenCaptureAccess(), let id = OverlayRules.front(of: pid, in: Self.windows()) else { return pickWindow() }
+        let asked = generation
+        SCShareableContent.getExcludingDesktopWindows(true, onScreenWindowsOnly: true) { [weak self] content, _ in
+            DispatchQueue.main.async {
+                guard let self, asked == self.generation else { return } // 等结果期间点过「全部关掉」
+                guard let window = content?.windows.first(where: { $0.windowID == id }) else { return self.pickWindow() }
+                self.float(window: SCContentFilter(desktopIndependentWindow: window))
+            }
+        }
+    }
     /// 没有悬浮着的窗口就把系统选择器收起来，控制中心里不留「共享中」。
     private func releasePicker() {
         guard observing, picking == nil, !items.contains(where: { $0.kind == .window }) else { return }

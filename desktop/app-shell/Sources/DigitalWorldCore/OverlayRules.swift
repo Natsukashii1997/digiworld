@@ -63,6 +63,11 @@ public enum OverlayRules {
         return found.count == 1 ? (found[0].id, found[0].pid) : nil
     }
 
+    /// 某个应用最前面的普通窗口（#240「钉住当前窗口」）：windows 从前到后。太小的不算，多半是提示条一类。
+    public static func front(of pid: Int32, in windows: [(id: UInt32, pid: Int32, layer: Int, bounds: CGRect)]) -> UInt32? {
+        windows.first { $0.pid == pid && $0.layer == 0 && min($0.bounds.width, $0.bounds.height) >= minSide }?.id
+    }
+
     /// 框选区域「回原应用」回到哪：区域中心点上最靠前的普通窗口（层级 0），数码世界自己的不算。
     public static func owner(at point: CGPoint, windows: [(pid: Int32, layer: Int, bounds: CGRect)], excluding own: Int32) -> Int32? {
         windows.first { $0.layer == 0 && $0.pid != own && $0.bounds.contains(point) }?.pid

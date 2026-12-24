@@ -160,6 +160,55 @@ final class SelectionController {
         }
     }
 
+    // MARK: 工具轮盘来取字（#240）：不靠划词手势，直接问原应用现在选中了什么
+
+    enum Grabbed { case read(Snapshot, editable: Bool), copied(String, notice: String?), failed(String) }
+
+    /// 存选中的文字：给文字，或者没取到的原因。
+    func grab(pid: Int32, done: @escaping (_ text: String?, _ reason: String?) -> Void) {
+        take(pid: pid) { got in
+            switch got {
+            case let .read(snapshot, _): done(snapshot.text, nil)
+            case let .copied(text, _): done(text, nil)
+            case let .failed(reason): done(nil, reason)
+            }
+        }
+    }
+    /// 翻译选中的字；replace 为真时译完直接换上去，认不准原输入框的只给译文并说明。
+    func translate(pid: Int32, near point: NSPoint, replace: Bool) {
+        cancel()
+        take(pid: pid) { [result] got in
+            let cannot = "没直接换上去：认不准选中的字在哪个输入框，点「复制」后自己粘贴。"
+            switch got {
+            case let .read(snapshot, editable):
+                guard snapshot.text.count <= 5000 else { return result.showMessage("选中的文字太长（超过 5000 字），没翻译。", near: point) }
+                result.show(text: snapshot.text, replaceTarget: editable ? snapshot : nil, near: point, notice: replace && !editable ? cannot : nil, replaceWhenDone: replace && editable)
+            case let .copied(text, notice):
+                guard text.count <= 5000 else { return result.showMessage("选中的文字太长（超过 5000 字），没翻译。", near: point) }
+                result.show(text: text, replaceTarget: nil, near: point, notice: notice ?? (replace ? cannot : nil))
+            case let .failed(reason): result.showMessage(reason, near: point)
+            }
+        }
+    }
+
+    /// 轮盘刚收起，键盘回到原应用要一小会儿：每 0.1 秒看一次，最多 8 次。然后先用辅助功能读，读不到再请原应用拷贝一次（会还原剪贴板）。
+    private func take(pid: Int32, tries: Int = 8, enable: Bool = true, done: @escaping (Grabbed) -> Void) {
+        let later = { (wait: Double, tries: Int, enable: Bool) in
+            DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in self?.take(pid: pid, tries: tries, enable: enable, done: done) }
+        }
+        guard AXIsProcessTrusted() else { return done(.failed("要先授权辅助功能，才读得到选中的文字。")) }
+        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid, !AXText.keyboardElsewhere(pid: pid) else {
+            return tries > 0 ? later(0.1, tries - 1, enable) : done(.failed("键盘焦点没回到原来的应用，没取到字，请再试一次。"))
+        }
+        if let focused = AXText.focused(pid: pid), let text = AXText.selectedText(focused), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let snapshot = Snapshot(pid: pid, element: AXToken(element: focused), range: AXText.range(focused), text: text)
+            return done(.read(snapshot, editable: snapshot.range != nil && AXText.editable(focused)))
+        }
+        // Chromium / Electron 系应用第一次读不到：打开辅助功能树再读一次（同划词）
+        if enable, AXText.manual.shouldTry(pid: pid, chromiumLike: AXText.chromiumLike(pid: pid)), AXText.enableManualAccessibility(pid: pid) { return later(0.25, tries, false) }
+        result.copySelection(pid: pid) { text, notice in done(text.map { .copied($0, notice: notice) } ?? .failed(notice ?? "没取到选中的文字。")) }
+    }
+
     private func lookAgain(ticket: Int, pid: Int32, at point: NSPoint, retry: Bool) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in self?.capture(ticket: ticket, pid: pid, at: point, retry: retry, recheck: false) }
     }

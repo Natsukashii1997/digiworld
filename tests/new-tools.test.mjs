@@ -379,6 +379,7 @@ test('整理全程：只发勾选的；确认前不动文件；执行后内容�
   assert.equal(run.moved, 2);
   assert.equal(await fs.readFile(join(folder, '发票/甲.txt'), 'utf8'), '甲');
   const status = await createOrganizer({ directory, home: '/x', executor: async () => 'codex', ask() {} }).status();
+  assert.equal(status.downloads, '/x/Downloads', '#240 轮盘上「整理下载」用它');
   assert.deepEqual([status.runs[0].by, status.runs[0].canUndo], [BY, true], '重启后记录还在');
   await assert.rejects(tool.apply({ plan: plan.id, items: [] }), /已经执行过/);
   const undone = await tool.undo(run.id);
@@ -583,7 +584,7 @@ test('HTTP：切换执行方存得住，登记跟着变；测试服务不给整�
   assert.equal((await call('/ai-settings', { executor: 'codex' })).value.executor, 'codex');
   assert.equal((await call('/ai-access')).value.defaultExecutor.value, 'codex');
   assert.equal((await call('/ai-settings', { executor: 'x' })).status, 400);
-  assert.deepEqual((await call('/organizer')).value, { available: false, executor: 'codex', runs: [] });
+  assert.deepEqual((await call('/organizer')).value, { available: false, downloads: null, executor: 'codex', runs: [] });
   assert.equal((await call('/organizer/scan', { folder: '/tmp' })).status, 503);
   const job = (await call('/inspiration', { url: 'example.com' })).value; let now = job;
   while (now.state === 'running') { await new Promise(r => setTimeout(r, 5)); now = (await call(`/inspiration/jobs/${job.id}`)).value; }
@@ -601,7 +602,7 @@ test('页面：悬浮窗在浏览器里说明要用桌面应用；没授权时�
   assert.match(html(OverlayView, { shell: true, status: { max: 6, exactReturn: false, screenRecording: true, items: [{ ...item, away: true }] }, act() {} }), /早于 macOS 15\.2.*画面可能停住/s);
   assert.match(html(OverlayView, { shell: true, status: { max: 1, screenRecording: true, items: [item] }, act() {} }), /最多同时开 1 个/);
 
-  const { InspirationResult, draftAsset, inspirationsOf, SOURCE } = await load('src/InspirationPage.jsx', 'InspirationPage.mjs');
+  const { InspirationResult } = await load('src/InspirationPage.jsx', 'InspirationPage.mjs'), { draftAsset, inspirationsOf, SOURCE } = await load('src/inspiration-save.js', 'inspiration-save.mjs');
   const result = { url: 'https://www.example.com/', siteName: '', image: '', colors: [{ hex: '#112233' }], fonts: [{ family: 'Inter', sizes: ['16px'] }], spacing: ['8px'], radius: [], designMd: '# Example' };
   assert.match(html(InspirationResult, { result, onCopy() {} }), /#112233.*Inter.*没有圆角.*存进 Design 资产/s);
   const asset = draftAsset(result, 'a'.repeat(64) + '.jpg');

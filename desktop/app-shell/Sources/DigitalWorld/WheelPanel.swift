@@ -142,8 +142,15 @@ final class WheelController: NSObject, WKScriptMessageHandlerWithReply, WKNaviga
     private static let offKey = "wheelHotKeyOff", buttonOffKey = "wheelButtonOff"
     private var wanted: Bool { !UserDefaults.standard.bool(forKey: Self.offKey) }
     private var wantsButton: Bool { !UserDefaults.standard.bool(forKey: Self.buttonOffKey) }
+    /// 正在淡出，还没真的收掉。
+    private var fading = false
     /// 弹系统的辅助功能授权，由 Resident 接上。
     var askAccess: () -> Void = {}
+    /// 对眼前那个应用做的事（#240），也由 Resident 接上：读选中的字、翻译它、钉住它的窗口、在旁边开一张便签条。
+    var grab: (Int32, @escaping (String?, String?) -> Void) -> Void = { _, done in done(nil, nil) }
+    var translate: (Int32, NSPoint, Bool) -> Void = { _, _, _ in }
+    var pin: (Int32?) -> Void = { _ in }
+    var slip: (NSPoint) -> Void = { _ in }
 
     init(home: URL, clipboard: ClipboardHistoryController, openPage: @escaping (String, [String: Any]?) -> Void) {
         self.home = home
@@ -180,6 +187,7 @@ final class WheelController: NSObject, WKScriptMessageHandlerWithReply, WKNaviga
         pill.layer?.cornerRadius = 10
         pill.layer?.backgroundColor = .white
         notice.alignment = .center
+        notice.lineBreakMode = .byTruncatingTail
         notice.font = .systemFont(ofSize: 13)
         notice.textColor = .black
         pill.addSubview(notice)
@@ -284,6 +292,7 @@ final class WheelController: NSObject, WKScriptMessageHandlerWithReply, WKNaviga
         target = front?.processIdentifier
         seq += 1
         opened = true
+        fading = false
         drawn = false
         shown = false
         pill.isHidden = true
@@ -299,7 +308,7 @@ final class WheelController: NSObject, WKScriptMessageHandlerWithReply, WKNaviga
             monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown]) { [weak self] event in self?.probe(); return event }
         }
         let place = WheelRules.place(mouse: mouse, screen: screen.frame, visible: screen.visibleFrame), mine = seq
-        tell(["type": "open", "seq": mine, "x": place.at.x, "y": place.at.y, "app": front?.localizedName ?? "", "accessibility": AXIsProcessTrusted(), "glass": true, "still": !WheelGlass.slides,
+        tell(["type": "open", "seq": mine, "x": place.at.x, "y": place.at.y, "app": front?.localizedName ?? "", "accessibility": AXIsProcessTrusted(), "acts": true, "glass": true, "still": !WheelGlass.slides,
               "area": ["left": place.area.left, "top": place.area.top, "right": place.area.right, "bottom": place.area.bottom]])
         // 等页面画好这一次再露出来，免得闪一下上次的样子；页面没回话也不能一直不出来
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in self?.reveal(mine) }
@@ -332,33 +341,38 @@ final class WheelController: NSObject, WKScriptMessageHandlerWithReply, WKNaviga
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
         window.ignoresMouseEvents = true // 淡出的这一瞬间点下去的归下面的窗口
+        fading = true
         let mine = seq
-        let done = { [weak self] in
-            guard let self, self.seq == mine else { return } // 淡出时又打开了
-            self.window.orderOut(nil)
-            self.glass.clear()
-            self.tell(["type": "close"])
-        }
-        if fade { fadeTo(0, over: 0.12, then: done) } else { done() }
+        if fade { fadeTo(0, over: 0.12) { [weak self] in if self?.seq == mine { self?.settle() } } } else { settle() }
+    }
+    /// 真的收掉。淡出还没走完就要出提示时先走这一步，不然淡出的收尾会把提示一起收走。
+    private func settle() {
+        guard fading else { return } // 淡出时又打开了
+        fading = false
+        window.orderOut(nil)
+        glass.clear()
+        tell(["type": "close"])
     }
     func windowDidResignKey(_ notification: Notification) { close() }
 
-    /// 页面没就绪：在鼠标旁边出一行小提示，过一会儿自己收，不挡别的操作。
-    private func say(_ text: String) {
+    /// 在鼠标旁边出一行小提示，过一会儿自己收，不挡别的操作：页面没就绪、收起以后办成没办成都用它说。
+    private func say(_ text: String, for seconds: Double = 2.5) {
+        settle()
         notice.stringValue = text
         pill.isHidden = false
         web.isHidden = true
         glass.clear()
-        let size = NSSize(width: 240, height: 24)
+        let area = Self.screen(at: mouse).visibleFrame, size = NSSize(width: min(max(240, notice.intrinsicContentSize.width + 28), area.width - 24).rounded(.up), height: 24)
         window.ignoresMouseEvents = true
-        window.setFrame(NSRect(x: mouse.x - size.width / 2, y: mouse.y + 12, width: size.width, height: size.height), display: true)
+        let x = max(area.minX + 12, min(mouse.x - size.width / 2, area.maxX - size.width - 12)), y = min(mouse.y + 12, area.maxY - size.height - 4)
+        window.setFrame(NSRect(x: x, y: y, width: size.width, height: size.height), display: true)
         pill.frame = NSRect(origin: .zero, size: size)
         let line = notice.intrinsicContentSize.height // 文本框把字画在最上面，按一行的高度居中放
         notice.frame = NSRect(x: 0, y: ((size.height - line) / 2).rounded(), width: size.width, height: line)
         fadeTo(1, over: 0)
         window.orderFrontRegardless()
         quiet?.invalidate()
-        quiet = Timer.scheduledTimer(withTimeInterval: 2.5, repeats: false) { [weak self] _ in
+        quiet = Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { [weak self] _ in
             guard let self, !self.opened else { return }
             self.window.orderOut(nil)
         }
@@ -441,7 +455,30 @@ final class WheelController: NSObject, WKScriptMessageHandlerWithReply, WKNaviga
             NSWorkspace.shared.open(url)
         case "diskslim":
             close(fade: false)
-            NSWorkspace.shared.open(WheelRules.diskSlim(at: mouse, mainTop: NSScreen.screens.first?.frame.maxY ?? 0))
+            NSWorkspace.shared.open(WheelRules.diskSlim(at: mouse, mainTop: NSScreen.screens.first?.frame.maxY ?? 0, clean: body["clean"] as? Bool == true))
+        // 对眼前那个应用做的事（#240）。没办成的原因经 replyHandler 的第二个参数回去，网页照原话说
+        case "say":
+            if body["leave"] as? Bool == true { close(fade: false) }
+            guard !opened else { return replyHandler(["shown": false], nil) } // 又打开了：写在轮盘的详情卡上
+            guard let text = body["text"] as? String, !text.isEmpty else { break }
+            mouse = NSEvent.mouseLocation
+            say(text, for: body["bad"] as? Bool == true ? 5 : 2.5)
+        case "page": return FrontApp.page(pid: target, done: replyHandler)
+        case "press": return FrontApp.press(pid: target, mode: body["mode"] as? String ?? "", done: replyHandler)
+        case "finder": return FrontApp.folder(done: replyHandler)
+        case "text":
+            guard let target else { return replyHandler(nil, "没认出原来的应用，请再试一次。") }
+            return grab(target) { text, reason in text.map { replyHandler(["text": $0], nil) } ?? replyHandler(nil, reason ?? "没取到选中的文字。") }
+        case "translate":
+            close(fade: false)
+            guard let target else { return replyHandler(nil, "没认出原来的应用，请再试一次。") }
+            translate(target, mouse, body["replace"] as? Bool == true)
+        case "pin":
+            close(fade: false)
+            pin(target)
+        case "slip":
+            close(fade: false)
+            slip(mouse)
         default: return replyHandler(nil, "不认识的请求")
         }
         replyHandler(["ok": true], nil)

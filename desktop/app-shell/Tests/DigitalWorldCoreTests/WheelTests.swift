@@ -59,6 +59,15 @@ import Testing
 
     @Test func diskSlimUsesMainScreenTopLeft() {
         #expect(WheelRules.diskSlim(at: CGPoint(x: 700.25, y: 600), mainTop: 1080).absoluteString == "diskslim://panel/toggle?x=700.2&y=480.0&w=1&h=1")
+        #expect(WheelRules.diskSlim(at: CGPoint(x: 700, y: 600), mainTop: 1080, clean: true).absoluteString == "diskslim://clean/picked?x=700.0&y=480.0&w=1&h=1")
+    }
+
+    @Test func slipKeepsItsTopAndStaysOnScreen() {
+        let area = CGRect(x: 0, y: 65, width: 1920, height: 985), size = CGSize(width: 368, height: 200)
+        #expect(WheelRules.slip(top: CGPoint(x: 700, y: 600), size: size, area: area) == CGRect(x: 700, y: 400, width: 368, height: 200))
+        #expect(WheelRules.slip(top: CGPoint(x: 700, y: 600), size: CGSize(width: 368, height: 300), area: area).maxY == 600, "写长了往下长")
+        #expect(WheelRules.slip(top: CGPoint(x: 1900, y: 1070), size: size, area: area) == CGRect(x: 1552, y: 850, width: 368, height: 200), "右上角")
+        #expect(WheelRules.slip(top: CGPoint(x: -20, y: 100), size: size, area: area) == CGRect(x: 0, y: 65, width: 368, height: 200), "左下角")
     }
 
     private func piece(_ change: [String: Any] = [:]) -> [String: Any] {
