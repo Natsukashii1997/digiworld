@@ -253,6 +253,9 @@ try {
     await w.open(); await w.tool("organizer"); await w.item("organizer", 1); await w.click(); assert.match(await w.card(), /再点一次就执行/); await w.click();
     await w.page.locator(".tw-card", { hasText: "正在处理…" }).waitFor(); assert.doesNotMatch(await w.card(), /再点一次/); assert.equal(await w.page.locator(".tw-item.is-armed, .tw-thumb.is-armed").count(), 0, "第二圈那一格也不再说「再点一次」"); assert.equal(await w.page.locator(".tw-card-foot .lucide-check").count(), 0, "没办完不打勾");
     await w.tool("clipboard"); assert.match(await w.card(), /正在处理…/); release(); await w.page.locator(".tw-said").waitFor();
+    await w.page.unroute("**/api/organizer/undo"); await w.page.route("**/api/organizer/undo", route => route.fulfill({ contentType: "application/json", body: JSON.stringify({ canUndo: true, undone: 1, moved: 1, unsure: 0 }) }));
+    await w.tool("organizer"); await w.item("organizer", 1); await w.click(); await w.click(); await w.page.locator(".tw-said.is-bad").waitFor(); await w.click();
+    assert.match(await w.card(), /再点一次就执行/, "没办成以后停在原处再点，照样先问一次");
   });
 
   await step("发布了新版网页：收起后请外壳重新加载；没换就不动", async w => {

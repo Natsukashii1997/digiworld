@@ -118,7 +118,7 @@ export function reduce(state, action) {
     case "page": return state.compose || action.page === state.page ? state : { ...state, page: action.page, item: action.item ?? -1, by: action.by || "", armed: "" };
     case "compose": return { ...state, compose: action.on, notice: null, armed: "" };
     case "notice": return { ...state, notice: action.notice, armed: "" };
-    case "arm": return { ...state, armed: action.id };
+    case "arm": return { ...state, armed: action.id, notice: null }; // 上次没办成的提示让开，别盖住「再点一次」
     default: return state;
   }
 }
