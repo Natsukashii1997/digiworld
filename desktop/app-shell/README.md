@@ -14,7 +14,7 @@
 - 拷贝取字最多等 0.8 秒：剪贴板变了但还没有文字就继续等（有的应用先清空、稍后才写；紧跟第一次变化 0.15 秒内的变化算同一次拷贝，再晚的当成用户自己复制的，不认领也不覆盖），到点仍没有才说「拷贝到的不是文字」，并在系统日志记下当时的剪贴板类型（不记内容）。
 - 结果小窗：不抢焦点的浮窗加载本站 `#/translate`（`src/TranslatePopup.jsx`），按钮经 `dwTranslate` 消息交回外壳；只在选中时光标在输入框里才给「替换」。
 - `#selection` 页经 `dwNative` 消息读状态（权限、语言包、开机自启）。
-- 核对：`open work/app-shell/test/数码世界.app --args --try-translate "文字"` 不经划词直接弹结果小窗。
+- 核对：`open work/app-shell/test/数码世界试装.app --args --try-translate "文字"` 不经划词直接弹结果小窗。
 - 外壳是临时签名：重新打包外壳后，系统会把它当新应用，辅助功能要重新勾一次。
 
 ## 超级剪贴板（#195）
@@ -26,7 +26,7 @@
 - 小窗（`ClipboardPanel.swift`）：菜单栏剪贴板图标左键开合、右键出菜单，不设快捷键；加载本站 `#/clipboard`，能接键盘但不激活数码世界。选一条：放进剪贴板（只在本机）、收起小窗、核对原应用仍在前台后发 ⌘V；没有辅助功能权限就只复制。
 - 网页经 `dwClipboard` 消息读写，外壳只认本站主页面。转存在网页侧（`src/clipboard-transfer.js`），走现有接口。
 - macOS 15.4 起后台读剪贴板受系统「从其他 App 粘贴」授权管；不是「允许」时不自动读，页面和小窗写明并给入口。
-- 核对：`open -n -g work/app-shell/test/数码世界.app --args --clipboard-board 测试名 --clipboard-store /绝对路径/history.sqlite`，用单独的剪贴板和历史库，不碰正式的；加 `--try-clipboard` 启动后直接弹小窗。
+- 核对：`open -n -g work/app-shell/test/数码世界试装.app --args --clipboard-board 测试名 --clipboard-store /绝对路径/history.sqlite`，用单独的剪贴板和历史库，不碰正式的；加 `--try-clipboard` 启动后直接弹小窗。
 
 ## 万物悬浮窗（#199）
 
@@ -58,8 +58,9 @@ bash desktop/app-shell/build.sh                  # 试装到 work/app-shell/
 bash desktop/app-shell/build.sh ~/Applications   # 装成正式应用
 ```
 
-- 编到「应用程序」或「个人应用程序」的是正式版，编号 `cn.personal-ai-workbench.app`；编到别处的都是试装版，编号后面多 `.trial`，名字是「数码世界试装」，偏好设置和授权都和正式版分开（规则在 `identity.sh`）。同号会让系统设置的「退出并重新打开」拉错应用（#238），所以正式版要直接编到 `~/Applications`，不要从试装目录拷过去。
-- 试装版不带参数启动时，用的仍是正式的剪贴板历史库和剪贴板；要隔离就加 `--clipboard-store`、`--clipboard-board`。
+- 编到「应用程序」或「个人应用程序」的是正式版，编号 `cn.personal-ai-workbench.app`；编到别处的都是试装版，编号后面多 `.trial`，应用包叫「数码世界试装.app」，偏好设置、授权和剪贴板历史库都和正式版分开（规则在 `identity.sh`、`AppCopy.swift`）。同号会让系统设置的「退出并重新打开」拉错应用（#238），所以正式版要直接编到 `~/Applications`，不要从试装目录拷过去。
+- 试装版不带参数启动时，读的仍是系统剪贴板，记进 `~/Library/Application Support/digiworld/clipboard-trial/`，不沿用正式版的「暂停记录」和「排除应用」；核对时照旧加 `--clipboard-board`、`--clipboard-store`。
+- 旧脚本编的试装版叫「数码世界.app」，编号和正式版相同，不要再打开。
 - `WORKBENCH_URL` 改加载地址，默认 http://127.0.0.1:5178/。
 - 图标由 `desktop/app-icon/source-1024.png` 生成；满版方图交给系统切圆角，macOS 27 实测不会套灰底。
 - 目标位置已有别的「数码世界.app」（比如旧网页应用）时脚本不覆盖，要先备份移走。
@@ -78,7 +79,7 @@ bash desktop/app-shell/build.sh ~/Applications   # 装成正式应用
 ```bash
 python3 -m http.server 5199 --bind 127.0.0.1 --directory desktop/app-shell
 WORKBENCH_URL=http://127.0.0.1:5199/check-page.html bash desktop/app-shell/build.sh work/app-shell/test
-open work/app-shell/test/数码世界.app
+open work/app-shell/test/数码世界试装.app
 ```
 
 已知差异：从别的应用复制的内容，页面读剪贴板时系统会弹「粘贴」小菜单，要点一下才放行。Safari 也是这样，不是外壳的问题。

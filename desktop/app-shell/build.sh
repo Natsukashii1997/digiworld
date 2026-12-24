@@ -1,6 +1,6 @@
 #!/bin/bash
 # 编译「数码世界.app」（原生窗口壳，加载常驻服务 cn.personal-ai-workbench.server 的本地页面；常驻菜单栏，带划词翻译）。
-#   bash desktop/app-shell/build.sh                  试装到 work/app-shell/（编号和名字与正式版不同，见 identity.sh）
+#   bash desktop/app-shell/build.sh                  试装到 work/app-shell/数码世界试装.app（编号也和正式版不同，见 identity.sh）
 #   bash desktop/app-shell/build.sh ~/Applications   装成正式应用
 # 环境变量 WORKBENCH_URL 可改加载地址（默认 http://127.0.0.1:5178/）。
 # 目标位置已有别的「数码世界.app」（例如 Safari 网页应用）时不覆盖，先备份移走再装。
@@ -11,11 +11,12 @@ url="${WORKBENCH_URL:-http://127.0.0.1:5178/}"
 . "$project_dir/desktop/app-shell/identity.sh"
 mkdir -p "$output_dir"
 output_dir="$(cd "$output_dir" && pwd)"
-{ read -r bundle_id; read -r app_name; } < <(app_identity "$output_dir")
-app_dir="$output_dir/数码世界.app"
+bundle_id="$(app_identity "$output_dir" | sed -n 1p)"
+app_name="$(app_identity "$output_dir" | sed -n 2p)"
+app_dir="$output_dir/$app_name.app"
 if [ -e "$app_dir" ]; then
   existing="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app_dir/Contents/Info.plist" 2>/dev/null || true)"
-  app_replaceable "$bundle_id" "$existing" || { echo "$app_dir 已存在且不是本外壳（$existing），先备份移走再装" >&2; exit 2; }
+  [ "$existing" = "$bundle_id" ] || { echo "$app_dir 已存在且不是本外壳（$existing），先备份移走再装" >&2; exit 2; }
 fi
 work="$project_dir/work/app-shell/build"
 rm -rf "$work"
@@ -35,4 +36,6 @@ PLIST
 rm -rf "$app_dir"
 mv "$work/数码世界.app" "$app_dir"
 touch "$app_dir"   # 让访达和程序坞刷新图标
+# 旧脚本编的试装版叫「数码世界.app」，编号和正式版一样，打开一次系统就会再登记一份。只提醒，不替人删
+[ "$app_name" = 数码世界 ] || [ ! -e "$output_dir/数码世界.app" ] || echo "提示：$output_dir/数码世界.app 是旧脚本编的试装版，编号和正式版相同，别再打开，不用了就删掉（#238）" >&2
 printf '%s\n' "$app_dir"
