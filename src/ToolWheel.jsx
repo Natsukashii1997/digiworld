@@ -31,7 +31,7 @@ const ICON = {
 export function Card({ item, busy, armed, pastes, peek, full, image }) {
   const given = item.peek ? { title: "刚复制的内容", text: peek?.text || peek?.reason || (peek ? "剪贴板里没有文字" : "正在读取…") } : item.preview;
   const text = given ? (given.clip && full ? full : given.text || "") : item.hint || "", long = text.length > 1200;
-  const foot = armed ? item.confirm : (given ? item.hint : item.detail) || "", Mark = item.icon === "retry" ? RefreshCw : item.run ? Check : null; // 对勾只给点了就能办的
+  const foot = armed ? item.confirm : (given ? item.hint : item.detail) || "", Mark = { retry: RefreshCw, key: KeyRound }[item.icon] || (item.run ? Check : null); // 对勾只给点了就能办的；重试、去授权用它们自己的图标
   return <>
     <h2 className="tw-card-title">{given?.title || item.label}</h2>
     <p className="tw-card-meta">{given && [given.meta, given.at && ago(given.at), item.run?.type !== "undo" && text.length > 60 && `${text.length} 字`].filter(Boolean).join(" · ")}</p>
@@ -342,7 +342,7 @@ export function ToolWheel() {
   const onMouseDown = event => { if (!event.target.closest(".tw-card, .tw-again")) event.preventDefault(); }; // 点条目不抢焦点
 
   return <main ref={root} className="tw" tabIndex={-1} onPointerMove={onPointerMove} onMouseDown={onMouseDown} onClick={onClick} onContextMenu={event => event.preventDefault()}>
-    {frame && view.open && <WheelView key={frame.seq} frame={frame} view={{ ...view, page }} tools={tools} ctx={ctx} items={items} pages={pages} fan={fan} onTool={runTool} onItem={runItem}
+    {frame && view.open && <WheelView key={frame.seq} frame={frame} view={{ ...view, page, ...(busy && { armed: "", notice: null }) }} tools={tools} ctx={ctx} items={items} pages={pages} fan={fan} onTool={runTool} onItem={runItem}
       card={item && (item.peek || item.preview || item.hint) ? <Card item={item} busy={!!busy} armed={view.armed === item.id} pastes={shell && ctx.canPaste} {...extra} /> : busy ? <Working /> : null}
       compose={view.compose ? <Compose draft={draft} setDraft={text => { setDraft(text); draftStore.write(text); }} busy={!!busy} error={draftError} onSave={saveNote} /> : null} />}
     {!shell && frame && !view.open && <button type="button" className="tw-button tw-again" onClick={event => { event.stopPropagation(); renew(); send({ type: "open" }); }}>再打开工具轮盘</button>}

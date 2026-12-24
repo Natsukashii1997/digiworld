@@ -353,6 +353,6 @@ test('外壳源码：快捷键独占登记且能关；只认本站主页面；�
   assert.match(wheel, /withTimeInterval: 1, repeats: false/); assert.match(wheel, /func windowDidResignKey\(_ notification: Notification\) \{ close\(\) \}/);
   assert.ok(history.indexOf('== .excludedApp { secret = count }') < history.indexOf('guard access.records else { return }'), '没授权时也先认来源'); assert.match(history, /if \[\.marked, \.excludedApp\]\.contains\(skip\(false\)\) \{ secret = count \}/); assert.match(history, /WheelRules\.withheld\(secret: marked \|\| secret == board\.changeCount/);
   assert.match(main, /callAsyncJavaScript\(script, arguments: \["page": page, "detail": detail \?\? NSNull\(\)\]/, '内容按参数传，不拼进脚本');
-  assert.match(wheel, /case "glass":\n\s*guard opened, body\["seq"\] as\? Int == seq else/, '上一次打开的玻璃形状不要'); assert.equal(wheel.split('glass.clear()').length, 4, '打开、收起、只出提示时都先清掉');
+  assert.match(wheel, /"glass": true, "still": !WheelGlass\.slides,/, '告诉网页垫了玻璃，旧系统的不会滑'); assert.match(wheel, /case "glass":\n\s*guard opened, body\["seq"\] as\? Int == seq else/, '上一次打开的玻璃形状不要'); assert.equal(wheel.split('glass.clear()').length, 4, '打开、收起、只出提示时都先清掉');
   assert.match(resident, /wheel\.menuItems\(\)\.forEach\(menu\.addItem\)/); assert.match(main, /wheelMenu\.delegate = wheel\n/, '图标被刘海挡住时，主菜单里也够得着');
 });

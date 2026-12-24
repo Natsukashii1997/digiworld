@@ -251,7 +251,7 @@ try {
     await w.page.route("**/api/organizer", route => route.fulfill({ contentType: "application/json", body: JSON.stringify({ available: true, runs: [{ id: "r", canUndo: true, moved: 2, unsure: 0, undone: 0, folder: "/合成/下载", at: ago(60), steps: [] }] }) }));
     await w.page.route("**/api/organizer/undo", async route => { await gate; await route.fulfill({ contentType: "application/json", body: JSON.stringify({ canUndo: false, undone: 2, moved: 0, unsure: 0 }) }); });
     await w.open(); await w.tool("organizer"); await w.item("organizer", 1); await w.click(); assert.match(await w.card(), /再点一次就执行/); await w.click();
-    await w.page.locator(".tw-card", { hasText: "正在处理…" }).waitFor(); assert.doesNotMatch(await w.card(), /再点一次/); assert.equal(await w.page.locator(".tw-card-foot .lucide-check").count(), 0, "没办完不打勾");
+    await w.page.locator(".tw-card", { hasText: "正在处理…" }).waitFor(); assert.doesNotMatch(await w.card(), /再点一次/); assert.equal(await w.page.locator(".tw-item.is-armed, .tw-thumb.is-armed").count(), 0, "第二圈那一格也不再说「再点一次」"); assert.equal(await w.page.locator(".tw-card-foot .lucide-check").count(), 0, "没办完不打勾");
     await w.tool("clipboard"); assert.match(await w.card(), /正在处理…/); release(); await w.page.locator(".tw-said").waitFor();
   });
 
