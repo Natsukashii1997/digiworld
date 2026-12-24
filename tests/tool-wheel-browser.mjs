@@ -89,7 +89,7 @@ try {
 
   await step("贴回：指到提示词看得到全文，点一下把正文交给外壳，并记一次使用", async w => {
     await w.open(); await w.tool("prompts"); await w.item("prompts", 1);
-    assert.equal(await w.read(), "2 条提示词"); assert.match(await w.card(), /合成提示词乙[\s\S]*还没用过[\s\S]*乙的正文\n第二行[\s\S]*点一下贴进 ChatGPT，不会替你发送/);
+    assert.equal(await w.read(), "2 条提示词"); assert.match(await w.card(), /合成提示词乙[\s\S]*还没用过[\s\S]*乙的正文\n第二行[\s\S]*剪贴板里也换成这一段[\s\S]*点一下贴进 ChatGPT，不会替你发送/);
     await w.click(); await w.page.waitForFunction(() => window.__sent.some(one => one.action === "paste"));
     assert.equal((await w.sent("wheel", "paste"))[0].text, "乙的正文\n第二行");
     for (let i = 0; i < 40 && !(await app.repository.read()).assetActivity?.length; i++) await w.page.waitForTimeout(50);
