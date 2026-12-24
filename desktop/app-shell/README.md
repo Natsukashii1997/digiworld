@@ -49,7 +49,7 @@
 - 读「刚复制的文字」：密码类标记、来自不记录的应用的，点了也不读；暂停记录或系统授权不是「允许」时，鼠标指到不读，点了才读。应用启动之前就在剪贴板里的内容认不出来源，只认密码类标记。
 - 铺满屏幕，所以有几条不靠网页的退路：失焦就收；呼出后 2 秒没画好，或者点击、按键后 1 秒页面没应答、轮盘已经不在页面上，就收起并重新加载；页面没就绪时只在鼠标旁出一行提示。
 - 坐标换算、快捷键登记结果、滚轮键归谁、剪贴板给不给看、玻璃形状的核对在 `Sources/DigitalWorldCore/WheelRules.swift`，有单测。形制参考 [LumaRing](https://github.com/potatoQi/LumaRing)（MIT）的双圈轮盘，只参考做法，没有搬代码。
-- 核对：加 `--try-wheel` 启动后直接弹轮盘，`--try-wheel-at x,y` 指定位置（鼠标所在屏幕，左下为原点）。试装副本和正式版共用 bundle id 与偏好设置，正式版在跑时试装副本的 ⌥Tab 会显示被占用。
+- 核对：加 `--try-wheel` 启动后直接弹轮盘，`--try-wheel-at x,y` 指定位置（鼠标所在屏幕，左下为原点）。正式版在跑时试装副本的 ⌥Tab 会显示被占用。
 
 ## 构建
 
@@ -58,6 +58,8 @@ bash desktop/app-shell/build.sh                  # 试装到 work/app-shell/
 bash desktop/app-shell/build.sh ~/Applications   # 装成正式应用
 ```
 
+- 编到「应用程序」或「个人应用程序」的是正式版，编号 `cn.personal-ai-workbench.app`；编到别处的都是试装版，编号后面多 `.trial`，名字是「数码世界试装」，偏好设置和授权都和正式版分开（规则在 `identity.sh`）。同号会让系统设置的「退出并重新打开」拉错应用（#238），所以正式版要直接编到 `~/Applications`，不要从试装目录拷过去。
+- 试装版不带参数启动时，用的仍是正式的剪贴板历史库和剪贴板；要隔离就加 `--clipboard-store`、`--clipboard-board`。
 - `WORKBENCH_URL` 改加载地址，默认 http://127.0.0.1:5178/。
 - 图标由 `desktop/app-icon/source-1024.png` 生成；满版方图交给系统切圆角，macOS 27 实测不会套灰底。
 - 目标位置已有别的「数码世界.app」（比如旧网页应用）时脚本不覆盖，要先备份移走。
