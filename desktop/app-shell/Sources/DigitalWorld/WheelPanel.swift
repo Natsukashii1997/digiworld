@@ -299,7 +299,7 @@ final class WheelController: NSObject, WKScriptMessageHandlerWithReply, WKNaviga
             monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown]) { [weak self] event in self?.probe(); return event }
         }
         let place = WheelRules.place(mouse: mouse, screen: screen.frame, visible: screen.visibleFrame), mine = seq
-        tell(["type": "open", "seq": mine, "x": place.at.x, "y": place.at.y, "app": front?.localizedName ?? "", "accessibility": AXIsProcessTrusted(), "glass": true,
+        tell(["type": "open", "seq": mine, "x": place.at.x, "y": place.at.y, "app": front?.localizedName ?? "", "accessibility": AXIsProcessTrusted(), "glass": true, "still": !WheelGlass.slides,
               "area": ["left": place.area.left, "top": place.area.top, "right": place.area.right, "bottom": place.area.bottom]])
         // 等页面画好这一次再露出来，免得闪一下上次的样子；页面没回话也不能一直不出来
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in self?.reveal(mine) }
@@ -314,7 +314,7 @@ final class WheelController: NSObject, WKScriptMessageHandlerWithReply, WKNaviga
         shown = true
         fadeTo(1, over: glass.isEmpty ? 0 : 0.16)
         // 出场：连玻璃带网页一起从 0.95 倍张开。网页自己缩放的话，和下面的玻璃对不齐
-        guard !glass.isEmpty, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, let layer = container.layer else { return }
+        guard WheelGlass.slides, !glass.isEmpty, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, let layer = container.layer else { return }
         let from = WheelRules.zoom(0.95, about: glass.center, anchor: CGPoint(x: layer.bounds.width * layer.anchorPoint.x, y: layer.bounds.height * layer.anchorPoint.y))
         layer.add(WheelGlass.motion("transform", from: CATransform3DMakeAffineTransform(from), over: 0.24), forKey: "open")
     }

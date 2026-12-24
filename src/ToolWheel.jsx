@@ -31,17 +31,18 @@ const ICON = {
 export function Card({ item, busy, armed, pastes, peek, full, image }) {
   const given = item.peek ? { title: "刚复制的内容", text: peek?.text || peek?.reason || (peek ? "剪贴板里没有文字" : "正在读取…") } : item.preview;
   const text = given ? (given.clip && full ? full : given.text || "") : item.hint || "", long = text.length > 1200;
-  const foot = busy ? "正在处理…" : armed ? item.confirm : (given ? item.hint : item.detail) || "";
+  const foot = armed ? item.confirm : (given ? item.hint : item.detail) || "", Mark = item.icon === "retry" ? RefreshCw : item.run ? Check : null; // 对勾只给点了就能办的
   return <>
     <h2 className="tw-card-title">{given?.title || item.label}</h2>
     <p className="tw-card-meta">{given && [given.meta, given.at && ago(given.at), item.run?.type !== "undo" && text.length > 60 && `${text.length} 字`].filter(Boolean).join(" · ")}</p>
     {(given?.image || image) && <img className="tw-card-image" src={given?.image || image} alt="" />}
     {text && <p className="tw-card-text">{long ? text.slice(0, 1200) + "…" : text}</p>}
     {pastes && item.run?.type === "paste" && <p className="tw-card-meta">贴过去以后，剪贴板里也换成这一段。</p>}
-    {armed && <p className="tw-card-warn" role="alert">再点一次就执行，点别处取消。</p>}
-    {foot && <p className="tw-card-foot"><Check size={15} strokeWidth={2.4} aria-hidden="true" /><span>{foot}</span></p>}
+    {armed && !busy && <p className="tw-card-warn" role="alert">再点一次就执行，点别处取消。</p>}
+    {busy ? <Working /> : foot && <p className="tw-card-foot">{Mark && <Mark size={15} strokeWidth={2.4} aria-hidden="true" />}<span>{foot}</span></p>}
   </>;
 }
+export const Working = () => <p className="tw-card-foot" role="status"><RefreshCw className="tw-wait" size={15} strokeWidth={2.4} aria-hidden="true" /><span>正在处理…</span></p>;
 const Said = ({ tone, text }) => <p className={`tw-said is-${tone}`} role="status">{tone === "ok" ? <Check size={18} aria-hidden="true" /> : <TriangleAlert size={18} aria-hidden="true" />}<span>{text}</span></p>;
 
 function Compose({ draft, setDraft, busy, error, onSave }) {
@@ -63,36 +64,38 @@ function useSwing(index, axis) {
   return now.from;
 }
 // 桌面外壳在网页下面垫玻璃：形状、位置一变就告诉它。旧版外壳不认识这件事，frame.glass 是空的，就不发。
+// 返回 true：外壳说形状不对，没铺成。请它把已经铺的撤掉，网页改画近实色底，这一次打开不再发。
 function useGlass({ frame, fan, tool, swing, card }) {
-  const last = useRef("");
+  const last = useRef(""), [flat, setFlat] = useState(false);
   useLayoutEffect(() => {
-    if (!frame.glass) return undefined;
+    if (!frame.glass || flat) return undefined;
     const send = () => {
       const parts = glassParts({ frame, fan, tool, swing, card: card.current?.getBoundingClientRect() }), mark = JSON.stringify(parts.map(({ id, key, box, corner }) => [id, key, box, corner, id === "fan" && fan.count]));
       if (mark === last.current) return;
       last.current = mark;
-      void askWheel("glass", { seq: frame.seq, parts }).catch(() => {});
+      askWheel("glass", { seq: frame.seq, parts }).catch(() => { setFlat(true); void askWheel("glass", { seq: frame.seq, parts: [] }).catch(() => {}); });
     };
     send();
     if (!card.current) return undefined;
     const watch = new ResizeObserver(send); // 截图读进来、便签写长了，卡片会变高
-    watch.observe(card.current);
+    watch.observe(card.current, { box: "border-box" });
     return () => watch.disconnect();
   });
+  return flat;
 }
 
 // 表盘、第二圈和详情卡。只管画，状态和动作都从外面来。
 export function WheelView({ frame, view, tools, ctx, items, pages, fan, card, compose, onTool, onItem }) {
   const count = tools.length, tool = tools[view.tool], item = items[view.item], side = placeCard(frame, frame.area), said = view.notice && <Said {...view.notice} />, shown = compose ? <>{compose}{said}</> : said || card; // 正写着便签时，结果写在输入框下面
-  const swing = useSwing(view.tool, (view.tool * 360) / count), box = useRef(null);
-  useGlass({ frame, fan, tool: view.tool, swing, card: box });
+  const turned = useSwing(view.tool, (view.tool * 360) / count), swing = frame.still ? null : turned, box = useRef(null), ids = useMemo(() => tools.map(one => one.id), [tools]); // still：旧系统的模糊层不跟着滑，两边都只淡入
+  const flat = useGlass({ frame, fan, tool: view.tool, swing, card: box });
   const active = view.item >= 0 && item ? `tw-item-${view.item}` : tool ? `tw-tool-${tool.id}` : undefined;
-  return <div className={`tw-wheel${view.by === "key" ? " is-key" : ""}${tool ? " is-picked" : ""}${frame.glass ? " is-glass" : ""}`} style={{ left: frame.x, top: frame.y }} role="menu" aria-label="工具轮盘" aria-activedescendant={active} data-side={side.side}>
-    <Dial ids={tools.map(one => one.id)} picked={view.tool} text={tool ? toolState(tool.id, ctx) || tool.name : "DIGITAL WORLD"} />
+  return <div className={`tw-wheel${view.by === "key" ? " is-key" : ""}${tool ? " is-picked" : ""}${frame.glass ? " is-glass" : ""}${frame.still ? " is-still" : ""}${flat ? " is-flat" : ""}`} style={{ left: frame.x, top: frame.y }} role="menu" aria-label="工具轮盘" aria-activedescendant={active} data-side={side.side}>
+    <Dial ids={ids} picked={view.tool} text={tool ? toolState(tool.id, ctx) || tool.name : "DIGITAL WORLD"} />
     {fan && <Fan key={`fan-${tool.id}`} id={tool.id} fan={fan} page={view.page} pages={pages} picked={item ? view.item : -1} armed={!!item && view.armed === item.id} swing={swing} />}
     {tools.map((one, i) => {
-      const at = point(SIZE.icon, (i * 360) / count), badge = badgeOf(one.id, ctx);
-      return <button key={one.id} type="button" role="menuitem" tabIndex={-1} id={`tw-tool-${one.id}`} aria-haspopup="true" aria-expanded={i === view.tool && !!fan} aria-label={`${one.name}${badge === "!" ? "，磁盘空间紧张" : badge === "停" ? "，已暂停记录" : badge ? `，开着 ${badge} 个` : ""}`}
+      const at = point(SIZE.icon, (i * 360) / count), badge = badgeOf(one.id, ctx), notes = [badge === "!" ? "磁盘空间紧张" : "", toolState(one.id, ctx)].filter(Boolean); // 表圈上的读数是画出来的，读屏从这里读
+      return <button key={one.id} type="button" role="menuitem" tabIndex={-1} id={`tw-tool-${one.id}`} aria-haspopup="true" aria-expanded={i === view.tool && !!fan} aria-label={[one.name, ...notes].join("，")}
         className={`tw-tool tw-c-${one.id}${i === view.tool ? " is-on" : ""}`} style={{ left: at.x, top: at.y }}
         onClick={event => { if (event.detail === 0) { event.stopPropagation(); onTool?.(i); } }}>
         <ToolMark id={one.id} fallback={ICONS[one.id] || LayoutGrid} />
@@ -107,7 +110,7 @@ export function WheelView({ frame, view, tools, ctx, items, pages, fan, card, co
           className={`tw-item${i === view.item ? " is-on" : ""}${one.run ? "" : " is-dim"}${view.armed === one.id ? " is-armed" : ""}`} style={{ left: at.x, top: at.y }}
           onClick={event => { if (event.detail === 0) { event.stopPropagation(); onItem?.(i); } }}>
           {one.thumb ? <img className="tw-thumb-image" src={one.thumb} alt="" /> : <Icon size={20} strokeWidth={1.8} aria-hidden="true" className={one.icon === "wait" ? "tw-wait" : ""} />}
-          <span className="tw-item-name">{view.armed === one.id ? one.confirm : one.label.replace(/^AI 换成 /, "AI\u00a0换\u2060成 ")}</span>
+          <span className="tw-item-name">{view.armed === one.id ? one.confirm : tool.id === "settings" ? one.label.replace(/^AI 换成 /, "AI\u00a0换\u2060成 ") : one.label}</span>
         </button>;
       })}
     </div>}
@@ -340,7 +343,7 @@ export function ToolWheel() {
 
   return <main ref={root} className="tw" tabIndex={-1} onPointerMove={onPointerMove} onMouseDown={onMouseDown} onClick={onClick} onContextMenu={event => event.preventDefault()}>
     {frame && view.open && <WheelView key={frame.seq} frame={frame} view={{ ...view, page }} tools={tools} ctx={ctx} items={items} pages={pages} fan={fan} onTool={runTool} onItem={runItem}
-      card={item && (item.peek || item.preview || item.hint) ? <Card item={item} busy={!!busy} armed={view.armed === item.id} pastes={shell && ctx.canPaste} {...extra} /> : null}
+      card={item && (item.peek || item.preview || item.hint) ? <Card item={item} busy={!!busy} armed={view.armed === item.id} pastes={shell && ctx.canPaste} {...extra} /> : busy ? <Working /> : null}
       compose={view.compose ? <Compose draft={draft} setDraft={text => { setDraft(text); draftStore.write(text); }} busy={!!busy} error={draftError} onSave={saveNote} /> : null} />}
     {!shell && frame && !view.open && <button type="button" className="tw-button tw-again" onClick={event => { event.stopPropagation(); renew(); send({ type: "open" }); }}>再打开工具轮盘</button>}
   </main>;

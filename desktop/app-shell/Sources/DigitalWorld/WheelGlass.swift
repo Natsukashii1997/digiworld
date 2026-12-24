@@ -29,6 +29,9 @@ final class WheelGlass: NSView {
     }
     private var pieces: [String: Piece] = [:]
 
+    /// 系统玻璃的外形是图层蒙版，能跟着转和缩放。旧系统的模糊层用蒙版图，不保证跟得上，网页和这里都只淡入。
+    static var slides: Bool { if #available(macOS 26.0, *) { return true } else { return false } }
+
     var isEmpty: Bool { pieces.isEmpty }
     /// 圆心：第一块是表盘。
     private(set) var center = CGPoint.zero

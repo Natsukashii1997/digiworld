@@ -311,7 +311,7 @@ test('渲染：十个入口都有全名；读数刻在表圈上，点了会怎�
   const idle = render();
   for (const tool of wheelTools()) assert.match(idle, new RegExp(`aria-label="${tool.name}[^"]*"`), tool.name);
   assert.match(idle, /role="menu" aria-label="工具轮盘"/); assert.match(idle, />DIGITAL WORLD</); assert.doesNotMatch(idle, /tw-items|tw-card/);
-  assert.match(idle, /磁盘清理，磁盘空间紧张/);
+  assert.match(idle, /磁盘清理，磁盘空间紧张，可用 [\d.]+ GB/); assert.match(idle, /aria-label="随手记，4 条便签"/, '表圈上的读数读屏也读得到');
   const notes = render({ tool: 0 }); assert.match(notes, /aria-activedescendant="tw-tool-notes"/); assert.match(notes, /<textPath[^>]*>4 条便签</); assert.match(notes, /aria-label="随手记：下一步"/); assert.match(render({ tool: 6 }, ctx({ organizer: null })), /<textPath[^>]*>AI 文件整理器</, '没有读数时写全名');
   const item = render({ tool: 0, item: 2 }); assert.match(item, /aria-activedescendant="tw-item-2"/); assert.match(item, /tw-card-foot.*点一下贴进 ChatGPT/);
   const armed = render({ tool: 6, item: 1, armed: 'org-undo' }); assert.equal(armed.match(/再点一次撤销/g).length, 2, '详情卡和格子上都说'); assert.match(armed, /tw-thumb is-on is-armed/);

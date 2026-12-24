@@ -26,7 +26,7 @@ const shell = () => {
   window.__sent = [];
   const on = (name, reply) => ({ postMessage: async message => { window.__sent.push({ to: name, ...message }); return reply(message); } });
   window.webkit = { messageHandlers: {
-    dwWheel: on("wheel", ({ action }) => (action === "clipboard" ? state.copied : ["paste", "pasteClip"].includes(action) ? { ok: true, pasted: state.trusted } : { ok: true })),
+    dwWheel: on("wheel", ({ action, parts }) => (action === "glass" && state.refuse && parts.length ? Promise.reject(Error("玻璃的形状不对")) : action === "clipboard" ? state.copied : ["paste", "pasteClip"].includes(action) ? { ok: true, pasted: state.trusted } : { ok: true })),
     dwClipboard: on("clipboard", ({ action }) => { if (action === "pause") state.paused = true; if (action === "resume") state.paused = false; return { items, text: "合成记录全文", status: { access: "allowed", paused: state.paused, total: 13, accessibility: true } }; }),
     dwOverlay: on("overlay", ({ action }) => { if (action === "closeAll") state.floats = 0; return { max: 6, screenRecording: true, items: Array.from({ length: state.floats }, (_, id) => ({ id })) }; }),
     dwNative: on("native", ({ action }) => { if (action === "disable") state.enabled = false; if (action === "enable") state.enabled = true; return { enabled: state.enabled, accessibility: state.trusted }; }),
@@ -63,6 +63,7 @@ async function start({ width = 1440, height = 900, reducedMotion = "no-preferenc
       await page.mouse.move(...self.spot(SIZE.fan, fanOf(count, index(id) * 36).angles[i]), { steps: 10 });
       await page.locator(`#tw-item-${i}.is-on`).waitFor();
     },
+    async along(from, to) { const a = index(from) * 36, b = index(to) * 36; for (let i = 0; i <= 6; i++) await page.mouse.move(...self.spot(SIZE.icon, a + ((b - a) * i) / 6), { steps: 2 }); await page.locator(`#tw-tool-${to}.is-on`).waitFor(); await page.waitForTimeout(60); }, // 沿着圈走，不经过圆心
     click: async () => { await page.mouse.down(); await page.mouse.up(); },
     read: () => page.locator(".tw-read").textContent(), // 表圈上刻的字
     card: () => page.locator(".tw-card").innerText(),
@@ -200,7 +201,7 @@ try {
   for (const [width, height] of [[1280, 720], [1440, 900], [1920, 1080]]) await step(`靠边靠角都不出屏 ${width}×${height}`, async w => {
     for (const [x, y] of [[1, 1], [width - 1, 1], [1, height - 1], [width - 1, height - 1], [width / 2, 1], [1, height / 2]]) {
       await w.open(x, y); await w.tool("prompts"); await w.item("prompts", 0); await w.page.locator(".tw-card").waitFor(); await w.page.waitForTimeout(240);
-      const out = await w.page.locator(".tw-tool, .tw-item, .tw-card, .tw-fan-face, .tw-key").evaluateAll((nodes, [width, height]) => nodes.map(node => ({ name: node.getAttribute("class"), r: node.getBoundingClientRect() })).filter(({ r }) => r.left < -1 || r.top < -1 || r.right > width + 1 || r.bottom > height + 1).map(one => one.name), [width, height]);
+      const out = await w.page.locator(".tw-tool, .tw-item, .tw-card, .tw-fan-face, .tw-key, .tw-outline").evaluateAll((nodes, [width, height]) => nodes.map(node => ({ name: node.getAttribute("class"), r: node.getBoundingClientRect() })).filter(({ r }) => r.left < -1 || r.top < -1 || r.right > width + 1 || r.bottom > height + 1).map(one => one.name), [width, height]);
       assert.deepEqual(out, [], `${x},${y} 出屏`);
     }
   }, { width, height });
@@ -208,6 +209,7 @@ try {
   await step("减少动态效果：流光不转，第二圈不滑，只淡入", async w => {
     await w.open(); await w.tool("notes");
     assert.deepEqual(await w.page.evaluate(() => [".tw-flow", ".tw-slab", ".tw-wheel"].map(name => getComputedStyle(document.querySelector(name)).animationName)), ["none", "tw-fade", "tw-fade"]);
+    await w.along("notes", "learning"); assert.equal(await w.page.locator(".tw-slab.is-swing").evaluate(node => getComputedStyle(node).animationName), "tw-fade", "换工具也不滑");
   }, { reducedMotion: "reduce" });
 
   await step("玻璃：外壳会垫时把形状发过去，跟着工具和详情卡变；旧版外壳不认识就不发，底下自己补一层实色", async w => {
@@ -220,8 +222,37 @@ try {
     await w.tool("prompts"); let now = await last(); assert.deepEqual(now.parts.map(one => one.id), ["dial", "fan"]); assert.deepEqual(now.parts[1].enter, { scale: 0.975 }, "第一次原地张开");
     await w.item("prompts", 0); await w.page.waitForTimeout(150); now = await last(); assert.deepEqual(now.parts.map(one => one.id), ["dial", "fan", "card"]);
     const box = await w.page.locator(".tw-card").boundingBox(); [box.x, box.y, box.width, box.height].forEach((v, i) => assert.ok(Math.abs(v - now.parts[2].box[i]) < 0.6, "玻璃和详情卡一样大"));
-    for (const a of [72, 90, 108]) await w.page.mouse.move(...w.spot(SIZE.icon, a), { steps: 4 }); await w.page.locator("#tw-tool-diskslim.is-on").waitFor(); now = await last(); assert.deepEqual(now.parts.map(one => one.id), ["dial", "fan"]); assert.equal(now.parts[1].key, String(index("diskslim"))); assert.equal(Math.abs(now.parts[1].enter.turn), 9, "换工具时顺着环滑过来");
-    const many = (await w.sent("wheel", "glass")).length; await w.page.waitForTimeout(200); await w.page.mouse.move(...w.spot(SIZE.icon + 4, 109)); await w.page.waitForTimeout(80); assert.equal((await w.sent("wheel", "glass")).length, many, "没变就不重发");
+    await w.along("prompts", "diskslim"); now = await last(); assert.deepEqual(now.parts.map(one => one.id), ["dial", "fan"]); assert.equal(now.parts[1].key, String(index("diskslim"))); assert.deepEqual(now.parts[1].enter, { turn: -9 }, "顺时针换工具，从逆时针那一侧滑过来"); assert.equal(await w.page.locator(".tw-slab").evaluate(node => node.style.getPropertyValue("--swing")), "-9deg", "网页和玻璃往同一边滑");
+    await w.tool("notes"); await w.item("notes", 0); await w.click(); await w.page.locator("#tw-note").waitFor(); await w.page.waitForTimeout(100);
+    const many = (await w.sent("wheel", "glass")).length; await w.page.keyboard.type("重新画了几遍"); await w.page.waitForTimeout(80); assert.equal((await w.sent("wheel", "glass")).length, many, "重画但形状没变，不重发");
+    const tall = (await last()).parts[2].box[3]; await w.page.locator(".tw-card").evaluate(node => { node.style.paddingBottom = "60px"; }); await w.page.waitForTimeout(80); assert.ok((await last()).parts[2].box[3] > tall + 20, "卡片自己变高，玻璃跟着变高");
+  });
+
+  await step("玻璃的两条退路：外壳说形状不对就撤掉、改画近实色；旧系统的模糊层不会滑，两边都只淡入", async w => {
+    const veil = () => w.page.locator(".tw-veil").first().evaluate(node => getComputedStyle(node).display);
+    await w.page.evaluate(() => { window.__state.refuse = true; }); await w.open(720, 430, { glass: true }); await w.page.locator(".tw-wheel.is-flat").waitFor({ state: "attached" }); assert.equal(await veil(), "inline"); assert.deepEqual((await w.sent("wheel", "glass")).at(-1).parts, []);
+    const many = (await w.sent("wheel", "glass")).length; await w.tool("prompts"); assert.equal((await w.sent("wheel", "glass")).length, many, "这一次不再发");
+    await w.page.evaluate(() => { window.__state.refuse = false; }); await w.open(720, 430, { glass: true, still: true }); assert.equal(await veil(), "none", "下一次打开重新试");
+    await w.tool("prompts"); await w.along("prompts", "diskslim"); assert.deepEqual((await w.sent("wheel", "glass")).at(-1).parts[1].enter, {}); assert.equal(await w.page.locator(".tw-slab").evaluate(node => getComputedStyle(node).animationName), "tw-fade");
+  });
+
+  await step("数据晚到：条目变多以后，高亮、玻璃都跟着选中的那一条", async w => {
+    let release; const gate = new Promise(done => { release = done; });
+    await w.page.route("**/api/collection/notes", async route => { await gate; await route.fulfill({ contentType: "application/json", body: JSON.stringify({ notes: Array.from({ length: 6 }, (_, i) => ({ id: `c-${i}`, title: `合成收藏 ${i + 1}`, sourceUrl: `https://example.com/${i}`, savedAt: ago(i) })), archived: {} }) }); });
+    await w.open(720, 430, { glass: true }); await w.page.keyboard.press("ArrowRight"); await w.page.keyboard.press("ArrowRight"); await w.page.keyboard.press("ArrowDown"); await w.page.locator("#tw-item-0.is-on").waitFor();
+    const few = await w.page.locator(".tw-item").count(), was = (await w.sent("wheel", "glass")).at(-1).parts[1].outline[0].length;
+    release(); await w.page.waitForFunction(few => document.querySelectorAll(".tw-item").length > few, few); await w.page.waitForTimeout(350);
+    const count = await w.page.locator(".tw-item").count(), want = fanOf(count, index("learning") * 36).angles[0];
+    assert.equal(await w.page.locator(".tw-thumb").evaluate(node => node.style.transform), `rotate(${want}deg)`, "高亮盖在选中的那一条上"); assert.ok((await w.sent("wheel", "glass")).at(-1).parts[1].outline[0].length > was + 40, "玻璃也变长");
+  });
+
+  await step("正在处理：停在原处不再说「再点一次」，挪开也看得到", async w => {
+    let release; const gate = new Promise(done => { release = done; });
+    await w.page.route("**/api/organizer", route => route.fulfill({ contentType: "application/json", body: JSON.stringify({ available: true, runs: [{ id: "r", canUndo: true, moved: 2, unsure: 0, undone: 0, folder: "/合成/下载", at: ago(60), steps: [] }] }) }));
+    await w.page.route("**/api/organizer/undo", async route => { await gate; await route.fulfill({ contentType: "application/json", body: JSON.stringify({ canUndo: false, undone: 2, moved: 0, unsure: 0 }) }); });
+    await w.open(); await w.tool("organizer"); await w.item("organizer", 1); await w.click(); assert.match(await w.card(), /再点一次就执行/); await w.click();
+    await w.page.locator(".tw-card", { hasText: "正在处理…" }).waitFor(); assert.doesNotMatch(await w.card(), /再点一次/); assert.equal(await w.page.locator(".tw-card-foot .lucide-check").count(), 0, "没办完不打勾");
+    await w.tool("clipboard"); assert.match(await w.card(), /正在处理…/); release(); await w.page.locator(".tw-said").waitFor();
   });
 
   await step("发布了新版网页：收起后请外壳重新加载；没换就不动", async w => {

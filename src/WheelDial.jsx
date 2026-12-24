@@ -115,7 +115,8 @@ export function Dial({ ids, picked, text }) {
 // 高亮块：第一次亮起直接到位，之后才顺着滑过去。
 function Thumb({ fan, picked, armed }) {
   const was = useRef({ item: -1, angle: 0, slide: false }), now = was.current;
-  if (now.item !== picked) { now.slide = now.item >= 0; now.item = picked; if (picked >= 0) now.angle = fan.angles[picked]; }
+  if (now.item !== picked) { now.slide = now.item >= 0; now.item = picked; }
+  if (picked >= 0) now.angle = fan.angles[picked]; // 每次都算：数据读回来条目变多，同一条的位置也会挪
   const half = fan.step / 2 - ((5 / 237) * 180) / Math.PI, d = blockPath(SIZE.fanIn + 5, SIZE.fanOuter - 5, -half, half, 7);
   return <g className={`tw-thumb${picked >= 0 ? " is-on" : ""}${now.slide ? " is-slide" : ""}${armed ? " is-armed" : ""}`} style={{ transform: `rotate(${now.angle}deg)` }}>
     <defs><Rings id="tw-thumb-tint" r={SIZE.fanOuter} stops={[[SIZE.fanIn, null, 0.05], [SIZE.fanOuter, null, 0.21]]} /></defs>

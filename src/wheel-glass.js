@@ -23,7 +23,7 @@ const ring = (id, frame, half, d) => ({ id, box: [frame.x - half, frame.y - half
 export function glassParts({ frame, fan, tool, swing, card }) {
   return [
     ring("dial", frame, SIZE.lug, dialPath()),
-    ...(fan ? [{ ...ring("fan", frame, SIZE.fanOuter, fanPath(fan)), key: String(tool), enter: swing === null ? { scale: 0.975 } : { turn: swing } }] : []),
+    ...(fan ? [{ ...ring("fan", frame, SIZE.fanOuter, fanPath(fan)), key: String(tool), enter: frame.still ? {} : swing === null ? { scale: 0.975 } : { turn: swing } }] : []),
     ...(card ? [{ id: "card", key: "card", box: [card.left, card.top, card.width, card.height], corner: 12 }] : []),
   ];
 }
