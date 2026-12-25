@@ -84,11 +84,24 @@ export function placeWheel(at, area) {
 }
 
 // 详情卡放右边，右边放不下放左边，两边都放不下就挑宽的一边、贴着屏幕边。返回相对圆心的左边位置。
-export function placeCard(center, area) {
-  const reach = SIZE.fanOuter + SIZE.cardGap, right = area.right - center.x - reach, left = center.x - area.left - reach;
-  if (right >= SIZE.card + SIZE.margin) return { side: "right", x: reach };
-  if (left >= SIZE.card + SIZE.margin) return { side: "left", x: -reach - SIZE.card };
-  return right >= left ? { side: "right", x: area.right - center.x - SIZE.margin - SIZE.card } : { side: "left", x: area.left - center.x + SIZE.margin };
+// want 是想要的宽度：换不换边只按平常的宽度定，宽的那几条不会让卡片跳到对面；旁边不够就窄一点。
+export function placeCard(center, area, want = SIZE.card) {
+  const reach = SIZE.fanOuter + SIZE.cardGap, right = area.right - center.x - reach - SIZE.margin, left = center.x - area.left - reach - SIZE.margin;
+  const side = right >= SIZE.card || (left < SIZE.card && right >= left) ? "right" : "left";
+  const width = Math.max(SIZE.card, Math.min(want, side === "right" ? right : left));
+  return { side, width, x: side === "right" ? Math.min(reach, area.right - center.x - SIZE.margin - width) : Math.max(-reach - width, area.left - center.x + SIZE.margin) };
+}
+
+// 详情卡里的图（#247）。外壳给的小图长边压到 240：不到 240 的就是原图，照原大小摆；到了的先占好位置，清楚的那张来了原地换上。
+// 尺寸直接从 PNG 头里读，不等图片解码，卡片一出来就是最后的大小。
+const SHOT = { thumb: 240, width: 384, height: 320, pad: 36 }; // pad：卡片左右内边距
+export function shotOf(src) {
+  const head = /^data:image\/png;base64,([A-Za-z0-9+/]{32})/.exec(src || "");
+  if (!head) return null;
+  const bytes = atob(head[1]), read = at => [0, 1, 2, 3].reduce((sum, i) => sum * 256 + bytes.charCodeAt(at + i), 0), w = read(16), h = read(20);
+  if (!w || !h) return null;
+  if (Math.max(w, h) < SHOT.thumb) return { w, h, small: true, card: SIZE.card };
+  return { w, h, small: false, card: Math.max(SIZE.card, Math.round(Math.min(SHOT.width, (SHOT.height * w) / h)) + SHOT.pad) };
 }
 
 const xy = (r, a) => { const p = point(r, a); return `${p.x.toFixed(2)} ${p.y.toFixed(2)}`; };
@@ -237,7 +250,7 @@ const ITEMS = {
     const problem = accessProblem(status);
     if (problem) return [{ id: "clip-access", label: "打开读取权限", icon: "key", hint: "现在记不了复制历史", preview: { title: "记不了复制历史", text: problem }, run: { type: "clipboard", action: "allowAccess", leave: true } }];
     return items.length ? items.map(clip => ({ id: `clip-${clip.id}`, label: clipLabel(clip), icon: clip.kind, thumb: clip.thumb, at: new Date(clip.at).toISOString(), hint: pasteHint(ctx),
-      preview: { title: KIND[clip.kind], meta: clip.appName, at: new Date(clip.at).toISOString(), text: clip.kind === "image" ? "" : clip.title, image: clip.thumb, clip: ["text", "link"].includes(clip.kind) ? clip.id : null }, run: { type: "clip", id: clip.id } }))
+      preview: { title: KIND[clip.kind], meta: clip.appName, at: new Date(clip.at).toISOString(), text: clip.kind === "image" ? "" : clip.title, image: clip.thumb, clip: ["text", "link"].includes(clip.kind) ? clip.id : null, shot: clip.kind === "image" && status?.previews ? clip.id : null }, run: { type: "clip", id: clip.id } }))
       : [{ id: "clip-none", label: "还没有记录", icon: "text", hint: status?.paused ? "现在暂停着，去「设置」那一格打开" : "复制过的内容会出现在这里" }];
   }),
   organizer: ctx => listed(ctx, "organizer", data => {

@@ -114,6 +114,9 @@ html.tw-plain, .tw-plain body { background: var(--tp-btn-line); }
 .tw .tw-card-text { color: var(--tw-ink-2); font-size: var(--fs-caption); line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
 .tw .tw-card-text + .tw-card-meta { margin-top: 0; }
 .tw-card-image { display: block; width: 100%; max-height: 220px; border-radius: var(--r-s); object-fit: contain; background: color-mix(in srgb, #fff 60%, transparent); }
+.tw-card-image.is-shot { max-height: 320px; }
+.tw-card-image.is-sharp { object-fit: scale-down; } /* 原图没有这么大就不拉大 */
+.tw-card-image.is-small { width: auto; max-width: 100%; }
 .tw .tw-card-warn { padding: var(--s-2) 10px; border: 1px solid var(--tp-warn-line); border-radius: var(--r-s); background: var(--tp-warn-bg); color: var(--tp-warn-ink); font-size: var(--fs-small); }
 .tw-card-foot, .tw-said { display: flex; align-items: center; gap: 6px; }
 .tw .tw-card-foot { margin-top: var(--s-1); color: color-mix(in srgb, var(--tw-to) 80%, var(--tw-ink)); font-size: var(--fs-small); font-weight: 600; }

@@ -14,7 +14,7 @@ import { GET_ONLY, createRunner, hasPlugin, hostOf } from "./wheel-actions.js";
 import { glassParts } from "./wheel-glass.js";
 import { Dial, Fan, ToolMark } from "./WheelDial.jsx";
 import {
-  CLOSED, SIZE, SOURCES, aimsAtFan, badgeOf, barOf, delta, dragTo, fanOf, itemAt, itemsOf, placeCard, placeWheel, point, polar, reduce, ringAt, ringOf, ringText, stepsOf, toolState, wheelKey, wheelTools, wrap, zoneAt,
+  CLOSED, SIZE, SOURCES, aimsAtFan, badgeOf, barOf, delta, dragTo, fanOf, itemAt, itemsOf, placeCard, placeWheel, point, polar, reduce, ringAt, ringOf, ringText, shotOf, stepsOf, toolState, wheelKey, wheelTools, wrap, zoneAt,
 } from "./tool-wheel.js";
 import "./tool-wheel.css";
 
@@ -28,19 +28,25 @@ const ICON = {
 };
 // 详情卡：指到哪一条就说哪一条。圆心是空的，所以点下去会怎样、办成没办成都写在这里。
 // peek 是眼前那个网页（外壳认出来的）：先让人看清收的是哪一页，再点。
-export function Card({ item, busy, armed, pastes, peek, full }) {
+export function Card({ item, busy, armed, pastes, peek, full, sharp }) {
   const given = item.peek ? { title: item.label, meta: hostOf(peek?.url), text: !peek ? "正在认这个网页…" : peek.reason || (item.run.mode === "get" && !hasPlugin(peek.url) ? GET_ONLY : peek.title || peek.url) } : item.preview;
   const text = given ? (given.clip && full ? full : given.text || "") : item.hint || "", long = text.length > 1200;
   const foot = armed ? item.confirm : (given ? item.hint : item.detail) || "", Mark = { retry: RefreshCw, key: KeyRound }[item.icon] || (item.run ? Check : null); // 对勾只给点了就能办的；重试、去授权用它们自己的图标
   return <>
     <h2 className="tw-card-title">{given?.title || item.label}</h2>
     <p className="tw-card-meta">{given && [given.meta, given.at && ago(given.at), item.run?.type !== "undo" && text.length > 60 && `${text.length} 字`].filter(Boolean).join(" · ")}</p>
-    {given?.image && <img className="tw-card-image" src={given.image} alt="" />}
+    {given?.image && <Shot src={given.image} sharp={sharp} clear={!!given.shot} />}
     {text && <p className="tw-card-text">{long ? text.slice(0, 1200) + "…" : text}</p>}
     {pastes && item.run?.type === "paste" && <p className="tw-card-meta">贴过去以后，剪贴板里也换成这一段。</p>}
     {armed && !busy && <p className="tw-card-warn" role="alert">再点一次就执行，点别处取消。</p>}
     {busy ? <Working /> : foot && <p className="tw-card-foot">{Mark && <Mark size={15} strokeWidth={2.4} aria-hidden="true" />}<span>{foot}</span></p>}
   </>;
+}
+// 图片预览（#247）：先摆小图占好位置，清楚的来了原地换上。clear 为 false 是旧版外壳给不了清楚的，照原来的样子摆。
+function Shot({ src, sharp, clear }) {
+  const size = clear ? shotOf(src) : null;
+  if (!size) return <img className="tw-card-image" src={src} alt="" />;
+  return <img className={`tw-card-image ${size.small ? "is-small" : "is-shot"}${sharp ? " is-sharp" : ""}`} style={size.small ? undefined : { aspectRatio: `${size.w} / ${size.h}` }} src={sharp || src} alt="" />;
 }
 export const Working = () => <p className="tw-card-foot" role="status"><RefreshCw className="tw-wait" size={15} strokeWidth={2.4} aria-hidden="true" /><span>正在处理…</span></p>;
 const Said = ({ tone, text }) => <p className={`tw-said is-${tone}`} role="status">{tone === "ok" ? <Check size={18} aria-hidden="true" /> : <TriangleAlert size={18} aria-hidden="true" />}<span>{text}</span></p>;
@@ -75,7 +81,7 @@ function useGlass({ frame, fan, tool, swing, card }) {
 // 表盘、第二圈和详情卡。只管画，状态和动作都从外面来。
 export function WheelView({ frame, view, tools, ctx, ring, fan, card, onTool, onItem }) {
   const { items } = ring, turning = ringText(ring);
-  const count = tools.length, tool = tools[view.tool], item = items[view.item], side = placeCard(frame, frame.area), shown = (view.notice && <Said {...view.notice} />) || card;
+  const count = tools.length, tool = tools[view.tool], item = items[view.item], side = placeCard(frame, frame.area, !view.notice && item?.preview?.shot ? shotOf(item.preview.image)?.card : undefined), shown = (view.notice && <Said {...view.notice} />) || card;
   const turned = useSwing(view.tool, (view.tool * 360) / count), swing = frame.still ? null : turned, box = useRef(null), ids = useMemo(() => tools.map(one => one.id), [tools]); // still：旧系统的模糊层不跟着滑，两边都只淡入
   const flat = useGlass({ frame, fan, tool: view.tool, swing, card: box });
   const active = view.item >= 0 && item ? `tw-item-${view.item}` : tool ? `tw-tool-${tool.id}` : undefined;
@@ -103,7 +109,7 @@ export function WheelView({ frame, view, tools, ctx, ring, fan, card, onTool, on
         </button>;
       })}
     </div>}
-    {shown && <aside ref={box} className={`tw-card is-${side.side}${tool ? ` tw-c-${tool.id}` : ""}`} style={{ left: side.x, width: SIZE.card }} aria-label="详情">{shown}</aside>}
+    {shown && <aside ref={box} className={`tw-card is-${side.side}${tool ? ` tw-c-${tool.id}` : ""}`} style={{ left: side.x, width: side.width }} aria-label="详情">{shown}</aside>}
   </div>;
 }
 
@@ -134,21 +140,22 @@ function useReadings(shell) {
   return { ...state, load, ensure, renew };
 }
 
-// 详情卡要另外取的：眼前是哪个网页、一条剪贴板历史的全文。换了条目就不要旧的。
+// 详情卡要另外取的：眼前是哪个网页、一条剪贴板历史的全文或看得清的图。换了条目就不要旧的。
 function useCardExtras(item) {
-  const [extra, setExtra] = useState({ id: "", peek: null, full: "" });
-  const id = item?.id || "", clip = item?.preview?.clip, peeks = !!item?.peek;
+  const [extra, setExtra] = useState({ id: "", peek: null, full: "", sharp: "" });
+  const id = item?.id || "", clip = item?.preview?.clip, shot = item?.preview?.shot, peeks = !!item?.peek;
   useEffect(() => {
     let live = true;
-    setExtra({ id, peek: null, full: "" });
+    setExtra({ id, peek: null, full: "", sharp: "" });
     const put = patch => { if (live) setExtra(prev => ({ ...prev, ...patch })); };
     const wait = setTimeout(() => { // 只是划过的不去取
       if (peeks) askWheel("page").then(peek => put({ peek }), error => put({ peek: { reason: error?.message || "没认出这个网页" } }));
       if (clip) askClipboard("text", { id: clip }).then(reply => put({ full: reply?.text || "" }), () => {});
+      if (shot) askClipboard("image", { id: shot }).then(reply => put({ sharp: reply?.image || "" }), () => {}); // 取不到就还是小图
     }, 90);
     return () => { live = false; clearTimeout(wait); };
-  }, [id, clip, peeks]);
-  return extra.id === id ? extra : { peek: null, full: "" };
+  }, [id, clip, shot, peeks]);
+  return extra.id === id ? extra : { peek: null, full: "", sharp: "" };
 }
 
 // 旧版轮盘里写了一半、还没存的便签（#232）：那个输入框没有了，存成一条便签再清掉，不悄悄丢。
