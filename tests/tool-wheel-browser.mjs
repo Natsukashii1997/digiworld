@@ -168,7 +168,11 @@ try {
 
   await step("认当前网页：停一下才读，划过不读；认不出来照原话说", async w => {
     await w.open(); await w.tool("learning"); await w.clear();
-    const row = fanOf(2, 36).angles; await w.page.mouse.move(...w.spot(SIZE.fan, row[0])); await w.page.mouse.move(...w.spot(SIZE.icon, 36), { steps: 2 }); await w.page.waitForTimeout(150);
+    // 划过要快，在页面里按时间发：从外面一步步发，机器忙时两步之间就超过「停一下」的时间了
+    const row = fanOf(2, 36).angles; await w.page.evaluate(async spots => {
+      for (const [clientX, clientY] of spots) { document.elementFromPoint(clientX, clientY).dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX, clientY })); await new Promise(next => setTimeout(next, 25)); }
+    }, [w.spot(SIZE.fan, row[0]), w.spot((SIZE.fan + SIZE.icon) / 2, 36), w.spot(SIZE.icon, 36)]);
+    await w.page.mouse.move(...w.spot(SIZE.icon, 36)); await w.page.waitForTimeout(150);
     assert.equal((await w.sent("wheel", "page")).length, 0, "只是路过就读了网页");
     await w.item("learning", 0); await w.page.locator(".tw-card", { hasText: "合成网页" }).waitFor(); assert.equal((await w.sent("wheel", "page")).length, 1);
     await w.page.evaluate(() => { window.__state.deny = "前面这个窗口不是网页，或者它没告诉系统网址。"; }); await w.click(); await w.page.locator(".tw-said.is-bad", { hasText: "不是网页" }).waitFor();
@@ -222,7 +226,14 @@ try {
 
   await step("滚轮：圆盘上转工具；别的工具的第二圈不翻页", async w => {
     await w.page.evaluate(() => Object.defineProperty(Event.prototype, "timeStamp", { get: () => 0 })); // 鼠标工具补发的滚轮事件在 WebKit 里就是这样
-    const at = await w.open(); await w.page.mouse.wheel(0, 40); await w.page.waitForTimeout(300); assert.equal(await w.page.locator(".tw-tool.is-on").count(), 0, "刚呼出时带出来的一格滚动不算");
+    // 呼出后 250 毫秒内的一格：在页面里等圆盘摆好就发；机器忙到超过了就重来，不拿迟到的当数
+    let at; for (let i = 0; i < 8; i++) {
+      await w.clear(); await w.page.evaluate(() => { window.__late = null; const opened = new Promise(next => window.addEventListener("dw-wheel", () => next(performance.now()), { once: true, capture: true }));
+        opened.then(since => { const timer = setInterval(() => { if (!window.__sent.some(one => one.action === "shown")) return; clearInterval(timer); window.__late = performance.now() - since; document.querySelector(".tw-wheel").dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: 40 })); }, 5); }); });
+      at = await w.open(); await w.page.waitForFunction(() => window.__late !== null); if (await w.page.evaluate(() => window.__late) < 200) break;
+      assert.ok(i < 7, "八次都没能在 200 毫秒内发出那一格"); await w.page.keyboard.press("Escape");
+    }
+    await w.page.waitForTimeout(300); assert.equal(await w.page.locator(".tw-tool.is-on").count(), 0, "刚呼出时带出来的一格滚动不算");
     await w.page.mouse.wheel(0, 40); await w.page.locator("#tw-tool-notes.is-on").waitFor(); await w.page.waitForTimeout(90); await w.page.mouse.wheel(0, 40); await w.page.locator("#tw-tool-learning.is-on").waitFor();
     await w.page.mouse.move(at.x + 2, at.y + 2); assert.equal(await w.page.locator("#tw-tool-learning.is-on").count(), 1, "手抖一下不丢");
     await w.tool("prompts"); await w.item("prompts", 1); const names = () => w.page.locator(".tw-item-name").allTextContents(), before = await names(); await w.page.waitForTimeout(260); await w.page.mouse.wheel(0, 40); await w.page.waitForTimeout(90); assert.deepEqual(await names(), before); assert.equal(await w.page.locator("#tw-tool-prompts.is-on").count(), 1); assert.equal(await w.page.locator(".tw-bar").count(), 0);
