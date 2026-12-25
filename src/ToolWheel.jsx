@@ -271,12 +271,15 @@ export function ToolWheel() {
     if (!view.open) return;
     const at = place(event), time = performance.now(); // 不用事件自带的时间：鼠标工具补发的事件，在 WebKit 里时间是 0
     if (drag.current && event.buttons & 1) { // 按着外圈拖：条目跟着指针走，松手不算点
-      const { fan, ring } = now.current, a = polar(at.x, at.y).a;
-      if (!drag.current.moved && Math.abs(delta(a, drag.current.angle)) < 5) return;
-      drag.current.moved = true;
-      if (fan && ring.last) send({ type: "turn", from: Math.min(ring.last, Math.max(0, dragTo(drag.current, a, fan))) });
-      if (zoneAt(at.x, at.y, { count: now.current.tools.length, fan }).zone === "item") pickAt(at.x, at.y);
-      return;
+      const { fan, ring } = now.current, a = polar(at.x, at.y).a, inside = zoneAt(at.x, at.y, { count: now.current.tools.length, fan }).zone === "item";
+      if (drag.current.moved || Math.abs(delta(a, drag.current.angle)) >= 5) {
+        drag.current.moved = true;
+        if (fan && ring.last) send({ type: "turn", from: Math.min(ring.last, Math.max(0, dragTo(drag.current, a, fan))) });
+        if (inside) pickAt(at.x, at.y);
+        return;
+      }
+      if (!inside) drag.current = null; // 还没拖起来就滑出外圈，当平常的移动
+      hold.current = null; // 没拖够 5 度松手算点，高亮照常跟着指针：点到的就是亮着的那条
     }
     if (hold.current && Math.hypot(at.x - hold.current.x, at.y - hold.current.y) < 6) return; // 刚打开、刚用过滚轮或键盘：手抖不算
     hold.current = null;
@@ -305,8 +308,11 @@ export function ToolWheel() {
       const sum = mark.sum, step = Math.sign(sum), at = { x: event.clientX - frame.x, y: event.clientY - frame.y };
       Object.assign(mark, { sum: 0, at: time, stepped: time });
       hold.current = at;
-      if (zoneAt(at.x, at.y, { count: tools.length, fan }).zone === "item") { if (ring.last) send({ type: "turn", from: Math.min(ring.last, Math.max(0, ring.from + stepsOf(sum))) }); } // 外圈上翻历史，圆盘上换工具
-      else send({ type: "tool", index: view.tool < 0 ? (step > 0 ? 0 : tools.length - 1) : wrap(view.tool + step, tools.length), by: "scroll" });
+      if (zoneAt(at.x, at.y, { count: tools.length, fan }).zone === "item") { // 外圈上翻历史，圆盘上换工具
+        if (!ring.last) return;
+        hold.current = null; // 翻完接着就点，高亮要一直跟着指针
+        send({ type: "turn", from: Math.min(ring.last, Math.max(0, ring.from + stepsOf(sum))) }); pickAt(at.x, at.y);
+      } else send({ type: "tool", index: view.tool < 0 ? (step > 0 ? 0 : tools.length - 1) : wrap(view.tool + step, tools.length), by: "scroll" });
     };
     node.addEventListener("wheel", onWheel, { passive: false });
     return () => node.removeEventListener("wheel", onWheel);
