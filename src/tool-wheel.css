@@ -80,12 +80,17 @@ html.tw-plain, .tw-plain body { background: var(--tp-btn-line); }
 .tw-rule { stroke: var(--tw-tick); stroke-opacity: 0.16; stroke-width: 1; transition: stroke-opacity var(--t-fast) ease-out; }
 .tw-rule.is-off { stroke-opacity: 0; }
 .tw-root-mark { fill: none; stroke: var(--tw-from); stroke-width: 1.5; stroke-linecap: round; }
+.tw-bar, .tw-bar-at { fill: none; stroke: var(--tw-tick); stroke-opacity: 0.14; stroke-width: 2; stroke-linecap: round; }
+.tw-bar-at { stroke: var(--tw-from); stroke-opacity: 0.85; stroke-width: 2.4; transform-origin: 0 0; transition: transform var(--t-fast) ease-out; }
 .tw-thumb { opacity: 0; transform-origin: 0 0; transition: opacity var(--t-fast) ease-out; }
 .tw-thumb.is-on { opacity: 1; }
 .tw-thumb.is-slide { transition: opacity var(--t-fast) ease-out, transform var(--t-mid) var(--ease); }
 .tw-thumb.is-armed { --tw-from: var(--tp-pri-line); }
 .tw-items { animation: tw-fade var(--t-fast) ease-out; }
 .tw-item { position: absolute; display: grid; justify-items: center; align-content: center; gap: 7px; width: 84px; height: 66px; margin: -33px 0 0 -42px; }
+/* 能翻的那一圈：条目顺着挪一格，新露出来的淡入；名字收窄一点，给外沿的滚动条让开 */
+.is-ring .tw-item-name { width: 62px; }
+.is-ring > .tw-item { animation: tw-fade var(--t-fast) ease-out; transition: left var(--t-fast) ease-out, top var(--t-fast) ease-out; }
 .tw button.tw-item { color: var(--tw-ink-2); }
 .tw button.tw-item.is-on { color: var(--tw-to); }
 .tw button.tw-item.is-armed { color: var(--tp-warn-ink); }
@@ -129,4 +134,5 @@ html.tw-plain, .tw-plain body { background: var(--tp-btn-line); }
   .tw-wheel:not(.is-glass), .tw-slab, .tw-slab.is-swing { animation: tw-fade var(--t-fast) linear; }
   .tw-flow, .tw-wait { animation: none; }
   .tw-thumb.is-slide { transition: opacity var(--t-fast) linear; }
+  .is-ring > .tw-item, .tw-bar-at { transition: none; }
 }
