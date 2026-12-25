@@ -4,8 +4,10 @@ import ImageIO
 import UniformTypeIdentifiers
 
 public enum ClipImage {
-    public static let thumb = 240   // 长边像素：列表和格子里的小图
-    public static let preview = 800 // 详情卡：图最宽摆 384，高分屏也够清楚
+    public static let thumb = 240 // 长边像素：列表和格子里的小图
+
+    /// 详情卡要的长边像素，由网页按显示大小和屏幕倍率算好：一次缩到位，网页再缩一道字就发毛。没给或离谱的收回到范围里。
+    public static func wanted(_ raw: Any?) -> Int { max(thumb, min((raw as? NSNumber)?.intValue ?? 800, 1600)) }
 
     /// 缩到长边不超过 most，出 PNG；本来就小的不放大。读不出来返回 nil。
     public static func shrink(_ data: Data, most: Int) -> Data? {

@@ -93,15 +93,25 @@ export function placeCard(center, area, want = SIZE.card) {
 }
 
 // 详情卡里的图（#247）。外壳给的小图长边压到 240：不到 240 的就是原图，照原大小摆；到了的先占好位置，清楚的那张来了原地换上。
-// 尺寸直接从 PNG 头里读，不等图片解码，卡片一出来就是最后的大小。
+// 尺寸直接从 PNG 头里读，不等图片解码，卡片一出来就是最后的大小。w、h 是摆多大，card 是卡片多宽。
 const SHOT = { thumb: 240, width: 384, height: 320, pad: 36 }; // pad：卡片左右内边距
-export function shotOf(src) {
+export function pngSize(src) {
   const head = /^data:image\/png;base64,([A-Za-z0-9+/]{32})/.exec(src || "");
   if (!head) return null;
   const bytes = atob(head[1]), read = at => [0, 1, 2, 3].reduce((sum, i) => sum * 256 + bytes.charCodeAt(at + i), 0), w = read(16), h = read(20);
-  if (!w || !h) return null;
-  if (Math.max(w, h) < SHOT.thumb) return { w, h, small: true, card: SIZE.card };
-  return { w, h, small: false, card: Math.max(SIZE.card, Math.round(Math.min(SHOT.width, (SHOT.height * w) / h)) + SHOT.pad) };
+  return w && h ? { w, h } : null;
+}
+export function shotOf(src) {
+  const size = pngSize(src);
+  if (!size) return null;
+  if (Math.max(size.w, size.h) < SHOT.thumb) return { ...size, small: true, card: SIZE.card };
+  const k = Math.min(SHOT.width / size.w, SHOT.height / size.h), w = Math.max(1, Math.round(size.w * k)), h = Math.max(1, Math.round(size.h * k));
+  return { w, h, small: false, card: Math.max(SIZE.card, w + SHOT.pad) };
+}
+// 清楚的那张按屏幕像素一格对一格摆，字才不发毛。小图取整过，算出来的大小可能差一像素，以清楚的那张为准；原图本来就没这么大的不拉大，留在占好的位置中间。
+export function sharpSize(size, sharp, ratio) {
+  const real = pngSize(sharp), w = real && real.w / ratio, h = real && real.h / ratio;
+  return real && Math.abs(w - size.w) <= 2 && Math.abs(h - size.h) <= 2 ? { w, h } : { w: size.w, h: size.h };
 }
 
 const xy = (r, a) => { const p = point(r, a); return `${p.x.toFixed(2)} ${p.y.toFixed(2)}`; };

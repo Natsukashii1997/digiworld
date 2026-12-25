@@ -23,12 +23,18 @@ private func size(_ data: Data?) -> [Int]? {
 @Suite struct ClipImageTests {
     @Test func longSideIsCapped() {
         #expect(size(ClipImage.shrink(picture(1600, 400), most: ClipImage.thumb)) == [240, 60])
-        #expect(size(ClipImage.shrink(picture(1600, 400), most: ClipImage.preview)) == [800, 200])
-        #expect(size(ClipImage.shrink(picture(500, 2000), most: ClipImage.preview)) == [200, 800])
+        #expect(size(ClipImage.shrink(picture(1600, 400), most: 384)) == [384, 96])
+        #expect(size(ClipImage.shrink(picture(500, 2000), most: 800)) == [200, 800])
+    }
+    @Test func wantedStaysInRange() {
+        #expect(ClipImage.wanted(NSNumber(value: 384)) == 384)
+        #expect(ClipImage.wanted(nil) == 800 && ClipImage.wanted("x") == 800)
+        #expect(ClipImage.wanted(NSNumber(value: -5)) == 240 && ClipImage.wanted(NSNumber(value: 99_999)) == 1600)
+        #expect(ClipImage.wanted(NSNumber(value: Double.nan)) >= 240 && ClipImage.wanted(NSNumber(value: Double.infinity)) <= 1600)
     }
     @Test func smallOnesKeepTheirSize() {
         #expect(size(ClipImage.shrink(picture(64, 40), most: ClipImage.thumb)) == [64, 40])
-        #expect(size(ClipImage.shrink(picture(500, 300), most: ClipImage.preview)) == [500, 300])
+        #expect(size(ClipImage.shrink(picture(500, 300), most: 800)) == [500, 300])
     }
     @Test func alwaysPNG() {
         // 网页直接从 PNG 头里读尺寸：开头 8 字节是标记，第 16 字节起是宽和高
@@ -38,7 +44,7 @@ private func size(_ data: Data?) -> [Int]? {
     }
     @Test func brokenDataIsRefused() {
         #expect(ClipImage.shrink(Data([1, 2, 3]), most: ClipImage.thumb) == nil)
-        #expect(ClipImage.shrink(Data(), most: ClipImage.preview) == nil)
+        #expect(ClipImage.shrink(Data(), most: 800) == nil)
     }
     @Test func pictureIsPickedFromContents() {
         let text = ClipContent(type: ClipType.string, value: Data("https://example.com/a.png".utf8)), tiff = ClipContent(type: ClipType.tiff, value: Data([2]))

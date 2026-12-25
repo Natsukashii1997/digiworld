@@ -21,7 +21,7 @@ const out = join(root, 'test-results/tool-wheel'); await fs.mkdir(out, { recursi
 const bundle = entry => build({ absWorkingDir: root, entryPoints: [`src/${entry}`], outfile: join(out, entry.replace(/\.jsx?$/, '.mjs')), bundle: true, platform: 'node', format: 'esm', packages: 'external', loader: { '.css': 'empty', '.png': 'dataurl' }, logLevel: 'silent' });
 await Promise.all([bundle('tool-wheel.js'), bundle('ToolWheel.jsx')]);
 const W = await import(pathToFileURL(join(out, 'tool-wheel.mjs'))), { Card, WheelView } = await import(pathToFileURL(join(out, 'ToolWheel.mjs')));
-const { SIZE, CLOSED, SPAN, aimsAtFan, badgeOf, barOf, blockPath, clipLabel, dialPath, dragTo, fanOf, itemAt, itemsOf, norm, placeCard, placeWheel, point, reduce, ringAt, ringOf, ringText, shotOf, stepsOf, toolState, textSpan, topPrompts, wheelKey, wheelTools, zoneAt } = W;
+const { SIZE, CLOSED, SPAN, aimsAtFan, badgeOf, barOf, blockPath, clipLabel, dialPath, dragTo, fanOf, itemAt, itemsOf, norm, placeCard, placeWheel, point, reduce, ringAt, ringOf, ringText, sharpSize, shotOf, stepsOf, toolState, textSpan, topPrompts, wheelKey, wheelTools, zoneAt } = W;
 
 const at = minutes => new Date(Date.UTC(2026, 11, 23, 4, minutes)).toISOString();
 const prompt = (title, content, extra = {}) => ({ ...makeAsset({ type: 'Prompt', title, content }), ...extra });
@@ -201,9 +201,12 @@ test('靠边靠角：圆盘和第二圈都不出屏；详情卡换边', () => {
 const png = (w, h) => { const head = Buffer.alloc(33); head.set([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10]); head.writeUInt32BE(13, 8); head.write('IHDR', 12); head.writeUInt32BE(w, 16); head.writeUInt32BE(h, 20); return `data:image/png;base64,${head.toString('base64')}`; };
 
 test('图片的详情卡（#247）：横图摆宽，竖图和小图照旧；换不换边不变，不出屏也不压圆盘', () => {
-  assert.deepEqual(shotOf(png(240, 60)), { w: 240, h: 60, small: false, card: 420 });
+  assert.deepEqual(shotOf(png(240, 60)), { w: 384, h: 96, small: false, card: 420 });
   assert.equal(shotOf(png(240, 200)).card, 420); assert.equal(shotOf(png(240, 240)).card, 356, '方图按高 320 摆'); assert.equal(shotOf(png(110, 240)).card, SIZE.card, '竖图摆宽了也不会更大');
-  assert.deepEqual(shotOf(png(64, 40)), { w: 64, h: 40, small: true, card: SIZE.card });
+  assert.deepEqual(shotOf(png(64, 40)), { w: 64, h: 40, small: true, card: SIZE.card }); assert.deepEqual([shotOf(png(110, 240)).w, shotOf(png(110, 240)).h], [147, 320]); assert.equal(shotOf(png(240, 1)).h, 2);
+  // 清楚的那张一格像素对一格：差一两像素以它为准；高分屏按倍率折算；原图没这么大的留在占好的位置里
+  const size = shotOf(png(240, 66)); assert.deepEqual([size.w, size.h], [384, 106]); assert.deepEqual(sharpSize(size, png(384, 107), 1), { w: 384, h: 107 }); assert.deepEqual(sharpSize(size, png(768, 212), 2), { w: 384, h: 106 });
+  assert.deepEqual(sharpSize(size, png(300, 83), 1), { w: 384, h: 106 }); assert.deepEqual(sharpSize(size, '不是图', 1), { w: 384, h: 106 });
   for (const bad of [undefined, '', 'data:image/png;base64,AA==', 'https://example.com/a.png', png(0, 40)]) assert.equal(shotOf(bad), null);
   const area = { left: 0, top: 30, right: 1920, bottom: 1015 };
   for (const right of [900, 1280, 1440, 1920]) for (let x = 0; x <= right; x += 20) {
@@ -389,7 +392,7 @@ test('渲染：十个入口都有全名；读数刻在表圈上，点了会怎�
 
 test('渲染：图片先摆小图占好位置，清楚的来了换上；旧版外壳照原来的样子（#247）', () => {
   const clips = (thumb, previews) => ctx({ clips: { ...DATA.clips, status: { ...DATA.clips.status, previews }, items: [{ id: 9, kind: 'image', title: '', thumb, at: 1 }] } });
-  const fresh = render({ tool: 5, item: 0 }, clips(png(240, 60), true)); assert.match(fresh, /tw-card-image is-shot" style="aspect-ratio:240 \/ 60"/); assert.match(fresh, /tw-card is-right[^>]*width:420px/);
+  const fresh = render({ tool: 5, item: 0 }, clips(png(240, 60), true)); assert.match(fresh, /tw-card-image is-shot" style="width:384px;aspect-ratio:384 \/ 96"/); assert.match(fresh, /tw-card is-right[^>]*width:420px/);
   const old = render({ tool: 5, item: 0 }, clips(png(240, 60), undefined)); assert.match(old, /class="tw-card-image" src=/); assert.match(old, /tw-card is-right[^>]*width:300px/);
   assert.match(render({ tool: 5, item: 0 }, clips(png(64, 40), true)), /tw-card-image is-small" src=/);
   assert.match(render({ tool: 5, item: 0, notice: { tone: 'ok', text: '好了' } }, clips(png(240, 60), true)), /tw-card is-right[^>]*width:300px/, '说结果的卡片不加宽');

@@ -211,8 +211,9 @@ final class ClipboardHistoryController: NSObject, WKScriptMessageHandlerWithRepl
             if let contents = read({ try $0.contents(id: id) }) { reply["text"] = ClipRules.string(contents) }
         case "image": // 轮盘详情卡要看清的那张：从存着的原图现缩（#247）。放后台做，大图不卡界面
             guard let data = read({ try $0.contents(id: id) }).flatMap(ClipRules.image) else { return replyHandler(nil, "没有这张图") }
+            let most = ClipImage.wanted(body["most"])
             DispatchQueue.global(qos: .userInitiated).async {
-                let image = ClipImage.shrink(data, most: ClipImage.preview).map(Self.url)
+                let image = ClipImage.shrink(data, most: most).map(Self.url)
                 DispatchQueue.main.async { replyHandler(image.map { ["image": $0] }, image == nil ? "这张图读不出来" : nil) }
             }
             return
