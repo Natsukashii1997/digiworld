@@ -64,6 +64,9 @@ test('目标位置已有认不出编号的同名应用：停下，不覆盖', t 
 
 test('装正式版但本机没有签名证书：停下，不退回临时签名，已装的那份不动', t => {
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'dw-shell-'))); t.after(() => rmSync(home, { recursive: true, force: true })); // 换了用户目录就读不到真的钥匙串
+  mkdirSync(join(home, 'Applications'));
+  const empty = refused(home, join(home, 'Applications')); // 还没装过：每种系统都走得到证书检查
+  assert.equal(empty.status, 2, empty.stderr); assert.match(empty.stderr, /没找到签名证书「PostPane Local Signing」/);
   const inside = join(home, 'Applications', DESKTOP_APP, 'Contents'); mkdirSync(inside, { recursive: true });
   writeFileSync(join(inside, 'Info.plist'), `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>${BUNDLE_ID}</string></dict></plist>`);
   const run = refused(home, join(home, 'Applications'));
