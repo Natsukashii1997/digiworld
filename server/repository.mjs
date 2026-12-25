@@ -81,7 +81,8 @@ export async function openRepository(directory, { onPruneError = (error) => cons
   let queue = Promise.resolve(),
     closed = false;
   const previews = new Map();
-  async function read() {
+  // 主库指针：文件名、修订号、校验和；还没建库时为 null。
+  async function pointer() {
     await verifyDirectories();
     let head;
     try {
@@ -100,6 +101,11 @@ export async function openRepository(directory, { onPruneError = (error) => cons
       !Number.isSafeInteger(head.revision)
     )
       throw failure("主库指针无效，未自动回退旧数据。", 503);
+    return head;
+  }
+  async function read() {
+    const head = await pointer();
+    if (!head) return null;
     try {
       const raw = await readFile(
         join(directory, "snapshots", head.file),
@@ -125,13 +131,13 @@ export async function openRepository(directory, { onPruneError = (error) => cons
     await durableWrite(join(directory, "snapshots", file), raw);
     await syncDirectory(join(directory, "snapshots"));
     await verifyDirectories();
-    const pointer = join(directory, `.CURRENT-${randomUUID()}.tmp`);
+    const draft = join(directory, `.CURRENT-${randomUUID()}.tmp`);
     await durableWrite(
-      pointer,
+      draft,
       JSON.stringify({ file, revision: state.revision, sha256: digest(raw) }),
     );
     await verifyDirectories();
-    await rename(pointer, join(directory, "CURRENT.json"));
+    await rename(draft, join(directory, "CURRENT.json"));
     await syncDirectory(directory);
     // 保留规则（#120）：数据目录里有开关文件时，按规则删掉旧快照；指针指向的那个永远留。
     try {
@@ -149,6 +155,7 @@ export async function openRepository(directory, { onPruneError = (error) => cons
   return {
     directory,
     read,
+    revision: async () => (await pointer())?.revision ?? 0,
     withSnapshot({ expectedRevision } = {}, operation) {
       return serial(async () => {
         const stored = await read();

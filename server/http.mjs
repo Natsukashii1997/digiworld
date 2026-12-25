@@ -534,6 +534,8 @@ export async function startServer({
           const state = await repository.updateNotes(notes => archiveNote(notes, id, input, new Date().toISOString()));
           return send(response, 200, {note:state.notes.find(note => note.id === id) || null, revision:state.revision});
         }
+        if (url.pathname === "/api/workspace/revision" && request.method === "GET")
+          return send(response, 200, { revision: await repository.revision() });
         if (url.pathname === "/api/workspace" && request.method === "GET")
           return send(response, 200, await repository.read());
         if (url.pathname === "/api/assets/delete" && request.method === "POST")

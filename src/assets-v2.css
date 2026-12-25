@@ -127,7 +127,8 @@
 .page-assets .ac2-acts { position: absolute; right: 18px; top: 17px; z-index: 3; display: flex; gap: 6px; }
 .page-assets .ac2 .ac2-acts .pin-button,
 .page-assets .ac2 .ac2-acts .asset-delete {
-  position: static;
+  position: relative;
+  inset: auto; /* 通用卡片样式给这两个按钮写过偏移，这里不用 */
   display: grid;
   place-items: center;
   width: 30px;
@@ -171,9 +172,9 @@
 .page-assets .ac2-cat.static { cursor: default; }
 .page-assets .ac2-cat select {
   position: absolute;
-  inset: 0;
+  inset: -12px 0 auto; /* 标签高 22，可点范围放到 44 */
   width: 100%;
-  height: 100%;
+  height: 44px;
   min-height: 0;
   padding: 0;
   border: 0;
@@ -184,7 +185,7 @@
 
 /* ---------- 标题与正文 ---------- */
 .page-assets .ac2-body { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 14px 6px 2px; text-align: left; }
-.page-assets .ac2-body h3 { margin: 0; font-size: var(--fs-section); font-weight: 800; line-height: 1.4; letter-spacing: .02em; overflow-wrap: anywhere; color: var(--text); }
+.page-assets .ac2-body h2 { margin: 0; font-size: var(--fs-section); font-weight: 800; line-height: 1.4; letter-spacing: .02em; overflow-wrap: anywhere; color: var(--text); }
 .page-assets .ac2-hl {
   padding: 0 3px;
   margin: 0 -3px;
@@ -235,8 +236,10 @@
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
+  position: relative; /* 复制成功的液晶屏只盖住按钮自己，不铺满整张卡片 */
   transition: color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease);
 }
+.page-assets .asset-copy-labeled .transfer-lcd { border-radius: inherit; }
 .page-assets .asset-copy-labeled svg { width: 14px; height: 14px; }
 .page-assets .asset-copy-labeled:hover,
 .page-assets .asset-copy-labeled:focus-visible { color: var(--cyan); border-color: var(--cyan); }
@@ -250,7 +253,7 @@
 .page-assets .holo-tint .holo-pad { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--tc) 60%, transparent)); }
 .page-assets .holo-tint .holo-cone { background: linear-gradient(to top, color-mix(in srgb, var(--tc) 42%, transparent), color-mix(in srgb, var(--tc) 8%, transparent) 70%, transparent); }
 .page-assets .ac2-skill > .card-open { cursor: default; }
-.page-assets .ac2-body h3.mono { font-family: var(--mono); font-size: var(--fs-section); font-weight: 800; letter-spacing: 0; }
+.page-assets .ac2-body h2.mono { font-family: var(--mono); font-size: var(--fs-section); font-weight: 800; letter-spacing: 0; }
 .page-assets .ac2-agents { display: flex; gap: 5px; margin-top: -2px; }
 .page-assets .ac2-agents span {
   padding: 1px 6px;
@@ -316,3 +319,13 @@
 .design-image-pick { position: relative; display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border-radius: var(--r-2); border: 1px solid var(--line-3); color: var(--text); cursor: pointer; }
 .design-image-pick:hover, .design-image-pick:focus-within { border-color: var(--cyan); color: var(--cyan); }
 .design-image-pick .file-input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+
+/* ---------- 可点范围 ----------
+   外观尺寸不变，用透明的 ::after 把可点范围放到至少 44×44（STYLE-GUIDE「控件至少 44×44」）。相邻两个按钮各占中线一侧，不重叠。 */
+.page-assets .ac2-chip,
+.page-assets .asset-copy-labeled { position: relative; }
+.page-assets button.ac2-chip::after,
+.page-assets .asset-copy-labeled::after,
+.design-image-pick::after { content: ""; position: absolute; inset: -5px 0; }
+.page-assets .ac2 .ac2-acts .pin-button::after { content: ""; position: absolute; inset: -8px -4px -8px -12px; }
+.page-assets .ac2 .ac2-acts .asset-delete::after { content: ""; position: absolute; inset: -8px -12px -8px -4px; }

@@ -1022,6 +1022,11 @@ input[type="time"]::-webkit-calendar-picker-indicator {
   flex: none;
   transition: transform var(--t-mid) var(--ease-back);
 }
+/* 只把时长改成接近 0 打断不了已经在走的过渡：运行中打开「减少动态效果」时，要去掉过渡属性才会立刻停。 */
+@media (prefers-reduced-motion: reduce) {
+  .nav-item,
+  .nav-item svg { transition: none; }
+}
 .nav-item:hover {
   background: rgba(255, 255, 255, 0.04);
   color: var(--text);

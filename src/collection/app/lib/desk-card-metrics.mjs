@@ -24,10 +24,13 @@ export function getExpandedGridCenterX(baseCenter, viewportWidth, itemCount, col
   return Math.min(Math.max(Number(baseCenter) || safeWidth / 2, minCenter), maxCenter);
 }
 
-export function getDragAutoScrollVelocity(clientY, viewportHeight) {
+// 指着能放的分组时，只有贴到可见区域上下沿才滚屏：不然停一下再松手，目标已经滚走了。top 是顶栏下沿，顶栏上收不到拖动事件。
+const TARGET_EDGE = 32;
+export function getDragAutoScrollVelocity(clientY, viewportHeight, { overTarget = false, top = 0 } = {}) {
   const safeHeight = Math.max(1, Number(viewportHeight) || 1);
   const pointerY = Number(clientY) || 0;
   const edgeSize = Math.min(110, Math.max(72, safeHeight * 0.13));
+  if (overTarget && pointerY >= top + TARGET_EDGE && pointerY <= safeHeight - TARGET_EDGE) return 0;
   if (pointerY < edgeSize) {
     return -Math.max(4, Math.round((1 - pointerY / edgeSize) * 20));
   }

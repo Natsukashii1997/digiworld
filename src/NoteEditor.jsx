@@ -24,7 +24,7 @@ function typingStyleAt(doc,selection){
 // 只读正文重绘时守住选区（#242）：选中的内容没变就留着；变了就清掉，免得混进没选过的字，或悄悄少一段。
 export class NoteBody extends React.Component {
  getSnapshotBeforeUpdate(){return pickedContent(this.props.body.current);}
- componentDidUpdate(props,state,before){if(before!==null&&pickedContent(this.props.body.current)!==before)window.getSelection().removeAllRanges();}
+ componentDidUpdate(props,state,before){if(before!==null&&pickedContent(this.props.body.current)?.trim()!==before.trim())window.getSelection().removeAllRanges();}
  render(){return <NoteLines doc={this.props.doc} onToggle={this.props.onToggle}/>;}
 }
 export function NoteLines({doc,editable=false,disabled=false,onToggle,onTimeChange}) {
