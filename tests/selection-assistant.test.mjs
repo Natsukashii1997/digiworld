@@ -177,7 +177,7 @@ test('桌面外壳源码：没有第三方依赖，取字先用辅助功能、�
   assert.match(all, /if tries > 1, self\.held\.ticket == ticket, self\.keyboardReason\(target\.pid\) != nil \{/, '#214 键盘还没回到原窗口：等一会儿再试，次数有上限');
   assert.match(all, /if AXText\.chromiumLike\(pid: pid\) \{ downChain = AXText\.chain\(at: downPoint, pid: pid\) \}/, '#214 Chromium 系应用抬起后按原坐标重新命中');
   assert.match(all, /!chromiumLike\(pid: target\.pid\) else \{ return \.notWritten \}/, '#214 Chromium 系应用直接写回是假成功，改走剪贴板');
-  assert.match(all, /guard NSWorkspace\.shared\.frontmostApplication\?\.processIdentifier == pid else \{ borrow\.cancelCopy\(ticket\); return \}\n\s*KeyPost\.copyToFrontmost\(\)/, '#193 发 ⌘C 前最后核对原应用仍在前台');
+  assert.match(all, /guard NSWorkspace\.shared\.frontmostApplication\?\.processIdentifier == pid else \{ borrow\.cancelCopy\(ticket\); return done\(nil, [^\n]*\) \}\n\s*KeyPost\.copyToFrontmost\(\)/, '#193 发 ⌘C 前最后核对原应用仍在前台');
   assert.match(all, /downPid = AXText\.pidUnderPointer\(downPoint, excluding: selfPid\)/, '#193 原应用按鼠标所在的窗口认');
   assert.match(all, /Gesture\.offersCopy\(outcome, textCursor: textCursor/, '#211 辅助功能没读到时，按在文字光标上才浮出图标');
   assert.match(all, /let textCursor = Gesture\.onText\(atDown: downTextCursor, wasInBackground: background/, '#211 前台应用只认按下那一刻的光标');

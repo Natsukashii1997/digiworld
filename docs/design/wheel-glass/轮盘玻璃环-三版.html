@@ -1,0 +1,557 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>工具轮盘玻璃环三版方案</title>
+<meta name="claude:search" content="数码世界工具轮盘的三版玻璃圆环方案：液态玻璃、暴龙机表盘、孵化琉璃。中间掏空，里圈十个工具，指到哪个就展开第二圈；可以切换三版、移动鼠标试手感，点桌面任意处重新呼出。">
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* ================= 外壳（只管切换和说明，在手机上要能读） ================= */
+:root{
+  --bg:#F4F5F7; --card:#FFFFFF; --soft:#ECEEF1; --line:#DDE1E7;
+  --ink:#1F232B; --mut:#5D6470; --acc:#2F67B8;
+  --sh:0 24px 60px -28px rgba(30,40,60,.28),0 2px 6px rgba(30,40,60,.06);
+  --f:"PingFang SC","Noto Sans SC","Microsoft YaHei",system-ui,sans-serif;
+  --s:1; /* 画板缩放比例，脚本按容器宽度算 */
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#15171B; --card:#1E2127; --soft:#262A31; --line:#343944; --ink:#ECEEF2; --mut:#A3AAB6; --acc:#7FA8E8; color-scheme:dark;
+}}
+:root[data-theme="dark"]{--bg:#15171B; --card:#1E2127; --soft:#262A31; --line:#343944; --ink:#ECEEF2; --mut:#A3AAB6; --acc:#7FA8E8; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--f);font-size:16px;line-height:1.65;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+button{font:inherit;color:inherit}
+.wrap{max-width:1520px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.hd{padding-block:40px 0}
+.hd h1{margin:0;font-size:clamp(26px,4vw,40px);line-height:1.2;font-weight:800;letter-spacing:-.02em}
+.hd p{margin:10px 0 0;max-width:760px;color:var(--mut)}
+.vsw{margin-top:20px;display:flex;flex-wrap:wrap;gap:8px}
+.vsw button{border:0;cursor:pointer;text-align:left;background:var(--card);box-shadow:inset 0 0 0 1px var(--line);border-radius:12px;padding:8px 16px 9px;min-width:0;max-width:100%}
+.vsw button[aria-selected="true"]{box-shadow:inset 0 0 0 2px var(--ink)}
+.vsw b{display:block;font-size:15px;line-height:1.35}
+.vsw small{display:block;font-size:12px;color:var(--mut);line-height:1.4}
+.stage{margin-top:20px}
+.win{background:var(--card);border-radius:14px;box-shadow:var(--sh);overflow:hidden}
+.win>.bar{display:flex;align-items:center;gap:7px;height:38px;padding:0 12px;border-bottom:1px solid var(--line)}
+.win>.bar i{width:9px;height:9px;border-radius:50%;background:var(--line)}
+.win>.bar span{flex:1;min-width:0;margin-left:8px;font-size:12px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.zoomb{border:0;cursor:pointer;background:var(--soft);border-radius:999px;padding:2px 12px;font-size:12px;font-weight:700;white-space:nowrap}
+.cap{margin-top:10px;font-size:13px;color:var(--mut)}
+.notes{padding-block:40px 64px}
+.notes h2{margin:0;font-size:22px}
+.nt{margin-top:16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.nt article{background:var(--card);border-radius:12px;box-shadow:inset 0 0 0 1px var(--line);padding:16px 18px}
+.nt h3{margin:0;font-size:16px}
+.nt p{margin:6px 0 0;font-size:14px;color:var(--mut)}
+.nt .rec{box-shadow:inset 0 0 0 2px var(--acc)}
+
+/* ================= 画板：产品界面按电脑版画，固定 1440 宽，整体等比缩放 ================= */
+.fit{position:relative;overflow:hidden;height:calc(var(--h,900px) * var(--s))}
+.fit.full{overflow-x:auto;height:auto}
+.board{width:1440px;height:var(--h,900px);transform:scale(var(--s));transform-origin:0 0;overflow:hidden;position:relative}
+.fit.full .board{transform:none}
+.board[hidden]{display:none}
+
+/* 只看画板（自查脚本用 #bare-a 打开）：外壳全藏，画板不缩放、按视口宽度铺开 */
+.bare .hd,.bare .notes,.bare .win>.bar,.bare .cap{display:none}
+.bare .wrap{max-width:none;padding-left:0;padding-right:0}
+.bare .stage{margin:0}
+.bare .win{border-radius:0;box-shadow:none;overflow:visible}
+.bare .fit{height:auto;overflow:visible}
+.bare .board{transform:none;width:100%;height:auto;min-height:var(--h,900px)} /* 按视口宽度铺开：1280 宽时产品界面也要完整 */
+
+/* ================= 各版自己的样式：一律写在 #va / #vb / #vc 下面，互不串 ================= */
+#va{background:#F6F7F9;color:#1F232B;font-family:var(--f)}
+#vb{background:#F6F7F9;color:#1F232B;font-family:var(--f)}
+#vc{background:#F6F7F9;color:#1F232B;font-family:var(--f)}
+body{margin:0}
+
+/* ================= 桌面实景（三版同一块，不参与比较） ================= */
+.desk{position:absolute;inset:0;overflow:hidden;background:#1c2150;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB",sans-serif;cursor:default;user-select:none;-webkit-user-select:none}
+.desk>svg.wall{position:absolute;inset:0;width:100%;height:100%;display:block}
+.dwin{position:absolute;border-radius:12px;overflow:hidden;box-shadow:0 0 0 .5px rgba(0,0,0,.35),0 28px 60px -18px rgba(6,8,30,.6)}
+.dwin header{display:flex;align-items:center;gap:8px;height:40px;padding:0 14px;font-size:13px;font-weight:600}
+.dwin header i{width:12px;height:12px;border-radius:50%;background:#ff5f57}
+.dwin header i:nth-child(2){background:#febc2e}.dwin header i:nth-child(3){background:#28c840}
+.dwin header span{margin-left:10px}
+.dwin.doc{left:48px;top:84px;width:500px;height:740px;background:#fff;color:#1d2433}
+.dwin.doc header{border-bottom:1px solid #e8ebf1;color:#3b4355}
+.dwin.doc section{padding:24px 32px;font-size:15px;line-height:1.85}
+.dwin.doc h3{margin:0 0 12px;font-size:22px;line-height:1.4;font-weight:700}
+.dwin.doc h4{margin:20px 0 4px;font-size:16px;line-height:1.6;font-weight:600}
+.dwin.doc p{margin:0}
+.dwin.code{right:44px;top:150px;width:480px;height:620px;background:#12151f;color:#c4cde2}
+.dwin.code header{color:#aab4cc;border-bottom:1px solid #232838}
+.dwin.code pre{margin:0;padding:20px 24px;font:13px/1.9 ui-monospace,"SF Mono",Menlo,monospace;white-space:pre}
+.dwin.code b{font-weight:400;color:#7cc7ff}.dwin.code em{font-style:normal;color:#ffb37a}.dwin.code u{text-decoration:none;color:#8fdc9a}
+
+/* ================= 三版共用的骨架：圆心一个点，东西都往外摆 ================= */
+.w{position:absolute;width:0;height:0;animation:w-open .32s cubic-bezier(.2,.8,.2,1)}
+.w *{box-sizing:border-box}
+.w svg{position:absolute;overflow:visible;display:block}
+.w .full{left:-300px;top:-300px;width:600px;height:600px;pointer-events:none}
+.w .disc{position:absolute;border-radius:50%;pointer-events:none}
+.w button{position:absolute;display:grid;justify-items:center;align-content:center;padding:0;border:0;background:none;cursor:default;outline:none;font-family:inherit}
+.w button svg{position:static}
+.w .tool{width:84px;height:84px;margin:-42px 0 0 -42px}
+.w .item{width:84px;height:66px;margin:-33px 0 0 -42px}
+.w .fan{animation:w-fan .24s cubic-bezier(.2,.8,.2,1)}
+.w .card{position:absolute;top:0;width:300px;transform:translateY(-50%)}
+.w .card h5{margin:0;font-size:15px;line-height:1.45;font-weight:600}
+.w .card small{display:block;margin-top:2px;font-size:12px;line-height:1.5}
+.w .card p{margin:10px 0 0;font-size:13px;line-height:1.7;white-space:pre-line}
+.w .card footer{display:flex;align-items:center;gap:6px;margin-top:12px;font-size:12px;line-height:1.5;font-weight:600}
+.w .card footer svg{position:static;flex:none}
+@keyframes w-open{from{transform:scale(.82)}}
+@keyframes w-fan{from{transform:scale(.88)}}
+@keyframes w-turn{to{transform:rotate(360deg)}}
+
+/* ================= A 液态玻璃 ================= */
+#va{--ink:#0f172a;--ink2:#38445e;--hue:#5238cc}
+#va .caus{position:absolute;left:-300px;top:-300px;width:600px;height:600px;pointer-events:none;-webkit-mask:radial-gradient(circle,rgba(0,0,0,.5) 81px,transparent 82px,transparent 171.500px,#000 172.500px);mask:radial-gradient(circle,rgba(0,0,0,.5) 81px,transparent 82px,transparent 171.500px,#000 172.500px)}
+#va .caus i{position:absolute;left:90px;top:104px;width:420px;height:420px;opacity:.42;background:conic-gradient(from 90deg,#28c5ec,#947dff 14%,#ff6fae 26%,#ff9a3c 38%,rgba(255,154,60,0) 52%,rgba(40,197,236,0) 84%,#28c5ec);-webkit-mask:radial-gradient(circle closest-side,transparent 140px,#000 168px,rgba(0,0,0,.45) 182px,transparent 208px);mask:radial-gradient(circle closest-side,transparent 140px,#000 168px,rgba(0,0,0,.45) 182px,transparent 208px)}
+#va .glass{left:-172px;top:-172px;width:344px;height:344px;
+  -webkit-mask:radial-gradient(circle closest-side,transparent 81.5px,#000 82.5px,#000 171.4px,transparent 172px);mask:radial-gradient(circle closest-side,transparent 81.5px,#000 82.5px,#000 171.4px,transparent 172px);
+  -webkit-backdrop-filter:blur(16px) contrast(.42) brightness(1.5) saturate(3);backdrop-filter:blur(16px) contrast(.42) brightness(1.5) saturate(3);
+  background:radial-gradient(circle closest-side,transparent 81px,rgba(255,255,255,.34) 83px,rgba(247,250,255,.62) 95px,rgba(245,248,255,.7) 126px,rgba(247,250,255,.62) 157px,rgba(255,255,255,.3) 171px)}
+#va .vol{left:-172px;top:-172px;width:344px;height:344px;
+  -webkit-mask:radial-gradient(circle closest-side,transparent 81.5px,#000 82.5px,#000 171.4px,transparent 172px);mask:radial-gradient(circle closest-side,transparent 81.5px,#000 82.5px,#000 171.4px,transparent 172px);
+  background:
+   radial-gradient(circle closest-side,rgba(38,60,120,.34) 82px,rgba(38,60,120,.12) 87px,transparent 95px),
+   radial-gradient(circle closest-side,transparent 152px,rgba(38,60,120,.1) 162px,rgba(38,60,120,.34) 172px),
+   linear-gradient(152deg,rgba(255,255,255,.85) 4%,rgba(255,255,255,.1) 30%,transparent 48%,transparent 66%,rgba(255,255,255,.4) 98%)}
+#va .prism{left:-172px;top:-172px;width:344px;height:344px;opacity:.62;filter:blur(.7px);
+  background:conic-gradient(from 20deg,#28c5ec,#947dff 17%,#ff6fae 30%,#ff9a3c 42%,rgba(255,255,255,0) 52%,rgba(255,255,255,0) 60%,#28c5ec 72%,#7de3b8 80%,rgba(255,255,255,0) 90%,#28c5ec);
+  -webkit-mask:radial-gradient(circle closest-side,transparent 165px,rgba(0,0,0,.35) 168px,#000 170.5px,transparent 172px);mask:radial-gradient(circle closest-side,transparent 165px,rgba(0,0,0,.35) 168px,#000 170.5px,transparent 172px)}
+#va .rim1{left:-172px;top:-172px;width:344px;height:344px;
+  background:conic-gradient(rgba(255,255,255,.75),rgba(255,255,255,.35) 12%,rgba(255,255,255,.15) 25%,rgba(255,255,255,.95) 38%,rgba(255,255,255,.4) 50%,rgba(255,255,255,.25) 64%,rgba(255,255,255,.55) 76%,#fff 88%,rgba(255,255,255,.75));
+  -webkit-mask:radial-gradient(circle closest-side,transparent 169.6px,#000 170.2px,#000 171.4px,transparent 172px);mask:radial-gradient(circle closest-side,transparent 169.6px,#000 170.2px,#000 171.4px,transparent 172px)}
+#va .rim2{left:-84px;top:-84px;width:168px;height:168px;
+  background:conic-gradient(rgba(255,255,255,.35),rgba(255,255,255,.55) 20%,#fff 38%,rgba(255,255,255,.7) 50%,rgba(255,255,255,.2) 70%,rgba(255,255,255,.75) 88%,rgba(255,255,255,.35));
+  -webkit-mask:radial-gradient(circle closest-side,transparent 82px,#000 82.5px,#000 83.6px,transparent 84px);mask:radial-gradient(circle closest-side,transparent 82px,#000 82.5px,#000 83.6px,transparent 84px)}
+#va .ticks rect{fill:var(--ink);opacity:.2;transition:opacity .24s,fill .24s}
+#va .ticks rect.lit{fill:var(--hue);opacity:.95}
+#va .spin{position:absolute;width:0;height:0;transform:rotate(var(--a));transition:transform .42s cubic-bezier(.3,1.35,.5,1)}
+#va .drop .lens,#va .fan .lens{position:absolute;left:-300px;top:-300px;width:600px;height:600px;-webkit-backdrop-filter:blur(10px) contrast(.42) brightness(1.56) saturate(3);backdrop-filter:blur(10px) contrast(.42) brightness(1.56) saturate(3)}
+#va .fan .lens{-webkit-backdrop-filter:blur(18px) contrast(.42) brightness(1.5) saturate(3);backdrop-filter:blur(18px) contrast(.42) brightness(1.5) saturate(3)}
+#va .drop{opacity:0;transition:opacity .16s,transform .42s cubic-bezier(.3,1.35,.5,1)}
+#va .w.on .drop{opacity:1}
+#va .bead{position:absolute;left:-16px;top:-93px;width:32px;height:32px;border-radius:50%;
+  background:radial-gradient(circle at 34% 26%,#fff 0 9%,rgba(255,255,255,.72) 30%,rgba(214,228,255,.62) 70%,rgba(160,184,236,.8));
+  box-shadow:0 0 0 .8px rgba(255,255,255,.95),0 0 0 1.6px rgba(46,70,130,.16),0 5px 10px -3px rgba(16,28,70,.45),inset 0 -3px 5px rgba(70,100,180,.28)}
+#va .bead svg{left:8px;top:6.600px;width:16px;height:18.670px;transform:rotate(calc(var(--a) * -1));transition:transform .42s cubic-bezier(.3,1.35,.5,1)}
+#va .tool{gap:4px;color:var(--ink)}
+#va .tool span{font-size:12px;line-height:15px;font-weight:500;white-space:nowrap}
+#va .tool em{display:none;font-style:normal;font-size:11px;line-height:13px;font-weight:500;color:var(--ink2);white-space:nowrap}
+#va .tool .ic{display:block;transition:transform .24s cubic-bezier(.34,1.56,.64,1)}
+#va .tool.on{color:var(--hue)}
+#va .tool.on span{color:var(--ink);font-weight:600}
+#va .tool.on em{display:block}
+#va .tool.on .ic{transform:scale(1.1)}
+#va .badge{position:absolute;left:50px;top:12px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:#d92d3f;color:#fff;font-size:11px;line-height:16px;font-weight:700;font-style:normal;text-align:center;box-shadow:0 0 0 1.5px rgba(255,255,255,.9)}
+#va .item{gap:5px;color:var(--ink2)}
+#va .item span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;width:78px;font-size:12px;line-height:15px;color:var(--ink);text-align:center;text-wrap:balance;overflow-wrap:anywhere}
+#va .item.on{color:var(--hue)}
+#va .item.on span{font-weight:600}
+#va .pick{opacity:0;transition:opacity .12s}#va .pick.on{opacity:1}
+#va .tool:focus-visible .ic,#va .item:focus-visible svg{outline:2px solid #066d84;outline-offset:3px;border-radius:6px}
+#va .card{padding:16px 18px;border-radius:24px;color:var(--ink);
+  -webkit-backdrop-filter:blur(22px) contrast(.42) brightness(1.5) saturate(3);backdrop-filter:blur(22px) contrast(.42) brightness(1.5) saturate(3);
+  background:linear-gradient(155deg,rgba(255,255,255,.88),rgba(244,248,255,.74) 42%,rgba(244,248,255,.78));
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.75),inset 0 1.5px 0 #fff,inset 0 -10px 18px -12px rgba(60,90,170,.3),0 0 0 .5px rgba(30,46,96,.16),0 24px 46px -18px rgba(8,14,44,.55)}
+#va .card small,#va .card p{color:var(--ink2)}
+#va .card footer{color:color-mix(in srgb,var(--hue) 80%,#0f172a)}
+
+/* ================= B 暴龙机表盘 ================= */
+#vb{--led:#4de3ff;--ink:#f2f7ff;--ink2:#b4c4e4}
+#vb .glass{left:-188px;top:-188px;width:376px;height:376px;-webkit-backdrop-filter:blur(16px) saturate(2) brightness(.44);backdrop-filter:blur(16px) saturate(2) brightness(.44);
+  background:radial-gradient(circle closest-side,rgba(6,11,26,.84) 83px,rgba(9,15,36,.5) 104px,rgba(12,20,48,.46) 148px,rgba(5,9,24,.8) 164px,rgba(16,30,64,.62) 168px,rgba(24,44,88,.5) 188px)}
+#vb .body path{pointer-events:none}
+#vb .tick{stroke:#8fb4ea;stroke-width:1.2;opacity:.55}
+#vb .tick.big{stroke-width:2;opacity:.95}
+#vb .tick.lit{stroke:var(--led);opacity:1}
+#vb .tick.gone{opacity:0}
+#vb .sweep{left:-186px;top:-186px;width:372px;height:372px;background:conic-gradient(from -60deg,transparent,rgba(77,227,255,.55) 16%,transparent 17%);-webkit-mask:radial-gradient(circle closest-side,transparent 169px,#000 170px,#000 185px,transparent 186px);mask:radial-gradient(circle closest-side,transparent 169px,#000 170px,#000 185px,transparent 186px);animation:w-turn 9s linear infinite}
+#vb .key{fill:url(#vb-key);stroke:rgba(150,196,255,.2);stroke-width:1;transition:stroke .16s}
+#vb .key.on{stroke:var(--led);stroke-width:1.4}
+#vb .lit{opacity:0;transition:opacity .16s}#vb .lit.on{opacity:1}
+#vb .bez{font:600 11px/1 -apple-system,"SF Pro Text","PingFang SC",sans-serif;letter-spacing:.6px;fill:var(--led)}
+#vb .bez.idle{fill:#a9c4ee;letter-spacing:3.2px;font-size:10px}
+#vb .tool{gap:6px;color:var(--c)}
+#vb .tool .ic{filter:drop-shadow(0 0 5px color-mix(in srgb,var(--c) 55%,transparent))}
+#vb .tool span{font-size:12px;line-height:15px;font-weight:500;color:var(--ink);white-space:nowrap}
+#vb .tool.on{color:#fff}
+#vb .tool.on .ic{filter:drop-shadow(0 0 7px var(--c))}
+#vb .tool.on span{font-weight:600}
+#vb .badge{position:absolute;left:53px;top:12px;min-width:15px;height:15px;padding:0 3px;border-radius:3px;background:#ff5a4f;color:#1c0300;font-size:11px;line-height:15px;font-weight:700;font-style:normal;text-align:center}
+#vb .fan .lens{position:absolute;left:-300px;top:-300px;width:600px;height:600px;-webkit-backdrop-filter:blur(16px) saturate(2) brightness(.44);backdrop-filter:blur(16px) saturate(2) brightness(.44);background:rgba(8,14,34,.56)}
+#vb .item{gap:6px;color:color-mix(in srgb,var(--led) 72%,#fff)}
+#vb .item span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;width:78px;font-size:12px;line-height:15px;color:var(--ink);text-align:center;text-wrap:balance;overflow-wrap:anywhere}
+#vb .item.on{color:#fff}#vb .item.on span{font-weight:600}
+#vb .item.on .ic{filter:drop-shadow(0 0 6px var(--led))}
+#vb .pick{opacity:0;transition:opacity .12s}#vb .pick.on{opacity:1}
+#vb .tool:focus-visible .ic,#vb .item:focus-visible .ic{outline:2px solid var(--led);outline-offset:4px}
+#vb .stream rect{animation:vb-run .9s steps(6) infinite}
+@keyframes vb-run{0%{opacity:0}40%{opacity:1}100%{opacity:0}}
+#vb .card{padding:16px 18px 14px;border-radius:12px;color:var(--ink);-webkit-backdrop-filter:blur(16px) saturate(2) brightness(.44);backdrop-filter:blur(16px) saturate(2) brightness(.44);
+  background:radial-gradient(rgba(150,196,255,.07) 1px,transparent 1.2px) 0 0/4px 4px,rgba(8,14,34,.62);
+  box-shadow:inset 0 0 0 1px rgba(150,196,255,.24),inset 0 1px 0 rgba(220,236,255,.34),0 24px 46px -18px rgba(2,4,16,.8)}
+#vb .card::before{content:"";position:absolute;left:18px;right:18px;top:0;height:2px;background:linear-gradient(90deg,var(--led),transparent)}
+#vb .card small,#vb .card p{color:var(--ink2)}
+#vb .card footer{color:var(--led)}
+
+/* ================= C 孵化琉璃 ================= */
+#vc{--ink:#fff;--deep:#5238cc}
+#vc .glass{left:-172px;top:-172px;width:344px;height:344px;-webkit-mask:radial-gradient(circle closest-side,transparent 83.5px,#000 84.5px,#000 171px,transparent 172px);mask:radial-gradient(circle closest-side,transparent 83.5px,#000 84.5px,#000 171px,transparent 172px);-webkit-backdrop-filter:blur(12px) saturate(1.6);backdrop-filter:blur(12px) saturate(1.6)}
+#vc .pick{opacity:0;transition:opacity .12s}#vc .pick.on{opacity:1}
+#vc .petal{transition:transform .3s cubic-bezier(.34,1.56,.64,1),opacity .2s}
+#vc .petal .dim{opacity:0;transition:opacity .2s}
+#vc .w.on .petal:not(.on) .dim{opacity:.2}
+#vc .gloss{left:-172px;top:-172px;width:344px;height:344px;-webkit-mask:radial-gradient(circle closest-side,transparent 84px,#000 85px,#000 171px,transparent 172px);mask:radial-gradient(circle closest-side,transparent 84px,#000 85px,#000 171px,transparent 172px);
+  background:
+   radial-gradient(circle closest-side,rgba(0,0,20,.36) 84px,rgba(0,0,20,.1) 89px,transparent 97px),
+   linear-gradient(158deg,rgba(255,255,255,.42) 3%,rgba(255,255,255,.07) 30%,transparent 46%)}
+#vc .tool{gap:4px;color:#fff;transition:transform .3s cubic-bezier(.34,1.56,.64,1)}
+#vc .tool .ic{filter:drop-shadow(0 1.5px 1px rgba(10,6,40,.42))}
+#vc .tool span{font-size:12px;line-height:15px;font-weight:600;white-space:nowrap;text-shadow:0 1px 2px rgba(10,6,40,.55)}
+#vc .tool.on{transform:translate(var(--ox),var(--oy))}
+#vc .badge{position:absolute;left:50px;top:11px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:#fff;color:#a3142a;font-size:11px;line-height:16px;font-weight:700;font-style:normal;text-align:center;box-shadow:0 2px 4px rgba(10,6,40,.4)}
+#vc .fan .lens{position:absolute;left:-300px;top:-300px;width:600px;height:600px;-webkit-backdrop-filter:blur(18px) contrast(.42) brightness(1.5) saturate(3);backdrop-filter:blur(18px) contrast(.42) brightness(1.5) saturate(3)}
+#vc .item{gap:5px;color:var(--deep)}
+#vc .item span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;width:76px;font-size:12px;line-height:15px;color:#171226;text-align:center;text-wrap:balance;overflow-wrap:anywhere}
+#vc .item.on{color:#fff}#vc .item.on span{color:#fff;font-weight:600}
+#vc .slot{transition:fill-opacity .12s}
+#vc .head{position:absolute;display:grid;justify-items:center;align-content:center;width:84px;height:66px;margin:-33px 0 0 -42px;color:#fff;text-align:center}
+#vc .head b{font-size:22px;line-height:26px;font-weight:700}
+#vc .head b.word{font-size:16px}
+#vc .head i{font-style:normal;font-size:12px;line-height:15px;font-weight:500}
+#vc .tool:focus-visible .ic,#vc .item:focus-visible svg{outline:2px solid #fff;outline-offset:3px;border-radius:6px}
+#vc .item:focus-visible svg{outline-color:var(--deep)}
+#vc .card{padding:0 0 14px;border-radius:20px;overflow:hidden;color:#171226;-webkit-backdrop-filter:blur(22px) contrast(.42) brightness(1.5) saturate(3);backdrop-filter:blur(22px) contrast(.42) brightness(1.5) saturate(3);background:rgba(252,250,255,.82);box-shadow:inset 0 0 0 1px rgba(255,255,255,.8),0 24px 46px -18px rgba(8,6,44,.6)}
+#vc .card .top{padding:14px 18px 12px;color:#fff;background:linear-gradient(155deg,rgba(255,255,255,.12),transparent 46%),linear-gradient(120deg,color-mix(in srgb,var(--hue) 22%,var(--deep)),var(--deep) 60%)}
+#vc .card small{color:#fff}
+#vc .card p{margin:12px 18px 0;color:#3a3450}
+#vc .card footer{margin:12px 18px 0;color:var(--deep)}
+
+@media (prefers-reduced-motion:reduce){.w,.w .fan,.w *{animation:none!important;transition:none!important}}
+.try{border:0;cursor:pointer;margin-left:8px;padding:4px 12px;min-height:28px;border-radius:999px;background:var(--soft);font-size:13px;font-weight:600}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hd">
+    <h1>工具轮盘玻璃环：三版方案</h1>
+    <p>现在的轮盘是一张白圆饼。三版都改成掏空的玻璃环，透得出后面的窗口；颜色、图标、文字各画一套，数码宝贝的细节长在玻璃上。</p>
+    <div class="vsw" role="tablist" aria-label="切换方案">
+      <button role="tab" data-v="a" aria-selected="true"><b>A 液态玻璃</b><small>一整圈透明厚玻璃，水滴滑到哪，读数就在哪</small></button>
+      <button role="tab" data-v="b" aria-selected="false"><b>B 暴龙机表盘</b><small>烟熏黑玻璃，十个发光按键，读数刻在表圈上</small></button>
+      <button role="tab" data-v="c" aria-selected="false"><b>C 孵化琉璃</b><small>十色彩玻璃，指到的那格裂壳，长出第二圈</small></button>
+    </div>
+  </header>
+
+  <section class="stage">
+    <div class="win">
+      <div class="bar"><i></i><i></i><i></i><span>桌面上按一下鼠标滚轮键呼出</span><button class="zoomb" id="zoom" type="button">按 100% 查看</button></div>
+      <div class="fit" id="fit">
+        <div class="board" id="va" data-v="a"></div>
+        <div class="board" id="vb" data-v="b" hidden></div>
+        <div class="board" id="vc" data-v="c" hidden></div>
+      </div>
+    </div>
+    <p class="cap">左边是刚呼出的样子，右边是指到「提示词」的样子，移动鼠标都能试。点桌面任意处（或按滚轮键），轮盘就在那里重新呼出，可以拿浅色窗口、深色窗口、壁纸各试一遍；点条目能看到办完的提示。<button class="try" id="reset" type="button">回到并排</button><br>圆心什么都不放：名字和读数挪到指着的那一格（C 的读数在第二圈开头），说明挪到旁边的卡片。<br>桌面、窗口和条目都是编的。按 1440 × 900 画，窗口窄时整体缩小；键盘 1 / 2 / 3 切换方案。</p>
+  </section>
+
+  <section class="notes">
+    <h2>三版各自的取舍</h2>
+    <div class="nt">
+      <article class="rec"><h3>A 液态玻璃（推荐）</h3><p>得到：最像苹果的那块厚玻璃，压在哪个窗口上都不抢；图标是墨色线条带一点淡彩，指到哪个，水滴就滑到哪个，眼睛只看一处。放弃：数码宝贝的味道藏在细处，外沿刻度是 DIGITAL WORLD 的二进制，一颗像素数码蛋沿内沿滚着指路，不凑近看不出来。</p></article>
+      <article><h3>B 暴龙机表盘</h3><p>得到：和首页那台暴龙机是一家，像素图标、刻度、四角凸耳一眼认得出，读数刻在表圈上。放弃：最重，压在浅色窗口上很抢眼；苹果味最淡。</p></article>
+      <article><h3>C 孵化琉璃</h3><p>得到：十格十色，靠颜色和蛋壳花纹就能记住位置，读数最大。放弃：最花，天天用容易看腻；玻璃上色以后，后面的窗口透得最少。</p></article>
+
+    </div>
+  </section>
+</div>
+<script>
+(function(){
+  var root=document.documentElement, fit=document.getElementById("fit"), zoom=document.getElementById("zoom");
+  var tabs=[].slice.call(document.querySelectorAll(".vsw [data-v]")), boards=[].slice.call(document.querySelectorAll(".board"));
+  var full=false, cur="a";
+  function boardH(b){ return parseInt(b.getAttribute("data-h")||"900",10); }
+  function scale(){
+    var b=document.getElementById("v"+cur);
+    fit.style.setProperty("--h",boardH(b)+"px");
+    var s=(full||root.classList.contains("bare"))?1:Math.min(1,fit.clientWidth/1440);
+    root.style.setProperty("--s",s.toFixed(4));
+  }
+  function show(v){
+    if(!document.getElementById("v"+v)) return;
+    cur=v;
+    tabs.forEach(function(t){t.setAttribute("aria-selected",String(t.dataset.v===v));});
+    boards.forEach(function(b){b.hidden=b.dataset.v!==v;});
+    scale();
+  }
+  function fromHash(){
+    var h=location.hash.replace("#","");
+    var m=/^bare-([abc])$/.exec(h);
+    root.classList.toggle("bare",!!m);
+    show(m?m[1]:(/^[abc]$/.test(h)?h:cur));
+  }
+  tabs.forEach(function(t){t.addEventListener("click",function(){ show(t.dataset.v); try{history.replaceState(null,"","#"+t.dataset.v);}catch(e){} });});
+  zoom.addEventListener("click",function(){ full=!full; fit.classList.toggle("full",full); zoom.textContent=full?"适应窗口":"按 100% 查看"; scale(); });
+  document.addEventListener("keydown",function(e){ var k={"1":"a","2":"b","3":"c"}[e.key]; if(k&&!e.metaKey&&!e.ctrlKey&&!/input|textarea/i.test(e.target.tagName)) show(k); });
+  window.addEventListener("resize",scale);
+  window.addEventListener("hashchange",fromHash);
+  fromHash();
+})();
+</script>
+<template id="scene">
+<svg class="wall" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+<defs><linearGradient id="SKYa" x1="0" y1="0" x2="0.250" y2="1"><stop stop-color="#1a2a7a"/><stop offset=".34" stop-color="#5a4fc4"/><stop offset=".58" stop-color="#e0709a"/><stop offset=".76" stop-color="#ffab6b"/><stop offset="1" stop-color="#ffd9a0"/></linearGradient><radialGradient id="SKYb"><stop stop-color="#fff3d0"/><stop offset=".3" stop-color="#ffd58a" stop-opacity=".8"/><stop offset="1" stop-color="#ffb070" stop-opacity="0"/></radialGradient><linearGradient id="SKYc" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#8a4fa8"/><stop offset="1" stop-color="#c2608f"/></linearGradient><linearGradient id="SKYd" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#3a2f86"/><stop offset="1" stop-color="#5b3b92"/></linearGradient><linearGradient id="SKYe" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#0f6f7c"/><stop offset="1" stop-color="#0a2a4e"/></linearGradient></defs>
+<rect width="1440" height="900" fill="url(#SKYa)"/><circle cx="720" cy="520" r="330" fill="url(#SKYb)"/>
+<path d="M0 640C120 560 210 600 320 540S520 470 640 560 860 640 980 560 1210 470 1440 590V900H0Z" fill="url(#SKYc)" opacity=".8"/>
+<path d="M0 720C160 640 300 720 430 660S700 600 830 690 1120 740 1240 660 1380 640 1440 670V900H0Z" fill="url(#SKYd)"/>
+<path d="M0 800C200 740 380 810 560 770S900 740 1060 800 1330 790 1440 760V900H0Z" fill="url(#SKYe)"/>
+</svg>
+<div class="dwin doc"><header><i></i><i></i><i></i><span>备忘录</span></header><section><h3>十二月复盘会</h3><p>参会：产品、设计、工程各一人。先过上个月定下的三件事，再看这个月哪里慢了、为什么慢。</p><h4>已经定的</h4><p>一月只做两件事：把常用操作收进一个入口，把打开的等待压到半秒以内。其余需求先排队，月底再看一次。</p><h4>还要跟的</h4><p>设计下周三前给出三种样式，工程同时确认能不能在桌面上做到。确认不了的地方写明缺什么，不先答应日期。</p><h4>没有结论的</h4><p>要不要给外部用户试用，这次没谈拢。支持的一方认为反馈来得快，反对的一方担心现在的稳定性撑不住。下次开会前各写半页理由，到时候只讨论分歧。</p></section></div>
+<div class="dwin code"><header><i></i><i></i><i></i><span>notes.md</span></header><pre><b># 下一版要做的</b>
+
+<em>- [x]</em> 轮盘能从鼠标旁边呼出
+<em>- [x]</em> 指到工具就展开下一步
+<em>- [ ]</em> 换掉现在的白色圆盘
+<em>- [ ]</em> 图标重新画一套
+
+<b># 打开要多快</b>
+
+<u>平时</u>      0.2 秒
+<u>机器很忙</u>  0.5 秒
+
+<b># 手感</b>
+
+划过去就换，不用点；
+往第二圈走的时候，
+路过隔壁也不要跳。</pre></div>
+</template>
+<script>
+{
+// ================= 数据：工具是侧栏真实的 10 个，条目名和文字是编的 =================
+const L = {"write":"<path d=\"M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7\"/><path d=\"M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z\"/>","keep":"<rect width=\"8\" height=\"4\" x=\"8\" y=\"2\" rx=\"1\" ry=\"1\"/><path d=\"M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2\"/><path d=\"M9 14h6\"/><path d=\"M12 17v-6\"/>","note":"<path d=\"M16 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8Z\"/><path d=\"M15 3v4a2 2 0 0 0 2 2h4\"/>","mark":"<path d=\"m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z\"/>","pin":"<path d=\"M12 17v5\"/><path d=\"M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z\"/>","prompt":"<path d=\"M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z\"/><path d=\"M13 8H7\"/><path d=\"M17 12H7\"/>","disk":"<line x1=\"22\" x2=\"2\" y1=\"12\" y2=\"12\"/><path d=\"M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z\"/><line x1=\"6\" x2=\"6.01\" y1=\"16\" y2=\"16\"/><line x1=\"10\" x2=\"10.01\" y1=\"16\" y2=\"16\"/>","scan":"<path d=\"M3 7V5a2 2 0 0 1 2-2h2\"/><path d=\"M17 3h2a2 2 0 0 1 2 2v2\"/><path d=\"M21 17v2a2 2 0 0 1-2 2h-2\"/><path d=\"M7 21H5a2 2 0 0 1-2-2v-2\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"m16 16-1.9-1.9\"/>","design":"<circle cx=\"13.5\" cy=\"6.5\" r=\".5\" fill=\"currentColor\"/><circle cx=\"17.5\" cy=\"10.5\" r=\".5\" fill=\"currentColor\"/><circle cx=\"8.5\" cy=\"7.5\" r=\".5\" fill=\"currentColor\"/><circle cx=\"6.5\" cy=\"12.5\" r=\".5\" fill=\"currentColor\"/><path d=\"M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z\"/>","text":"<path d=\"M17 6.1H3\"/><path d=\"M21 12.1H3\"/><path d=\"M15.1 18H3\"/>","link":"<path d=\"M9 17H7A5 5 0 0 1 7 7h2\"/><path d=\"M15 7h2a5 5 0 1 1 0 10h-2\"/><line x1=\"8\" x2=\"16\" y1=\"12\" y2=\"12\"/>","file":"<path d=\"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z\"/><path d=\"M14 2v4a2 2 0 0 0 2 2h4\"/>","image":"<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" ry=\"2\"/><circle cx=\"9\" cy=\"9\" r=\"2\"/><path d=\"m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21\"/>","pause":"<rect x=\"14\" y=\"4\" width=\"4\" height=\"16\" rx=\"1\"/><rect x=\"6\" y=\"4\" width=\"4\" height=\"16\" rx=\"1\"/>","folder":"<path d=\"m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2\"/>","undo":"<path d=\"M9 14 4 9l5-5\"/><path d=\"M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11\"/>","window":"<rect x=\"2\" y=\"4\" width=\"20\" height=\"16\" rx=\"2\"/><path d=\"M10 4v4\"/><path d=\"M2 8h20\"/><path d=\"M6 4v4\"/>","region":"<path d=\"M5 3a2 2 0 0 0-2 2\"/><path d=\"M19 3a2 2 0 0 1 2 2\"/><path d=\"M21 19a2 2 0 0 1-2 2\"/><path d=\"M5 21a2 2 0 0 1-2-2\"/><path d=\"M9 3h1\"/><path d=\"M9 21h1\"/><path d=\"M14 3h1\"/><path d=\"M14 21h1\"/><path d=\"M3 9v1\"/><path d=\"M21 9v1\"/><path d=\"M3 14v1\"/><path d=\"M21 14v1\"/>","x":"<path d=\"M18 6 6 18\"/><path d=\"m6 6 12 12\"/>","power":"<path d=\"M18.36 6.64A9 9 0 0 1 20.77 15\"/><path d=\"M6.16 6.16a9 9 0 1 0 12.68 12.68\"/><path d=\"M12 2v4\"/><path d=\"m2 2 20 20\"/>","swap":"<path d=\"M8 3 4 7l4 4\"/><path d=\"M4 7h16\"/><path d=\"m16 21 4-4-4-4\"/><path d=\"M20 17H4\"/>","ai":"<rect width=\"8\" height=\"8\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M7 11v4a2 2 0 0 0 2 2h4\"/><rect width=\"8\" height=\"8\" x=\"13\" y=\"13\" rx=\"2\"/>","book":"<path d=\"M12 7v14\"/><path d=\"M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z\"/>","calendar":"<path d=\"M8 2v4\"/><path d=\"M16 2v4\"/><rect width=\"18\" height=\"18\" x=\"3\" y=\"4\" rx=\"2\"/><path d=\"M3 10h18\"/>","globe":"<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20\"/><path d=\"M2 12h20\"/>","check":"<path d=\"M20 6 9 17l-5-5\"/>"};
+const T = [
+  { n:"随手记", h:"#f4741c", d:"#a53c00", l:"#ffa45c", r:"31 条", v:["31","条便签"], i:[["write","记一条"],["keep","存剪贴板"],["note","周四复盘要带的三个问题"],["note","买显示器支架"],["note","给设计的反馈"]] },
+  { n:"个人收藏", h:"#ee4c5c", d:"#b01f36", l:"#ff8791", r:"29 条", v:["29","条收藏"], i:[["keep","收藏网址"],["mark","玻璃按钮的做法"],["mark","像素画入门"],["mark","一页纸写清方案"]] },
+  { n:"提示词", h:"#dc4298", d:"#a01a69", l:"#ff86c4", r:"5 条", v:["5","条提示词"], i:[["pin","会议记录整理"],["pin","周报三段式"],["prompt","竞品拆解"],["prompt","口语改书面"],["prompt","给代码写说明"]] },
+  { n:"磁盘清理", h:"#a552de", d:"#742aa8", l:"#d39bff", r:"余 9 GB", v:["9","GB 可用"], b:"!", i:[["disk","打开磁盘瘦身"]] },
+  { n:"灵感采集", h:"#7760ee", d:"#4c33c0", l:"#ada0ff", r:"12 个", v:["12","个网址"], i:[["scan","采集网址"],["design","极简笔记官网"],["design","像素游戏站"]] },
+  { n:"剪贴板", h:"#3b79ee", d:"#1a4fbd", l:"#82b4ff", r:"482 条", v:["482","条记录"], i:[["text","刚才那段会议纪要"],["link","example.com/brief"],["file","设计稿-终版.fig"],["text","#FF8A24"],["image","截图 14:20"],["pause","暂停记录"]] },
+  { n:"文件整理", h:"#1b97d6", d:"#0a659c", l:"#5fd0ff", r:"可撤销", v:["可撤销","上次整理"], i:[["folder","选文件夹"],["undo","撤销上次整理"]] },
+  { n:"悬浮窗", h:"#10a09d", d:"#056b69", l:"#4fe6d8", r:"开着 2 个", v:["2","个开着"], b:"2", i:[["window","悬浮窗口"],["region","框选区域"],["image","悬浮图片"],["x","全部关掉"]] },
+  { n:"划词助手", h:"#2ba35b", d:"#127038", l:"#7be89a", r:"开着", v:["开着","划词翻译"], i:[["power","关掉划词"]] },
+  { n:"设置", h:"#74829f", d:"#465270", l:"#bccbea", r:"Claude", v:["Claude","在做整理"], i:[["swap","AI 换成 Codex"],["ai","AI 接入"],["disk","数据与备份"],["book","知识开放"],["calendar","日历权限"],["globe","网络访问"]] },
+];
+const TEXT = {
+  "会议记录整理":["用过 9 次","把下面这段会议记录整理成三部分：决定、待办、没定的。\n待办写清谁来做、什么时候交，没提到的标「未定」，不要替人补。"],
+  "周报三段式":["用过 6 次","按「做成了什么、卡在哪、下周做什么」写周报，每段不超过三条，每条一句话，先写结果再写过程。"],
+  "竞品拆解":["用过 3 次","拆这个产品：给谁用、解决什么、靠什么赚钱、哪一步做得最好，最后写一条我们能学的。"],
+  "记一条":["","写完按 ⌘ 回车存下，草稿会留着。"],
+};
+const DEFAULT = ["", "点一下就办，办完轮盘自己收起。"];
+
+// ================= 图标：A、C 用同一副新画的骨架，B 用像素点阵 =================
+const G = [
+  { s:"M7.4 3.8h6.2L19 9.2v8.3a2.7 2.7 0 0 1-2.7 2.7H7.4a2.7 2.7 0 0 1-2.7-2.7v-11a2.7 2.7 0 0 1 2.7-2.7z", k:'<path d="M20.6 4.9a1.7 1.7 0 0 0-2.4 0l-7.3 7.3-.9 3.3 3.3-.9 7.3-7.3a1.7 1.7 0 0 0 0-2.4z"/><path d="M8 17.2h3.4"/>' },
+  { s:"M7.3 3.6h9.4a2 2 0 0 1 2 2v14.1a.8.8 0 0 1-1.3.7L12 16.3l-5.4 4.1a.8.8 0 0 1-1.3-.7V5.6a2 2 0 0 1 2-2z", k:'<path d="M12 6.7l1 2.1 2.3.3-1.7 1.6.4 2.3-2-1.1-2 1.1.4-2.3-1.7-1.6 2.3-.3z"/>' },
+  { s:"M6.6 4h10.8A2.9 2.9 0 0 1 20.3 6.900v7a2.9 2.9 0 0 1-2.9 2.900h-4.700l-4.200 3.600a.7.7 0 0 1-1.200-.5v-3.100h-.7a2.900 2.900 0 0 1-2.900-2.900v-7A2.9 2.9 0 0 1 6.600 4z", k:'<path d="M8 8.7h8M8 12.200h4.800"/>' },
+  { s:"M8 5h8a2.400 2.400 0 0 1 2.300 1.700l2.100 6.800V17a2.500 2.500 0 0 1-2.500 2.500H6.100A2.500 2.500 0 0 1 3.600 17v-3.500l2.100-6.800A2.400 2.400 0 0 1 8 5z", k:'<path d="M3.900 13.300h16.200M7.200 16.400h.01M10.200 16.400h.01M14.800 16.400h2.200"/>' },
+  { s:"M12 3.700c4.800 0 8.600 3.200 8.600 7.300a4.300 4.300 0 0 1-4.300 4.300h-1.700c-1 0-1.700.8-1.700 1.700 0 1.100.8 1.300.8 2.200 0 .7-.6 1.200-1.700 1.200a8.350 8.350 0 0 1 0-16.700z", k:'<path d="M7.600 12h.01M9.300 8h.01M13.500 7h.01M16.900 9.700h.01" stroke-width="2.600"/>' },
+  { s:"M7.300 5h9.400a2.500 2.500 0 0 1 2.500 2.500v10.200a2.500 2.500 0 0 1-2.500 2.500H7.300a2.500 2.500 0 0 1-2.500-2.500V7.500A2.500 2.500 0 0 1 7.300 5z", k:'<rect x="8.700" y="3.100" width="6.600" height="3.800" rx="1.300"/><path d="M8.500 11.200h7M8.500 14.800h4.200"/>' },
+  { s:"M6 5h3.700a2 2 0 0 1 1.500.7l1.300 1.500h5.700a2.400 2.400 0 0 1 2.400 2.400v7.500a2.400 2.400 0 0 1-2.400 2.400H6a2.400 2.400 0 0 1-2.400-2.400V7.400A2.400 2.400 0 0 1 6 5z", k:'<path d="M8.700 13.400l2.300 2.300 4.400-4.400"/>' },
+  { s:"M5.900 4.200h9.800A2.400 2.400 0 0 1 18.100 6.600v6.600a2.400 2.400 0 0 1-2.400 2.400H5.900a2.400 2.400 0 0 1-2.400-2.400V6.600a2.400 2.400 0 0 1 2.400-2.400z", k:'<path d="M3.700 7.900h14.200"/><rect x="11.200" y="11.600" width="9.600" height="8" rx="2"/>' },
+  { s:"", u:"M12.600 8.200h6a2.600 2.600 0 0 1 2.600 2.600v7.600a2.600 2.600 0 0 1-2.600 2.600h-6a2.600 2.600 0 0 1-2.600-2.600v-7.600a2.600 2.600 0 0 1 2.600-2.600z", k:'<path d="M3.500 5.600h9M8 3.600v2M11 5.600c-.9 4-3.500 7-7 8.600M5.400 8.700c1.200 2.500 3.200 4.300 5.600 5.300"/><path d="M12 20.300l4.300-10.100 4.300 10.100M13.500 16.900h5.600"/>' },
+  { s:"", k:'<path d="M3.600 7.700h7.200M16.600 7.700h3.800M3.600 16.300h3.800M13.200 16.300h7.200"/><circle cx="13.700" cy="7.700" r="2.700"/><circle cx="10.300" cy="16.300" r="2.700"/>' },
+];
+const PIX = [
+  "..........##.|.........####|........##.##|.......##.##.|......##.##..|.....##.##...|....##.##....|...##.##.....|..##.##......|..####.......|.###.........|.............|.############",
+  "..#########..|..#.......#..|..#...#...#..|..#..###..#..|..#.#####.#..|..#..###..#..|..#...#...#..|..#.......#..|..#...#...#..|..#..#.#..#..|..#.#...#.#..|..##.....##..|..#.......#..",
+  ".###########.|#...........#|#..#######..#|#...........#|#..#####....#|#...........#|#..###......#|#...........#|.###..######.|...#.##......|...###.......|...##........|...#.........",
+  "...#######...|..#.......#..|..#.......#..|.#.........#.|.#.........#.|#...........#|#############|#...........#|#.##.....##.#|#.##.....##.#|#...........#|.###########.|.............",
+  "....#####....|..##.....##..|.#..##.....#.|.#..##..##.#.|#.......##..#|#.##........#|#.##.......#.|#.......###..|#..##..#.....|.#.##..#.....|.#......#....|..##....#....|....####.....",
+  "....#####....|.####...####.|.#..#####..#.|.#.........#.|.#..#####..#.|.#.........#.|.#..#####..#.|.#.........#.|.#..###....#.|.#.........#.|.#.........#.|.###########.|.............",
+  ".#####.......|#.....#......|#......#####.|#...........#|#.........#.#|#........##.#|#..#....##..#|#..##..##...#|#...####....#|#....##.....#|#...........#|.###########.|.............",
+  "###########..|#.........#..|###########..|#.........#..|#.........#..|#...#########|#...#.......#|#...#########|#...#.......#|#####.......#|....#.......#|....#########|.............",
+  "...#.........|#######......|.#...#.......|..#.#........|...#.........|..#.#........|##...##......|..........#..|.........#.#.|........#...#|........#####|........#...#|........#...#",
+  "...###.......|####.########|...###.......|.............|.......###...|########.####|.......###...|.............|...###.......|####.########|...###.......|.............|.............",
+];
+const PIX2 = {
+  pin:"..#####..|...###...|...###...|..#####..|.#######.|....#....|....#....|....#....|.........", text:"#########|.........|#######..|.........|#########|.........|#####....|.........|.........",
+  link:".........|.###.###.|#...#...#|#.#####.#|#...#...#|.###.###.|.........|.........|.........", file:".#####...|.#...##..|.#...###.|.#.....#.|.#.###.#.|.#.....#.|.#.###.#.|.#.....#.|.#######.",
+  image:"#########|#.......#|#.##....#|#.##..#.#|#....####|#.#.#####|#.#######|#########|.........", pause:".........|.##...##.|.##...##.|.##...##.|.##...##.|.##...##.|.##...##.|.##...##.|.........",
+  undo:"...#.....|..##.....|.#######.|..##....#|...#....#|........#|........#|..######.|.........", region:"##.###.##|#.......#|.........|#.......#|#...#...#|#.......#|.........|#.......#|##.###.##",
+  x:"#.......#|.#.....#.|..#...#..|...#.#...|....#....|...#.#...|..#...#..|.#.....#.|#.......#", power:"....#....|..#.#.#..|.#..#..#.|#...#...#|#.......#|#.......#|.#.....#.|..#...#..|...###...",
+  swap:"......#..|......##.|#########|......##.|..#...#..|.##......|#########|.##......|..#......", book:".........|###...###|#..#.#..#|#...#...#|#...#...#|#...#...#|####.####|....#....|.........",
+  calendar:"..#...#..|#########|#.......#|#########|#.......#|#.#.#.#.#|#.......#|#.#.#...#|#########", globe:"..#####..|.#..#..#.|#..#.#..#|#########|#..#.#..#|#########|#..#.#..#|.#..#..#.|..#####..",
+  scan:"###...###|#.......#|#.......#|.........|#########|.........|#.......#|#.......#|###...###", ai:"..#.#.#..|.#######.|##.....##|.#.###.#.|##.#.#.##|.#.###.#.|##.....##|.#######.|..#.#.#..",
+  prompt:"#########|#.......#|#.#####.#|#.......#|#.###...#|#.......#|###.#####|..##.....|..#......", note:"#########|#.......#|#.#####.#|#.......#|#.###...#|#.....###|#.....##.|#######..|.........",
+  write:".......#.|......###|.....###.|....###..|...###...|.####....|.##......|.........|#########", keep:"...###...|####.####|#..###..#|#.......#|#...#...#|#..###..#|#...#...#|#.......#|#########",
+  mark:".#######.|.#.....#.|.#..#..#.|.#.###.#.|.#..#..#.|.#.....#.|.#.#.#.#.|.##...##.|.#.....#.", design:"..#####..|.#.....#.|#.##.##.#|#.##.##.#|#.......#|#.##..##.|#.##.#...|.#...#...|..####...",
+  disk:"..#####..|.#.....#.|.#.....#.|#.......#|#########|#.......#|#.##...##|#.......#|#########", folder:"####.....|#...####.|#.......#|#.......#|#.......#|#.......#|#.......#|#########|.........",
+  window:"#########|#.......#|#########|#.......#|#...#####|#...#...#|#...#...#|#########|.........", check:"........#|.......##|......##.|#....##..|##..##...|.####....|..##.....|.........|.........",
+};
+const EGG = "....XXXX....|..XXOOOOXX..|.XOHOOOOOOX.|.XHOOSSOOOX.|XOOOSSSSOOOX|XOOOOSSOOOOX|XOSOOOOOOSOX|XOSSOOOOSSOX|XOOOOOOOOOOX|XOOOSSSOOOOX|.XOOSSSSOOX.|.XOOOOOOOOX.|..XXOOOOXX..|....XXXX....";
+// 十种蛋壳花纹，每格一种
+const SHELL = ["..##....|.####...|.####...|..##....|......##|.....###|......##|........","#...#...|.#.#.#.#|..#...#.|........|........|........|........|........","####....|####....|........|........|....####|....####|........|........","...#....|..###...|.#####..|..###...|...#....|........|........|........","..#.....|.###....|#####...|........|......#.|.....###|....####|........","##..##..|##..##..|..##..##|..##..##|##..##..|##..##..|..##..##|..##..##",".##.....|#..#....|....##..|...#..#.|........|........|........|........",".#......|###.....|.#......|........|.....#..|....###.|.....#..|........","#.......|##......|.##.....|..##....|...##...|....##..|.....##.|......##",".###....|#...#...|#...#...|#...#...|.###....|........|........|........"];
+const SHADE = { X:"#141a2c", O:"#fff6e2", S:"#ff8a24", H:"#fff" };
+const cells = (m, u, gap, fill) => m.split("|").map((r, y) => [...r].map((c, x) => c === "#" ? `<rect x="${x*u}" y="${y*u}" width="${u-gap}" height="${u-gap}"${fill||""}/>` : "").join("")).join("");
+const pix = (m, u) => { const n = m.split("|")[0].length*u; return `<svg class="ic" width="${n}" height="${n}" viewBox="0 0 ${n} ${n}" fill="currentColor" aria-hidden="true">${cells(m, u, u*.14)}</svg>`; };
+const egg = `<svg viewBox="0 0 12 14" shape-rendering="crispEdges" aria-hidden="true">${EGG.split("|").map((r,y)=>[...r].map((c,x)=>c==="."?"":`<rect x="${x}" y="${y}" width="1.03" height="1.03" fill="${SHADE[c]}"/>`).join("")).join("")}</svg>`;
+const duo = (g, s, tint) => `<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${g.s||g.u?`<path d="${g.s||g.u}" fill="${tint}" fill-opacity=".34" stroke="${g.s?"currentColor":"none"}"/>`:""}${g.k.replace(/<circle/g,`<circle fill="${tint}" fill-opacity=".34"`)}</svg>`;
+const solid = (g, s, cut) => `<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${g.s?`<path d="${g.s}" fill="currentColor"/><g stroke="${cut}" stroke-width="1.9" fill="${/rect|20\.6/.test(g.k)?"#fff":"none"}">${g.k}</g>`:`<g stroke="currentColor" stroke-width="2.4">${g.k.replace(/<circle/g,'<circle fill="currentColor"')}</g>`}</svg>`;
+const line = (k, s, w) => `<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${L[k]||""}</svg>`;
+
+// ================= 几何：角度从正上方起、顺时针 =================
+const R = Math.PI/180, pt = (r, a) => [r*Math.sin(a*R), -r*Math.cos(a*R)], f = p => p.map(n => n.toFixed(2)).join(" ");
+const norm = a => ((a%360)+360)%360, delta = (a, b) => norm(a-b+180)-180;
+function arc(r1, r2, a1, a2, c, s = 0) { // 圆角环形块；s 平移圆心，裁切用
+  const o = Math.asin(c/(r2-c))/R, i = Math.asin(c/(r1+c))/R, ro = (r2-c)*Math.cos(o*R), ri = (r1+c)*Math.cos(i*R), big = d => d > 180 ? 1 : 0;
+  const q = (r, a) => f(pt(r, a).map(n => n+s));
+  return `M${q(r2,a1+o)}A${r2} ${r2} 0 ${big(a2-a1-2*o)} 1 ${q(r2,a2-o)}A${c} ${c} 0 0 1 ${q(ro,a2)}L${q(ri,a2)}A${c} ${c} 0 0 1 ${q(r1,a2-i)}A${r1} ${r1} 0 ${big(a2-a1-2*i)} 0 ${q(r1,a1+i)}A${c} ${c} 0 0 1 ${q(ri,a1)}L${q(ro,a1)}A${c} ${c} 0 0 1 ${q(r2,a1+o)}Z`;
+}
+const donut = (r1, r2) => `M0 ${-r2}A${r2} ${r2} 0 1 1 0 ${r2}A${r2} ${r2} 0 1 1 0 ${-r2}ZM0 ${-r1}A${r1} ${r1} 0 1 0 0 ${r1}A${r1} ${r1} 0 1 0 0 ${-r1}Z`;
+function fanOf(count, axis) {
+  const step = count <= 4 ? 28 : 25, turn = norm(axis+45) < 180 ? 1 : -1;
+  return { count, axis, step, turn, half:((count-1)/2+.5)*step+.8, angles:Array.from({ length:count }, (_, i) => norm(axis+turn*(i-(count-1)/2)*step)) };
+}
+// 玻璃按形状裁：用遮罩，不用 clip-path（页面缩放时 clip-path 裁不住背景模糊）
+const cut = (d, n) => { const m = `url('data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n} ${n}"><path fill-rule="evenodd" d="${d}"/></svg>`)}') 0 0/100% 100% no-repeat`; return `-webkit-mask:${m};mask:${m}`; };
+const box = '<svg class="full" viewBox="-300 -300 600 600" aria-hidden="true"';
+let uid = 0;
+// 影子只落在玻璃外面，不弄脏玻璃
+const shadow = (d, id, color, dy = 16, blur = 15, hole = 0) => `${box}><defs><mask id="${id}m" maskUnits="userSpaceOnUse" x="-400" y="-400" width="800" height="800"><rect x="-400" y="-400" width="800" height="800" fill="#fff"/><path d="${d}" fill="#000" fill-rule="evenodd"/>${hole?`<circle r="${hole}" fill="#666"/>`:""}</mask><filter id="${id}f" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="${blur}"/></filter><filter id="${id}g" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2.200"/></filter></defs><g mask="url(#${id}m)"><path d="${d}" fill="${color}" fill-rule="evenodd" filter="url(#${id}f)" transform="translate(0 ${dy})"/><path d="${d}" fill="${color}" fill-rule="evenodd" filter="url(#${id}g)" transform="translate(0 2)" opacity=".5"/></g></svg>`;
+
+// ================= 三版各自怎么画 =================
+const BITS = [..."DIGITAL WORLD"].map(c => c.charCodeAt(0).toString(2).padStart(8, "0")).join(""); // 外沿刻的是 DIGITAL WORLD 的二进制
+const V = {
+  a: {
+    hole:82, disc:182, fanOut:272, icon:127, fanR:228, extra:0,
+    base: w => shadow(donut(82,172), w.id+"s", "rgba(12,20,60,.5)", 16, 15, 82) + '<div class="caus"><i></i></div>' + '<div class="disc glass"></div><div class="disc vol"></div><div class="disc prism"></div>' + `${box}><defs><filter id="${w.id}bl" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="1.500"/></filter></defs><g fill="none" stroke="#fff" stroke-linecap="round" filter="url(#${w.id}bl)"><path d="M${f(pt(157,-72))}A157 157 0 0 1 ${f(pt(157,6))}" stroke-width="5" stroke-opacity=".75"/><path d="M${f(pt(157,13))}A157 157 0 0 1 ${f(pt(157,18))}" stroke-width="5" stroke-opacity=".7"/><path d="M${f(pt(90,108))}A90 90 0 0 1 ${f(pt(90,178))}" stroke-width="3.500" stroke-opacity=".95"/></g></svg>`
+      + `${box.replace('"full"','"full ticks"')}>${[...BITS].map((b, i) => { const a = i*360/BITS.length; return `<rect data-a="${a}" x="-1.100" y="${b==="1"?-165.500:-163.300}" width="2.200" height="${b==="1"?4.400:2.200}" transform="rotate(${a.toFixed(2)})"/>`; }).join("")}</svg><div class="disc rim1"></div><div class="disc rim2"></div>`
+      + `<div class="spin drop"><div class="lens" style="${cut(arc(77,178,-19.5,19.5,28,300), 600)}"></div>${shadow(arc(77,178,-19.5,19.5,28), w.id+"d", "rgba(12,20,60,.5)", 5, 7)}${box}><defs><linearGradient id="${w.id}l" x1="0" y1="-178" x2="0" y2="-77" gradientUnits="userSpaceOnUse"><stop stop-color="#fff" stop-opacity=".95"/><stop offset=".55" stop-color="#fff" stop-opacity=".72"/><stop offset="1" stop-color="#fff" stop-opacity=".5"/></linearGradient><linearGradient id="${w.id}e" x1="-60" y1="-178" x2="60" y2="-77" gradientUnits="userSpaceOnUse"><stop stop-color="#fff"/><stop offset=".45" stop-color="#fff" stop-opacity=".5"/><stop offset="1" stop-color="#fff"/></linearGradient></defs><path d="${arc(77,178,-19.5,19.5,28)}" fill="url(#${w.id}l)" stroke="var(--hue)" stroke-opacity=".28" stroke-width="2.4"/><path d="${arc(77.6,177.4,-19.3,19.3,27.500)}" fill="none" stroke="url(#${w.id}e)" stroke-width="1.6"/></svg></div>`
+      + `<div class="spin"><div class="bead">${egg}</div></div>`,
+    tool: (t, i) => `${duo(G[i], 27, t.h)}<span>${t.n}</span><em>${t.r}</em>`,
+    fan: (w, t, n) => { const d = arc(184,272,n.axis-n.half,n.axis+n.half,28), g = pt(224, n.axis-n.half), e = pt(224, n.axis+n.half);
+      return shadow(d, w.id+"n", "rgba(12,20,60,.6)") + `<div class="lens" style="${cut(arc(184,272,n.axis-n.half,n.axis+n.half,28,300), 600)}"></div>${box}><defs><radialGradient id="${w.id}b" cx="0" cy="0" r="272" gradientUnits="userSpaceOnUse"><stop offset=".677" stop-color="#fff" stop-opacity=".5"/><stop offset=".77" stop-color="#f6f9ff" stop-opacity=".68"/><stop offset=".92" stop-color="#f6f9ff" stop-opacity=".7"/><stop offset="1" stop-color="#fff" stop-opacity=".42"/></radialGradient><radialGradient id="${w.id}v" cx="0" cy="0" r="272" gradientUnits="userSpaceOnUse"><stop offset=".677" stop-color="#263c78" stop-opacity=".28"/><stop offset=".73" stop-color="#263c78" stop-opacity="0"/><stop offset=".95" stop-color="#263c78" stop-opacity="0"/><stop offset="1" stop-color="#263c78" stop-opacity=".22"/></radialGradient><linearGradient id="${w.id}r" x1="-190" y1="-190" x2="190" y2="190" gradientUnits="userSpaceOnUse"><stop stop-color="#fff"/><stop offset=".42" stop-color="#fff" stop-opacity=".45"/><stop offset=".6" stop-color="#fff" stop-opacity=".5"/><stop offset="1" stop-color="#fff"/></linearGradient></defs><path d="${d}" fill="url(#${w.id}b)"/><path d="${d}" fill="url(#${w.id}v)"/><linearGradient id="${w.id}i" x1="${g[0]}" y1="${g[1]}" x2="${e[0]}" y2="${e[1]}" gradientUnits="userSpaceOnUse"><stop stop-color="#28c5ec" stop-opacity=".2"/><stop offset=".5" stop-color="#947dff" stop-opacity=".05"/><stop offset="1" stop-color="#ff9a3c" stop-opacity=".2"/></linearGradient><path d="${d}" fill="url(#${w.id}i)"/><path d="${d}" fill="none" stroke="#1e2e60" stroke-opacity=".14" stroke-width="2"/><path d="${arc(184.600,271.400,n.axis-n.half+.15,n.axis+n.half-.15,27.400)}" fill="none" stroke="url(#${w.id}r)" stroke-width="1.500"/>${n.angles.map((a, i) => { const p = arc(190,266,a-n.step/2+.7,a+n.step/2-.7,22); return `<g class="pick" data-p="${i}"><path d="${p}" fill="#fff" fill-opacity=".8"/><path d="${p}" fill="var(--hue)" fill-opacity=".1" stroke="var(--hue)" stroke-opacity=".4" stroke-width="1.200"/></g>`; }).join("")}</svg>`; },
+    item: one => `${line(one[0], 20, 1.700)}<span>${one[1]}</span>`,
+    turn: w => w.el.querySelectorAll(".ticks rect").forEach(r => r.classList.toggle("lit", w.tool >= 0 && Math.abs(delta(+r.dataset.a, w.tool*36)) < 19)),
+  },
+  b: {
+    hole:84, disc:191, fanOut:276, icon:124, fanR:235, extra:0,
+    // 表壳：圆环外沿四角各有一块凸耳，照首页那台暴龙机
+    shell: (s = 0) => { const q = (r, a) => f(pt(r, a).map(n => n+s)); let d = `M${q(180,0)}`; for (const c of [45,135,225,315]) d += `A180 180 0 0 1 ${q(180,c-12)}L${q(187,c-9.500)}A187 187 0 0 1 ${q(187,c+9.500)}L${q(180,c+12)}`; d += `A180 180 0 0 1 ${q(180,360)}Z`; return d + `M${q(84,0)}A84 84 0 1 0 ${q(84,180)}A84 84 0 1 0 ${q(84,0)}Z`; },
+    base: w => { const d = V.b.shell(); return shadow(d, w.id+"s", "rgba(2,4,20,.72)", 16, 15, 84) + `<div class="disc glass" style="${cut(V.b.shell(188), 376)}"></div>${box.replace('"full"','"full body"')}><defs><linearGradient id="vb-key" x1="0" y1="-164" x2="0" y2="164" gradientUnits="userSpaceOnUse"><stop stop-color="#a9ccff" stop-opacity=".2"/><stop offset=".45" stop-color="#5a7fc0" stop-opacity=".1"/><stop offset="1" stop-color="#0a1430" stop-opacity=".28"/></linearGradient><linearGradient id="${w.id}h" x1="-130" y1="-170" x2="130" y2="170" gradientUnits="userSpaceOnUse"><stop stop-color="#e6f4ff"/><stop offset=".3" stop-color="#6fc9f2" stop-opacity=".75"/><stop offset=".55" stop-color="#3d6fb4" stop-opacity=".5"/><stop offset="1" stop-color="#a6e4ff" stop-opacity=".95"/></linearGradient><filter id="${w.id}gl" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="3"/></filter><pattern id="${w.id}px" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="2.600" height="2.600" fill="#fff" fill-opacity=".16"/></pattern></defs>
+      <path d="${d}" fill="none" stroke="#4de3ff" stroke-opacity=".34" stroke-width="4" filter="url(#${w.id}gl)"/><path d="${d}" fill="none" stroke="url(#${w.id}h)" stroke-width="1.500"/><circle r="164.500" fill="none" stroke="#8fc6ff" stroke-opacity=".3"/>
+      ${[45,135,225,315].map(a => { const p = pt(180.500, a); return `<g transform="translate(${f(p)}) rotate(${a})"><rect x="-9" y="-1.600" width="18" height="3.200" rx="1.600" fill="#8fd6ff" fill-opacity=".75"/></g>`; }).join("")}
+      ${Array.from({ length:120 }, (_, i) => i*3).map(a => `<path class="tick${a%36===0?" big":""}" data-a="${a}" d="M${f(pt(a%36===0?168:171.500,a))}L${f(pt(a%36===0?176.500:176,a))}"/>`).join("")}
+      ${T.map((t, i) => { const p = arc(88,160,i*36-16.700,i*36+16.700,9); return `<path class="key" data-k="${i}" d="${p}"/><g class="lit" data-k="${i}"><radialGradient id="${w.id}k${i}" cx="0" cy="0" r="164" gradientUnits="userSpaceOnUse"><stop offset=".53" stop-color="${t.h}" stop-opacity=".35"/><stop offset="1" stop-color="${t.h}" stop-opacity=".95"/></radialGradient><path d="${p}" fill="${t.l}" opacity=".5" filter="url(#${w.id}gl)"/><path d="${p}" fill="#0a1128" fill-opacity=".7"/><path d="${p}" fill="url(#${w.id}k${i})" fill-opacity=".72"/><path d="${p}" fill="url(#${w.id}px)"/><path d="${p}" fill="none" stroke="${t.l}" stroke-width="1.500"/></g>`; }).join("")}
+      ${T.map((_, i) => { const a = i*36, [x, y] = pt(158.700, a-11), [u, v] = pt(158.700, a+11); return `<path d="M${f([x,y])}A158.700 158.700 0 0 1 ${f([u,v])}" fill="none" stroke="#fff" stroke-opacity=".3" stroke-width="1"/>`; }).join("")}
+      <path id="${w.id}t1" d="M${f(pt(168.300,-90))}A168.300 168.300 0 0 1 ${f(pt(168.300,90))}" fill="none"/><path id="${w.id}t2" d="M${f(pt(176.200,270))}A176.200 176.200 0 0 0 ${f(pt(176.200,90))}" fill="none"/><g class="btext"></g></svg><div class="disc sweep"></div>`; },
+    tool: (t, i) => `${pix(PIX[i], 2)}<span>${t.n}</span>`,
+    toolStyle: t => `--c:${t.l}`,
+    fan: (w, t, n) => { const d = arc(195,276,n.axis-n.half,n.axis+n.half,12); return shadow(d, w.id+"n", "rgba(2,4,20,.8)") + `<div class="lens" style="${cut(arc(195,276,n.axis-n.half,n.axis+n.half,12,300), 600)}"></div>${box}><path d="${d}" fill="url(#${w.id}px)" fill-opacity=".34"/><path d="${d}" fill="none" stroke="#96c4ff" stroke-opacity=".28"/><path d="M${f(pt(195.500,n.axis-n.half+4))}A195.500 195.500 0 ${n.half>94?1:0} 1 ${f(pt(195.500,n.axis+n.half-4))}" fill="none" stroke="var(--led)" stroke-width="2"/><path d="M${f(pt(275,n.axis-n.half+4))}A275 275 0 ${n.half>94?1:0} 1 ${f(pt(275,n.axis+n.half-4))}" fill="none" stroke="#e6f2ff" stroke-opacity=".5" stroke-width="1"/>
+      <g class="stream" fill="var(--led)">${[-6,-3,0,3,6].map((o, i) => [185,190].map((r, j) => { const p = pt(r, n.axis+o); return `<rect x="${(p[0]-1.300).toFixed(1)}" y="${(p[1]-1.300).toFixed(1)}" width="2.600" height="2.600" style="animation-delay:${(i%3)*.12+j*.18}s"/>`; }).join("")).join("")}</g>
+      ${n.angles.slice(1).map((a, i) => { const m = n.axis+n.turn*(i+1-n.count/2)*n.step; return `<path d="M${f(pt(208,m))}L${f(pt(263,m))}" stroke="#96c4ff" stroke-opacity=".22"/>`; }).join("")}
+      ${n.angles.map((a, i) => { const p = arc(200,271,a-n.step/2+.5,a+n.step/2-.5,8); return `<g class="pick" data-p="${i}"><path d="${p}" fill="${t.d}" fill-opacity=".9"/><path d="${p}" fill="url(#${w.id}px)" fill-opacity=".8"/><path d="${p}" fill="none" stroke="var(--led)" stroke-width="1.400"/></g>`; }).join("")}</svg>`; },
+    item: one => `${pix(PIX2[one[0]]||PIX2.note, 2)}<span>${one[1]}</span>`,
+    turn: w => { const on = w.tool >= 0, a = w.tool*36, low = norm(a+90) > 180.001, t = T[w.tool];
+      w.el.querySelectorAll(".key,.lit").forEach(k => k.classList.toggle("on", +k.dataset.k === w.tool));
+      const mid = on ? a : 0, span = on ? 19 : 26;
+      w.el.querySelectorAll(".tick").forEach(k => { const o = Math.abs(delta(+k.dataset.a, mid)); k.classList.toggle("gone", o < span); k.classList.toggle("lit", on && o >= span && o < span+13); });
+      const at = on ? (low ? norm(270-a)/180 : norm(a+90)/180) : .5;
+      w.el.querySelector(".btext").innerHTML = `<g transform="rotate(${on ? (low ? a-180 : delta(a,0)) : 0})"><text class="bez${on?"":" idle"}" text-anchor="middle"><textPath href="#${w.id}${on&&low?"t2":"t1"}" startOffset="50%">${on ? (/\d/.test(t.v[0]) ? t.v.join(" ") : t.v[0]) : "DIGITAL WORLD"}</textPath></text></g>`; },
+  },
+  c: {
+    hole:84, disc:186, fanOut:274, icon:129, fanR:233, extra:1,
+    base: w => shadow(donut(84,172), w.id+"s", "rgba(14,8,60,.6)", 16, 15, 84) + `<div class="disc glass"></div>${box}><defs>${T.map((t, i) => `<radialGradient id="${w.id}c${i}" cx="0" cy="0" r="172" gradientUnits="userSpaceOnUse"><stop offset=".488" stop-color="${t.l}"/><stop offset=".525" stop-color="${t.h}"/><stop offset=".595" stop-color="${t.d}"/><stop offset=".88" stop-color="${t.d}"/><stop offset="1" stop-color="${t.h}"/></radialGradient><pattern id="${w.id}e${i}" width="20" height="20" patternUnits="userSpaceOnUse" patternTransform="rotate(${i*36})">${cells(SHELL[i], 2.500, 0, ' fill="#fff"')}</pattern>`).join("")}<radialGradient id="${w.id}q" cx="0" cy="0" r="172" gradientUnits="userSpaceOnUse"><stop offset=".49" stop-color="#fff" stop-opacity=".5"/><stop offset=".58" stop-color="#fff" stop-opacity=".1"/><stop offset=".84" stop-color="#fff" stop-opacity=".12"/><stop offset="1" stop-color="#fff" stop-opacity=".85"/></radialGradient><mask id="${w.id}k" maskUnits="userSpaceOnUse" x="-300" y="-300" width="600" height="600"><circle r="172" fill="url(#${w.id}q)"/></mask></defs>
+      ${T.map((t, i) => { const [x, y] = pt(9, i*36), p = arc(84,172,i*36-18,i*36+18,.01); return `<g class="petal" data-k="${i}" data-x="${x.toFixed(1)}" data-y="${y.toFixed(1)}"><path d="${p}" fill="url(#${w.id}c${i})" fill-opacity=".95"/><g mask="url(#${w.id}k)"><path d="${p}" fill="url(#${w.id}e${i})" fill-opacity=".42"/></g><path class="dim" d="${p}" fill="#120b38"/><path d="M${f(pt(85,i*36+18))}L${f(pt(171,i*36+18))}" stroke="#fff" stroke-opacity=".5" stroke-width="1"/><path d="M${f(pt(85,i*36-18))}L${f(pt(171,i*36-18))}" stroke="#fff" stroke-opacity=".5" stroke-width="1"/><path d="M${f(pt(170.800,i*36-18))}A170.800 170.800 0 0 1 ${f(pt(170.800,i*36+18))}" fill="none" stroke="#fff" stroke-opacity=".85" stroke-width="1.600"/><path d="M${f(pt(85,i*36-18))}A85 85 0 0 1 ${f(pt(85,i*36+18))}" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="1.400"/></g>`; }).join("")}</svg><div class="disc gloss"></div>${box}><defs><filter id="${w.id}bl" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="1.300"/></filter></defs><path d="M${f(pt(165,-64))}A165 165 0 0 1 ${f(pt(165,12))}" fill="none" stroke="#fff" stroke-opacity=".8" stroke-width="3.200" stroke-linecap="round" filter="url(#${w.id}bl)"/><path d="M${f(pt(165,19))}A165 165 0 0 1 ${f(pt(165,24))}" fill="none" stroke="#fff" stroke-opacity=".8" stroke-width="3.200" stroke-linecap="round" filter="url(#${w.id}bl)"/><path d="M${f(pt(90,112))}A90 90 0 0 1 ${f(pt(90,176))}" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="2.600" stroke-linecap="round" filter="url(#${w.id}bl)"/></svg>`,
+    tool: (t, i) => `${solid(G[i], 28, t.d)}<span>${t.n}</span>`,
+    toolStyle: (t, i) => { const [x, y] = pt(9, i*36); return `--ox:${x.toFixed(1)}px;--oy:${y.toFixed(1)}px`; },
+    fan: (w, t, n) => { const all = arc(194,274,n.axis-n.half,n.axis+n.half,.01), crack = []; // 蛋壳裂口：一圈锯齿
+      for (let i = 0, a = n.axis-17; a <= n.axis+17.01; a += 2.125, i++) crack.push(f(pt(i%2?190.500:184.500, a)));
+      const seg = n.angles.map((a, i) => { const from = n.axis-n.half, end = n.axis+n.half, o = n.axis+delta(a, n.axis), lo = Math.abs(o-n.step/2-from) < n.step*.3 ? from : o-n.step/2, hi = Math.abs(o+n.step/2-end) < n.step*.3 ? end : o+n.step/2; return arc(194,274,lo+.35,hi-.35,6); });
+      return shadow(all, w.id+"n", "rgba(14,8,60,.62)") + `<div class="lens" style="${cut(arc(194,274,n.axis-n.half,n.axis+n.half,5,300), 600)}"></div>${box}><defs><radialGradient id="${w.id}s1" cx="0" cy="0" r="274" gradientUnits="userSpaceOnUse"><stop offset=".71" stop-color="${t.l}"/><stop offset=".8" stop-color="#fff"/><stop offset=".94" stop-color="#fff"/><stop offset="1" stop-color="${t.l}"/></radialGradient><radialGradient id="${w.id}s2" cx="0" cy="0" r="274" gradientUnits="userSpaceOnUse"><stop offset=".71" stop-color="${t.h}"/><stop offset=".84" stop-color="${t.d}"/><stop offset="1" stop-color="${t.d}"/></radialGradient></defs>
+      <path d="M${f(pt(180.500,n.axis-17))}L${crack.join("L")}L${f(pt(180.500,n.axis+17))}A180.500 180.500 0 0 0 ${f(pt(180.500,n.axis-17))}Z" fill="#fff6e2" stroke="${t.d}" stroke-opacity=".5" stroke-width=".8"/>
+      ${seg.map((p, i) => i === 0 ? `<path d="${p}" fill="url(#${w.id}s2)" fill-opacity=".94"/><path d="${p}" fill="url(#${w.id}e${w.tool})" fill-opacity=".13"/><path d="${p}" fill="none" stroke="#fff" stroke-opacity=".8"/>` : `<path d="${p}" fill="url(#${w.id}s1)" fill-opacity=".76"/><g class="pick" data-p="${i-1}"><path d="${p}" fill="url(#${w.id}s2)"/></g><path d="${p}" fill="none" stroke="#fff" stroke-opacity=".9"/>`).join("")}</svg><div class="head" style="left:${pt(233,n.angles[0])[0]}px;top:${pt(233,n.angles[0])[1]}px"><b class="${/^\d+$/.test(t.v[0])?"":"word"}">${t.v[0]}</b><i>${t.v[1]}</i></div>`; },
+    item: one => `${line(one[0], 20, 1.900)}<span>${one[1]}</span>`,
+    turn: w => w.el.querySelectorAll(".petal").forEach(p => { const on = +p.dataset.k === w.tool; p.classList.toggle("on", on); p.style.transform = on ? `translate(${p.dataset.x}px,${p.dataset.y}px)` : ""; }),
+  },
+};
+
+// ================= 一个轮盘 =================
+function wheel(desk, ver, style, tool = -1, item = -1) {
+  const v = V[ver], w = { id:`w${uid++}`, tool:-1, item:-1, spin:0, wait:0, el:document.createElement("div") };
+  w.el.className = "w"; w.el.style.cssText = style; w.el.setAttribute("role", "menu"); w.el.setAttribute("aria-label", "工具轮盘");
+  w.el.innerHTML = v.base(w) + '<div class="fanbox"></div>' + T.map((t, i) => { const [x, y] = pt(v.icon, i*36); return `<button type="button" role="menuitem" class="tool" data-t="${i}" style="left:${x.toFixed(1)}px;top:${y.toFixed(1)}px;${v.toolStyle?.(t, i)||""}">${v.tool(t, i)}${t.b?`<b class="badge">${t.b}</b>`:""}</button>`; }).join("") + '<div class="cardbox"></div>';
+  desk.append(w.el);
+  w.pick = (to, at = -1) => {
+    clearTimeout(w.wait);
+    if (to !== w.tool) {
+      w.tool = to; w.item = -1; const t = T[to];
+      w.el.classList.toggle("on", to >= 0);
+      w.el.querySelectorAll(".tool").forEach((b, i) => b.classList.toggle("on", i === to));
+      if (t) { w.spin += delta(to*36, w.spin); w.el.style.setProperty("--a", w.spin+"deg"); w.el.style.setProperty("--hue", ver === "a" ? t.d : t.h); w.el.style.setProperty("--deep", t.d); w.el.style.setProperty("--led", t.l); }
+      w.fan = t ? fanOf(t.i.length+v.extra, to*36) : null;
+      const angles = w.fan?.angles.slice(v.extra) || [];
+      w.el.querySelector(".fanbox").innerHTML = t ? `<div class="fan" role="group" aria-label="${t.n}：下一步">${v.fan(w, t, w.fan)}${t.i.map((one, i) => { const [x, y] = pt(v.fanR, angles[i]); return `<button type="button" role="menuitem" class="item" data-i="${i}" style="left:${x.toFixed(1)}px;top:${y.toFixed(1)}px">${v.item(one)}</button>`; }).join("")}</div>` : "";
+      v.turn(w);
+    }
+    if (at !== w.item || to < 0) {
+      w.item = at; const one = T[w.tool]?.i[at], [meta, text] = one ? TEXT[one[1]] || DEFAULT : [];
+      w.el.querySelectorAll(".item").forEach((b, i) => b.classList.toggle("on", i === at));
+      w.el.querySelectorAll(".pick").forEach(p => p.classList.toggle("on", +p.dataset.p === at));
+      const room = desk.clientWidth-w.el.offsetLeft-v.fanOut-18 >= 312, side = room ? `left:${v.fanOut+18}px` : `right:${v.fanOut+18}px`;
+      const head = one && `<h5>${one[1]}</h5>${meta?`<small>${meta}</small>`:""}`;
+      w.el.querySelector(".cardbox").innerHTML = one ? `<aside class="card" style="${side}">${ver === "c" ? `<div class="top">${head}</div>` : head}<p>${text}</p><footer>${ver === "b" ? pix(PIX2.check, 1.500) : line("check", 15, 2.400)}<span>${w.tool === 2 ? "点一下贴进备忘录" : "点一下执行"}</span></footer></aside>` : "";
+    }
+  };
+  w.el.addEventListener("click", e => { const b = e.target.closest(".item"), foot = w.el.querySelector(".card footer span"); if (!b || w.item !== +b.dataset.i || !foot) return; foot.textContent = w.tool === 2 ? "已贴进备忘录" : "办完了，轮盘收起"; });
+  w.zone = (x, y) => { const r = Math.hypot(x, y), a = norm(Math.atan2(x, -y)/R), n = w.fan;
+    if (r < v.hole) return { z:"hole" };
+    if (r <= v.disc) return { z:"tool", i:Math.round(a/36)%10 };
+    if (n && r <= v.fanOut) { const off = delta(a, n.axis); if (Math.abs(off) <= n.half) return { z:"item", i:Math.min(n.count-1, Math.max(0, Math.round(n.turn*off/n.step+(n.count-1)/2)))-v.extra }; }
+    return { z:"out" }; };
+  w.el.addEventListener("focusin", e => { const b = e.target.closest("button"); if (!b?.matches(":focus-visible")) return; b.dataset.t ? w.pick(+b.dataset.t) : w.pick(w.tool, +b.dataset.i); });
+  w.pick(tool, item);
+  if (tool < 0) v.turn(w);
+  return w;
+}
+
+// ================= 桌面：两个轮盘并排；点桌面别处，就在那里重新呼出一个 =================
+const scene = document.getElementById("scene").innerHTML, reset = document.getElementById("reset");
+const PAIR = [["left:290px;top:454px", -1, -1], ["left:calc(100% - 640px);top:454px", 2, 0]];
+for (const ver of ["a", "b", "c"]) {
+  const board = document.getElementById("v"+ver), desk = document.createElement("div");
+  desk.className = "desk"; desk.innerHTML = scene.replaceAll("SKY", "sky"+ver); board.append(desk);
+  let wheels = [];
+  const put = list => { wheels.forEach(w => w.el.remove()); wheels = list.map(([s, t, i]) => wheel(desk, ver, s, t, i)); };
+  put(PAIR);
+  reset.addEventListener("click", () => put(PAIR));
+  const at = e => { const b = desk.getBoundingClientRect(), k = b.width/desk.offsetWidth; return [(e.clientX-b.left)/k, (e.clientY-b.top)/k]; };
+  const hit = e => { if (e.target.closest(".card")) return null; const [x, y] = at(e); for (const w of [...wheels].sort((a, b) => (b.el.style.zIndex||0)-(a.el.style.zIndex||0))) { const p = [x-w.el.offsetLeft, y-w.el.offsetTop], h = w.zone(...p); if (h.z !== "out") return { w, ...h, p }; } return null; };
+  let last = null;
+  desk.addEventListener("pointermove", e => {
+    const h = hit(e); if (!h) { last = null; return; }
+    const { w, z, i, p } = h, was = last; last = p;
+    if (z !== "hole") wheels.forEach(o => { o.el.style.zIndex = o === w ? 1 : 0; if (o !== w) o.pick(-1); });
+    clearTimeout(w.wait);
+    if (z === "item") return i < 0 ? w.pick(w.tool, -1) : w.pick(w.tool, i);
+    if (z !== "tool" || i === w.tool && w.item < 0) return;
+    if (i === w.tool) return w.pick(i, -1);
+    const out = was && Math.hypot(...p) > Math.hypot(...was)+.4 && w.fan && Math.abs(delta(norm(Math.atan2(p[0], -p[1])/R), w.fan.axis)) < w.fan.half; // 正往第二圈去，先不换
+    if (out) w.wait = setTimeout(() => w.pick(i), 120); else w.pick(i);
+  });
+  const summon = e => { const [x, y] = at(e), k = V[ver].fanOut+12, W = desk.offsetWidth, H = desk.offsetHeight; put([[`left:${Math.min(W-k, Math.max(k, x))}px;top:${Math.min(H-k, Math.max(k, y))}px`, -1, -1]]); };
+  desk.addEventListener("mousedown", e => { if (e.button === 1) { e.preventDefault(); summon(e); } });
+  desk.addEventListener("click", e => { if (!hit(e) && !e.target.closest(".card")) summon(e); });
+}
+}
+</script>
+</body>
+</html>

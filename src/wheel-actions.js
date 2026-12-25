@@ -1,16 +1,16 @@
-// 轮盘上点下去做的事（#232）：写入都走现有接口，贴回、读剪贴板、开窗口交给外壳。
-// 返回 { gone } 表示轮盘已经收起；否则返回要在圆心说的话（ok 成功、bad 没成），以及过多久自动收起（close，毫秒）、要重读哪几份数据（refresh）。
+// 轮盘上点下去做的事（#232、#240）：写入都走现有接口；认网页、取选中的字、贴回、开窗口交给外壳。
+// 返回 { gone } 表示轮盘已经收起；{ aside, work } 表示先收起、在鼠标旁说一声 aside，work 办完了再说结果；
+// 否则返回要在详情卡上说的话（ok 成功、bad 没成），以及过多久自动收起（close，毫秒）、要重读哪几份数据（refresh）。
+import { firstLine } from "./clipboard-transfer.js";
 
-export const isLink = text => /^https?:\/\/\S+$/i.test(String(text || "").trim());
-const DONE = 900, READ = 1800; // 成功提示停留；要人看完再动手的提示停留久一点
+export const hostOf = url => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return ""; } };
 
-export function createRunner({ shell, wheel, clipboard, overlay, native, request, transfer, browser = globalThis }) {
-  // 剪贴板里的文字。外壳不给读的（密码类、不记的应用）带着原因回来。
-  const copied = async () => {
-    const got = shell ? await wheel("clipboard") : { text: await browser.navigator.clipboard.readText() };
-    if (!got?.text?.trim()) throw Error(got?.reason || "剪贴板里没有文字，先复制点内容。");
-    return got.text;
-  };
+const READ = 1800, DONE = 900; // 要人看完再动手的提示停留久一点
+// 收藏插件认得的两个网站（browser-extension/collection）：在作品页上替你按插件的按钮，正文和图一起收
+export const hasPlugin = url => /^https:\/\/((www|m)\.xiaohongshu\.com|www\.douyin\.com)\//i.test(url || "");
+export const GET_ONLY = "Get 笔记目前只支持小红书和抖音。";
+
+export function createRunner({ shell, wheel, clipboard, overlay, native, request, transfer, collectDesign, browser = globalThis }) {
   const open = async (page, detail) => {
     if (shell) { await wheel("open", { page, detail }); return { gone: true }; }
     browser.location.hash = page;
@@ -30,8 +30,15 @@ export function createRunner({ shell, wheel, clipboard, overlay, native, request
       catch (error) { if (!error.revisionConflict || left === 1) throw error; }
     }
   };
-  // 要离开轮盘才能做的（选窗口、系统授权）：先收起，再去做。
+  // 要离开轮盘才能做的（选区域、系统授权）：先收起，再去做。
   const leave = async (on, work) => { if (on) await wheel("close"); return work(); };
+  // 插件把进度写在按钮上：「已」开头是收好了，「正在」是还没收完，其余是没收成的原因
+  const press = async mode => {
+    const { text } = await wheel("press", { mode });
+    if (/^正在/.test(text || "")) return "还在收藏，结果看网页右下角";
+    if (!/^已/.test(text || "")) throw Error(text || "没收藏成，看一下网页右下角的提示。");
+    return text;
+  };
 
   const RUN = {
     async paste({ text, use }) {
@@ -41,25 +48,25 @@ export function createRunner({ shell, wheel, clipboard, overlay, native, request
       return result;
     },
     async clip({ id }) { return pasted(await wheel("pasteClip", { id })); },
-    async keep({ to }) {
-      const { message } = await transfer(to, await copied());
-      return { ok: message, close: DONE, refresh: [to === "note" ? "workspace" : "collection"] };
-    },
-    async note({ text }) {
-      const { message } = await transfer("note", text);
-      return { ok: message, close: DONE, refresh: ["workspace"] };
-    },
     async collect() {
-      const text = await copied();
-      if (!isLink(text)) throw Error("刚复制的不是网址，先复制一个网址。");
-      return open("inspiration", { url: text.trim() });
+      const { url } = await wheel("page");
+      return { aside: `正在采集 ${hostOf(url)}，大约 20 秒`, work: async () => `已存进 Design 资产：${await collectDesign(url)}` };
     },
+    async keep({ mode }) {
+      const { url, title } = await wheel("page");
+      if (hasPlugin(url)) return { aside: mode === "get" ? "正在收藏，存好交给 Get 笔记…" : "正在收藏…", work: () => press(mode) };
+      if (mode === "get") throw Error(GET_ONLY);
+      const { message } = await transfer("collection", url, title);
+      return { ok: message, close: DONE, refresh: ["collection"] };
+    },
+    async slip() { await wheel("slip"); return { gone: true }; },
+    // 选中的字要等轮盘收起、键盘回到原应用才读得到：外壳收起轮盘再读
+    async text() { return { aside: "", work: async () => { const { text } = await wheel("text"); await transfer("note", text); return `已存进随手记：${firstLine(text, 16)}`; } }; },
+    async translate({ replace }) { await wheel("translate", { replace }); return { gone: true }; },
     async page({ page, detail }) { return open(page, detail); },
-    async link({ url }) {
-      if (shell) await wheel("link", { url }); else browser.open(url, "_blank", "noopener");
-      return { gone: true };
-    },
-    async disk() { await wheel("diskslim"); return { gone: true }; },
+    async finder() { return open("organizer", { folder: (await wheel("finder")).folder }); },
+    async disk({ clean }) { await wheel("diskslim", clean ? { clean } : {}); return { gone: true }; },
+    async pin() { await wheel("pin"); return { gone: true }; },
     async clipboard({ action, leave: away, done }) {
       await leave(away, () => clipboard(action));
       return away ? { gone: true } : { ok: done, refresh: ["clips"] };

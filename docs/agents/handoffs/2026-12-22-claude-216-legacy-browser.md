@@ -1,4 +1,4 @@
-# 2026-12-22 Claude：#216 其余旧浏览器脚本的去向，回归基线 117 个
+# 2026-12-22 Claude：#216 其余旧浏览器脚本的去向，回归基线 118 个
 
 ## 时间与授权
 
@@ -7,7 +7,7 @@
 
 ## 结果
 
-不在原基线里的 77 个旧脚本：改写 51 个、删除 25 个，`project-catalog-live-browser.mjs` 连接正式的 5178，保留但不跑。另新写 `cockpit-browser.mjs`，把 #215 修好后转绿的 `notes-save-retry-browser.mjs` 也收进来，加上 #215 自带的 `notes-save-failure-browser.mjs`，基线由 61 个增加到 115 个，加上 #232 自带的 `tool-wheel-browser.mjs` 和 #234 自带的 `settings-ai-line-browser.mjs` 现在是 117 个。
+不在原基线里的 77 个旧脚本：改写 51 个、删除 25 个，`project-catalog-live-browser.mjs` 连接正式的 5178，保留但不跑。另新写 `cockpit-browser.mjs`，把 #215 修好后转绿的 `notes-save-retry-browser.mjs` 也收进来，加上 #215 自带的 `notes-save-failure-browser.mjs`，基线由 61 个增加到 115 个，加上 #232 自带的 `tool-wheel-browser.mjs` 、#234 自带的 `settings-ai-line-browser.mjs` 和 #240 自带的 `floating-notes-slip-browser.mjs`（合入主干时登记）现在是 118 个。
 
 另有 10 个脚本现在不通过（`search-reload` 只在机器忙时不通过），不在基线里（见「发现的产品问题」）：`notes-selection`、`notes-copy-ime`、`cockpit-contrast`、`cockpit-narrow`、`narrow-fit`、`small-controls`、`collection-drop-busy`、`search-reload`、`notes-reconnect-retry`、`projects-heading`。`notes-selection`、`notes-copy-ime`、`collection-drop-busy` 对应第 14、12、17 条：情形出自改写前的脚本，步骤重写成能稳定触发的；`narrow-fit` 里的规则页是新增的；其余是从改写的脚本里拆出来的原有断言，没有删掉也没有放宽。`small-controls` 收着改写时按现有尺寸登记的小控件原来的 44px 要求。
 
@@ -151,7 +151,7 @@ GitHub 查询是带探针运行时发现的：`project-status-fixture.mjs` 原�
 | `200c60c` | 116/0、114/2 | `ui-v14-batch3`（与主干完全一致）查出设置页「AI 接入」一行截断，就是产品问题第 13 条：这一行读完得早才会量到，3 个并行、共跑 24 次也失败 1 次；修好之前基线会偶尔因它失败，没有放宽。`search-c1` 等「打开前读取超时」的提示 10 秒没等到；失败时的截图上提示已经显示，所以点击生效、产品也给了提示，只是没在 10 秒内被脚本等到，是页面计时晚了还是测试工具没及时看到，没有查明。同一段在 5 个进程里共循环 225 次，点击到提示都在 8 秒出头；另写的点击循环 200 次、整份脚本 24 次，都没有复现。脚本改为失败时报出当时的页面，时限不变 |
 | `97bef49` | 第一轮跑 68 个时 1 个失败后停 | `collection-cocktail`（原基线脚本）拖卡片后没有进组。推断是落点贴着窗口底边，触发自动滚屏，松手慢了就落空：停 1.5 秒再松手，两次都复现；先滚开边区后停同样久也能进组。`collection-plate375` 有两处同类，一并改 |
 | `4cff17c` | 116/1、116/1 | 两轮都是 `ui-dispatch155-data`（本次改写的脚本）：首页列表只放 5 份，都没用过时按版本时间排，夹具里 7 份资产靠相差 1 毫秒分先后，落在同一毫秒时要点的那份排不进去。失败当时没有留下资产时间，这个原因是推断；同样的造数据步骤作者跑 40 次有 16 次排不进，审查方重跑 40 次有 2 次，随机器快慢变化。改为把其余几份写成更早的时间，断言没有动，改后作者和审查方各跑 40 次都排得进；另查了从首页列表打开资产的 19 个浏览器脚本（含 `browser.mjs`），都不受影响 |
-| `5a0de9e` | 117/0、117/0 | 两轮全过，`npm test` 1464 项全过 |
+| `5a0de9e` | 117/0、117/0 | 两轮全过，`npm test` 1464 项全过；之后合入主干的 #236、#238、#240，整套没有重跑 |
 
 机器负载很高时，仍可能有脚本等待超时，已知的有 `batch-b`（产品问题第 11 条）和 `projects-space`（产品问题第 2 条）；两个脚本的等待上限都是原来的；`projects-space` 的夹具另加了重读，见上一节末尾。
 

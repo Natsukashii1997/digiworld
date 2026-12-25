@@ -58,6 +58,13 @@ import Testing
         #expect(OverlayRules.region(from: .zero, to: CGPoint(x: 5, y: 300)) == nil, "误点不算框选")
     }
 
+    @Test func pinTakesTheFrontWindowOfThatApp() {
+        let box = CGRect(x: 0, y: 0, width: 800, height: 600)
+        let list: [(id: UInt32, pid: Int32, layer: Int, bounds: CGRect)] = [(1, 9, 0, box), (2, 3, 25, box), (3, 3, 0, CGRect(x: 0, y: 0, width: 300, height: 40)), (4, 3, 0, box), (5, 3, 0, box)]
+        #expect(OverlayRules.front(of: 3, in: list) == 4, "菜单和细条不算，取最前面的普通窗口")
+        #expect(OverlayRules.front(of: 7, in: list) == nil)
+    }
+
     @Test func ownerIsTopmostNormalWindow() {
         let box = CGRect(x: 0, y: 0, width: 100, height: 100), p = CGPoint(x: 50, y: 50)
         let list: [(pid: Int32, layer: Int, bounds: CGRect)] = [(9, 0, box), (1, 25, box), (2, 0, CGRect(x: 200, y: 0, width: 10, height: 10)), (3, 0, box), (4, 0, box)]

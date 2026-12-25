@@ -121,7 +121,8 @@ final class ResultPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate,
     }
 
     /// replaceTarget 为 nil（网页正文、只读框、核对用的 --try-translate）就不给「替换」。
-    func show(text: String, replaceTarget: Snapshot?, near point: NSPoint, notice: String? = nil) {
+    /// replaceWhenDone：译完直接换上去，和用户点「替换」走同一条路、同样核对。
+    func show(text: String, replaceTarget: Snapshot?, near point: NSPoint, notice: String? = nil, replaceWhenDone: Bool = false) {
         let source = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let request = book.begin(source: source, canReplace: replaceTarget != nil, context: replaceTarget)
         if loader.needsReload(now: ProcessInfo.processInfo.systemUptime) { load() }
@@ -138,6 +139,7 @@ final class ResultPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate,
                 var payload: [String: Any] = ["state": "done", "source": source, "result": result, "from": from, "to": to, "canReplace": done.canReplace]
                 if let notice { payload["notice"] = notice }
                 self.send(id, payload)
+                if replaceWhenDone { self.replaceNow(id) }
             case let .failed(message):
                 guard self.book.isCurrent(id) else { return }
                 self.send(id, ["state": "error", "source": source, "message": message, "canReplace": false])
@@ -145,30 +147,45 @@ final class ResultPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate,
         }
     }
 
+    private func replaceNow(_ id: Int) {
+        guard let request = book.takeReplaceable(id: id), let target = request.context, let result = request.result else { return }
+        replace(target, with: result)
+    }
+
     /// 正在等原应用拷贝的那一次：这时退出也要把剪贴板放回去。
     private var copying: ClipboardBorrow.Ticket?
 
-    /// 拷贝取字（#193）：备份剪贴板 → 给原应用发 ⌘C → 等剪贴板变了认领这次拷贝、读出文字 → 按所有权还原 → 翻译。
-    /// 最多等 0.8 秒；没等到就说明没取到，剪贴板一点没动。这类应用不给「替换」（没法核对原输入框）。
+    /// 拷贝取字再翻译（#193）。这类应用不给「替换」（没法核对原输入框）。
     func translateByCopy(pid: Int32, near point: NSPoint) {
-        guard !held.isPending else { return showMessage("上一次替换还在等输入框接收，稍后再试。", near: point) }
+        copySelection(pid: pid) { [weak self] text, notice in
+            guard let self else { return }
+            guard let text else { return self.showMessage(notice ?? "没取到选中的文字。", near: point) }
+            guard text.count <= 5000 else { return self.showMessage("选中的文字太长（超过 5000 字），没翻译。", near: point) }
+            self.show(text: text, replaceTarget: nil, near: point, notice: notice)
+        }
+    }
+
+    /// 拷贝取字：备份剪贴板 → 给原应用发 ⌘C → 等剪贴板变了认领这次拷贝、读出文字 → 按所有权还原。
+    /// 最多等 0.8 秒；没等到就说明没取到，剪贴板一点没动。没取到时 text 为空，notice 是原因；取到了 notice 是要一起说的提醒。
+    func copySelection(pid: Int32, done: @escaping (_ text: String?, _ notice: String?) -> Void) {
+        guard !held.isPending else { return done(nil, "上一次替换还在等输入框接收，稍后再试。") }
         beforeBorrow()
         let ticket: ClipboardBorrow.Ticket
         switch borrow.beginCopy() {
         case let .success(t): ticket = t
-        case .failure(.busy): return showMessage("上一次替换还在等输入框接收，稍后再试。", near: point)
-        case .failure(.unreadable): return showMessage("剪贴板里的内容读不全，为免弄丢它，没取字。", near: point)
-        case .failure(.changedDuringBackup): return showMessage("剪贴板刚好有新内容，请再点一次。", near: point)
-        case .failure: return showMessage("没取到选中的文字。", near: point)
+        case .failure(.busy): return done(nil, "上一次替换还在等输入框接收，稍后再试。")
+        case .failure(.unreadable): return done(nil, "剪贴板里的内容读不全，为免弄丢它，没取字。")
+        case .failure(.changedDuringBackup): return done(nil, "剪贴板刚好有新内容，请再点一次。")
+        case .failure: return done(nil, "没取到选中的文字。")
         }
         // 发 ⌘C 前最后核对一次原应用还在前台：这一路送到前台应用
-        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { borrow.cancelCopy(ticket); return }
+        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { borrow.cancelCopy(ticket); return done(nil, "原来的应用不在前面了，没取到字，请再试一次。") }
         KeyPost.copyToFrontmost()
         copying = ticket
-        waitCopy(ticket, near: point, deadline: ProcessInfo.processInfo.systemUptime + 0.8)
+        waitCopy(ticket, done: done, deadline: ProcessInfo.processInfo.systemUptime + 0.8)
     }
 
-    private func waitCopy(_ ticket: ClipboardBorrow.Ticket, near point: NSPoint, deadline: Double) {
+    private func waitCopy(_ ticket: ClipboardBorrow.Ticket, done: @escaping (_ text: String?, _ notice: String?) -> Void, deadline: Double) {
         let expired = ProcessInfo.processInfo.systemUptime >= deadline
         let types = expired ? (NSPasteboard.general.types ?? []).map(\.rawValue) : []
         switch borrow.claimCopy(ticket, giveUp: expired) {
@@ -177,13 +194,13 @@ final class ResultPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate,
             guard !expired else {
                 borrow.cancelCopy(ticket)
                 copying = nil
-                return showMessage("没取到选中的文字：这个应用没响应「拷贝」，或者其实没选中文字。", near: point)
+                return done(nil, "没取到选中的文字：这个应用没响应「拷贝」，或者其实没选中文字。")
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) { [weak self] in self?.waitCopy(ticket, near: point, deadline: deadline) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) { [weak self] in self?.waitCopy(ticket, done: done, deadline: deadline) }
         case .userCopied:
             copying = nil
             borrow.end(ticket)
-            showMessage("没取到选中的文字：等待时剪贴板有了新内容。请再选一次。", near: point)
+            done(nil, "没取到选中的文字：等待时剪贴板有了新内容。请再选一次。")
         case let .copied(text):
             var notice: String?
             copying = nil
@@ -193,15 +210,14 @@ final class ResultPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate,
             }
             guard let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 NSLog("数码世界划词：拷贝后没有文字，剪贴板类型 %@", types.joined(separator: " ")) // 只记类型，不记内容
-                return showMessage(notice ?? "拷贝到的不是文字，没法翻译。", near: point)
+                return done(nil, notice ?? "拷贝到的不是文字。")
             }
-            guard text.count <= 5000 else { return showMessage("选中的文字太长（超过 5000 字），没翻译。", near: point) }
-            show(text: text, replaceTarget: nil, near: point, notice: notice)
+            done(text, notice)
         }
     }
 
     /// 只显示一句说明（没取到字等），没有译文。
-    private func showMessage(_ message: String, near point: NSPoint) {
+    func showMessage(_ message: String, near point: NSPoint) {
         let request = book.begin(source: "", canReplace: false, context: nil)
         if loader.needsReload(now: ProcessInfo.processInfo.systemUptime) { load() }
         send(request.id, ["state": "error", "source": "", "message": message, "canReplace": false])
@@ -247,8 +263,7 @@ final class ResultPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate,
                 NSPasteboard.general.setString(result, forType: .string)
             }
         case "replace":
-            guard let request = book.takeReplaceable(id: id), let target = request.context, let result = request.result else { return }
-            replace(target, with: result)
+            replaceNow(id)
         case "close":
             // 只认当前请求的关闭（旧页面的消息不关新窗）
             if book.current == nil || book.isCurrent(id) { hide() }

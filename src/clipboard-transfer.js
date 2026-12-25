@@ -43,13 +43,13 @@ export function createTransfer({ request, writeState }) {
       pending.delete(key);
       return { message: "已存到提示词", workspace: saved };
     },
-    async collection(text) {
+    async collection(text, title) {
       const url = cleanText(text).trim();
       if (!/^https?:\/\/\S+$/i.test(url)) throw Error("只有链接能存到个人收藏。");
       // 接口按网址去重，重试不会多存
-      const result = await request("/collection/notes/manual", { url, title: url.slice(0, 300), summary: "" });
+      const result = await request("/collection/notes/manual", { url, title: (cleanText(title).trim() || url).slice(0, 300), summary: "" });
       return { message: result.created === false ? "这个链接之前已经收藏过" : "已存到个人收藏" };
     },
   };
-  return (target, text) => run[target](text);
+  return (target, text, title) => run[target](text, title);
 }

@@ -3,6 +3,7 @@
 // 比牛马之家多一处：WKWebView 退出、关窗不触发 beforeunload，重新载入也不替页面弹离开确认，所以这几处先在页面里派发一次，页面拦下来再问。
 // 划词翻译（#190）：常驻菜单栏，关窗只隐藏、页面留着不丢内容；退出仍先问离开确认。划词见 Selection.swift，常驻见 Resident.swift。
 import AppKit
+import DigitalWorldCore
 import WebKit
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
@@ -28,7 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             self?.web.evaluateJavaScript("window.dispatchEvent(new CustomEvent('dw-overlay'))")
         }
         wheel = WheelController(home: home, clipboard: clipboard) { [weak self] page, detail in self?.openPage(page, detail) }
-        resident = Resident(selection: selection, clipboard: clipboard, overlay: overlay, wheel: wheel) { [weak self] in self?.showWindow() }
+        resident = Resident(selection: selection, clipboard: clipboard, overlay: overlay, wheel: wheel, slip: SlipPanel(home: home) { [clipboard] in clipboard?.trusted($0) == true }) { [weak self] in self?.showWindow() }
         buildMenu()
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
@@ -52,7 +53,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         NSApp.activate(ignoringOtherApps: true)
         resident.start()
         overlay.tryFromArguments()
-        // 核对用：open 数码世界.app --args --try-translate "文字"，不经划词直接弹结果小窗（不读别的应用，没有选区所以不给替换）
+        // 核对用：open 数码世界试装.app --args --try-translate "文字"，不经划词直接弹结果小窗（不读别的应用，没有选区所以不给替换）
         if let i = CommandLine.arguments.firstIndex(of: "--try-translate"), i + 1 < CommandLine.arguments.count {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
                 result.show(text: CommandLine.arguments[i + 1], replaceTarget: nil, near: NSPoint(x: 200, y: 700))
@@ -171,12 +172,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         return url.host == home.host && url.port == home.port
     }
 
+    private func openOutside(_ url: URL) { if FrontRules.mayOpen(url) { NSWorkspace.shared.open(url) } }
+
     // 导航：本站留在窗口内，其余交给默认浏览器
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         if action.shouldPerformDownload { return decisionHandler(.download) }
         if !isLocal(action.request.url) {
-            NSWorkspace.shared.open(action.request.url!)
+            openOutside(action.request.url!)
             return decisionHandler(.cancel)
         }
         decisionHandler(.allow)
@@ -205,7 +208,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     func webView(_ webView: WKWebView, createWebViewWith config: WKWebViewConfiguration,
                  for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         if let url = action.request.url {
-            if isLocal(url) { webView.load(action.request) } else { NSWorkspace.shared.open(url) }
+            if isLocal(url) { webView.load(action.request) } else { openOutside(url) }
         }
         return nil
     }

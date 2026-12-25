@@ -76,8 +76,8 @@ export function OrganizerPage({ navigate }) {
     const picked = await waitJob("organizer", await request("/organizer/choose", {}), { alive: () => live.current });
     if (picked?.folder) await read(picked.folder);
   });
-  // 工具轮盘里点「选文件夹」带过来的（#232）
-  useHandoff("organizer", detail => { if (detail.action === "choose") void choose(); });
+  // 工具轮盘带着文件夹过来的（#240）：读好清单，停在「会发给 AI 的内容」等人点头
+  useHandoff("organizer", detail => { if (typeof detail.folder === "string") void run("scan", () => read(detail.folder)); });
   const chosen = scan ? scan.files.filter(file => !off.has(file.id)) : [];
   const ask = () => run("plan", async () => {
     // 带上页面写明的执行方：别处换过就先停下，更新这一页，让人看清楚再点

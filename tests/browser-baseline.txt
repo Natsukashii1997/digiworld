@@ -35,6 +35,7 @@ tests/delivery-browser.mjs
 tests/evolution-loop-browser.mjs
 tests/filter-tabs-browser.mjs
 tests/floating-notes-browser.mjs
+tests/floating-notes-slip-browser.mjs
 tests/floating-notes-sync-browser.mjs
 tests/full-backup-browser.mjs
 tests/history-browser.mjs

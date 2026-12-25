@@ -1,24 +1,13 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Button, PageHeading } from "./components.jsx";
-import { request, writeState } from "./api.js";
-import { current, makeAsset } from "./store.js";
-import { saveWorkspaceEdit } from "./workspace-refresh.js";
-import { readDesignImage, uploadDesignImage } from "./design-images.js";
+import { request } from "./api.js";
+import { current } from "./store.js";
+import { readDesignImage } from "./design-images.js";
+import { SOURCE, draftOf, inspirationsOf, saveDraft } from "./inspiration-save.js";
 import { cancelJob, waitJob } from "./tool-job.js";
-import { useHandoff } from "./handoff.js";
 import "./new-tools.css";
 
 // 设计灵感采集器（#199）：贴公开网址，量出配色、字体、间距和 DESIGN.md，存进现有的 Design 资产。
-export const SOURCE = "设计灵感采集：";
-export const inspirationsOf = state => (state?.assets || []).filter(asset => asset.type === "Design" && !asset.deletedAt && !asset.archived && String(current(asset).source || "").startsWith(SOURCE));
-
-export function draftAsset(result, image) {
-  const host = new URL(result.url).hostname.replace(/^www\./, "");
-  return makeAsset({ type: "Design", title: (result.siteName || host).slice(0, 80), description: `${host} 的配色、字体和间距`,
-    content: result.designMd, source: SOURCE + result.url, design: { kind: "prompt", image } });
-}
-
-const bytesOf = base64 => Uint8Array.from(atob(base64), c => c.charCodeAt(0));
 
 function Thumb({ image, alt }) {
   const [url, setUrl] = useState("");
@@ -72,21 +61,12 @@ export function InspirationPage({ state, adoptState, notify, navigate }) {
     } catch (problem) { if (live.current) setError(problem.message); }
     finally { if (live.current) setJob(null); }
   };
-  // 工具轮盘里点「采集网址」带过来的（#232）：填上就开始
-  useHandoff("inspiration", detail => {
-    if (typeof detail.url !== "string") return;
-    setUrl(detail.url);
-    if (job || saving) setError("上一个还没弄完，新网址先填好了，等它结束再点「采集」。"); else void collect(detail.url);
-  });
   const save = async () => {
     if (saving || job) return;
     setSaving(true); setError("");
     try {
-      // 结果不明时重试沿用同一份草稿编号，不会存两份
-      draft.current ||= draftAsset(result, await uploadDesignImage(new Blob([bytesOf(result.image)], { type: "image/jpeg" })));
-      const asset = draft.current, before = await request("/workspace");
-      adoptState(before.assets.some(one => one.id === asset.id) ? before
-        : await saveWorkspaceEdit(before, { ...before, assets: [asset, ...before.assets] }, () => request("/workspace"), writeState));
+      draft.current ||= await draftOf(result);
+      adoptState(await saveDraft(draft.current));
       if (live.current) setSaved(true);
     } catch (problem) { if (live.current) setError(problem.message || "没存上，请重试。"); }
     finally { if (live.current) setSaving(false); }

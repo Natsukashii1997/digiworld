@@ -14,7 +14,7 @@
 - 拷贝取字最多等 0.8 秒：剪贴板变了但还没有文字就继续等（有的应用先清空、稍后才写；紧跟第一次变化 0.15 秒内的变化算同一次拷贝，再晚的当成用户自己复制的，不认领也不覆盖），到点仍没有才说「拷贝到的不是文字」，并在系统日志记下当时的剪贴板类型（不记内容）。
 - 结果小窗：不抢焦点的浮窗加载本站 `#/translate`（`src/TranslatePopup.jsx`），按钮经 `dwTranslate` 消息交回外壳；只在选中时光标在输入框里才给「替换」。
 - `#selection` 页经 `dwNative` 消息读状态（权限、语言包、开机自启）。
-- 核对：`open work/app-shell/test/数码世界.app --args --try-translate "文字"` 不经划词直接弹结果小窗。
+- 核对：`open work/app-shell/test/数码世界试装.app --args --try-translate "文字"` 不经划词直接弹结果小窗。
 - 外壳是临时签名：重新打包外壳后，系统会把它当新应用，辅助功能要重新勾一次。
 
 ## 超级剪贴板（#195）
@@ -26,7 +26,7 @@
 - 小窗（`ClipboardPanel.swift`）：菜单栏剪贴板图标左键开合、右键出菜单，不设快捷键；加载本站 `#/clipboard`，能接键盘但不激活数码世界。选一条：放进剪贴板（只在本机）、收起小窗、核对原应用仍在前台后发 ⌘V；没有辅助功能权限就只复制。
 - 网页经 `dwClipboard` 消息读写，外壳只认本站主页面。转存在网页侧（`src/clipboard-transfer.js`），走现有接口。
 - macOS 15.4 起后台读剪贴板受系统「从其他 App 粘贴」授权管；不是「允许」时不自动读，页面和小窗写明并给入口。
-- 核对：`open -n -g work/app-shell/test/数码世界.app --args --clipboard-board 测试名 --clipboard-store /绝对路径/history.sqlite`，用单独的剪贴板和历史库，不碰正式的；加 `--try-clipboard` 启动后直接弹小窗。
+- 核对：`open -n -g work/app-shell/test/数码世界试装.app --args --clipboard-board 测试名 --clipboard-store /绝对路径/history.sqlite`，用单独的剪贴板和历史库，不碰正式的；加 `--try-clipboard` 启动后直接弹小窗。
 
 ## 万物悬浮窗（#199）
 
@@ -43,12 +43,21 @@
 - 滚轮键用一个只盯左右键以外的鼠标键的 `CGEvent` 监听接住，原应用收不到这一下（否则网页会同时打开链接、关掉标签）；画布软件里按住滚轮键拖动也因此不起作用。按住 ⌘、⌥、⌃ 或 ⇧ 再按，会连同修饰键一起交给原应用；侧键不管。接住要辅助功能权限，没给时不接，菜单里写明，点一下去授权。
 - 快捷键用系统的 `RegisterEventHotKey` 独占登记，不需要权限，也不监听别的应用的键盘。别的应用已经占着 ⌥Tab 时系统回 -9878，菜单里会写明，每次打开菜单再试一次。
 - 窗口铺满鼠标所在的屏幕、透明、不激活数码世界，层级和弹出菜单一样（盖得过常驻在屏幕边上的小组件），加载本站 `#/wheel`，启动时就加载好。样子和每一步做什么都在网页里（`src/ToolWheel.jsx`、`src/tool-wheel.js`、`src/wheel-actions.js`），改这些只发网页，不用重装外壳：页面每次打开时比对首页引用的脚本，换了就在收起后重新加载。
-- 网页经 `dwWheel` 消息请求：`ready`、`shown`、`close`、`reload`、`open`（打开主窗口的某一页，可带要接着办的事，页面用 `src/handoff.js` 取）、`paste`、`pasteClip`、`clipboard`、`link`、`diskslim`；剪贴板、悬浮窗、划词的开关复用 `dwClipboard`、`dwOverlay`、`dwNative`。外壳只认本站主页面。
+- 玻璃（`WheelGlass.swift`，#236）：网页的 `backdrop-filter` 糊不到别的应用的窗口，所以外壳在网页下面垫系统玻璃。形状由网页算好发来（`src/wheel-glass.js`：每块的位置、圆角、外形的点、出场动作），外壳只照着铺，圆心挖空；改样子只发网页。macOS 26 起用 `NSGlassEffectView`，更早用 `NSVisualEffectView`。打开时外壳告诉网页会垫玻璃（`glass: true`），网页才把底色画成半透明；没有这句（旧外壳、浏览器）就画近实色。出场的缩放和淡入由外壳连玻璃带网页一起做，两层才对得齐；旧系统的模糊层跟不上转动和缩放，外壳用 `still: true` 告诉网页，两边都只淡入。形状没通过核对时，网页撤掉玻璃、改画近实色。
+- 网页经 `dwWheel` 消息请求：`ready`、`shown`、`glass`、`close`、`reload`、`open`（打开主窗口的某一页，可带要接着办的事，页面用 `src/handoff.js` 取）、`paste`、`pasteClip`、`clipboard`、`link`、`diskslim`（带 `clean` 是直接清），以及下面「对眼前那个应用做的事」几条；剪贴板、悬浮窗、划词的开关复用 `dwClipboard`、`dwOverlay`、`dwNative`。外壳只认本站主页面。
+- 对眼前那个应用做的事（#240）：第二圈只放点一下就办完的动作，外壳打开轮盘时用 `acts: true` 告诉网页它认得这些，旧外壳没有这句，网页只显示「要更新桌面应用」。
+  - `page`、`press`、`finder` 在 `FrontApp.swift`，都走系统辅助功能、放后台队列：认前台窗口的网址；替用户按收藏插件的按钮；认访达当前文件夹（要开着「显示路径栏」）。鼠标指到「采集当前网页」和两种收藏时读一次网址，用来显示是哪一页，不存盘；另两样点了才做。
+  - 按收藏按钮前临时打开浏览器的 `AXEnhancedUserInterface`，等按钮的动作清单里出现 `AXPress` 才按（早按了系统回成功，网页却收不到），用完还原。网页收到的是真实点击，插件「只认真人点击」没有改；按钮编号和进度文案跟 `browser-extension/collection/content.js` 走，有测试核对。
+  - `text`、`translate` 先收起轮盘，等键盘回到原应用再取选中的字（`Selection.swift` 的 `take`），读不到再借剪贴板拷贝一次并还原。「翻译并替换」译完走和点「替换」同一条路、同样核对，认不准原输入框就只给译文；不会替用户按发送。
+  - `pin` 直接钉住原应用最前面的窗口；没给屏幕录制权限或认不出时退回系统的窗口选择器。
+  - `say` 在鼠标旁出一行结果；轮盘又打开了就不出，由网页写在详情卡上。
+- 便签条（`SlipPanel.swift`，`slip`）：单独一张便签的透明浮窗，内容是本站 `/?noteId=new#/float`，和便签栏里是同一个卡片组件。同时只有一张；按住日期那一行拖动，高度跟着内容走；⌘ 回车或点到别处收成卡片，Esc、⌘W 收起。没存成的草稿留在本机，下次打开接着写。
+- 主窗口里的网页不能发「直接清」：`diskslim://clean…` 一律不转交给系统，只有轮盘能发；`diskslim://panel/…` 照常。
 - 贴回和剪贴板小窗同一套：放进剪贴板（只在本机）、收起、核对原应用仍在前台后发 ⌘V；没有辅助功能权限就只复制。
 - 读「刚复制的文字」：密码类标记、来自不记录的应用的，点了也不读；暂停记录或系统授权不是「允许」时，鼠标指到不读，点了才读。应用启动之前就在剪贴板里的内容认不出来源，只认密码类标记。
 - 铺满屏幕，所以有几条不靠网页的退路：失焦就收；呼出后 2 秒没画好，或者点击、按键后 1 秒页面没应答、轮盘已经不在页面上，就收起并重新加载；页面没就绪时只在鼠标旁出一行提示。
-- 坐标换算、快捷键登记结果、滚轮键归谁、剪贴板给不给看的判定在 `Sources/DigitalWorldCore/WheelRules.swift`，有单测。形制参考 [LumaRing](https://github.com/potatoQi/LumaRing)（MIT）的双圈轮盘，只参考做法，没有搬代码。
-- 核对：加 `--try-wheel` 启动后直接弹轮盘，`--try-wheel-at x,y` 指定位置（鼠标所在屏幕，左下为原点）。试装副本和正式版共用 bundle id 与偏好设置，正式版在跑时试装副本的 ⌥Tab 会显示被占用。
+- 坐标换算、快捷键登记结果、滚轮键归谁、剪贴板给不给看、玻璃形状的核对、便签条放哪在 `Sources/DigitalWorldCore/WheelRules.swift`，网页标题、收藏按钮的结果、当前文件夹和哪些链接不转交在 `FrontRules.swift`，都有单测。形制参考 [LumaRing](https://github.com/potatoQi/LumaRing)（MIT）的双圈轮盘，只参考做法，没有搬代码。
+- 核对：加 `--try-wheel` 启动后直接弹轮盘，`--try-wheel-at x,y` 指定位置（鼠标所在屏幕，左下为原点）。正式版在跑时试装副本的 ⌥Tab 会显示被占用。
 
 ## 构建
 
@@ -57,6 +66,9 @@ bash desktop/app-shell/build.sh                  # 试装到 work/app-shell/
 bash desktop/app-shell/build.sh ~/Applications   # 装成正式应用
 ```
 
+- 编到「应用程序」或「个人应用程序」的是正式版，编号 `cn.personal-ai-workbench.app`；编到别处的都是试装版，编号后面多 `.trial`，应用包叫「数码世界试装.app」，偏好设置、授权和剪贴板历史库都和正式版分开（规则在 `identity.sh`、`AppCopy.swift`）。同号会让系统设置的「退出并重新打开」拉错应用（#238），所以正式版要直接编到 `~/Applications`，不要从试装目录拷过去。
+- 试装版不带参数启动时，读的仍是系统剪贴板，记进 `~/Library/Application Support/digiworld/clipboard-trial/`，不沿用正式版的「暂停记录」和「排除应用」；核对时照旧加 `--clipboard-board`、`--clipboard-store`。
+- 旧脚本编的试装版叫「数码世界.app」，编号和正式版相同，不要再打开。
 - `WORKBENCH_URL` 改加载地址，默认 http://127.0.0.1:5178/。
 - 图标由 `desktop/app-icon/source-1024.png` 生成；满版方图交给系统切圆角，macOS 27 实测不会套灰底。
 - 目标位置已有别的「数码世界.app」（比如旧网页应用）时脚本不覆盖，要先备份移走。
@@ -75,7 +87,7 @@ bash desktop/app-shell/build.sh ~/Applications   # 装成正式应用
 ```bash
 python3 -m http.server 5199 --bind 127.0.0.1 --directory desktop/app-shell
 WORKBENCH_URL=http://127.0.0.1:5199/check-page.html bash desktop/app-shell/build.sh work/app-shell/test
-open work/app-shell/test/数码世界.app
+open work/app-shell/test/数码世界试装.app
 ```
 
 已知差异：从别的应用复制的内容，页面读剪贴板时系统会弹「粘贴」小菜单，要点一下才放行。Safari 也是这样，不是外壳的问题。
