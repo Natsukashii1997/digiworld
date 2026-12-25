@@ -267,7 +267,7 @@ const ITEMS = {
     const last = data.runs?.[0]?.canUndo ? data.runs[0] : null, lack = lacks(ctx); // 只认最近一次：它撤完了，不能让同一个按钮悄悄指向更早那批文件
     return [
       ...(data.available ? [
-        { id: "org-downloads", label: "整理「下载」", icon: "download", hint: "先列出文件给你看，点头了才发给 AI", run: { type: "page", page: "organizer", detail: { folder: data.downloads } } },
+        { id: "org-downloads", label: "整理「下载」", icon: "download", hint: data.pending ? `攒了 ${data.pending} 个，点头了才发给 AI` : "先列出文件给你看，点头了才发给 AI", run: { type: "page", page: "organizer", detail: { folder: data.downloads } } },
         lack || { id: "org-finder", label: "整理访达当前文件夹", icon: "folder", hint: "先列出文件给你看，点头了才发给 AI", run: { type: "finder" } },
       ] : [{ id: "org-none", label: "这里用不了", icon: "lock", hint: "请用正式的数码世界" }]),
       ...(last ? [{ id: "org-undo", label: "撤销上次整理", icon: "undo", hint: `把 ${last.moved + last.unsure} 个文件放回原位`, confirm: "再点一次撤销",
@@ -320,7 +320,7 @@ export function toolState(id, { data = {}, shell } = {}) {
     case "diskslim": return !disk?.installed ? "" : { fresh: `可用 ${gb(disk.availableBytes)} GB`, stale: "读数过期了" }[disk.state] || "还没有读数";
     case "inspiration": return workspace ? `采集过 ${inspirationsOf(workspace).length} 个` : "";
     case "clipboard": return !shell || !clips?.status ? "" : clips.status.paused ? "已暂停记录" : accessProblem(clips.status) ? "没在记录" : `记着 ${clips.status.total} 条`;
-    case "organizer": return organizer?.runs?.[0]?.canUndo ? "上次整理可撤销" : "";
+    case "organizer": return organizer?.pending ? `攒了 ${organizer.pending} 个` : organizer?.runs?.[0]?.canUndo ? "上次整理可撤销" : "";
     case "overlay": return !overlay ? "" : overlay.items?.length ? `开着 ${overlay.items.length} 个` : "没有开着的";
     case "selection": return !native ? "" : !native.accessibility ? "还没授权" : native.enabled ? "开着" : "关着";
     case "settings": return ai?.defaultExecutor ? `AI 用 ${ai.defaultExecutor.label}` : "";
@@ -328,10 +328,13 @@ export function toolState(id, { data = {}, shell } = {}) {
   }
 }
 
-// 图标右上角的小标记：开着几个悬浮窗、剪贴板停了、磁盘快满。只标需要留意的。
+// 「下载」攒到这么多（大约一周的量）才在图标上提醒，零星几个不催。
+const PILE = 30;
+// 图标右上角的小标记：开着几个悬浮窗、剪贴板停了、磁盘快满、「下载」攒多了。只标需要留意的。
 export function badgeOf(id, { data = {} } = {}) {
   if (id === "overlay" && data.overlay?.items?.length) return String(data.overlay.items.length);
   if (id === "clipboard" && data.clips?.status?.paused) return "停";
   if (id === "diskslim" && data.disk?.state === "fresh" && data.disk.level !== "ok") return "!";
+  if (id === "organizer" && data.organizer?.pending >= PILE) return data.organizer.pending > 99 ? "99+" : String(data.organizer.pending);
   return "";
 }

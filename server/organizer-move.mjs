@@ -1,4 +1,4 @@
-// AI 文件整理器（#199）唯一会动文件的地方：只做「改名」，没有删除旧名字、复制、覆盖任何一步。
+// AI 文件整理器（#199）唯一会动文件的地方：只做「改名」和改访达标签（#253），没有删除旧名字、复制、覆盖任何一步。
 // 用系统的排他改名：目标已有同名就由系统拒绝，路径上有符号链接也拒绝；检查和动手是同一步，中间插不进别的程序。
 // Node 没有这个接口，所以开一个系统自带的脚本进程，工作目录钉在选定的文件夹上，逐条收发。
 import { execFile, spawn } from 'node:child_process';
@@ -17,6 +17,7 @@ ObjC.bindFunction('renameatx_np',['int',['int','char *','int','char *','unsigned
 ObjC.bindFunction('__error',['int *',[]]);
 function run(){
   const out=$.NSFileHandle.fileHandleWithStandardOutput,input=$.NSFileHandle.fileHandleWithStandardInput;
+  const tagsOf=p=>{const r=Ref();$.NSURL.fileURLWithPath(p).getResourceValueForKeyError(r,$.NSURLTagNamesKey,null);const v=ObjC.deepUnwrap(r[0]);return Array.isArray(v)?v:[]};
   const say=v=>out.writeData($(JSON.stringify(v)+'\\n').dataUsingEncoding($.NSUTF8StringEncoding));
   const here=$.NSFileManager.defaultManager.attributesOfItemAtPathError('.',null);
   say({ino:Number(ObjC.unwrap(here.objectForKey('NSFileSystemFileNumber'))),dev:Number(ObjC.unwrap(here.objectForKey('NSFileSystemNumber')))});
@@ -27,7 +28,9 @@ function run(){
     const text=ObjC.unwrap($.NSString.alloc.initWithDataEncoding(rest,$.NSUTF8StringEncoding));
     if(typeof text!=='string'||!text.endsWith('\\n'))continue;
     rest.setLength(0);
-    for(const line of text.split('\\n').filter(Boolean)){const [from,to]=JSON.parse(line);const done=$.renameatx_np(-2,from,-2,to,0x14);say({code:done===0?0:$.__error()[0]});}
+    for(const line of text.split('\\n').filter(Boolean)){const m=JSON.parse(line);
+      if(!Array.isArray(m)){if(m.set)$.NSURL.fileURLWithPath(m.path).setResourceValueForKeyError($(m.set),$.NSURLTagNamesKey,null);say({tags:tagsOf(m.path)});continue}
+      const [from,to]=m;const done=$.renameatx_np(-2,from,-2,to,0x14);say({code:done===0?0:$.__error()[0]});}
   }
 }`;
 
@@ -57,19 +60,23 @@ export async function openMover(folder, { timeoutMs = 15_000 } = {}) {
   };
   const here = await answer();
   if (!here) throw fail('系统的改名工具没起来，没有动任何文件');
-  const send = async (from, to) => {
+  const send = async message => {
     if (dead) throw fail('系统的改名工具中途停了，没有动');
     const reply = answer();
-    child.stdin.write(JSON.stringify([from, to]) + '\n');
+    child.stdin.write(JSON.stringify(message) + '\n');
     const value = await reply;
     if (!value) { await gone; throw fail('系统的改名工具中途停了', { sent: true }); }
-    return value.code;
+    return value;
   };
+  // 一次只发一条：回音里不带编号，同时发就分不清是谁的
   let turn = Promise.resolve();
+  const queued = message => { const next = turn.then(() => send(message)); turn = next.catch(() => {}); return next; };
   return {
     here,
-    // 一次只发一条：回音里不带编号，同时发就分不清是谁的
-    move(from, to) { const next = turn.then(() => send(from, to)); turn = next.catch(() => {}); return next; },
+    async move(from, to) { return (await queued([from, to])).code; },
+    // 访达标签：读；整份换成 list。都返回现在实际有的
+    async tags(path) { return (await queued({ path })).tags; },
+    async setTags(path, list) { return (await queued({ path, set: list })).tags; },
     async close() { child.stdin.end(); const timer = setTimeout(() => child.kill('SIGKILL'), 2000); await gone; clearTimeout(timer); },
   };
 }
@@ -103,6 +110,18 @@ export async function locate(root, from, to, step) {
   if (dirname(from) === dirname(to) && lower(basename(from)) === lower(basename(to)) && (same(a, step) || same(b, step)))
     return (await readdir(join(root, dirname(to)))).includes(basename(to)) ? 'to' : 'from';
   return same(a, step) ? 'from' : same(b, step) ? 'to' : null;
+}
+
+/** 加减一个文件的访达标签，别的标签不动。before 在动手前拿到真正会加、会减哪几个，先记账；没改成就抛错。 */
+export async function retag(mover, root, path, step, { add = [], drop = [] }, before = async () => {}, { fresh = false } = {}) {
+  const info = await exists(join(root, path));
+  if (!same(info, step)) throw fail('文件换过了，标签没有动');
+  if (fresh && (info.size !== step.size || info.mtimeMs !== step.mtime)) throw fail('出方案之后改过，标签没有动');
+  const now = await mover.tags(path), added = add.filter(tag => !now.includes(tag)), dropped = drop.filter(tag => now.includes(tag));
+  if (!added.length && !dropped.length) return;
+  await before({ added, dropped });
+  const want = [...now.filter(tag => !dropped.includes(tag)), ...added], got = await mover.setTags(path, want);
+  if (got.length !== want.length || want.some(tag => !got.includes(tag))) throw fail('颜色标签没改成');
 }
 
 /** 归档用的子文件夹还是不是当初那一个：不能换成快捷方式、别的文件夹或 Git 项目。 */

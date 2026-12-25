@@ -42,3 +42,26 @@
 .nt-scroll { max-height:520px; overflow:auto; }
 .nt-row summary { min-height:0; margin:0; padding:0; }
 .nt-steps { margin:var(--s-1) 0 0; padding-left:var(--s-5); color:var(--text-2); font-size:var(--fs-small); line-height:1.7; overflow-wrap:anywhere; }
+/* 「下载」长期管（issue 253） */
+.nt-stack, .nt-groups { display:grid; gap:var(--s-3); }
+.nt-groups { gap:var(--s-2); }
+.nt-facts-list { display:grid; gap:var(--s-1); margin:0; padding-left:var(--s-5); color:var(--text-2); font-size:var(--fs-caption); line-height:1.6; }
+.nt-facts-list strong, .nt-line strong { color:var(--text); }
+.nt-pick { display:inline-flex; align-items:center; justify-self:start; gap:var(--s-2); color:var(--text-2); font-size:var(--fs-caption); }
+.nt-more > summary, .nt-group summary { color:var(--text-2); font-size:var(--fs-caption); }
+.nt-more[open] > summary { margin-bottom:var(--s-3); }
+.nt-group { display:grid; grid-template-columns:20px minmax(0,1fr); align-items:start; gap:var(--s-3); padding:var(--s-2) var(--s-3); border:1px solid var(--line); border-radius:var(--r-s); }
+.nt-group > input { margin-top:calc(var(--s-1) / 2); }
+.nt-group summary { min-height:0; margin:0; padding:0; line-height:1.6; }
+.nt-group details[open] .nt-scroll { margin-top:var(--s-2); }
+.nt-group-name { margin-right:var(--s-3); color:var(--text); }
+.nt-group summary .nt-meta { display:inline; }
+.nt-table .nt-why { width:22%; }
+.nt-table .nt-act { width:72px; text-align:right; }
+.nt-tags { display:flex; flex-wrap:wrap; gap:var(--s-1) var(--s-3); margin-top:var(--s-1); }
+.nt-tag { display:inline-flex; align-items:center; gap:var(--s-1); color:var(--muted); font-size:var(--fs-small); font-style:normal; white-space:nowrap; }
+.nt-tag::before { width:8px; height:8px; border-radius:var(--r-pill); background:var(--muted); content:""; }
+.nt-tag.is-green::before { background:var(--lcd); }
+.nt-tag.is-blue::before { background:var(--blue); }
+.nt-tag.is-purple::before { background:var(--violet); }
+.nt-tag.is-yellow::before { background:var(--yellow); }
