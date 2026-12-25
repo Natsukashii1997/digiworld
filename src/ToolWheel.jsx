@@ -326,9 +326,8 @@ export function ToolWheel() {
   const onClick = event => {
     if (event.detail && drag.current?.moved) { drag.current = null; return; }
     if (event.detail === 0 || !view.open || leaving.current || event.target.closest(".tw-card")) return;
-    const at = place(event), { fan, tools, view: is } = now.current, hit = zoneAt(at.x, at.y, { count: tools.length, fan });
-    if (hit.zone === "outside") return leave();
-    if (hit.zone === "center") return is.item >= 0 ? runItem(is.item) : void runTool(is.tool);
+    const at = place(event), { fan, tools } = now.current, hit = zoneAt(at.x, at.y, { count: tools.length, fan });
+    if (hit.zone === "outside" || hit.zone === "center") return leave(); // 中间是空的，和点圆盘外面一样只收起（#245）
     if (hit.zone === "tool") { send({ type: "tool", index: hit.index }); return void runTool(hit.index); }
     if (items[hit.index]) { send({ type: "item", index: hit.index }); runItem(hit.index); }
   };

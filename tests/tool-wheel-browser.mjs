@@ -200,11 +200,18 @@ try {
     await w.open(720, 430, { accessibility: false }); await w.tool("inspiration"); assert.deepEqual(await w.page.locator(".tw-item-name").allTextContents(), ["授权辅助功能"]); await w.item("inspiration", 0); await w.click(); await w.page.waitForFunction(() => window.__sent.some(one => one.action === "requestAccessibility"));
   });
 
-  await step("打开页面：点工具打开那一页，点中间空着的地方打开数码世界；整理访达当前文件夹带着路径过去", async w => {
+  await step("打开页面：点工具打开那一页；整理访达当前文件夹带着路径过去", async w => {
     await w.open(); await w.tool("diskslim"); await w.click(); await w.page.waitForFunction(() => window.__sent.some(one => one.action === "open")); assert.equal((await w.sent("wheel", "open"))[0].page, "diskslim");
-    await w.clear(); const at = await w.open(); await w.page.mouse.click(at.x, at.y); await w.page.waitForFunction(() => window.__sent.some(one => one.action === "open")); assert.equal((await w.sent("wheel", "open"))[0].page, "home");
     await w.clear(); await w.open(); await w.page.route("**/api/organizer", route => route.fulfill({ contentType: "application/json", body: JSON.stringify({ available: true, downloads: "/合成/下载", runs: [] }) }));
     for (const [i, folder] of [[0, "/合成/下载"], [1, "/合成/资料"]]) { await w.clear(); await w.open(); await w.page.waitForTimeout(80); await w.tool("organizer"); await w.page.waitForFunction(() => document.querySelectorAll(".tw-item").length === 2); await w.item("organizer", i); await w.click(); await w.page.waitForFunction(() => window.__sent.some(one => one.action === "open")); assert.deepEqual((await w.sent("wheel", "open"))[0].detail, { folder }); }
+  });
+
+  await step("中间空着的地方：点了只收起，不打开任何页面；用滚轮、键盘选中了工具或条目再点也一样（#245）", async w => {
+    const only = async (name, x, y) => { await w.page.mouse.click(x, y); await w.page.waitForTimeout(150); assert.deepEqual((await w.sent("wheel")).map(one => one.action).filter(one => one !== "glass"), ["close"], name); assert.deepEqual(await w.sent("clipboard", "copy"), [], name); };
+    let at = await w.open(); await w.clear(); await only("正中间", at.x, at.y);
+    at = await w.open(); await w.clear(); await only("空白的边上", at.x + SIZE.hole - 4, at.y);
+    at = await w.open(); await w.page.waitForTimeout(260); await w.page.mouse.wheel(0, 40); await w.page.locator("#tw-tool-notes.is-on").waitFor(); await w.clear(); await only("滚轮选中了工具", at.x, at.y);
+    at = await w.open(); for (const key of ["ArrowRight", "ArrowDown"]) await w.page.keyboard.press(key); await w.page.locator("#tw-item-0.is-on").waitFor(); await w.clear(); await only("键盘选中了条目", at.x, at.y);
   });
 
   await step("收起：Esc、点圆盘外面都收；第二圈上的空当不算外面", async w => {
