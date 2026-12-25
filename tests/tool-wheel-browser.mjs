@@ -390,6 +390,8 @@ try {
       const url = new URL(route.request().url()).pathname, input = route.request().method() === "POST" ? route.request().postDataJSON() : null, job = url.match(/jobs\/([^/]+)(\/cancel)?$/);
       if (job) { if (job[2]) { asked.push(["cancel"]); return reply(route, { id: job[1], state: "failed", error: "已取消" }); } const one = kept.jobs[job[1]]; await one.gate; return reply(route, one.done === false ? { id: job[1], state: "running", progress: one.progress } : { id: job[1], state: "done", result: one.result }); }
       const action = url.split("/").pop(); asked.push([action, input]);
+      if (kept.gone) { const error = kept.gone; kept.gone = null; return reply(route, { error }, 410); }
+      if (action === "apply") await kept.slow;
       if (kept.fail) { const error = kept.fail; kept.fail = null; return reply(route, { error }, 409); }
       if (action === "scan" || action === "plan") return reply(route, { id: id(action === "scan" ? 1 : 2), state: "running" });
       if (action === "apply") { kept.runs = [{ id: "r1", at: new Date().toISOString(), folder: scan.folder, canUndo: true, moved: input.items.length, unsure: 0, undone: 0, steps: [] }]; return reply(route, { ...kept.runs[0], cleared: 0, steps: input.items.map(() => ({ state: "moved" })) }); }
@@ -436,10 +438,29 @@ try {
     w.errors.length = 0; // 故意造的 409 会在控制台留一条
   }, { width: 1280, height: 800 });
 
-  await step("文件整理在盘上：服务换了新版，没执行的那份作废并说清楚，收起后照常换新网页", async w => {
-    const o = await sorter(w); await w.open(); await w.tool("organizer"); await o.see("整理「下载」"); await o.go("整理「下载」"); await w.click(); await o.see("发给 Claude"); await o.close(); await w.page.waitForTimeout(100);
-    await w.page.route(app.url + "/", route => route.fulfill({ contentType: "text/html", body: '<script type="module" src="/assets/index-new.js"></script>' })); await w.open();
-    await w.page.locator(".tw-said.is-bad", { hasText: "上次没执行的整理作废了，文件没动" }).waitFor(); await w.tool("organizer"); await o.see("整理「下载」"); await o.close(); await w.page.waitForFunction(() => window.__sent.some(one => one.action === "reload"));
+  await step("文件整理在盘上：网页发了新版，手上这份照样用到完、办完才换；服务那边真没有了才从头来", async w => {
+    const o = await sorter(w), reloads = async () => (await w.sent("wheel", "reload")).length, said = text => w.page.waitForFunction(text => window.__sent.some(one => one.action === "say" && one.text.includes(text)), text), first = Object.keys(o.kept.jobs)[0]; let open;
+    await w.page.route(app.url + "/", route => route.fulfill({ contentType: "text/html", body: '<script type="module" src="/assets/index-new.js"></script>' }));
+    // 先发的新版，后开始整理：在读、等点头、看方案的时候收起都不换网页，也不说作废
+    o.kept.jobs[first].gate = new Promise(done => { open = done; }); await w.open(); await w.page.waitForTimeout(150); await w.tool("organizer"); await o.see("整理「下载」"); await o.go("整理「下载」"); await w.click(); await o.see("停下"); await o.close(); open(); await said("看完了");
+    await w.open(); await w.page.waitForTimeout(150); assert.equal(await w.page.locator(".tw-said").count(), 0, "没说作废"); await w.tool("organizer"); await o.see("发给 Claude"); await o.close(); await w.page.waitForTimeout(150); assert.equal(await reloads(), 0, "等点头时不换");
+    await w.open(); await w.tool("organizer"); await o.settle(); await o.go("发给 Claude"); await w.click(); await o.see("不要这份"); await o.close(); await w.page.waitForTimeout(150); assert.equal(await reloads(), 0, "看方案时不换");
+    await w.open(); await w.page.waitForTimeout(150); await w.tool("organizer"); await o.see("不要这份"); assert.equal(o.asked.filter(one => one[0] === "plan").length, 1, "没有白问第二次");
+    o.kept.slow = new Promise(done => { open = done; }); await o.settle(); await o.go("执行"); await w.click(); await w.click(); await o.see("正在整理"); await o.close(); await w.page.waitForTimeout(150); assert.equal(await reloads(), 0, "在动文件时不换"); open(); await said("整理好了");
+    await w.page.waitForFunction(() => window.__sent.some(one => one.action === "reload")); assert.equal(await reloads(), 1, "办完了，趁收着换上");
+    // 服务重启过，清单在那边没有了：说清楚，从头来
+    await w.clear(); await w.open(); await w.page.waitForTimeout(150); await w.tool("organizer"); await o.see("整理「下载」"); await o.settle(); await o.go("整理「下载」"); await w.click(); await o.see("发给 Claude"); await o.settle(); o.kept.gone = "文件清单过期了，请重新读取文件夹"; await o.go("发给 Claude"); await w.click();
+    await w.page.locator(".tw-said.is-bad", { hasText: "清单过期了" }).waitFor(); await o.see("整理「下载」"); await o.close(); await w.page.waitForFunction(() => window.__sent.some(one => one.action === "reload"));
+    w.errors.length = 0; // 故意造的 410 会在控制台留一条
+  });
+
+  await step("按住回车不放：停在「等你点头」和「再点一次」，不会自己发给 AI，也不会一下就执行（#256）", async w => {
+    const o = await sorter(w), done = name => o.asked.filter(one => one[0] === name).length, hold = async ms => { for (let t = 0; t < ms; t += 40) { await w.page.keyboard.down("Enter"); await w.page.waitForTimeout(40); } };
+    await w.open(); await w.tool("organizer"); await o.see("整理「下载」"); await w.page.keyboard.press("ArrowDown"); await w.page.locator("#tw-item-0.is-on", { hasText: "整理「下载」" }).waitFor();
+    await hold(1600); await o.see("发给 Claude"); assert.deepEqual([done("scan"), done("plan")], [1, 0], "清单出来以后还按着，也没有发"); await w.page.keyboard.up("Enter");
+    await w.page.keyboard.press("Enter"); await o.see("不要这份"); assert.equal(done("plan"), 1, "松开再按才发"); await o.settle();
+    for (let i = 0; i < 12 && !(await w.page.locator(".tw-item.is-on", { hasText: "执行" }).count()); i++) { await w.page.keyboard.press("ArrowRight"); await w.page.waitForTimeout(40); }
+    await hold(800); await w.page.locator(".tw-item.is-armed").waitFor(); assert.equal(done("apply"), 0, "按着不放只算第一下"); await w.page.keyboard.up("Enter"); await w.page.keyboard.press("Enter"); await w.page.locator(".tw-said.is-ok", { hasText: "整理好了" }).waitFor(); assert.equal(done("apply"), 1);
   });
 
   await step("发布了新版网页：收起后请外壳重新加载；没换就不动", async w => {

@@ -12,7 +12,6 @@ import { collectDesign } from "./inspiration-save.js";
 import { askNative, askOverlay, askWheel, inShell } from "./wheel-native.js";
 import { GET_ONLY, createRunner, hasPlugin, hostOf } from "./wheel-actions.js";
 import { glassParts } from "./wheel-glass.js";
-import { isRunning, isWaiting } from "./wheel-organizer.js";
 import { SortCard, useSorting } from "./WheelOrganizer.jsx";
 import { Dial, Fan, ToolMark } from "./WheelDial.jsx";
 import {
@@ -211,6 +210,11 @@ export function ToolWheel() {
     if (now.current.view.open) return send({ type: "notice", notice: { tone: bad ? "bad" : "ok", text } });
     await askWheel("say", { text, bad: !!bad }).catch(() => {});
   }, []);
+  // 发布了新版网页，趁收着的时候换上。有事在办、有清单或方案等人点头就先不换：换了网页，那份东西就没了
+  const freshen = useCallback(() => {
+    if (!old.current || now.current.view.open || jobs.current || sorting.state.stage !== "idle") return;
+    old.current = false; void askWheel("reload").catch(() => {});
+  }, [sorting]);
   // 要等一会儿的：先收起，不挡着人，办完再说结果
   const away = useCallback(async ({ aside, work }) => {
     jobs.current++;
@@ -218,8 +222,8 @@ export function ToolWheel() {
       await askWheel("say", { text: aside, leave: true });
       await tell(await work());
     } catch (error) { await tell(error?.message || "没成功，请重试。", true); }
-    finally { if (!--jobs.current && old.current && !now.current.view.open) { old.current = false; void askWheel("reload").catch(() => {}); } }
-  }, [tell]);
+    finally { jobs.current--; freshen(); }
+  }, [tell, freshen]);
 
   const execute = useCallback(async run => {
     if (working.current) return null;
@@ -252,14 +256,15 @@ export function ToolWheel() {
   useEffect(() => {
     const { view, fan, tools, items } = now.current, note = said.current, here = tools[view.tool]?.id === "organizer";
     said.current = null;
-    if (!sort.step || !view.open) return;
+    if (!sort.step) return;
+    if (!view.open) return freshen(); // 收着的时候办完了：结果已经说过，轮到换网页
     if (here && view.item >= 0) {
       const last = view.by ? null : trail.current.at(-1), hit = last ? zoneAt(last.x, last.y, { count: tools.length, fan }) : null;
       send({ type: "turn", from: 0, by: view.by });
       send({ type: "item", index: hit?.zone === "item" && items[hit.index] ? hit.index : 0, by: view.by });
     }
     if (here || note) send({ type: "notice", notice: note });
-  }, [sort.step]);
+  }, [sort.step, freshen]);
   useEffect(() => { sorting.catchUp(data.organizer?.runs); }, [data.organizer, sorting]);
   // 外壳：打开时给位置和原应用，画好了回一声再显示，免得闪一下上次的样子
   useEffect(() => {
@@ -276,13 +281,9 @@ export function ToolWheel() {
       root.current?.focus();
       if (!shell) return;
       requestAnimationFrame(() => requestAnimationFrame(() => void askWheel("shown", { seq: detail.seq }).catch(() => {})));
-      outdated().then(yes => {
-        old.current = yes;
-        if (!yes || !isWaiting(now.current.sort)) return; // 服务换了新版，清单和方案只在旧的那份内存里
-        said.current = { tone: "bad", text: "数码世界刚更新过，上次没执行的整理作废了，文件没动。请重新整理一次。" }; sorting.reset();
-      }, () => {});
+      outdated().then(yes => { old.current = yes; freshen(); }, () => {}); // 网页旧了不等于清单过期：服务那边没有了会回 410，到时再从头来
     };
-    const close = () => { turnOf.current++; send({ type: "close" }); if (old.current && !jobs.current && !isRunning(now.current.sort)) { old.current = false; void askWheel("reload").catch(() => {}); } };
+    const close = () => { turnOf.current++; now.current.view = CLOSED; send({ type: "close" }); freshen(); };
     const onNative = event => { if (event.detail?.type === "open") open(event.detail); else if (event.detail?.type === "close") close(); };
     window.addEventListener("dw-wheel", onNative);
     if (shell) {
@@ -293,7 +294,7 @@ export function ToolWheel() {
       open({ seq: 1, x: right / 2, y: bottom / 2, area: { left: 0, top: 0, right, bottom }, app: "", accessibility: false });
     }
     return () => window.removeEventListener("dw-wheel", onNative);
-  }, [shell, renew, sorting]);
+  }, [shell, renew, sorting, freshen]);
   useEffect(() => () => { clearTimeout(later.current); clearTimeout(settle.current); }, []);
   useEffect(() => { if (tool && view.open) ensure(SOURCES[tool.id] || []); }, [tool, view.open, ensure]);
   useEffect(() => { if (view.open) root.current?.focus(); }, [view.open]);
@@ -385,6 +386,7 @@ export function ToolWheel() {
     const step = wheelKey(event, now.current.view, { tools: tools.length, items: items.length, ring });
     if (!step) return;
     event.preventDefault();
+    if (step.type === "held") return;
     hold.current = trail.current.at(-1) || hold.current;
     if (step.type === "leave") return leave();
     if (step.type === "run") return view.item >= 0 && item ? runItem(view.item) : void runTool(view.tool);

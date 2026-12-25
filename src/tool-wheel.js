@@ -197,7 +197,7 @@ export function wheelKey(event, state, { tools, items, ring }) {
   }
   if (event.key === "ArrowDown") return state.tool < 0 ? { type: "tool", index: 0, by: "key" } : items && !inFan ? { type: "item", index: 0, by: "key" } : null;
   if (event.key === "ArrowUp") return inFan ? { type: "tool", index: state.tool, by: "key" } : null;
-  if (event.key === "Enter") return { type: "run" }; // 空格不算：轮盘刚弹出来时手上可能还在打字
+  if (event.key === "Enter") return { type: event.repeat ? "held" : "run" }; // 按住不放的不算：不然一次按键就过了「等你点头」和「再点一次」。空格不算：轮盘刚弹出来时手上可能还在打字
   return null;
 }
 

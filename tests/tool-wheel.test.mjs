@@ -195,6 +195,12 @@ test('整理方案的分组：多了能翻，「执行」「不要这份」钉�
   for (const p of spots) { const x = Math.abs(p.x), y = Math.abs(p.y); assert.ok(Math.hypot(x + 31, y + 28.5) <= SIZE.fanOuter - 4 && Math.hypot(Math.max(0, x - 31), Math.max(0, y - 28.5)) >= SIZE.fanIn - 4); }
 });
 
+test('按住不放的回车不算：一次按键过不了「等你点头」和「再点一次」（#256）', () => {
+  const at = { tool: 6, item: 0 }, more = { tools: 10, items: 3 };
+  assert.deepEqual(wheelKey({ key: 'Enter' }, at, more), { type: 'run' }); assert.deepEqual(wheelKey({ key: 'Enter', repeat: true }, at, more), { type: 'held' }, '要拦下来，不能落到有焦点的按钮上');
+  assert.deepEqual(wheelKey({ key: 'ArrowRight', repeat: true }, at, more), { type: 'item', index: 1, by: 'key' }, '方向键按住照样走');
+});
+
 test('整理的详情卡和第二圈放同一边；朝卡片去的路上不换到别的格子，朝别处去照常（#256）', () => {
   const area = { left: 0, top: 30, right: 1920, bottom: 1015 }, axis = id => wheelTools().findIndex(tool => tool.id === id) * 36;
   assert.equal(cardSide('organizer', axis('organizer')), 'left'); for (const tool of wheelTools()) if (tool.id !== 'organizer') assert.equal(cardSide(tool.id, axis(tool.id)), 'right', `${tool.id} 还在右边`);
