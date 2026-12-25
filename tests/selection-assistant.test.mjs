@@ -210,6 +210,7 @@ test('桌面外壳源码：没有第三方依赖，取字先用辅助功能、�
   assert.match(all, /if selection\.result\.hasPendingClipboard \{/, '菜单栏能选还原或保留');
   assert.match(all, /add\(failed \? "重试还原替换前的剪贴板" : "还原替换前的剪贴板", #selector\(restoreClipboard\)\)/);
   assert.match(all, /guard resident\.selection\.result\.settleBeforeQuit\(\) else \{ return \.terminateCancel \}/, '退出前了结借用，还原失败再问');
+  assert.match(all, /if QuitRules\.tucks\(sender: quitSender\) \{ tuckAway\(\); return \.terminateCancel \}[\s\S]*settleBeforeQuit\(\) else/, '程序坞发来的退出只收起窗口，不先问剪贴板（#245）');
   assert.match(all, /PasteGate\.abortReason\(target: \{ recheck\(target\) \},\s*distinguishable: \{ AXText\.confirmable\(target, result: result\) \}/, '发 ⌘V 前再核一次分不分得清');
   assert.match(all, /重试还原替换前的剪贴板/, '还原失败后菜单给重试');
   assert.match(all, /AXText\.manual\.reset\(\)/, '关掉划词时清空进程记录');

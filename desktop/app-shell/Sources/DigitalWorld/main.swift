@@ -127,7 +127,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     }
 
     /// 收起窗口，只留菜单栏。全屏时直接藏窗口会留下一块黑屏，先退出全屏再收。
+    /// 选文件的面板挂在窗口上，先取消掉：跟着窗口一起藏起来的话网页等不到回话，以后也选不了文件。
     private func tuckAway() {
+        if let sheet = window.attachedSheet { window.endSheet(sheet, returnCode: .cancel) }
         guard !window.styleMask.contains(.fullScreen) else {
             if !tucking { tucking = true; window.toggleFullScreen(nil) }
             return
@@ -135,7 +137,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         window.orderOut(nil)
         NSApp.setActivationPolicy(.accessory)
     }
-    func windowDidExitFullScreen(_ note: Notification) {
+    func windowDidExitFullScreen(_ note: Notification) { resumeTuck() }
+    func windowDidEnterFullScreen(_ note: Notification) { resumeTuck() } // 正在进全屏时收到的，那一下切换不算数，进完再来一次
+    func windowDidFailToExitFullScreen(_ window: NSWindow) { tucking = false } // 没退成就算了，下次照样能收
+    private func resumeTuck() {
         guard tucking else { return }
         tucking = false
         tuckAway()
