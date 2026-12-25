@@ -1,5 +1,5 @@
 // 随手记连着勾两个任务：上一次勾选还在保存时点第二个，第二个也应该生效。现在不通过，等产品处理后再进基线：
-// 保存没收尾时 NotesV16.jsx 的 toggle 直接返回，第二下被忽略，也没有提示。这里把第一次保存的回应压住 1 秒，稳定复现。
+// 保存没收尾时 NotesV16.jsx 的 toggle 直接返回，第二下被忽略；弹出的提示是「先核对或重试失败输入，再修改任务。」，其实并没有失败。这里把第一次保存的回应压住 1 秒，稳定复现。
 // notes-rich-browser.mjs 因此先等上一次保存收尾再点第二个；修好后去掉那处等待。
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
