@@ -237,7 +237,7 @@ try {
   await typeTab(page, "Prompt").click();
   await page.getByLabel("排序方式").selectOption("used");
   assert.equal(
-    await page.locator(".asset-card h3").first().innerText(),
+    await page.locator(".asset-card h2").first().innerText(),
     current(prompt).title,
   );
   await open(pack);

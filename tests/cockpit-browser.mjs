@@ -92,13 +92,10 @@ async function replyClean(page, where, present) {
 }
 const noSecrets = (text, where) => { for (const s of SECRETS) assert.ok(!text.includes(s), `${where} 出现了不该显示的内容 ${s}`); };
 const fits = async (page, label) => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${label} 整页横向溢出`);
-// 已知问题（疑似产品问题，见 #216）：这两页的辅助文字用 --faint（#5d6987），对比度 2.85–3.59，低于 4.5。
-// 只放行这一种颜色的对比度；其他颜色、其他无障碍规则出现违规一律失败。颜色修好后把这个例外删掉。
 async function axe(page, label) {
   const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   await page.bringToFront();
   assert.deepEqual(violations.flatMap((v) => v.nodes
-    .filter((n) => !(v.id === "color-contrast" && n.any[0]?.data?.fgColor === "#5d6987"))
     .map((n) => `${label} ${v.id} ${n.target.join(" ")}`)), []);
 }
 const cardOf = (page, name) => page.locator(".ck-card").filter({ has: page.getByRole("heading", { name: new RegExp(`^${name}`) }) });

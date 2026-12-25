@@ -11,7 +11,7 @@ initial.notes=[{id:'copy-rich',at:'2026-10-19T00:00:00Z',format:'md1',text},{id:
 const results=[],errors=[];
 // 组合输入收尾完成：随手记页的新建按钮恢复可点，便签栏由宿主接口给出状态。
 const imeDone=(page,route)=>route==='#notes'?page.waitForFunction(()=>document.querySelector('.sn-type-tile')?.disabled===false):page.waitForFunction(()=>window.floatingNotesHost?.composition()===false);
-// 复制、删除两个按钮在卡片右上角，与时间同一行，28×28、间隔 2px；触屏仍是 44×44。尺寸和间隔出自 0f03467（2026-10-23），与时间同一行出自 2ad2707（2026-10-28）；28×28 12-25 常浩同意按现状登记，已知未达标（DECIDED.md）；44px 的要求留在 small-controls-browser.mjs。
+// 复制、删除两个按钮在卡片右上角，与时间同一行，28×28、间隔 2px；触屏仍是 44×44。尺寸和间隔出自 0f03467（2026-10-23），与时间同一行出自 2ad2707（2026-10-28）；28×28 是外观尺寸，可点范围 44px 由 small-controls-browser.mjs 核对。
 async function corner(page,size){
  for(const c of await page.locator('.sn[data-note-id]').all()){
   const b=await c.evaluate(e=>{const box=s=>{const r=e.querySelector(s).getBoundingClientRect();return{x:r.x,y:r.y,w:r.width,h:r.height,right:r.right,mid:r.y+r.height/2};},r=e.getBoundingClientRect();return{card:{right:r.right,top:r.y,bottom:r.bottom},copy:box('.sn-copy'),del:box('.sn-corner-actions .delete'),time:box('.sn-time'),shown:e.querySelector('.sn-copy').checkVisibility({checkOpacity:true})};});
@@ -37,9 +37,7 @@ try{
   await card.getByRole('button',{name:'复制便签（含格式）',exact:true}).click();await card.getByRole('status').filter({hasText:'已复制（含格式）'}).waitFor();assert.equal((await clipboard())['text/plain'],'编辑未保存🙂');assert.equal(await editor175(page).count(),1);assert.equal(await editor175(page).evaluate(e=>e===document.activeElement),true);if(route==='#notes')assert.equal((await app.repository.read()).revision,revision);results.push(route+'：复制编辑中的内容，不关编辑器、不丢焦点、不触发外点保存');
   const before175=errors.length;await editor175(page).dispatchEvent('compositionstart',{data:''});const prior=(await clipboard())['text/plain'];const button=card.getByRole('button',{name:'复制便签（含格式）',exact:true});
   if(!await button.isDisabled()){await button.click();await card.getByRole('status').filter({hasText:'中文输入尚未完成'}).waitFor();}assert.equal((await clipboard())['text/plain'],prior);await editor175(page).dispatchEvent('compositionend',{data:''});await imeDone(page,route);
-  // 已知产品问题：src/note-clipboard.js 的 copyNote 把同一个失败分给纯文本、HTML 两份，浏览器没来得及接手时会冒出未捕获错误；提示照常显示。只在这一步放过这一句原文，其他错误、其他时候照旧算失败。
-  // 不放过任何错误的断言在 notes-copy-ime-browser.mjs，产品修好前不进基线。
-  await page.waitForTimeout(150);const known=errors.splice(before175);assert.deepEqual(known.filter(m=>m!=='中文输入尚未完成'),[]);if(known.length)console.log(`${route}：出现已知的未捕获错误 ${known.length} 条`);
+  await page.waitForTimeout(150);assert.deepEqual(errors.slice(before175),[]);
   results.push(route+'：中文输入未完成时拒绝复制');
   if(route==='#notes'){await editor175(page).press('Escape');}else{await page.getByRole('button',{name:'收起便签栏',exact:true}).click();await page.getByRole('button',{name:'打开便签栏',exact:true}).click();}
  }

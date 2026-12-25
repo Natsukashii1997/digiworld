@@ -37,9 +37,7 @@ try{
  await page.goto(app.url+'/?floatingNotes=1#/float');await page.getByRole('button',{name:'重试',exact:true}).waitFor();assert.match(await refusal.innerText(),/本机资料位置已变化，草稿已保留/);
  const text=page.getByRole('textbox',{name:'随手记内容'});await text.waitFor();assert.match(await text.innerText(),/未保存草稿不能串库/);
  assert.deepEqual(await page.evaluate(()=>window.fixtureRecovery.records),[record]);assert.equal(await page.evaluate(()=>window.fixtureSaves),0);
- // 点重试等于点到卡片外（2026-10-28 起点外面就保存退出，0d3c248）。原断言是重试后写入 0 次、记录逐字不变；现在退出时立刻写一次本机草稿区，
- // 300 毫秒后的延时保存把同样内容再写一次。这里等 1 秒后的自动保存也过去，再逐次核对：每次写的都是原草稿、仍归原来的资料位置，只多出 phase:'draft'。
- // 两次是现在的实际行为，12-25 常浩同意按现状登记，已知未达标（DECIDED.md）；变了要先弄清原因，不能直接改数字。
+ // 点重试等于点到卡片外（2026-10-28 起点外面就保存退出，0d3c248）。内容没变，不再重复写本机草稿区；等 1 秒后的自动保存也过去再核对。
  await page.getByRole('button',{name:'重试',exact:true}).click();await text.waitFor({state:'detached'});
  await page.waitForTimeout(1500);/* 等过 1 秒后的自动保存；它在资料位置不符时不发请求，没有别的信号可等 */
  await page.evaluate(()=>fetch('/api/session',{headers:{'X-Workbench-Client':'1'}}).then(r=>r.json()));/* 补一次往返，前面若读写过便签，这时一定已经记到 */
@@ -47,6 +45,6 @@ try{
  // 连上之前不显示新建入口（2026-10-28 改为三个常驻入口，连上后才出现；原来是一个禁用的按钮），快捷键也不能新建。
  assert.equal(await create.count(),0);await page.keyboard.press('Meta+n');assert.equal(await text.count(),0);assert.match(await page.locator('[data-note-id="reconnect-note"]').innerText(),/未保存草稿不能串库/);
  assert.deepEqual(notesCalls,[],'不读也不写另一个位置的便签');
- const kept={version:1,rootIdentity:'a'.repeat(64),records:[{...record,phase:'draft'}]};assert.deepEqual(await page.evaluate(()=>window.fixtureRecovery),kept);assert.deepEqual(await page.evaluate(()=>window.fixtureWrites),[kept,kept],'重试后每次写本机草稿区都原样保留草稿和资料位置');assert.deepEqual(errors,[]);await context.close();results.push({scenario:'有未保存草稿时拒绝连到另一个资料位置，草稿原样保留',pass:true});
+ assert.deepEqual(await page.evaluate(()=>window.fixtureRecovery),{version:1,rootIdentity:'a'.repeat(64),records:[record]});assert.deepEqual(await page.evaluate(()=>window.fixtureWrites),[],'内容没变，重试后不写本机草稿区');assert.deepEqual(errors,[]);await context.close();results.push({scenario:'有未保存草稿时拒绝连到另一个资料位置，草稿原样保留',pass:true});
  assert.deepEqual((await app.repository.read()).notes,[note]);if(output)await writeFile(join(output,'results.json'),JSON.stringify(results,null,2));console.log(JSON.stringify(results));
 }finally{await browser.close();await app.close();}

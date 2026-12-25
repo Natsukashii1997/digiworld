@@ -100,7 +100,7 @@ try {
       await page.screenshot({ path: join(output, `new-prompt-${width}.png`), fullPage: true });
       await button(dialog, '设计').click();
       if (!captureOnly) {
-        // 「上传效果图」按现有样式高 36（9acb852，assets-v2.css 的 .design-image-pick；12-25 常浩同意按现状登记，已知未达标（DECIDED.md）），44px 的要求留在 small-controls-browser.mjs；其余控件仍要 44px。
+        // 「上传效果图」按现有样式高 36（9acb852，assets-v2.css 的 .design-image-pick），可点范围 44px 由 small-controls-browser.mjs 核对；其余控件仍要 44px。
         await geometry(page, '[role=dialog]', `${width}新建设计`, [['.design-image-pick input', 44, 36]]);
         await axe(page, `${width}新建设计`);
       }

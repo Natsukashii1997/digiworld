@@ -32,7 +32,7 @@ async function open(width, route) {
   await settle(p);
   return p;
 }
-// 资产页登记的小尺寸控件，数值取自 src/assets-v2.css（都由提交 9acb852 引入，只做电脑版），12-25 常浩同意按现状登记，已知未达标（DECIDED.md）：这里只防继续变小，44px 的要求留在 small-controls-browser.mjs。其余控件仍要 44px。
+// 资产页登记的小尺寸控件，数值取自 src/assets-v2.css（都由提交 9acb852 引入，只做电脑版）：这里核对外观尺寸，只防继续变小；可点范围 44px 由 small-controls-browser.mjs 核对。其余控件仍要 44px。
 const SMALL = [
   [".ac2-chip", 44, 36], // 分类筛选：第 12 行 min-height 36px
   [".ac2-acts .pin-button", 30, 30], // 卡片置顶：第 128–133 行 30×30px
@@ -44,7 +44,7 @@ const SMALL = [
 // 荧光笔底色 .ac2-hl 左右各多铺 3px（src/assets-v2.css 第 189–190 行：内边距 3px、外边距 -3px），会算进 scrollWidth；
 // 量的时候把这两项一起去掉，文字位置不变（下面核对行数和高度没变），量到的就只是文字本身。
 async function completeTitle(p, title) {
-  const heading = p.locator(".asset-card h3").filter({ hasText: title }).first();
+  const heading = p.locator(".asset-card h2").filter({ hasText: title }).first();
   assert.equal(await heading.innerText(), title, "主卡标题全文保留");
   const m = await heading.evaluate((e) => {
     const mark = e.querySelector(".ac2-hl"), range = document.createRange();

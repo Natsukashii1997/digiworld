@@ -1,15 +1,15 @@
-# 2026-12-22 Claude：#216 其余旧浏览器脚本的去向，回归基线 119 个
+# 2026-12-22 Claude：#216 其余旧浏览器脚本的去向，回归基线 129 个
 
 ## 时间与授权
 
 - 接 [#180、#172 的交接](2026-12-22-claude-180-browser-tests.md)「未做」第一条，由协调会话 12-22 派单。只改测试和说明，不改界面和产品行为。
-- 分支 `claude/216-legacy-browser`，从 `0269ce6` 开始，合并前变基到含 #215 的 `76dcc9c`，之后随主干变基，之后到含 #234 的 `f8e160a`；12-25 起改为合入主干，最后一次到含 #242 的 `826534f`。
+- 分支 `claude/216-legacy-browser`，从 `0269ce6` 开始，合并前变基到含 #215 的 `76dcc9c`，之后随主干变基，之后到含 #234 的 `f8e160a`；12-25 起改为合入主干，之后合入 #252 的修复。
 
 ## 结果
 
-不在原基线里的 77 个旧脚本：改写 51 个、删除 25 个，`project-catalog-live-browser.mjs` 连接正式的 5178，保留但不跑。另新写 `cockpit-browser.mjs`，把 #215 修好后转绿的 `notes-save-retry-browser.mjs` 也收进来，加上 #215 自带的 `notes-save-failure-browser.mjs`，基线由 61 个增加到 115 个，加上 #232 自带的 `tool-wheel-browser.mjs`、#234 自带的 `settings-ai-line-browser.mjs` 、#240 自带的 `floating-notes-slip-browser.mjs`（合入主干时登记）和 #242 自带的 `notes-selection-browser.mjs`，现在是 119 个。
+不在原基线里的 77 个旧脚本：改写 51 个、删除 25 个，`project-catalog-live-browser.mjs` 连接正式的 5178，保留但不跑。另新写 `cockpit-browser.mjs`，把 #215 修好后转绿的 `notes-save-retry-browser.mjs` 也收进来，加上 #215 自带的 `notes-save-failure-browser.mjs`，基线由 61 个增加到 115 个，加上 #232 自带的 `tool-wheel-browser.mjs`、#234 自带的 `settings-ai-line-browser.mjs` 、#240 自带的 `floating-notes-slip-browser.mjs`（合入主干时登记）和 #242 自带的 `notes-selection-browser.mjs`，合计 119 个。#252 把查出的产品问题修好后，8 个留红脚本转绿进基线，另有它自带的 `product-fixes-browser.mjs`、`collection-desk-guards-browser.mjs`，现在是 129 个。
 
-另有 10 个脚本现在不通过（`search-reload` 只在机器忙时不通过），不在基线里（见「发现的产品问题」）：`notes-toggle-busy`、`notes-copy-ime`、`cockpit-contrast`、`cockpit-narrow`、`narrow-fit`、`small-controls`、`collection-drop-busy`、`search-reload`、`notes-reconnect-retry`、`projects-heading`。`notes-toggle-busy`、`notes-copy-ime`、`collection-drop-busy` 对应第 24、12、17 条：情形出自改写前的脚本，步骤重写成能稳定触发的；`narrow-fit` 里的规则页是新增的；其余是从改写的脚本里拆出来的原有断言，没有删掉也没有放宽。`small-controls` 收着改写时按现有尺寸登记的小控件原来的 44px 要求。
+不在基线里的还有 2 个：`cockpit-narrow`、`narrow-fit`，量的是 1280 以下的宽度。产品只做电脑版，按规定不修，断言保留。其余 8 个（`notes-toggle-busy`、`notes-copy-ime`、`cockpit-contrast`、`small-controls`、`collection-drop-busy`、`search-reload`、`notes-reconnect-retry`、`projects-heading`）曾因产品问题不通过，#252 修好后都已通过。为绕开这些问题加的等待、重读和「已知未达标」放行也一并撤掉。
 
 ## 隔离
 
@@ -26,8 +26,8 @@ GitHub 查询是带探针运行时发现的：`project-status-fixture.mjs` 原�
 ## 最终连跑时处理的三处偶发失败
 
 - `notes-context-format-browser.mjs`：看到服务端写入就离开，页面还没收到保存回执，重开时按设计恢复到编辑状态。改为等「已保存」。回执延后 1.5 秒：改前必失败，改后通过。
-- `projects-space-browser.mjs`：热力条偶发 0 格。合成夹具改为 Git 读取超时、目录身份核实失败时重读；一直失败的仍照原样返回。失败当场没有留下接口返回，原因是推断，依据是人为造出两种超时都会让提交读数变成「读不到」。
-- `notes-rich-browser.mjs`：见产品问题第 14 条。曾改成等正文稳定再选字，#242 修好产品后已去掉，恢复原来的「选中后立即炼入」。去掉后连跑 12 次失败 1 次，查出的是第 24 条，改为勾第二个任务前等上一次保存收尾。
+- `projects-space-browser.mjs`：热力条偶发 0 格。曾让合成夹具在 Git 读取超时、目录身份核实失败时重读；#252 放宽产品自己的时限后已去掉重读。失败当场没有留下接口返回，原因是推断，依据是人为造出两种超时都会让提交读数变成「读不到」。
+- `notes-rich-browser.mjs`：见产品问题第 14 条。曾改成等正文稳定再选字，#242 修好产品后已去掉，恢复原来的「选中后立即炼入」。去掉后连跑 12 次失败 1 次，查出的是第 24 条，曾改为勾第二个任务前等上一次保存收尾，#252 修好后已去掉。
 
 ## 连续复制两张 Design 卡
 
@@ -155,11 +155,13 @@ GitHub 查询是带探针运行时发现的：`project-status-fixture.mjs` 原�
 | `4cff17c` | 116/1、116/1 | 两轮都是 `ui-dispatch155-data`（本次改写的脚本）：首页列表只放 5 份，都没用过时按版本时间排，夹具里 7 份资产靠相差 1 毫秒分先后，落在同一毫秒时要点的那份排不进去。失败当时没有留下资产时间，这个原因是推断；同样的造数据步骤作者跑 40 次有 16 次排不进，审查方重跑 40 次有 2 次，随机器快慢变化。改为把其余几份写成更早的时间，断言没有动，改后作者和审查方各跑 40 次都排得进；另查了从首页列表打开资产的 19 个浏览器脚本（含 `browser.mjs`），都不受影响 |
 | `5a0de9e` | 117/0、117/0 | 两轮全过，`npm test` 1464 项全过；之后合入主干的 #236、#238、#240 并登记 15 处，最终代码的结果见 PR 229 正文 |
 
-机器负载很高时，仍可能有脚本等待超时，已知的有 `batch-b`（产品问题第 11 条）和 `projects-space`（产品问题第 2 条）；两个脚本的等待上限都是原来的；`projects-space` 的夹具另加了重读，见上一节末尾。
+机器负载很高时，仍可能有脚本等待超时，已知的有 `batch-b`（产品问题第 11 条）和 `projects-space`（产品问题第 2 条）；`batch-b` 只把等备份下载的上限放宽到 90 秒（76 MiB 的包在忙机器上要 17 到 34 秒）；`projects-space` 的夹具重读已去掉。
 
 CI 曾经卡住：合成项目登记失败时直接报错的写法在 Linux 上每次触发，`project-relations.test.mjs` 失败后服务没有关闭，`npm test` 到 15 分钟被取消。本机是 macOS，`npm test` 一直全过，所以改夹具后要看 CI，不能只看本机。
 
-## 发现的产品问题（第 13 条已由 #234、第 14 条已由 #242 修好，其余没有改）
+## 发现的产品问题（除 1280 以下的第 9、19 条外都已修好）
+
+第 13 条由 #234、第 14 条由 #242 修好，其余由 #252 一次修完。第 9、19 条只在 1280 以下出现，产品只做电脑版，不修。第 8 条只改了说法：个人说明建议目前没有采纳入口，另见 #116。第 16 条的外观尺寸基本不变，可点范围放到 44×44；待办勾选 44×28 按 2026-11-20 的决定不动。下面保留当时的记录。
 
 1. **安全体检没读到 Git 状态时仍写「未发现问题」**（`src/ProjectStatus.jsx:183-191`）。
 2. **机器很忙时项目状态整屏变未知**：`server/directory-identity.mjs:14` 给 `df`、`diskutil` 限时 2.5 秒，超时就当目录无法核实。实测单次 `diskutil` 平时 0.12 秒，16 个并发 0.88 秒，28 个并发约 2.5 秒；每次读项目都会重新调用。
@@ -193,8 +195,7 @@ CI 曾经卡住：合成项目登记失败时直接报错的写法在 Linux 上�
 
 ## 未做 / 待办
 
-- 1280 以下放不下的几处：12-25 登记为已知未达标，没有定为永久不修，两个留红脚本保留。
-- 小控件尺寸（产品问题第 16 条）：12-25 按现有尺寸登记，44px 的要求仍留在 `small-controls-browser.mjs`。
+- 1280 以下放不下的几处：产品只做电脑版，不修，两个留红脚本保留。
 - `collab-protocol-v1.test.mjs:189` 里的 `SECRET-BODY` 断言是空转的，本次之前就有，没有动。
 - 服务端仍计算「缺交接、写入者冲突时禁止复制」（`copyBlocked`），`src/` 里没有界面读它；是否有意去掉没有查到记录。
 - 三条替代覆盖只在 macOS 上跑（`macOnly`），CI 的 Linux 环境会跳过，要在本机 `npm test` 才核对。

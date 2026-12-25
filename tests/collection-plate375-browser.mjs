@@ -96,12 +96,10 @@ try{
    await page.getByLabel('分组名称',{exact:true}).fill('铭牌改名');await page.getByLabel('分组名称',{exact:true}).press('Enter');
    await until(async()=>(await app.api('/desk-workspace')).groups.some(g=>g.id===groups[1].id&&g.name==='铭牌改名'));
    await page.reload();await group(page,1).waitFor();assert.equal(await group(page,1).locator('.collection-group-name').textContent(),'铭牌改名');
-   // 拖到离窗口上下边 110 像素以内会自动滚屏，松手慢一点目标就从鼠标下移走；先滚一段，让起点和落点都离开边区。
-   const clearEdge=()=>page.evaluate(()=>window.scrollBy({top:180,behavior:'instant'}));
-   await clearEdge();await group(page,4).dragTo(group(page,1));await until(async()=>JSON.stringify((await app.api('/desk-workspace')).groups.map(g=>g.id))===JSON.stringify(['plate-0','plate-4','plate-1','plate-2','plate-3']));
+   await group(page,4).dragTo(group(page,1));await until(async()=>JSON.stringify((await app.api('/desk-workspace')).groups.map(g=>g.id))===JSON.stringify(['plate-0','plate-4','plate-1','plate-2','plate-3']));
    await group(page,1).click();
    await page.waitForTimeout(300);
-   await clearEdge();await page.locator(`[data-note-id="${ids[8]}"] .desk-native-drag`).dragTo(page.locator(`[data-empty-group-id="${groups[3].id}"]`),{sourcePosition:{x:78,y:180},targetPosition:{x:78,y:180}});
+   await page.locator(`[data-note-id="${ids[8]}"] .desk-native-drag`).dragTo(page.locator(`[data-empty-group-id="${groups[3].id}"]`),{sourcePosition:{x:78,y:180},targetPosition:{x:78,y:180}});
    await until(async()=>(await app.api('/desk-workspace')).noteGroupMap[ids[8]]===groups[3].id);
    await until(async()=>await page.locator(`[data-empty-group-id="${groups[3].id}"]`).count()===0);
    assert.equal(await group(page,3).locator('.collection-group-count').textContent(),'1');
@@ -112,8 +110,6 @@ try{
    for(const [index,selector] of [[20,`[data-empty-group-id="${externalGroup.id}"]`],[21,`.collection-group[data-group-id="${externalGroup.id}"]`]]){
     const note=syntheticNote(index),payload='KANKAN_NOTE:'+JSON.stringify(note);
     const transfer=await page.evaluateHandle(value=>{const data=new DataTransfer();data.setData('application/x-kankan-note',value);data.setData('text/plain',value);return data;},payload);
-    // 加载中或上一次收藏没收尾时，页面会不声不响地忽略拖入（见 collection-drop-busy-browser.mjs），等加载结束再拖。
-    await page.locator('.collection-loading').waitFor({state:'detached'});
     const target=page.locator(selector);await target.dispatchEvent('dragenter',{dataTransfer:transfer});await target.dispatchEvent('dragover',{dataTransfer:transfer});await target.dispatchEvent('drop',{dataTransfer:transfer});
     await until(async()=>(await app.api('/notes')).notes.some(n=>n.id===note.id));
     await until(async()=>await page.locator(`[data-note-id="${note.id}"]`).count()===1);

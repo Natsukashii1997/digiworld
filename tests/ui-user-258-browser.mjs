@@ -85,7 +85,7 @@ try {
       assert.ok(geometry.overflow <= 0, `${where} 页面横向溢出 ${geometry.overflow}px`);
       assert.match(await page.locator(".collection-meta").innerText(), /当前结果\s*·\s*2/);
       await helpRing(page, `.page-${route} .page-help`, route === "prompts" ? "提示词 · 这页怎么用" : "资产仓库 · 这页怎么用");
-      const titles = page.locator(".asset-card h3");
+      const titles = page.locator(".asset-card h2");
       await page.getByLabel("排序方式").selectOption("name");
       const sorted = await titles.allInnerTexts();
       assert.deepEqual(sorted, [...sorted].sort((a, b) => a.localeCompare(b, "zh-CN")), `${where} 按名称排序`);

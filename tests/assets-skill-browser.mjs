@@ -51,8 +51,8 @@ const state = await app.repository.write({ ...seed(), assets: [oldSkill, prompt]
 const browser = await chromium.launch();
 const errors = [];
 const ok = (s) => console.log("PASS", s);
-const card = (page, name) => page.locator(".ac2-skill", { has: page.locator("h3", { hasText: new RegExp(`^${name}$`) }) });
-const names = (page) => page.locator(".ac2-skill h3").allInnerTexts();
+const card = (page, name) => page.locator(".ac2-skill", { has: page.locator("h2", { hasText: new RegExp(`^${name}$`) }) });
+const names = (page) => page.locator(".ac2-skill h2").allInnerTexts();
 const saved = () => app.repository.read();
 
 try {
@@ -87,7 +87,7 @@ try {
   assert.equal(await card(page, "ghost-skill").locator(".ac2-text").innerText(), "没读到 SKILL.md 的说明。");
   assert.equal(await card(page, "ghost-skill").locator(".ac2-from").innerText(), "未定版本 · 日期未知");
   assert.equal(await page.locator(".ac2-skill .asset-delete").count(), 0, "Skill 只读，没有删除");
-  assert.equal(await dr.locator("h3").evaluate((el) => getComputedStyle(el).fontFamily.includes("mono") || getComputedStyle(el).fontFamily.includes("Menlo")), true);
+  assert.equal(await dr.locator("h2").evaluate((el) => getComputedStyle(el).fontFamily.includes("mono") || getComputedStyle(el).fontFamily.includes("Menlo")), true);
   assert.equal(await page.locator(".ac2-skill .holo-scene.holo-tint").count(), 4, "全息蛋按分类色染色");
   ok("卡片内容与只读操作");
 

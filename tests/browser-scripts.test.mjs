@@ -18,17 +18,9 @@ const files = (await readdir(dir)).filter((name) => name.endsWith(".mjs"));
 const NODE_ONLY = new Set(["model-learning-reverse-fixture.mjs", "savepoint-relay-desk-calendar-fixture.mjs"]);
 const NOT_IN_BASELINE = new Map([
   ["project-catalog-live-browser.mjs", "连接正式的 5178，不在合成数据上运行"],
-  // 下面十个现在不通过（search-reload 只在机器忙时不通过），断言留着；产品修好后移进基线，定为不修就删掉。
-  ["notes-toggle-busy-browser.mjs", "随手记上一次勾选还在保存时再勾另一个，第二下被忽略，提示误说有失败的输入"],
-  ["notes-copy-ime-browser.mjs", "中文输入未完成时点复制，偶尔冒出未捕获错误"],
-  ["cockpit-contrast-browser.mjs", "Agent 页、规则页的辅助文字对比度不足"],
-  ["cockpit-narrow-browser.mjs", "1280 以下：Agent 页、名册读不到时的项目空间在 390、320 宽横向溢出，已知未达标，已登记"],
-  ["collection-drop-busy-browser.mjs", "个人收藏上一次收藏没收尾时再拖入一张，会被忽略且没有提示"],
-  ["projects-heading-browser.mjs", "项目空间旧页去掉「在推进」标题后，存档标题从 h1 跳到 h3"],
-  ["notes-reconnect-retry-browser.mjs", "悬浮便签资料位置不符时点重试，会把原草稿再写 2 次本机草稿区"],
-  ["search-reload-browser.mjs", "每次打开搜索都重读整个主库，22 MB 时机器一忙就超过 500 毫秒"],
-  ["small-controls-browser.mjs", "资产页、新建设计、随手记有小于 44×44 的控件，已知未达标，已登记"],
-  ["narrow-fit-browser.mjs", "1280 以下：收藏操作条、新建便签按钮、项目空间的名册读取失败提示、规则页放不下，已知未达标，已登记"],
+  // 下面两个量 1280 以下的宽度。产品只做电脑版，按规定不修；断言留着，说明不达标的是哪几处。
+  ["cockpit-narrow-browser.mjs", "1280 以下：Agent 页、名册读不到时的项目空间在 390、320 宽横向溢出，不修，已登记"],
+  ["narrow-fit-browser.mjs", "1280 以下：收藏操作条、新建便签按钮、项目空间的名册读取失败提示、规则页放不下，不修，已登记"],
 ]);
 
 // 早就没有文件引用的旧助手，不是可以运行的脚本；新文件不要往这里加。

@@ -47,11 +47,6 @@ const READY = {
   diskslim: (p) => p.getByRole("heading", { name: "磁盘空间" }),
   selection: (p) => p.getByRole("heading", { name: "怎么用" }),
 };
-// 现有的标题跳级，已报告、未改产品（跳级不违反 WCAG A/AA）。多一处或少一处都会失败，修好后从这里删掉。
-const KNOWN_SKIPS = { agents: ["h1→h3", "h2→h4"], assets: ["h1→h3"], prompts: ["h1→h3"], notes: ["h1→h3"] };
-// Agent、规则两页的辅助文字用 --faint（#5d6987），对比度不够，已报告、未改产品：断言单独放在 cockpit-contrast-browser.mjs（现在不通过）。
-// 这里只放行这两页的这一种颜色，别的颜色、别的规则照样失败；修好后把这个例外和那个脚本一起删掉。
-const CONTRAST_PENDING = ["agents", "rules"];
 const WIDTHS = [2560, 1920, 1440, 1280, 1024];
 
 const browser = await chromium.launch();
@@ -60,8 +55,7 @@ async function scan(page, name) {
   await settle(page);
   const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   await page.bringToFront();
-  const pending = (v, n) => CONTRAST_PENDING.includes(name) && v.id === "color-contrast" && n.any[0]?.data?.fgColor === "#5d6987";
-  const violations = result.violations.map((v) => ({ ...v, nodes: v.nodes.filter((n) => !pending(v, n)) })).filter((v) => v.nodes.length).map((v) => `${v.id} ${v.nodes.map((n) => n.target.join(" ")).join(" , ")}`);
+  const violations = result.violations.map((v) => `${v.id} ${v.nodes.map((n) => n.target.join(" ")).join(" , ")}`);
   reports.push({ name, violations });
   problems.push(...violations.map((v) => `${name}：axe ${v}`));
 }
@@ -85,8 +79,7 @@ async function headings(page, id) {
   const levels = await page.locator("main").locator("h1,h2,h3,h4,h5,h6").evaluateAll((els) => els.filter((e) => e.checkVisibility()).map((e) => [Number(e.tagName[1]), e.textContent.trim()]));
   if (levels.filter(([n]) => n === 1).length !== 1 || levels[0]?.[0] !== 1) problems.push(`${id}：应只有一个 h1 且排在最前，实际 ${JSON.stringify(levels.slice(0, 4))}`);
   const skips = levels.flatMap(([n, text], i) => (i && n > levels[i - 1][0] + 1 ? [`h${levels[i - 1][0]}→h${n}`] : []));
-  const found = [...new Set(skips)].join("、"), known = (KNOWN_SKIPS[id] ?? []).join("、");
-  if (found !== known) problems.push(`${id}：标题跳级「${found}」，已知清单是「${known}」`);
+  if (skips.length) problems.push(`${id}：标题跳级「${[...new Set(skips)].join("、")}」`);
 }
 
 try {

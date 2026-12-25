@@ -172,8 +172,6 @@ try {
     async () => (await notes()).find((n) => n.id === saved.id).text.includes("- [x] 待办一"),
     "勾选保存",
   );
-  // 产品问题（#216 交接第 24 条）：上一次保存没收尾时，再勾另一个会被忽略；原要求在 notes-toggle-busy-browser.mjs 留红。新建按钮恢复可点就是收尾了。
-  await until(() => page.getByRole("button", { name: "新建普通便签" }).isEnabled(), "上一次保存收尾");
   await card().getByRole("checkbox", { name: "已办二" }).uncheck();
   await until(
     async () => (await notes()).find((n) => n.id === saved.id).text.includes("- [ ] 已办二"),

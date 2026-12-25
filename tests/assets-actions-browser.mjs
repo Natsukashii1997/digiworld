@@ -109,7 +109,7 @@ try {
           const rect = e => { const r = e.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; };
           const pin = rect(el.querySelector('.pin-button')), remove = rect(el.querySelector('.asset-delete'));
           const actions = Array.from(el.querySelectorAll('.pin-button,.asset-delete,.asset-copy-labeled')).map(rect);
-          const marks = Array.from(el.querySelectorAll('.ac2-badge,.ac2-uses,.ac2-cat,h3')).map(rect);
+          const marks = Array.from(el.querySelectorAll('.ac2-badge,.ac2-uses,.ac2-cat,h2')).map(rect);
           const overlaps = (a,b) => Math.min(a.right,b.right) > Math.max(a.left,b.left) && Math.min(a.bottom,b.bottom) > Math.max(a.top,b.top);
           return { adjacent: Math.abs(pin.top - remove.top) < 1 && Math.abs(remove.left - pin.right - 6) < 1, overflow: document.documentElement.scrollWidth > innerWidth, outside: actions.some(r => r.left < 0 || r.right > innerWidth), overlaps: actions.some((r,i) => actions.slice(i+1).some(s => overlaps(r,s))), codeBlocked: actions.some(r => marks.some(m => overlaps(r,m))) };
         });

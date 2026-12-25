@@ -47,10 +47,9 @@ async function errorState(page, name, selector, retained) {
   assert.ok(!/操作结果未确认|请保留当前内容|。。/.test(text), `${name}@${width} 读取失败不用写入失败的说法：${text}`);
   assert.equal(text.includes('下面是上次内容'), retained, `${name}@${width} 只有留着旧内容才说「上次内容」：${text}`);
   if (width === 1440) assert.ok(lines <= 2, `${name} 提示不超过两行`);
-  // 用 axe 的全部规则，不只 WCAG A/AA。只放行两处标题跳级，别的都算失败：机架的 h4 原来就放行（合成数据变了，从第三个机架变成第一个）；存档标题 h3 是 fb1a665 去掉「在推进」那个 h2 后新出现的，在 projects-heading-browser.mjs 留红。
-  const HEADINGS = selector === '.projects-v16' ? ['h3', '.pj-rack:nth-child(1) > h4'] : [];
+  // 用 axe 的全部规则，不只 WCAG A/AA。
   const axe = await new AxeBuilder({ page }).include(selector).analyze();
-  const found = axe.violations.map(v => ({ id:v.id, nodes:v.nodes.map(n => n.target.join(' ')).filter(t => v.id !== 'heading-order' || !HEADINGS.includes(t)) }));
+  const found = axe.violations.map(v => ({ id:v.id, nodes:v.nodes.map(n => n.target.join(' ')) }));
   assert.deepEqual(found.filter(v => v.nodes.length), [], `${name}@${width} axe`);
   records.push({ name, width, text, lines });
   await page.screenshot({ path:join(out, `${name}-${width}.png`), fullPage:true });
