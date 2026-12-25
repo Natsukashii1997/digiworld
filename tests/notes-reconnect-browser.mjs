@@ -39,7 +39,7 @@ try{
  assert.deepEqual(await page.evaluate(()=>window.fixtureRecovery.records),[record]);assert.equal(await page.evaluate(()=>window.fixtureSaves),0);
  // 点重试等于点到卡片外（2026-10-28 起点外面就保存退出，0d3c248）。原断言是重试后写入 0 次、记录逐字不变；现在退出时立刻写一次本机草稿区，
  // 300 毫秒后的延时保存把同样内容再写一次。这里等 1 秒后的自动保存也过去，再逐次核对：每次写的都是原草稿、仍归原来的资料位置，只多出 phase:'draft'。
- // 两次是现在的实际行为，没有已定依据；变了要先弄清原因，不能直接改数字。
+ // 两次是现在的实际行为，12-25 常浩同意按现状登记，已知未达标（DECIDED.md）；变了要先弄清原因，不能直接改数字。
  await page.getByRole('button',{name:'重试',exact:true}).click();await text.waitFor({state:'detached'});
  await page.waitForTimeout(1500);/* 等过 1 秒后的自动保存；它在资料位置不符时不发请求，没有别的信号可等 */
  await page.evaluate(()=>fetch('/api/session',{headers:{'X-Workbench-Client':'1'}}).then(r=>r.json()));/* 补一次往返，前面若读写过便签，这时一定已经记到 */

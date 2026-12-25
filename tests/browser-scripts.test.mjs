@@ -22,13 +22,13 @@ const NOT_IN_BASELINE = new Map([
   ["notes-selection-browser.mjs", "随手记选中一段字后，页面重绘会丢掉选区，炼入变成整条"],
   ["notes-copy-ime-browser.mjs", "中文输入未完成时点复制，偶尔冒出未捕获错误"],
   ["cockpit-contrast-browser.mjs", "Agent 页、规则页的辅助文字对比度不足"],
-  ["cockpit-narrow-browser.mjs", "1280 以下：Agent 页、名册读不到时的项目空间在 390、320 宽横向溢出，修不修待定"],
+  ["cockpit-narrow-browser.mjs", "1280 以下：Agent 页、名册读不到时的项目空间在 390、320 宽横向溢出，已知未达标，已登记"],
   ["collection-drop-busy-browser.mjs", "个人收藏上一次收藏没收尾时再拖入一张，会被忽略且没有提示"],
   ["projects-heading-browser.mjs", "项目空间旧页去掉「在推进」标题后，存档标题从 h1 跳到 h3"],
   ["notes-reconnect-retry-browser.mjs", "悬浮便签资料位置不符时点重试，会把原草稿再写 2 次本机草稿区"],
   ["search-reload-browser.mjs", "每次打开搜索都重读整个主库，22 MB 时机器一忙就超过 500 毫秒"],
-  ["small-controls-browser.mjs", "资产页、新建设计、随手记有小于 44×44 的控件，没有登记依据，改产品还是登记待定"],
-  ["narrow-fit-browser.mjs", "1280 以下：收藏操作条、新建便签按钮、项目空间的名册读取失败提示、规则页放不下，修不修待定"],
+  ["small-controls-browser.mjs", "资产页、新建设计、随手记有小于 44×44 的控件，已知未达标，已登记"],
+  ["narrow-fit-browser.mjs", "1280 以下：收藏操作条、新建便签按钮、项目空间的名册读取失败提示、规则页放不下，已知未达标，已登记"],
 ]);
 
 // 早就没有文件引用的旧助手，不是可以运行的脚本；新文件不要往这里加。

@@ -108,7 +108,7 @@ try {
 
   // 置顶一份：在全部、所在分类、所有排序下都排第一，刷新后保持。
   const pin = button(page, `置顶 ${current(oldest).title}`);
-  await assertMinSize(pin, "置顶按钮", 30); // 原来要求 32；9acb852（#93）起是 30×30，没有登记依据。这里只防继续变小，32 的要求留在 small-controls-browser.mjs。
+  await assertMinSize(pin, "置顶按钮", 30); // 原来要求 32；9acb852（#93）起是 30×30，12-25 常浩同意按现状登记，已知未达标（DECIDED.md）。这里只防继续变小，32 的要求留在 small-controls-browser.mjs。
   await pin.click();
   const unpin = button(page, `取消置顶 ${current(oldest).title}`);
   await unpin.waitFor();
