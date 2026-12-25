@@ -18,6 +18,8 @@ try{
  // Restore response is lost, then the tab reloads while the query is offline.
  const p=await pageFor();await settings(p,'数据与备份');
  const imageData=await p.evaluate(()=>{const c=document.createElement('canvas');c.width=160;c.height=90;c.getContext('2d').fillRect(0,0,160,90);return c.toDataURL('image/png').split(',')[1];});const image=await createNoteImages(app.directory).store({data:new Uint8Array(Buffer.from(imageData,'base64'))});const before=await app.repository.read();before.notes.push({id:'restore-image',at:new Date().toISOString(),text:'图片保留'+imageMarker(image.id),images:[image.id]});await app.repository.write(before);await writeFile(join(app.directory,'large-synthetic.bin'),randomBytes(76*1024*1024));
+ // 下载单独等 90 秒，其余步骤仍是 12 秒。12-25 在负载约 48 的机器上实测这一步（76 MiB）：打包挪进线程之前的版本 31.4、24.1 秒，
+ // 之后 17.9、17.1 秒，两版都过不了 12 秒；这里核对的是包能下载、能恢复，不是快慢，没有别的断言因此放宽。
  const download=await Promise.all([p.waitForEvent('download',{timeout:90000}),button(p,'下载恢复包 ZIP').click()]).then(v=>v[0]);const file=join(out,'restore.zip');await download.saveAs(file);await p.getByLabel('选择完整备份文件').setInputFiles(file);const dialog=p.getByRole('dialog',{name:'完整备份恢复预览'});await dialog.waitFor();target=await dialog.locator('code.storage-path').innerText();let restores=0;
  await p.route('**/api/full-backup/restore',async route=>{restores++;const response=await route.fetch();assert.equal(response.status(),200);await route.abort('connectionreset');});
  await p.route('**/api/full-backup/operations/*',route=>route.abort('connectionrefused'));
