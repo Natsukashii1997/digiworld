@@ -8,8 +8,10 @@ const HINT = { new: "分类表里没有，勾上才会新建", clear: "旧版或
 
 /** 建议新建的先不勾：新开一类要人点头。 */
 export const startItems = items => items.map(item => ({ ...item, home: item.folder, kind: kindOf(item), ...(item.isNew && { off: true }) }));
-/** 真正会执行的：方案里要动的，加上本来不动、但人填了去处或新名字的。 */
-export const isActive = item => !item.off && (item.changed || Boolean(item.folder.trim()) || item.name.trim() !== item.from);
+/** 没改过的名字原样交回去；改过的去掉首尾空白。 */
+export const nameOf = item => item.name === item.from.split("/").pop() ? item.name : item.name.trim();
+/** 真正会执行的：要改颜色的、有去处的、改了名的。清空去处又没别的可做，就不算。 */
+export const isActive = item => !item.off && (Boolean(item.marks) || Boolean(item.folder.trim()) || nameOf(item) !== item.from.split("/").pop());
 
 export function groupItems(items) {
   const groups = new Map();

@@ -121,13 +121,13 @@ const OCR_SCRIPT = `ObjC.import('Foundation');ObjC.import('Vision');function run
 export const RICH_LIMIT = 30 * 1024 * 1024;
 const READ_BUDGET = 45_000;
 /** 每个文件的开头一段（文本、Word、PDF 第一页；images 打开时还有图片里的字）。onText 拿到的是没截短、没打码的原文，只在本机用。读不出就空着，只发文件名。全部在本机完成，内容从已核对的文件里读出来再交给系统工具。 */
-export async function readExcerpts(folder, files, { platform = process.platform, images = false, budget = READ_BUDGET, onText } = {}) {
+export async function readExcerpts(folder, files, { platform = process.platform, images = false, budget = READ_BUDGET, signal, onText } = {}) {
   const out = new Map(), local = files.filter(file => !file.away), kind = file => extname(file.name).toLowerCase(), until = Date.now() + budget;
   for (const file of local) if (TEXT.has(kind(file))) out.set(file.name, cleanExcerpt(headText(await readSame(folder, file, 8192).catch(() => Buffer.alloc(0)))));
   if (platform !== 'darwin') return out;
   const heavy = local.filter(file => (RICH.has(kind(file)) || kind(file) === '.pdf' || images && IMAGE.has(kind(file))) && file.size <= RICH_LIMIT);
   const next = async () => {
-    for (let file = heavy.shift(); file && Date.now() < until; file = heavy.shift()) {
+    for (let file = heavy.shift(); file && Date.now() < until && !signal?.aborted; file = heavy.shift()) {
       const bytes = await readSame(folder, file, RICH_LIMIT).catch(() => null);
       if (!bytes) continue;
       const text = kind(file) === '.pdf' ? await run('/usr/bin/osascript', ['-l', 'JavaScript', '-e', PDF_SCRIPT], bytes, 10_000)
@@ -151,6 +151,7 @@ export function segmentProblem(value, what) {
   return null;
 }
 export function nameProblem(name, original) {
+  if (name === original) return null; // 没改名：原来就叫这个，怎么写的都行
   const problem = segmentProblem(name, '文件名');
   if (problem) return problem;
   if (extname(name).toLowerCase() !== extname(original).toLowerCase()) return `要保留原来的扩展名 ${extname(original) || '（没有扩展名）'}`;

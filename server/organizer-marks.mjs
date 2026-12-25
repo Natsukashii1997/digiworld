@@ -14,15 +14,16 @@ export const isShot = name => /^(iShot[_ ]|截屏|录屏|屏幕快照|屏幕录�
 /** 从 ChatGPT、Claude 网页导出的 PDF：第一页带着对话的网址或时间戳。text 是第一页原文，换行可能断在网址中间。 */
 export const isChat = (name, text) => extname(name).toLowerCase() === '.pdf' && /ChatGPT·20\d\d-\d\d-\d\d|chatgpt\.com\/c\/|claude\.ai\/chat\//.test(text.replace(/\s+/g, ''));
 
-// ---- 名字像不像同一份东西 ----
+// ---- 名字是不是同一份东西 ----
 const DATE = /20\d\d[-_.年]?\d{1,2}[-_.月]?\d{0,2}日?/g, COPY = /[(（]\d+[)）]|（截至[^）]*）| ?副本| copy/gi;
 const NUMBER = /v\s?(\d+(?:\.\d+)*)|第([一二三四五六七八九十]|\d+)版/i;
-const VERSION = /v?\d+(?:\.\d+)+|v\d+|第(?:[一二三四五六七八九十]|\d+)[版次轮]|优化版|修订版|终稿|定稿|最终版|完整版|版/gi;
-const base = name => name.slice(0, name.length - extname(name).length).toLowerCase();
-const plain = name => base(name).replace(DATE, '').replace(COPY, '').replace(VERSION, '');
-const pairs = name => { const text = plain(name).replace(/[^\p{L}\p{N}]+/gu, ''), out = new Set(); for (let i = 0; i < text.length - 1; i++) out.add(text.slice(i, i + 2)); if (!out.size && text) out.add(text); return out; };
-// 去掉日期、版本号之后还剩的编号：「落地页 1」「落地页 2」「第一场」「第二场」是并列的几份，不是新旧版本
-const serial = name => (plain(name).match(/\d+|第[一二三四五六七八九十]+[^版次轮]/g) || []).join();
+const VERSION = /v\s?\d+(?:\.\d+)*|\d+(?:\.\d+)+|第(?:[一二三四五六七八九十]|\d+)版|优化版|修订版|终稿|定稿|最终版|完整版|版/gi;
+const base = name => name.slice(0, name.length - extname(name).length).normalize('NFC').toLowerCase();
+/** 名字去掉日期、副本标记、版本号，只剩字和数字 */
+const plain = name => base(name).replace(DATE, '').replace(COPY, '').replace(VERSION, '').replace(/[^\p{L}\p{N}]+/gu, '');
+const pairs = text => { const out = new Set(); for (let i = 0; i < text.length - 1; i++) out.add(text.slice(i, i + 2)); if (!out.size && text) out.add(text); return out; };
+// 去掉日期、版本号之后还剩的编号：「落地页 1」「落地页 2」「第一场」「第二次」是并列的几份，不是新旧版本
+const serial = text => (text.match(/\d+|第[一二三四五六七八九十]+/g) || []).join();
 const CN = '一二三四五六七八九十';
 /** 名字里写明的版本号，没写就是 null */
 export function versionOf(name) {
@@ -31,36 +32,48 @@ export function versionOf(name) {
   return found[1] ? found[1].split('.').map(Number) : [CN.includes(found[2]) ? CN.indexOf(found[2]) + 1 : Number(found[2])];
 }
 const newer = (a, b) => { for (let i = 0; i < Math.max(a.length, b.length); i++) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) - (b[i] || 0); return 0; };
-const features = name => ({ ext: extname(name).toLowerCase(), pairs: pairs(name), serial: serial(name) });
-function alike(a, b) {
-  if (a.ext !== b.ext || a.serial && b.serial && a.serial !== b.serial) return false;
+const features = file => { const text = plain(file.name); return { ext: extname(file.name).toLowerCase(), text, pairs: pairs(text), serial: serial(text), version: versionOf(file.name), until: base(file.name).match(/^(20\d\d-\d\d-\d\d) .*（截至 ?(\d+)-(\d+)）/)?.slice(1) }; };
+/** 可能是同一份东西的几版：编号一样，名字相近，而且是「同名」「一个包含另一个」或「都写了版本号」。「合同-张三」「合同-李四」不是。 */
+function related(a, b) {
+  if (a.ext !== b.ext || a.serial !== b.serial || !a.text || !b.text) return false;
+  if (a.text === b.text) return true;
+  if (!a.text.includes(b.text) && !b.text.includes(a.text) && !(a.version && b.version)) return false;
   const [small, big] = a.pairs.size < b.pairs.size ? [a.pairs, b.pairs] : [b.pairs, a.pairs];
-  let shared = 0;
-  for (const one of small) if (big.has(one)) shared++;
-  return small.size > 0 && shared / small.size >= 0.6;
+  let same = 0;
+  for (const one of small) if (big.has(one)) same++;
+  return same / small.size >= 0.6;
 }
+/** 名字上就写明了 old 比 fresh 旧：同名、版本号小；或者同一天的同一段 AI 聊天，「截至」的时间早 */
+const superseded = (old, fresh) => old.text === fresh.text && (old.version && fresh.version ? newer(fresh.version, old.version) > 0 : Boolean(!old.version && !fresh.version && old.until && fresh.until && old.until[0] === fresh.until[0] && newer(fresh.until.slice(1).map(Number), old.until.slice(1).map(Number)) > 0));
 
 // ---- 内容重合多少 ----
-// CLEAR：旧版有这么多内容新版里都有，才算可以清；SAME：重合到这么多，才算同一份东西
+// CLEAR：写明了是旧版的，有这么多内容新版里都有，才算可以清；SAME：重合到这么多，才算同一份东西
 const SPAN = 8, ENOUGH = 200, MAX_TEXT = 4_000_000, CLEAR = 0.9, SAME = 0.45;
-/** 去掉标点空白后每 8 个字取一个指纹，排好序去重。 */
+/** 去掉标点空白后每 8 个字取一个指纹，排好序。重复的都留着，按次数比；负号和小数点换成字留住，不然正负数、12.5 和 125 分不出来。 */
 export function prints(text) {
-  const flat = text.replace(/[^\p{L}\p{N}]+/gu, '');
+  const flat = text.replace(/−/g, '-').replace(/(?<![\p{L}\p{N}])-(?=\d)/gu, '负').replace(/(\d)\.(?=\d)/g, '$1点').replace(/[^\p{L}\p{N}]+/gu, '');
   if (flat.length < SPAN || flat.length > MAX_TEXT) return new Uint32Array(0);
   const all = new Uint32Array(flat.length - SPAN + 1);
   for (let i = 0; i < all.length; i++) { let h = 2166136261; for (let j = i; j < i + SPAN; j++) h = Math.imul(h ^ flat.charCodeAt(j), 16777619); all[i] = h >>> 0; }
-  all.sort();
-  let n = 0;
-  for (let i = 0; i < all.length; i++) if (!i || all[i] !== all[i - 1]) all[n++] = all[i];
-  return all.slice(0, n);
+  return all.sort();
 }
 export function shared(a, b) {
   let i = 0, j = 0, n = 0;
   while (i < a.length && j < b.length) if (a[i] === b[j]) { n++; i++; j++; } else if (a[i] < b[j]) i++; else j++;
   return n;
 }
+/** old 的每一行 fresh 里都有，一行出现几次也不能少 */
+function everyLine(old, fresh) {
+  const count = new Map();
+  for (const line of fresh) count.set(line, (count.get(line) || 0) + 1);
+  for (const line of old) { const left = count.get(line) || 0; if (!left) return false; count.set(line, left - 1); }
+  return true;
+}
+/** 文字以外的东西（图片、样式、批注、公式、图表）old 有的 fresh 都有 */
+const everyPart = (old, fresh) => [...old.parts].every(one => fresh.parts.has(one)) && Object.entries(old.counts).every(([key, n]) => (fresh.counts[key] || 0) >= n);
 
-const PDF_ALL = `ObjC.import('PDFKit');function run(){const d=$.PDFDocument.alloc.initWithData($.NSFileHandle.fileHandleWithStandardInput.readDataToEndOfFile);if(d.isNil()||Number(d.pageCount)>300)return '';const t=d.string;return t.isNil()?'':ObjC.unwrap(t)}`;
+// 全文后面跟着批注的个数（链接不算）
+const PDF_ALL = `ObjC.import('PDFKit');function run(){const d=$.PDFDocument.alloc.initWithData($.NSFileHandle.fileHandleWithStandardInput.readDataToEndOfFile);if(d.isNil()||Number(d.pageCount)>300)return '';let n=0;for(let i=0;i<Number(d.pageCount);i++){const l=d.pageAtIndex(i).annotations;for(let j=0;j<Number(l.count);j++)if(!/Link|Widget/.test(ObjC.unwrap(l.objectAtIndex(j).type)||''))n++}const t=d.string;return (t.isNil()?'':ObjC.unwrap(t))+'\\u0000'+n}`;
 const decode = text => text.replace(/&(amp|lt|gt|quot|apos|#\d+|#x[\da-f]+);/gi, (_, e) => e[0] === '#' ? String.fromCodePoint(Math.min(0x10ffff, parseInt(e.slice(e[1].toLowerCase() === 'x' ? 2 : 1), e[1].toLowerCase() === 'x' ? 16 : 10) || 32)) : { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }[e.toLowerCase()]);
 /** 表格里所有格子的文字和数字；共用字符串换成原文，不拿编号去比。 */
 export function sheetText(bytes) {
@@ -78,20 +91,47 @@ export function sheetText(bytes) {
   return out.join('\n');
 }
 const COMPARABLE = new Set([...TEXT, ...RICH, '.pdf', '.xlsx']);
-/** 整份文件的文字，只用来在本机比对。读不出、太大、页数太多的返回空，当作没法比。 */
-export async function fullText(folder, file) {
+// 这几种看不出里面的图片、批注少没少，内容再像也不标灰（一模一样的除外）
+const OPAQUE = new Set([...RICH].filter(kind => kind !== '.docx'));
+const sha = bytes => createHash('sha256').update(bytes).digest('hex');
+/** Word、Excel 里文字以外的东西：图片、批注、页眉页脚、脚注按内容认；图表、公式数个数 */
+function officeParts(bytes) {
+  let size = 0;
+  const files = unzipSync(bytes, { filter: file => /\/media\/|\/embeddings\/|(comments|footnotes|endnotes|header|footer)\d*\.xml$|\/charts\/chart[^/]*\.xml$|^xl\/worksheets\/[^/]+\.xml$/i.test(file.name) && (size += file.originalSize) <= 100_000_000 });
+  if (size > 100_000_000) return null;
+  const parts = new Set(), counts = { chart: 0, formula: 0 };
+  for (const [name, data] of Object.entries(files)) {
+    if (/\/charts\//.test(name)) counts.chart++;
+    else if (/worksheets\//.test(name)) counts.formula += (strFromU8(data).match(/<(?:\w+:)?f[ >/]/g) || []).length;
+    else parts.add(/\.xml$/.test(name) ? strFromU8(data).replace(/<[^>]+>/g, '').replace(/\s+/g, '') : sha(data));
+  }
+  parts.delete('');
+  return { parts, counts };
+}
+const NOTHING = { text: '', parts: new Set(), counts: {} };
+/** 整份文件的文字，和文字以外有些什么，只用来在本机比对。读不出、太大、页数太多的文字为空，当作没法比。 */
+export async function wholeFile(folder, file) {
   const kind = extname(file.name).toLowerCase();
-  if (!COMPARABLE.has(kind) || file.away || file.size > RICH_LIMIT) return '';
+  if (!COMPARABLE.has(kind) || file.away || file.size > RICH_LIMIT) return NOTHING;
   const bytes = await readSame(folder, { ...file, name: file.path ?? file.name }, RICH_LIMIT).catch(() => null);
-  if (!bytes) return '';
+  if (!bytes) return NOTHING;
   try {
-    if (kind === '.pdf') return await run('/usr/bin/osascript', ['-l', 'JavaScript', '-e', PDF_ALL], bytes, 20_000);
-    if (kind === '.xlsx') return sheetText(bytes);
-    if (RICH.has(kind)) return await run('/usr/bin/textutil', ['-stdin', '-stdout', '-format', kind.slice(1), '-convert', 'txt'], bytes, 20_000);
+    if (kind === '.pdf') {
+      const [text, notes] = (await run('/usr/bin/osascript', ['-l', 'JavaScript', '-e', PDF_ALL], bytes, 20_000)).split('\0');
+      // 图片总是单独的一段，它的说明不会被压缩，直接数得到
+      return { text, parts: new Set(), counts: { note: Number(notes) || 0, image: (bytes.toString('latin1').match(/\/Subtype\s*\/Image\b/g) || []).length } };
+    }
+    if (kind === '.xlsx' || kind === '.docx') {
+      const other = officeParts(bytes);
+      return other ? { text: kind === '.xlsx' ? sheetText(bytes) : await run('/usr/bin/textutil', ['-stdin', '-stdout', '-format', 'docx', '-convert', 'txt'], bytes, 20_000), ...other } : NOTHING;
+    }
+    if (RICH.has(kind)) return { ...NOTHING, text: await run('/usr/bin/textutil', ['-stdin', '-stdout', '-format', kind.slice(1), '-convert', 'txt'], bytes, 20_000) };
     const text = headText(bytes);
-    // 网页的内容常写在脚本里，所以脚本留着一起比；样式和内嵌图片去掉
-    return kind.startsWith('.htm') ? text.replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/data:[\w/+.-]+;base64,[\w+/=]+/g, ' ').replace(/<[^>]{0,2000}>/g, ' ') : text;
-  } catch { return ''; }
+    if (!kind.startsWith('.htm')) return { ...NOTHING, text };
+    // 网页的内容常写在脚本里，所以脚本留着一起比；样式、内嵌图片和引用的文件单独认
+    const inline = text.match(/data:[\w/+.-]+;base64,[\w+/=]+/g) || [], styles = [...text.matchAll(/<style[^>]*>([\s\S]*?)<\/style>|\sstyle=("[^"]*"|'[^']*')/gi)].map(m => (m[1] ?? m[2]).replace(/\s+/g, '')), linked = [...text.matchAll(/\s(?:src|href)=["']?([^"'\s>]+)/gi)].map(m => m[1]).filter(one => !one.startsWith('data:'));
+    return { text: text.replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/data:[\w/+.-]+;base64,[\w+/=]+/g, ' ').replace(/<[^>]{0,2000}>/g, '\n'), parts: new Set([...inline.map(sha), ...styles, ...linked]), counts: { image: inline.length } };
+  } catch { return NOTHING; }
 }
 async function fingerprint(folder, file) {
   const bytes = await readSame(folder, { ...file, name: file.path ?? file.name }, file.size).catch(() => null);
@@ -102,9 +142,10 @@ const HASH_LIMIT = 512 * 1024 * 1024;
 /**
  * 找出旧版和重复。fresh 是「下载」里散着的，filed 是已经归好类的（只拿来和 fresh 比，它们互相之间不比）。
  * 返回 Map：编号 → { mark, of, note }。mark：latest 最新版；clear 可以清；older 旧版但有新版里没有的内容，留着。
- * 每组一定留一份不标 clear；看不准、读不出的什么都不标。
+ * clear 只给三种：一模一样的；名字写明是旧版（同名、版本号小，或同一段聊天导出得早）、九成以上内容新版都有的；
+ * 没写明、但同名而且一行不少全在新版里的。后两种还要求图片、样式、批注、公式一样不少。每组一定留一份，看不准的什么都不标。
  */
-export async function findVersions({ folder, fresh, filed = [], signal, hash = fingerprint, text = fullText, compare = 4, say }) {
+export async function findVersions({ folder, fresh, filed = [], signal, hash = fingerprint, whole = wholeFile, compare = 4, say }) {
   const all = [...fresh, ...filed], isFresh = new Set(fresh), marks = new Map(), stop = () => { if (signal?.aborted) throw new Error('已取消'); };
   // 一模一样的：大小相同才算指纹
   const bySize = Map.groupBy(all.filter(file => file.size > 0 && file.size <= HASH_LIMIT && !file.away), file => file.size), digest = new Map();
@@ -112,15 +153,25 @@ export async function findVersions({ folder, fresh, filed = [], signal, hash = f
   const twin = (a, b) => Boolean(digest.get(a)) && digest.get(a) === digest.get(b);
 
   // 名字像的，读全文来比
-  const known = new Map(all.map(file => [file, features(file.name)])), close = [];
+  const known = new Map(all.map(file => [file, features(file)])), close = [];
   for (const a of fresh) if (COMPARABLE.has(known.get(a).ext)) for (const b of all)
-    if (a !== b && !(isFresh.has(b) && a.id > b.id) && alike(known.get(a), known.get(b)) && !twin(a, b)) close.push([a, b]);
-  const need = [...new Set(close.flat())], read = new Map();
-  let done = 0;
-  const next = async () => { for (let file = need.shift(); file; file = need.shift()) { stop(); read.set(file, prints(await text(folder, file))); say?.(++done, done + need.length); } };
+    if (a !== b && !(isFresh.has(b) && a.id > b.id) && related(known.get(a), known.get(b)) && !twin(a, b)) close.push([a, b]);
+  const need = [...new Set(close.flat())], read = new Map(), total = need.length;
+  const next = async () => { for (let file = need.shift(); file; file = need.shift()) {
+    stop();
+    const { text, parts, counts } = await whole(folder, file);
+    read.set(file, { prints: prints(text), lines: text.split(/[\n\r\u2028\f]+/).map(line => line.replace(/\s+/g, '')).filter(Boolean), parts, counts });
+    say?.(read.size, total);
+  } };
   await Promise.all(Array.from({ length: compare }, next));
-  const comparable = file => (read.get(file)?.length || 0) >= ENOUGH;
-  const inside = (a, b) => shared(read.get(a), read.get(b)) / read.get(a).length; // a 的内容有多少在 b 里
+  const comparable = file => (read.get(file)?.prints.length || 0) >= ENOUGH;
+  const inside = (a, b) => shared(read.get(a).prints, read.get(b).prints) / read.get(a).prints.length; // a 的内容有多少在 b 里
+  /** old 留着没用了：内容、图片、样式都在 kept 里 */
+  const covered = (old, kept) => {
+    const a = known.get(old), b = known.get(kept);
+    if (a.text !== b.text || a.serial !== b.serial || OPAQUE.has(a.ext) || kept.size < old.size * CLEAR || !everyPart(read.get(old), read.get(kept))) return false;
+    return superseded(a, b) ? inside(old, kept) >= CLEAR : !(a.version && b.version && newer(a.version, b.version) > 0) && everyLine(read.get(old).lines, read.get(kept).lines);
+  };
 
   const parent = new Map(all.map(file => [file, file])), root = file => { while (parent.get(file) !== file) file = parent.get(file); return file; };
   for (const list of Map.groupBy([...digest].filter(([, value]) => value), ([, value]) => value).values()) for (const [file] of list) parent.set(root(file), root(list[0][0]));
@@ -128,20 +179,23 @@ export async function findVersions({ folder, fresh, filed = [], signal, hash = f
 
   for (const group of Map.groupBy(all, root).values()) {
     if (group.length < 2 || !group.some(file => isFresh.has(file))) continue;
-    const numbers = group.map(file => versionOf(file.name)), numbered = numbers.every(Boolean);
-    const order = group.map((file, i) => ({ file, number: numbers[i] })).sort((a, b) => (numbered && newer(b.number, a.number)) || b.file.born - a.file.born);
+    // 写了版本号的，只有最大的那个有资格当最新；剩下的看谁下载得晚
+    const top = group.map(file => known.get(file).version).filter(Boolean).sort(newer).at(-1);
+    const order = group.filter(file => !known.get(file).version || !newer(top, known.get(file).version)).sort((a, b) => b.born - a.born);
     // 最新的那份有几个一样的，就留已经归好类的、名字最干净的
     const best = list => [...list].sort((a, b) => isFresh.has(a) - isFresh.has(b) || a.name.length - b.name.length || a.born - b.born)[0];
-    const latest = best(group.filter(file => file === order[0].file || twin(file, order[0].file)));
-    const others = group.filter(file => file !== latest);
-    for (const file of others) {
-      const copies = group.filter(one => one !== file && twin(one, file));
-      if (twin(file, latest)) marks.set(file.id, { mark: 'clear', of: latest.id, note: `和「${latest.name}」一模一样` });
-      else if (comparable(file) && comparable(latest) && inside(file, latest) >= CLEAR) marks.set(file.id, { mark: 'clear', of: latest.id, note: `内容基本都在「${latest.name}」里了` });
-      else if (copies.length && best([file, ...copies]) !== file) { const kept = best([file, ...copies]); marks.set(file.id, { mark: 'clear', of: kept.id, note: `和「${kept.name}」一模一样` }); }
-      else if (comparable(file) && comparable(latest)) { const lost = Math.round(100 * (1 - inside(file, latest))); if (lost <= 100 * (1 - SAME)) marks.set(file.id, { mark: 'older', of: latest.id, note: `有 ${lost}% 的内容「${latest.name}」里没有，留着` }); }
+    const latest = best(group.filter(file => file === order[0] || twin(file, order[0])));
+    let versions = false;
+    for (const file of group) if (file !== latest && (isFresh.has(file) || isFresh.has(latest))) {
+      const kept = best(group.filter(one => one === file || twin(one, file)));
+      if (kept !== file && isFresh.has(file)) { marks.set(file.id, { mark: 'clear', of: kept.id, note: `和「${kept.name}」一模一样` }); continue; }
+      if (twin(file, latest) || !comparable(file) || !comparable(latest) || !related(known.get(file), known.get(latest))) continue;
+      const lost = 1 - inside(file, latest);
+      if (covered(file, latest)) marks.set(file.id, { mark: 'clear', of: latest.id, note: `内容${lost < 0.005 ? '' : '基本'}都在「${latest.name}」里了` });
+      else if (lost <= 1 - SAME) marks.set(file.id, { mark: 'older', of: latest.id, note: `${lost < 0.01 ? '和' : `有 ${Math.round(100 * lost)}% 的内容`}「${latest.name}」${lost < 0.01 ? '有细小的差别' : '里没有'}，留着` });
+      versions ||= marks.has(file.id);
     }
-    if (others.some(file => !twin(file, latest) && marks.has(file.id))) marks.set(latest.id, { mark: 'latest', note: '同一份东西里最新的' });
+    if (versions) marks.set(latest.id, { mark: 'latest', note: '同一份东西里最新的' });
   }
   return marks;
 }

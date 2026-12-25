@@ -8,7 +8,7 @@ import { same } from './organizer-move.mjs';
 
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
 export const SHOTS = '截屏';
-const FRESH_DAYS = 7, DAY = 86_400_000, BATCH = 55, AT_ONCE = 4, LEARNED = 60, NEW_FOLDER = 3;
+const FRESH_DAYS = 7, DAY = 86_400_000, BATCH = 55, AT_ONCE = 4, LEARNED = 60, NEW_FOLDER = 3, MAX_FOLDERS = 40;
 
 // ---- 分类表：存在数据目录，不进仓库 ----
 // folders：{ name, holds 放什么, ino, dev 文件夹建好后的身份 }；learned：用户改过的归类；settled：看过、留在原处的文件
@@ -26,7 +26,7 @@ export async function saveTable(file, table) {
 }
 /** 页面交回来的分类表：名字要能当文件夹名，不重名，最多 20 个。 */
 export function editTable(table, folders) {
-  if (!Array.isArray(folders) || folders.length > 20) throw fail('分类最多 20 个');
+  if (!Array.isArray(folders) || folders.length > MAX_FOLDERS) throw fail(`分类最多 ${MAX_FOLDERS} 个`);
   const seen = new Set();
   return { ...table, folders: folders.map(one => {
     const name = String(one?.name ?? '').trim(), holds = String(one?.holds ?? '').replace(/\s+/g, ' ').trim().slice(0, 120), key = placeKey('', name);
@@ -77,7 +77,7 @@ export async function readDownloads({ folder, table, tagsOf, now, signal, say, e
   }
   const rest = files.filter(file => !file.shot);
   say?.(`正在读 ${rest.length} 个文件的开头`);
-  const texts = await excerpts(folder, rest, { images: true, budget: 180_000, onText: (file, text) => { if (isChat(file.name, text)) file.chat = true; } });
+  const texts = await excerpts(folder, rest, { images: true, budget: 180_000, signal, onText: (file, text) => { if (isChat(file.name, text)) file.chat = true; } });
   if (signal?.aborted) throw fail('已取消');
   say?.('正在比对有没有旧版和重复');
   const marks = await versions({ folder, fresh: rest, filed, signal, say: (done, all) => say?.(`正在比对旧版，${done} / ${all}`) });
@@ -129,7 +129,13 @@ export async function askInBatches({ ask, executor, table, files, signal, say })
   return { answers, by, lost };
 }
 
+const outdated = file => file.tags.includes(TAGS.latest) && ['older', 'clear'].includes(file.version?.mark);
 const color = file => [file.version?.mark === 'latest' && TAGS.latest, file.version?.mark === 'clear' && TAGS.clear, file.shot && TAGS.shot, file.chat && TAGS.chat].filter(Boolean);
+/** 这次一起发给 AI 当例子的：以前改过的归类。分类已经去掉的、这次没勾的文件都不发。 */
+export const examplesFor = (table, files, chosen) => {
+  const names = new Set(table.folders.map(one => one.name)), left = new Set(files.filter(file => !chosen.has(file.id)).map(file => file.name));
+  return table.learned.filter(one => names.has(one.folder) && !left.has(one.name));
+};
 /** 灰色的不进文件夹，截屏按名字归，其余等 AI。 */
 export const needsAi = file => !file.shot && file.version?.mark !== 'clear';
 
@@ -142,28 +148,39 @@ export async function namesInside(folder, folders) {
 
 /** 把 AI 的回答配成页面上的清单。normalize 是整理器原来那套兜底：名字不合规退回原样、撞名加序号。 */
 export function buildItems({ scan, files, answers, normalize }) {
-  const sorted = files.filter(file => file.version?.mark !== 'clear'), replies = new Map(answers.map(item => [item.id, item]));
-  const ideas = Map.groupBy(answers.filter(item => !item.folder && String(item.idea ?? '').trim() && !folderProblem(String(item.idea).trim())), item => placeKey('', String(item.idea).trim()));
+  const sorted = files.filter(file => file.version?.mark !== 'clear'), listed = new Set(scan.table.folders.map(one => one.name));
+  // 表里没有的去处不认；像存密钥的名字以后归不进去，也不建
+  const replies = new Map(answers.map(item => [item.id, { ...item, folder: listed.has(item.folder) ? item.folder : '' }]));
+  const ideas = Map.groupBy([...replies.values()].filter(item => !item.folder && String(item.idea ?? '').trim() && !folderProblem(String(item.idea).trim()) && !looksSecret(String(item.idea).trim())), item => placeKey('', String(item.idea).trim()));
   const known = new Set([...scan.folders, ...scan.table.folders.map(one => one.name)].map(name => placeKey('', name)));
   const idea = new Map([...ideas].filter(([key, list]) => list.length >= NEW_FOLDER && !known.has(key)).flatMap(([, list]) => list.map(item => [item.id, String(list[0].idea).trim()])));
   const value = { items: sorted.map(file => file.shot ? { id: file.id, folder: SHOTS, name: file.name, reason: '名字就是截屏' }
     : replies.has(file.id) ? { ...replies.get(file.id), folder: replies.get(file.id).folder || idea.get(file.id) || '' } : null).filter(Boolean) };
   const plan = new Map(normalize(value, sorted).map(item => [item.id, item]));
   const items = files.map(file => {
-    const tags = color(file), note = file.version?.note || '';
-    if (file.version?.mark === 'clear') return { id: file.id, from: file.name, folder: '', name: file.name, reason: note, tags, note: '', changed: true, clear: true };
+    const tags = color(file), note = file.version?.note || '', drop = outdated(file) ? [TAGS.latest] : [], marks = drop.length > 0 || tags.some(tag => !file.tags.includes(tag));
+    if (file.version?.mark === 'clear') return { id: file.id, from: file.name, folder: '', name: file.name, reason: note, tags, drop, marks: true, note: '', changed: true, clear: true };
     const item = plan.get(file.id), reply = replies.get(file.id), unsure = item.folder && reply && reply.sure !== true;
-    return { ...item, tags: [...tags, ...(unsure ? [TAGS.unsure] : [])], note, changed: item.changed || tags.some(tag => !file.tags.includes(tag)), ...(idea.has(file.id) && item.folder && { isNew: true }) };
+    return { ...item, tags: [...tags, ...(unsure ? [TAGS.unsure] : [])], drop, marks, note, changed: item.changed || marks, ...(idea.has(file.id) && item.folder && { isNew: true }) };
   });
   // 已经归好类的，出了新版本：旧的内容都在新版里就挪回「下载」标灰，不然只去掉绿色
   const taken = new Set(scan.names.map(name => placeKey('', name)));
   for (const file of scan.filed) {
-    const base = { id: file.id, from: file.path, filed: true, changed: true, reason: file.version.note, note: '' }, green = file.tags.includes(TAGS.latest);
+    const base = { id: file.id, from: file.path, filed: true, changed: true, marks: true, reason: file.version.note, note: '' }, green = file.tags.includes(TAGS.latest);
     if (file.version.mark === 'clear') items.push({ ...base, folder: '', name: freeName('', file.name, taken), tags: [TAGS.clear], drop: green ? [TAGS.latest] : [], clear: true });
     else if (file.version.mark === 'latest' && !green) items.push({ ...base, folder: file.place, name: file.name, tags: [TAGS.latest], drop: [] });
     else if (file.version.mark === 'older' && green) items.push({ ...base, folder: file.place, name: file.name, tags: [], drop: [TAGS.latest], reason: `有更新的版本了：${file.version.note}` });
   }
+  // 以前标了绿、留在「下载」里的，这次没勾也要去掉绿色：同一份东西只有一个最新版
+  const chosen = new Set(files);
+  for (const file of scan.files) if (!chosen.has(file) && outdated(file)) items.push({ id: file.id, from: file.name, filed: true, changed: true, marks: true, folder: '', name: file.name, tags: [], drop: [TAGS.latest], reason: `有更新的版本了：${file.version.note}`, note: '' });
   return items;
+}
+
+/** 撤销之后：放回去的重新算没整理，这次学到的归类、这次新建又去掉的文件夹都不算数。 */
+export function unlearn(table, record, dropped) {
+  const back = record.steps.filter(step => step.state === 'undone'), inos = new Set(back.map(step => step.ino)), names = new Set(back.map(step => step.from));
+  return { ...table, folders: table.folders.filter(one => one.holds || !dropped.includes(one.name)), learned: table.learned.filter(one => !names.has(one.name)), settled: table.settled.filter(ino => !inos.has(ino)) };
 }
 
 /** 执行完把这次学到的记进分类表：新建的分类、文件夹身份、用户改过的归类、看过但留在原处的。 */

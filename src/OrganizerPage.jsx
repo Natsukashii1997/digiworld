@@ -5,7 +5,7 @@ import { OpenDiskSlim } from "./DiskSlim.jsx";
 import { request } from "./api.js";
 import { cancelJob, waitJob } from "./tool-job.js";
 import { useHandoff } from "./handoff.js";
-import { groupItems, isActive, startItems, TAG_LOOK } from "./organizer-groups.js";
+import { groupItems, isActive, nameOf, startItems, TAG_LOOK } from "./organizer-groups.js";
 import "./new-tools.css";
 
 // AI 文件整理器（#199）：选文件夹 → 看清会发出去什么 → AI 出方案 → 逐条确认 → 程序执行 → 可撤销。
@@ -46,19 +46,22 @@ export function PlanTable({ items, edit, busy }) {
 export const Tags = ({ tags }) => tags?.length ? <span className="nt-tags">{tags.map(tag => <i key={tag} className={`nt-tag is-${TAG_LOOK[tag]?.[0]}`}>{TAG_LOOK[tag]?.[1] || tag}</i>)}</span> : null;
 
 /** 「下载」发送前看的：哪些不用问 AI，哪些会发出去，哪些先不动。 */
-export function DownloadsBrief({ scan, off, who, busy, toggle, toggleAll }) {
+export function DownloadsBrief({ scan, off, who, busy, toggle, toggleAll, examples = true, setExamples }) {
   const picked = scan.files.filter(file => !off.has(file.id)), shots = picked.filter(file => file.shot), clear = picked.filter(file => file.clear), sent = scan.files.filter(file => !file.shot && !file.clear);
   const asked = sent.filter(file => !off.has(file.id)), held = hold => scan.files.filter(file => file.hold === hold), recent = held("recent"), left = held("left");
   const more = (list, label) => list.length > 0 && <label className="nt-pick"><input type="checkbox" checked={list.every(file => !off.has(file.id))} disabled={busy} onChange={event => toggleAll(list.map(file => file.id), event.target.checked)} />{label}</label>;
+  const unpicked = new Set(scan.files.filter(file => off.has(file.id)).map(file => file.name)), past = (scan.examples || []).filter(one => !unpicked.has(one.name));
   return <>
     <ul className="nt-facts-list">
-      <li><strong>{asked.length}</strong> 个发给 {who} 归类：名字、大小、日期和开头最多 300 字（图片先在这台电脑上认出里面的字，图片不发）。分类表和你以前改过的归类也一起发。</li>
+      <li><strong>{asked.length}</strong> 个发给 {who} 归类：名字、大小、日期和开头最多 300 字（图片先在这台电脑上认出里面的字，图片不发）。分类表也一起发。</li>
       {shots.length > 0 && <li><strong>{shots.length}</strong> 个截屏直接进「截屏」文件夹，不发。</li>}
       {clear.length > 0 && <li><strong>{clear.length}</strong> 个是旧版或一模一样的，标灰留在「下载」，不发。</li>}
       {scan.waiting > 0 && <li>另有 {scan.waiting} 个以前标了灰的还没清，这次不看。</li>}
     </ul>
     {more(recent, `最近 7 天下载的 ${recent.length} 个也一起整理`)}
     {more(left, `上次留在原处的 ${left.length} 个再看一遍`)}
+    {past.length > 0 && <label className="nt-pick"><input type="checkbox" checked={examples} disabled={busy} onChange={event => setExamples(event.target.checked)} />把你以前改过的 {past.length} 条归类当例子一起发（文件名和去处）</label>}
+    {past.length > 0 && examples && <details className="nt-more"><summary>看是哪 {past.length} 条</summary><ul className="nt-steps">{past.map(one => <li key={one.name}>{one.name} → {one.folder}</li>)}</ul></details>}
     {sent.length > 0 && <details className="nt-more"><summary>看每个文件会发什么，不想发的去掉勾</summary><ScanList scan={{ files: sent }} off={off} busy={busy} toggle={toggle} /></details>}
   </>;
 }
@@ -103,7 +106,7 @@ export function FolderTable({ table, busy, onSave }) {
       </tr>)}</tbody>
     </table> : <p className="nt-line">还没有分类。可以自己加，也可以直接开始整理，AI 会先建议几类，勾上的才新建。</p>}
     <div className="nt-actions">
-      <Button type="button" secondary disabled={busy || rows.length >= 20} onClick={() => set([...rows, { name: "", holds: "", fresh: true }])}>加一类</Button>
+      <Button type="button" secondary disabled={busy || rows.length >= 40} onClick={() => set([...rows, { name: "", holds: "", fresh: true }])}>加一类</Button>
       {draft && <><Button type="submit" disabled={busy}>保存分类表</Button><button type="button" className="nt-tool" disabled={busy} onClick={() => setDraft(null)}>不改了</button></>}
     </div>
     <p className="nt-note">去掉一类只是以后不再往里放，文件夹和里面的文件都不动。想给文件夹改名，在访达里改，这里会跟着变。</p>
@@ -124,7 +127,7 @@ export function RunRow({ run, busy, onUndo }) {
 
 export function OrganizerPage({ navigate }) {
   const [status, setStatus] = useState(null), [folder, setFolder] = useState(""), [scan, setScan] = useState(null), [off, setOff] = useState(new Set());
-  const [plan, setPlan] = useState(null), [busy, setBusy] = useState(""), [job, setJob] = useState(null), [note, setNote] = useState(null), [progress, setProgress] = useState("");
+  const [plan, setPlan] = useState(null), [busy, setBusy] = useState(""), [job, setJob] = useState(null), [note, setNote] = useState(null), [progress, setProgress] = useState(""), [examples, setExamples] = useState(true);
   const live = useRef(true);
   const load = useCallback(async () => {
     try { const value = await request("/organizer"); if (live.current) setStatus(value); }
@@ -154,23 +157,23 @@ export function OrganizerPage({ navigate }) {
   const chosen = scan ? scan.files.filter(file => !off.has(file.id)) : [];
   const ask = () => run("plan", async () => {
     // 带上页面写明的执行方：别处换过就先停下，更新这一页，让人看清楚再点
-    const started = await request("/organizer/plan", { scan: scan.id, executor: status?.executor, files: chosen.map(file => file.id) }).catch(async error => { await load(); throw error; });
+    const started = await request("/organizer/plan", { scan: scan.id, executor: status?.executor, files: chosen.map(file => file.id), ...(scan.managed && { examples }) }).catch(async error => { await load(); throw error; });
     const value = await wait(started);
     if (value) setPlan(value.managed ? { ...value, items: startItems(value.items) } : value);
   });
   const active = plan ? plan.items.filter(item => plan.managed ? isActive(item) : item.changed && !item.off) : [];
   const edit = (ids, patch) => setPlan(prev => ({ ...prev, items: prev.items.map(item => ids.includes(item.id) ? { ...item, ...patch } : item) }));
   const apply = () => run("apply", async () => {
-    const done = await request("/organizer/apply", { plan: plan.id, items: active.map(({ id, folder: into, name }) => ({ id, folder: into.trim(), name: name.trim() })) });
+    const done = await request("/organizer/apply", { plan: plan.id, items: active.map(item => ({ id: item.id, folder: item.folder.trim(), name: plan.managed ? nameOf(item) : item.name.trim() })) });
     if (!live.current) return;
     const failed = done.steps.length - done.moved - done.unsure;
     setPlan(null); setScan(null);
-    setNote({ tone: "success", clean: done.cleared > 0, text: `整理好了 ${done.moved} 个文件${done.cleared ? `，其中 ${done.cleared} 个标了灰，还在「下载」里等你清` : ""}${failed ? `，${failed} 个没动，原因看下面的明细` : ""}${done.unsure ? `，${done.unsure} 个结果不明` : ""}。不满意可以在「整理记录」里撤销。` });
+    setNote({ tone: "success", clean: done.cleared > 0, text: `整理好了 ${done.moved} 个文件${done.cleared ? `，其中 ${done.cleared} 个标了灰，还在「下载」里等你清` : ""}${failed ? `，${failed} 个没动，原因看下面的明细` : ""}${done.unsure ? `，${done.unsure} 个结果不明` : ""}。不满意可以在「整理记录」里撤销。${done.warning || ""}` });
     await load();
   });
   const undo = id => run("undo", async () => {
     const done = await request("/organizer/undo", { run: id });
-    if (live.current) setNote({ tone: "success", text: done.canUndo ? `放回了 ${done.undone} 个，还有 ${done.moved + done.unsure} 个放不回去，原因看明细。` : `已撤销，${done.undone} 个文件回到原名原位。` });
+    if (live.current) setNote({ tone: "success", text: done.canUndo ? `放回了 ${done.undone} 个，还有 ${done.moved + done.unsure} 个放不回去，原因看明细。` : `已撤销，${done.undone} 个文件回到原名原位。${done.warning || ""}` });
     await load();
   });
   const saveTable = async folders => {
@@ -208,7 +211,7 @@ export function OrganizerPage({ navigate }) {
     {scan && !plan && <section className="nt-card" aria-labelledby="or-send">
       <h2 id="or-send" className="nt-h">会发给 {who} 的内容</h2>
       {scan.managed && (scan.files.length || scan.filed) ? <>
-        <DownloadsBrief scan={scan} off={off} who={who} busy={!!busy} toggle={toggle} toggleAll={toggleAll} />
+        <DownloadsBrief scan={scan} off={off} who={who} busy={!!busy} toggle={toggle} toggleAll={toggleAll} examples={examples} setExamples={setExamples} />
         {skippedText(scan.skipped) && <p className="nt-line">已跳过：{skippedText(scan.skipped)}。</p>}
         <div className="nt-actions">
           <Button disabled={!!busy || !chosen.length && !scan.filed} onClick={ask}>{busy === "plan" ? "正在出方案…" : `让 ${who} 出方案`}</Button>

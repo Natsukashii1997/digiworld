@@ -51,7 +51,7 @@ export function createAiAccess({ readState, aiSettings = async () => ({ executor
         { id: 'organizer', name: 'AI 文件整理器（改名、归档方案）', decision: '在用（在线 AI）', ticket: '#199',
           executor: EXECUTOR_LABELS[chosen.executor], follows: '默认执行方',
           access: '本机 CLI，用本机登录的订阅；调用时不给任何工具：不能读文件、跑命令或联网查东西',
-          reads: '你选的那一个文件夹里、发送前列给你看的文件：文件名、大小、日期，以及文本、Word、PDF 开头最多 300 字（疑似密钥打码）；另有这个文件夹和已有子文件夹的名字；不进子文件夹，跳过隐藏文件、密钥类文件和 Git 项目。整理「下载」时还发图片里的字（系统自带识字在本机读，最多 300 字，图片不发）、分类表和你改过的归类；截屏、旧版和重复在本机认，不发',
+          reads: '你选的那一个文件夹里、发送前列给你看的文件：文件名、大小、日期，以及文本、Word、PDF 开头最多 300 字（疑似密钥打码）；另有这个文件夹和已有子文件夹的名字；不进子文件夹，跳过隐藏文件、密钥类文件和 Git 项目。整理「下载」时还发图片里的字（系统自带识字在本机读，最多 300 字，图片不发）、分类表和你改过的归类（文件名和去处，能不发）；截屏、旧版和重复在本机认，不发',
           writes: 'AI 只出方案；你确认后由程序改名和归档，不删除、不覆盖，可以撤销；整理「下载」时还打访达颜色标签，给分类文件夹打「保留」；每次的记录和分类表存数据目录 organizer/，会进完整备份',
           trail: '每份方案和每次整理都写明执行方、接入方式、模型和时间', supports: 'Claude、Codex；选定的那家不能用就报错，不自动换另一家',
           where: '设置 → AI 接入', installed: Boolean(picked), state: picked ? `${EXECUTOR_LABELS[chosen.executor]} 已安装（登录与额度未检查）` : `${EXECUTOR_LABELS[chosen.executor]} 未安装` },
