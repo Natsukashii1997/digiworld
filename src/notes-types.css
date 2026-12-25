@@ -38,8 +38,8 @@
 .fn-single .sn-body{min-height:100px}
 .fn-single .fn-stack{display:contents}
 /* 便签条：窗口是透明的，只剩便签栏里那样的一张卡。上边留出回形针，四周留出微倾斜和投影。 */
-html:has(.fn-slip){background:none;scrollbar-width:none}
-html:has(.fn-slip),html:has(.fn-slip) body,html:has(.fn-slip) #root{height:auto;overflow:visible}
+html.floating-slip-page{background:none;scrollbar-width:none}
+html.floating-slip-page,html.floating-slip-page body,html.floating-slip-page #root{height:auto;overflow:visible}
 /* 整页滚，不套滚动层：窗口跟着内容变高时，WebKit 里滚动层的裁剪框会停在旧高度，下半张卡画不出来（真机实测）。 */
 .notes-v16.fn-slip{height:auto;border:0;border-radius:0;background:none;box-shadow:none;overflow:visible}
 .fn-slip .fn-scroll{padding:0;overflow:visible}

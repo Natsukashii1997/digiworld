@@ -80,3 +80,11 @@ test("安全体检：Git 状态没查到时不说「未发现问题」", async (
   assert.match(unknown, /没查到，状态未知/);
   assert.doesNotMatch(unknown, /未发现问题/);
 });
+
+test("样式不在整页根节点上用 :has：否则每个页面一有变动就要把整页样式重算一遍", async () => {
+  const { readdir, readFile } = await import("node:fs/promises"), { join } = await import("node:path");
+  const src = join(import.meta.dirname, "../src"), found = [];
+  for (const name of (await readdir(src, { recursive: true })).filter((file) => file.endsWith(".css")))
+    for (const rule of (await readFile(join(src, name), "utf8")).match(/(?:^|[\s,}])(?:html|body|:root|#root)[^\s,{>+~]*:has\([^{]*/g) ?? []) found.push(`${name}：${rule.trim()}`);
+  assert.deepEqual(found, []);
+});
