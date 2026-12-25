@@ -14,15 +14,21 @@ import {NoteImage} from './NoteImage.jsx';
 import {IMAGE_CHAR} from './note-image-model.js';
 import {uploadNoteImages} from './note-images.js';
 import {serializeEditorDoc,docSelection,replaceEditorText,deleteEditorText,applyEditorInk,applyEditorList,toggleEditorTask,visibleLine,insertEditorImages} from './note-document.js';
-import {captureBookmark,restoreBookmark,docFromDOM,bookmarkFromRange} from './note-dom.js';
+import {captureBookmark,restoreBookmark,docFromDOM,bookmarkFromRange,pickedContent} from './note-dom.js';
 function typingStyleAt(doc,selection){
  const sel=docSelection(doc,selection.anchor,selection.focus),runs=doc.lines[sel.start.line].runs;let offset=sel.start.offset,chosen;
  for(const run of runs){if(offset<run.text.length||(sel.collapsed&&offset>0&&offset===run.text.length)){chosen=run;break;}offset-=run.text.length;}
  chosen=chosen||runs.at(-1);
  return chosen&&!chosen.imageId?Object.fromEntries(['ink',...STYLE_KEYS].filter(k=>chosen[k]!=null).map(k=>[k,chosen[k]])):{};
 }
+// 只读正文重绘时守住选区（#242）：选中的内容没变就留着；变了就清掉，免得混进没选过的字，或悄悄少一段。
+export class NoteBody extends React.Component {
+ getSnapshotBeforeUpdate(){return pickedContent(this.props.body.current);}
+ componentDidUpdate(props,state,before){if(before!==null&&pickedContent(this.props.body.current)!==before)window.getSelection().removeAllRanges();}
+ render(){return <NoteLines doc={this.props.doc} onToggle={this.props.onToggle}/>;}
+}
 export function NoteLines({doc,editable=false,disabled=false,onToggle,onTimeChange}) {
- // 只读正文每次重绘都会重新解析、换新行号（#242）：按位置加文字认行，没变的行不重建，选区才留得住；文字变了就换新行，免得旧选区套到别的字上。
+ // 只读正文每次重绘都会重新解析、换新行号（#242）：按位置加文字认行，没变的行不重建，选区才留得住。
  const keyOf=(line,index)=>editable?line.id:index+':'+JSON.stringify(line.runs.map(r=>r.imageId||r.text)),groupKey=index=>editable?doc.lines[index].id:index;
  const node=(line,index)=>{const Tag=line.kind==='p'?'span':line.kind==='timeline'?'div':'li';return <Tag key={keyOf(line,index)} className={'sn-line sn-line-'+line.kind+(line.checked?' done':'')} data-note-line={line.id} {...(line.kind==='ol'?{value:line.number}:{})}>
  {line.kind!=='p'&&<span data-note-ui contentEditable={false} className="sn-prefix" aria-hidden={line.kind==='task'?undefined:true}>{line.kind==='task'?<label className="sn-task-hit"><span className="sn-box" aria-hidden="true">{line.checked?'✓':''}</span><input type="checkbox" checked={line.checked} aria-label={visibleLine(line)||'未命名任务'} onPointerDown={e=>e.preventDefault()} onChange={()=>onToggle?.(index)}/></label>:line.kind==='ol'?`${line.number}.`:line.kind==='timeline'?'○':'•'}</span>}
