@@ -10,7 +10,7 @@ import { motionOrigin } from './scan-motion.js';
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {Copy,Flame,Egg,StickyNote,ListTodo,Clock3} from 'lucide-react';
 import {PageHeading,Button,Dialog,FilterTabs} from './components.jsx';
-import {NoteEditor,NoteLines} from './NoteEditor.jsx';
+import {NoteEditor,NoteBody} from './NoteEditor.jsx';
 import {RefineDialog} from './WorkspacePages.jsx';
 import {HatchPanel,RouteBadges} from './HatchPanel.jsx';
 import {captureRouteIndex} from './capture-routes.js';
@@ -37,7 +37,7 @@ function NoteCard({note,scrolls,routes,onEdit,onToggle,onRefine,onHatch,onDelete
  return <article className={`sn tone-${tone}${long&&!expanded?' is-long':''}${failed?' is-failed':''}${motion?' sn-motion-'+motion:''}`} style={{'--tilt':reduced?'0deg':noteTilt(note.id)+'deg'}} data-note-id={note.id}>
  <i className="sn-tape" aria-hidden="true"/><header><time className="sn-time" dateTime={note.at}>{stamp(note.at)}</time>{note.refined&&<button className="sn-refined" disabled={!scroll} aria-label={`查看已炼入的卷：${scroll?.name||'原卷'}`} onClick={()=>navigate('scrolls',{scrollId:note.refined.scrollId})}><span className="sn-seal"><Flame size={13}/><b>{scroll?.name||'原卷已回收'}</b></span></button>}<NoteActions getDoc={()=>doc} onDelete={()=>onDelete(note)} deleteLabel={`删除：${title}（${note.id}）`}/></header>
  <RouteBadges routes={routes} scrolls={scrolls} skip={['scroll']}/>
- {note.title?.trim()&&<h3 className="sn-title" onClick={()=>onEdit(note)}>{note.title}</h3>}<div ref={body} className="sn-body" tabIndex={0} role="group" aria-label={`随手记正文：${whole.slice(0,40)}`} onKeyDown={e=>{if(e.target===e.currentTarget&&(e.key==='Enter'||e.key===' ')){e.preventDefault();onEdit(note);}}} onClick={e=>{if(e.target.closest('button,input,label,[data-note-ui]')||selectedText(body.current,doc))return;onEdit(note);}}><NoteLines doc={doc} onToggle={onToggle}/></div>
+ {note.title?.trim()&&<h3 className="sn-title" onClick={()=>onEdit(note)}>{note.title}</h3>}<div ref={body} className="sn-body" tabIndex={0} role="group" aria-label={`随手记正文：${whole.slice(0,40)}`} onKeyDown={e=>{if(e.target===e.currentTarget&&(e.key==='Enter'||e.key===' ')){e.preventDefault();onEdit(note);}}} onClick={e=>{if(e.target.closest('button,input,label,[data-note-ui]')||selectedText(body.current,doc))return;onEdit(note);}}><NoteBody body={body} doc={doc} onToggle={onToggle}/></div>
  {long&&<button className="sn-more" onClick={()=>setExpanded(v=>!v)}>{expanded?'收起全文':'展开全文'}</button>}
  <footer className="sn-act"><button className="sn-ico" aria-label={`复制：${title}（${note.id}）`} onClick={()=>copy(whole,notify)}><Copy size={16}/></button>{!note.refined&&<button className="sn-ico fire" aria-label={`炼入焚决：${title}（${note.id}）`} onPointerDown={()=>{captured.current=selectedText(body.current,doc);}} onClick={e=>{const text=e.detail===0?selectedText(body.current,doc):(captured.current??selectedText(body.current,doc));captured.current=null;onRefine(text||whole.trim(),!!text);}}><Flame size={16}/></button>}<button className="sn-ico hatch" aria-label={`孵化：${title}（${note.id}）`} onClick={()=>onHatch(whole.trim(),note.title?.trim()||title.replace(/^[-*]\s+|^\d+\.\s+|^\[[ x]\]\s+/,''))}><Egg size={16}/></button></footer>
  </article>;
