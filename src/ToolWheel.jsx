@@ -272,13 +272,12 @@ export function ToolWheel() {
     const at = place(event), time = performance.now(); // 不用事件自带的时间：鼠标工具补发的事件，在 WebKit 里时间是 0
     if (drag.current && event.buttons & 1) { // 按着外圈拖：条目跟着指针走，松手不算点
       const { fan, ring } = now.current, a = polar(at.x, at.y).a, inside = zoneAt(at.x, at.y, { count: now.current.tools.length, fan }).zone === "item";
-      if (drag.current.moved || Math.abs(delta(a, drag.current.angle)) >= 5) {
+      if (drag.current.moved || !inside || Math.abs(delta(a, drag.current.angle)) >= 5) { // 滚动条贴着边，手容易偏出去：按着滑出外圈也算拖起来了
         drag.current.moved = true;
         if (fan && ring.last) send({ type: "turn", from: Math.min(ring.last, Math.max(0, dragTo(drag.current, a, fan))) });
         if (inside) pickAt(at.x, at.y);
         return;
       }
-      if (!inside) drag.current = null; // 还没拖起来就滑出外圈，当平常的移动
       hold.current = null; // 没拖够 5 度松手算点，高亮照常跟着指针：点到的就是亮着的那条
     }
     if (hold.current && Math.hypot(at.x - hold.current.x, at.y - hold.current.y) < 6) return; // 刚打开、刚用过滚轮或键盘：手抖不算

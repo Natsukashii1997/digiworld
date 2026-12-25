@@ -250,7 +250,7 @@ try {
     await w.click(); assert.equal((await w.sent("wheel", "open")).length + (await w.sent("wheel", "pasteClip")).length + (await w.sent("wheel", "close")).length, 1, "拖过以后点击照常");
   });
 
-  await step("剪贴板：贴的永远是亮着的那条：压着分界按下再滑几像素，滚完挪几像素就点，都一样", async w => {
+  await step("剪贴板：贴的永远是亮着的那条：压着分界按下再滑几像素，滚完挪几像素就点，都一样；拖的时候偏出外圈也不误触", async w => {
     const axis = index("clipboard") * 36, fan = fanOf(5, axis), edge = (fan.angles[1] + fan.angles[2]) / 2, side = Math.sign(fan.angles[2] - fan.angles[1]);
     const lit = () => w.page.locator(".tw-item.is-on").getAttribute("data-item"), pasted = async () => { await w.page.waitForFunction(() => window.__sent.some(one => one.action === "pasteClip")); return `clip-${(await w.sent("wheel", "pasteClip"))[0].id}`; };
     const start = async () => { await w.clear(); await w.open(); await w.tool("clipboard"); await ready(w); await w.item("clipboard", 1); await w.page.waitForTimeout(260); };
@@ -262,7 +262,14 @@ try {
     }
     await start(); const near = w.spot(SIZE.fan, edge - side * 0.4), over = w.spot(SIZE.fan, edge + side * 0.4); await w.page.mouse.move(...near, { steps: 6 }); await w.page.mouse.wheel(0, 40); await until(w, 2); assert.equal(await lit(), "clip-3");
     await w.page.mouse.move(...over); await w.page.locator("#tw-item-2.is-on").waitFor(); const seen = await lit(); await w.click(); assert.equal(await pasted(), seen, "滚完挪几像素再点"); assert.equal(seen, "clip-4");
-    await start(); await w.page.mouse.move(...w.spot(SIZE.fanIn + 4, fan.angles[2]), { steps: 6 }); await w.page.mouse.down(); await w.page.mouse.move(...w.spot(SIZE.icon, fan.angles[2]), { steps: 4 }); await w.page.waitForTimeout(160); assert.equal(await w.page.locator(".tw-item.is-on").count(), 0, "按着滑回圆盘，条目不再亮着"); await w.page.mouse.up(); assert.equal((await w.sent("wheel", "pasteClip")).length, 0);
+    // 从滚动条或内沿起拖，手先偏出外圈：照样是拖，松在哪都不办事
+    const drags = [["滚动条起拖，松在圈外", SIZE.fanOuter - 2.7, SIZE.fanOuter + 4, SIZE.fanOuter + 4], ["滚动条起拖，偏出又回来", SIZE.fanOuter - 2.7, SIZE.fanOuter + 4, SIZE.fan], ["内沿起拖，偏出又回来", SIZE.fanIn + 4, SIZE.fanIn - 4, SIZE.fan], ["内沿起拖，松在隔壁工具上", SIZE.fanIn + 4, SIZE.fanIn - 4, SIZE.icon]];
+    for (const [name, from, out, end] of drags) {
+      await start(); const a = fan.angles[3], b = fan.angles[1], mid = a + (b - a) / 2;
+      await w.page.mouse.move(...w.spot(from, a), { steps: 4 }); await w.page.mouse.down(); await w.page.mouse.move(...w.spot(out, a)); await w.page.mouse.move(...w.spot(out, mid), { steps: 5 }); await w.page.mouse.move(...w.spot(end, b), { steps: 5 });
+      await until(w, 3); await w.page.mouse.up(); await w.page.waitForTimeout(160);
+      for (const action of ["pasteClip", "close", "open"]) assert.equal((await w.sent("wheel", action)).length, 0, `${name}：${action}`); assert.equal(await w.page.locator("#tw-tool-clipboard.is-on").count(), 1, name);
+    }
   });
 
   await step("斜着划向第二圈最边上，不会半路换成旁边的工具", async w => {
