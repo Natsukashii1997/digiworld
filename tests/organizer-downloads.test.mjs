@@ -74,6 +74,12 @@ const pairsKept = {
   '同名网页，表格里两个人换了班': [['排班表.html', `<p>${terms}</p><table><tr><td>甲</td><td>早</td></tr><tr><td>乙</td><td>晚</td></tr></table>`], ['排班表 (1).html', `<p>${terms}</p><table><tr><td>乙</td><td>早</td></tr><tr><td>甲</td><td>晚</td></tr></table>`]],
   '同名网页，填的内容不一样': [['登记.html', `<p>${terms}</p><input value="张某某">`], ['登记 (1).html', `<p>${terms}</p><input value="李某某">`]],
   '同名，名次反过来': [['排名.md', `${terms}\n甲\n乙\n丙`], ['排名 (1).md', `${terms}\n丙\n乙\n甲`]],
+  '括号里是年份': [['薪酬管理办法（2025）v2.txt', `甲 100\n${terms}`], ['薪酬管理办法（2026）v1.txt', `乙 200\n${terms}`]],
+  '半角括号里是年份': [['服务合同(2025) v1.txt', `甲 100\n${terms}`], ['服务合同(2026) v2.txt', `乙 200\n${terms}`]],
+  '括号里是月份': [['考勤说明（11）v2.txt', `甲 100\n${terms}`], ['考勤说明（12）v1.txt', `乙 200\n${terms}`]],
+  '括号里是附件编号': [['附件（1）v2.txt', `甲 100\n${terms}`], ['附件（2）v1.txt', `乙 200\n${terms}`]],
+  '括号里是半角编号': [['附件(1) v1.txt', `甲 100\n${terms}`], ['附件(2) v2.txt', `乙 200\n${terms}`]],
+  '截至的是日期': [['库存说明（截至1月31日）v2.txt', `甲 100\n${terms}`], ['库存说明（截至2月28日）v1.txt', `乙 200\n${terms}`]],
   '后来又下了一次旧版': [['方案 v2.txt', `${terms}\n最终价格 98000`], ['方案.txt', terms], ['方案 v1.txt', `${terms}\n`]],
 };
 for (const [title, list] of Object.entries(pairsKept)) test(`不标灰：${title}`, async t => {
@@ -93,6 +99,8 @@ test('并列编号：多出一份没编号的，也不会把编号的当旧版�
   assert.ok(!(await mark('落地页 1.html', '落地页.html', '落地页 2.html')).includes('clear')); assert.ok(!(await mark('直播流程第一场.docx', '直播流程.docx', '直播流程第二场.docx')).includes('clear'));
   assert.deepEqual(await mark('落地页 1.html', '落地页.html'), [undefined, undefined], '一个有编号一个没有，也不当新旧');
   assert.deepEqual(await mark('落地页 v1.html', '落地页 v2.html'), ['clear', 'latest']);
+  for (const copy of ['方案 v1 (1).docx', '方案 v1 副本.docx', '方案 v1 copy.docx']) assert.deepEqual(await mark(copy, '方案 v2.docx'), ['clear', 'latest'], copy);
+  assert.deepEqual(await mark('2026-01-02 怎么种花（截至 09-10） (1).pdf', '2026-01-02 怎么种花（截至 11-30）.pdf'), ['clear', 'latest']);
   assert.deepEqual(await mark('运营月报 2026-01 v2.docx', '运营月报 2026-02 v1.docx'), [undefined, undefined], '两个月的月报是两份东西，绿色也不标');
   assert.deepEqual(await mark('2026-01-02 怎么种花（截至 09-10）.pdf', '2026-01-02 怎么种花（截至 11-30）.pdf'), ['clear', 'latest'], '同一段聊天，导出得早的');
 });

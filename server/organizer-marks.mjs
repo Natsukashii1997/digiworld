@@ -15,14 +15,16 @@ export const isShot = name => /^(iShot[_ ]|截屏|录屏|屏幕快照|屏幕录�
 export const isChat = (name, text) => extname(name).toLowerCase() === '.pdf' && /ChatGPT·20\d\d-\d\d-\d\d|chatgpt\.com\/c\/|claude\.ai\/chat\//.test(text.replace(/\s+/g, ''));
 
 // ---- 名字是不是同一份东西 ----
-const DATE = /20\d\d[-_.年]?\d{1,2}[-_.月]?\d{0,2}日?/g, COPY = /[(（]\d+[)）]|（截至[^）]*）| ?副本| copy/gi;
+const DATE = /20\d\d[-_.年]?\d{1,2}[-_.月]?\d{0,2}日?/g;
 const NUMBER = /(?<![a-z])v\s?(\d+(?:\.\d+)*)|第([一二三四五六七八九十]|\d+)版/i;
 const VERSION = /(?<![a-z])v\s?\d+(?:\.\d+)*|\d+(?:\.\d+)+|第(?:[一二三四五六七八九十]|\d+)版|优化版|修订版|终稿|定稿|最终版|完整版|版/gi;
 const base = name => name.slice(0, name.length - extname(name).length).normalize('NFC').toLowerCase();
+/** 只去掉名字最末尾的副本标记（浏览器加的半角「(1)」、副本、copy），和聊天导出末尾的「（截至 时-分）」。别的括号是年份、月份、编号，留着 */
+const uncopied = name => base(name).replace(/(?: ?\(\d{1,2}\)| ?副本 ?\d*| copy(?: \d+)?)+$/, '').replace(/(?<=^20\d\d-\d\d-\d\d .*)（截至 ?\d{1,2}-\d{1,2}）$/, '');
 /** 名字去掉日期、副本标记、版本号，只剩字和数字 */
-const plain = name => base(name).replace(DATE, '').replace(COPY, '').replace(VERSION, '').replace(/[^\p{L}\p{N}]+/gu, '');
+const plain = name => uncopied(name).replace(DATE, '').replace(VERSION, '').replace(/[^\p{L}\p{N}]+/gu, '');
 /** 名字只去掉版本号和副本标记，日期、编号、别的字都留着 */
-const stem = name => base(name).replace(COPY, ' ').replace(NUMBER, ' ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const stem = name => uncopied(name).replace(NUMBER, ' ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 /** 名字里的日期。AI 聊天导出开头那个是导出的日子，同一段聊天隔天再导会变，不算 */
 const dates = name => (/^20\d\d-\d\d-\d\d .+\.pdf$/i.test(name) ? '' : (base(name).match(DATE) || []).map(one => one.replace(/\D/g, '')).join());
 const pairs = text => { const out = new Set(); for (let i = 0; i < text.length - 1; i++) out.add(text.slice(i, i + 2)); if (!out.size && text) out.add(text); return out; };
