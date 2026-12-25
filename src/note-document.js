@@ -160,9 +160,9 @@ export function applyEditorList(doc,selection,kind) {
   const lines=doc.lines.map((l,i)=>i<sel.start.line||i>end?l:{...l,...(l.kind==='timeline'?{listKind:off?'p':kind}:{kind:off?'p':kind}),number:i-sel.start.line+1,checked:!off&&kind==='task'&&(l.kind==='task'||l.listKind==='task')?!!l.checked:false,source:undefined});
   return {doc:boundedDoc(reflowListNumbers(doc,{...doc,mode:'md1',lines})),selection:sel};
 }
-export function toggleEditorTask(doc,index) {
+export function toggleEditorTask(doc,index,checked=!doc.lines[index]?.checked) {
   if(doc.lines[index]?.kind!=='task'&&doc.lines[index]?.listKind!=='task')return doc;
-  const lines=doc.lines.map((l,i)=>i===index?{...l,checked:!l.checked}:l);
+  const lines=doc.lines.map((l,i)=>i===index?{...l,checked}:l);
   return boundedDoc({...doc,lines});
 }
 export function deleteEditorText(doc,selection,backward=true,typingInk=null) {

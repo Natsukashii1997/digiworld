@@ -86,25 +86,25 @@ try {
   await go("prompts");
   const chips = page.getByRole("group", { name: "按分类筛选" });
   await chips.getByRole("button", { name: /^思考决策\s*1$/ }).click();
-  assert.deepEqual(await cards().locator("h3").allInnerTexts(), ["把模糊想法，变成清晰问题"]);
+  assert.deepEqual(await cards().locator("h2").allInnerTexts(), ["把模糊想法，变成清晰问题"]);
   await chips.getByRole("button", { name: /^全部\s*2$/ }).click();
   assert.equal(await cards().count(), 2);
   // 置顶项排第一、数量行计数；取消后恢复原顺序，不影响后续步骤。
-  const order = await cards().locator("h3").allInnerTexts();
+  const order = await cards().locator("h2").allInnerTexts();
   const last = order.at(-1);
   await page.getByRole("button", { name: `置顶 ${last}`, exact: true }).click();
   await page.getByRole("button", { name: `取消置顶 ${last}`, exact: true }).waitFor();
-  assert.deepEqual(await cards().locator("h3").allInnerTexts(), [last, ...order.slice(0, -1)]);
+  assert.deepEqual(await cards().locator("h2").allInnerTexts(), [last, ...order.slice(0, -1)]);
   assert.match(await page.locator(".collection-meta").innerText(), /置顶 1/);
   await page.getByRole("button", { name: `取消置顶 ${last}`, exact: true }).click();
   await page.getByRole("button", { name: `置顶 ${last}`, exact: true }).waitFor();
-  assert.deepEqual(await cards().locator("h3").allInnerTexts(), order);
+  assert.deepEqual(await cards().locator("h2").allInnerTexts(), order);
   assert.doesNotMatch(await page.locator(".collection-meta").innerText(), /置顶/);
   // 搜索覆盖标题和正文：「复盘」命中标题，「补充背景」只出现在另一份的正文里。
   await page.getByLabel("在资产中搜索").fill("复盘");
-  assert.deepEqual(await cards().locator("h3").allInnerTexts(), ["一次真正有用的复盘"]);
+  assert.deepEqual(await cards().locator("h2").allInnerTexts(), ["一次真正有用的复盘"]);
   await page.getByLabel("在资产中搜索").fill("补充背景");
-  assert.deepEqual(await cards().locator("h3").allInnerTexts(), ["把模糊想法，变成清晰问题"]);
+  assert.deepEqual(await cards().locator("h2").allInnerTexts(), ["把模糊想法，变成清晰问题"]);
   await page.getByLabel("在资产中搜索").fill("");
   assert.equal(await cards().count(), 2);
   ok("分类、置顶和搜索过滤");

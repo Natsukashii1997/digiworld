@@ -29,8 +29,8 @@ await app.repository.write({ ...seed(), assets: [linked, prompt, legacy] }, { in
 const browser = await chromium.launch();
 const errors = [];
 const ok = (s) => console.log("PASS", s);
-const card = (page, title) => page.locator(".ac2-design", { has: page.locator("h3", { hasText: new RegExp(`^${title}$`) }) });
-const titles = (page) => page.locator(".ac2-design h3").allInnerTexts();
+const card = (page, title) => page.locator(".ac2-design", { has: page.locator("h2", { hasText: new RegExp(`^${title}$`) }) });
+const titles = (page) => page.locator(".ac2-design h2").allInnerTexts();
 const saved = () => app.repository.read();
 const byTitle = async (title) => (await saved()).assets.find((a) => current(a).title === title);
 

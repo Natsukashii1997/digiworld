@@ -41,6 +41,12 @@ try {
   }
   console.log(JSON.stringify({ kept, notice }));
   assert.ok(kept || notice, "第二张既没有存下来，也没有任何提示");
+  // 还排着队就切走，要拦住并说明；存完再切就放行。
+  await page.locator(".sidebar .nav-item", { hasText: "随手记" }).first().click();
+  await page.getByText("排队的收藏还没存完，请稍后再切换页面。").waitFor();
+  assert.match(page.url(), /#learning$/);
   for (let i = 0; i < 150 && !kept; i++) { await page.waitForTimeout(100); kept = await saved(second.id); }
   assert.ok(kept, "排队的第二张最后要存下来");
+  await page.locator(".sidebar .nav-item", { hasText: "随手记" }).first().click();
+  await page.waitForURL(/#notes$/);
 } finally { await browser.close(); await app.close(); }

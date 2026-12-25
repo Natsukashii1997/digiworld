@@ -43,7 +43,7 @@ try {
         assert.equal(ai.cut, false, `${at}：「AI 接入」一行没有显示完整`);
         assert.ok(lines.every((l) => l.inside), `${at}：文字超出所在的行`);
         assert.deepEqual(lines.map((l) => [l.id, l.height, l.seen]), lines.map((l) => [l.id, 56, [56]]), `${at}：每一行从开始自检到结束都是 56px`);
-        assert.deepEqual(lines.filter((l) => l.wrap !== "nowrap").map((l) => l.id), ["ai"], `${at}：只有「AI 接入」可以换行`);
+        assert.deepEqual(lines.filter((l) => l.wrap === "nowrap").map((l) => l.id), [], `${at}：每一行放不下都可以换行`);
         console.log(`PASS ${at}：「AI 接入」完整显示，${lines.length} 行都是 56px`);
         await page.close();
       }

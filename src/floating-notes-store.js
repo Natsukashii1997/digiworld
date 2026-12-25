@@ -21,7 +21,7 @@ export function createFloatingNotes({api,storage,identity,newId=()=>crypto.rando
   if(!loaded||!rootIdentity)return Promise.resolve();
   const value={version:1,rootIdentity,records:unfinished().map(r=>({...r,phase:r.sent?'unknown':r.phase}))};
   const key=keyOf();if(kept?.key===key)return kept.task;
-  const encoded=JSON.stringify(value);if(value.records.length>MAX_DRAFTS||encoded.length>MAX_BYTES){storageError='本机草稿区已满，请先保存已有便签。';emit();return Promise.reject(Error(storageError));}
+  const encoded=JSON.stringify(value);if(value.records.length>MAX_DRAFTS||encoded.length>MAX_BYTES){kept=null;storageError='本机草稿区已满，请先保存已有便签。';emit();return Promise.reject(Error(storageError));}
   const task=serial.catch(()=>{}).then(()=>storage.save(value));serial=task;
   const done=task.then(()=>{storageError='';emit();},()=>{if(kept?.key===key)kept=null;storageError='草稿暂时无法留在本机，请保留窗口并重试。';emit();throw Error(storageError);});
   kept={key,task:done};return done;

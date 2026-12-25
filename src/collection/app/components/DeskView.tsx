@@ -29,6 +29,7 @@ import {
   selectDraggedNoteInput,
 } from '../lib/drag-import.mjs';
 import { CARD_H, CARD_W, EXPANDED_GRID_GAP_X, EXPANDED_GRID_GAP_Y, getDragAutoScrollVelocity, getDeskGroupColumnCount, getExpandedGridCenterX } from '../lib/desk-card-metrics.mjs';
+import { registerPageGuard } from '../../../navigation-guard.js';
 import { shouldUseLightweightCanvas } from '../lib/desk-performance.mjs';
 import {
   formatMediaTime,
@@ -40,6 +41,9 @@ import { applyNoteCategoryUpdates, categoryForGroup, createDeskGroup, ensureDesk
 const DRAG_PAYLOAD_PREFIX = 'KANKAN_NOTE:';
 const GROUP_TAG_H = 44;
 const GROUP_TAG_GAP = 8;
+
+// 还没查过本地服务时的占位，和「查过、没连上」分开。
+const HEALTH_UNKNOWN: LocalServiceHealth = { ok: false, source: 'sidecar' };
 
 type ImportPhase = 'idle' | 'dragging' | 'recognized' | 'processing' | 'queued' | 'complete' | 'error';
 
@@ -638,7 +642,7 @@ export function DeskView({noteJump,loadedJumpKey}: {noteJump?:{id:string;key:str
     }
   },[notes,state.isLoading,state.error,expanded]);
   const [dims, setDims] = useState({ w: 1200, h: 800 });
-  const [serviceHealth, setServiceHealth] = useState<LocalServiceHealth>({ ok: false, source: 'sidecar' });
+  const [serviceHealth, setServiceHealth] = useState<LocalServiceHealth>(HEALTH_UNKNOWN);
   const [importFeedback, setImportFeedback] = useState<ImportFeedback>(IDLE_IMPORT_FEEDBACK);
   const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
   const [editingGroupName, setEditingGroupName] = useState('');
@@ -811,9 +815,14 @@ export function DeskView({noteJump,loadedJumpKey}: {noteJump?:{id:string;key:str
     catch(error){setDeskError(error instanceof Error?error.message:'保存未完成，草稿仍保留');}
   };
   const reloadDesk=async()=>{
-    // 分组还没读成功过时，页面上的是占位分组，不是谁写的草稿，不用问。
-    if((recoverableDraft||deskStateHydratedRef.current&&JSON.stringify(deskState)!==savedDeskRef.current)&&!window.confirm('丢弃未保存的分组草稿，重新读取已保存分组？'))return;
-    try{const remote=await getDeskWorkspace();const next=ensureDeskState(remote,notes) as DeskState;savedDeskRef.current=JSON.stringify(next);savedRevisionRef.current=remote.revision;deskStateHydratedRef.current=true;window.localStorage.removeItem(DESK_WORKSPACE_STORAGE_KEY);setRecoverableDraft(null);setDeskState(next);setDeskReady(true);setDeskError('');}
+    // 分组还没读成功过时，页面上的是占位分组，不用问；上次留在本机的草稿另外找回来，不能跟着删掉。
+    const first=!deskStateHydratedRef.current;
+    if((recoverableDraft||!first&&JSON.stringify(deskState)!==savedDeskRef.current)&&!window.confirm('丢弃未保存的分组草稿，重新读取已保存分组？'))return;
+    try{const remote=await getDeskWorkspace();const next=ensureDeskState(remote,notes) as DeskState;savedDeskRef.current=JSON.stringify(next);savedRevisionRef.current=remote.revision;deskStateHydratedRef.current=true;
+      const draft=first?readLocalDeskWorkspace():null;
+      if(draft&&JSON.stringify(ensureDeskState(draft.workspace,notes))!==savedDeskRef.current)setRecoverableDraft(draft);
+      else {window.localStorage.removeItem(DESK_WORKSPACE_STORAGE_KEY);setRecoverableDraft(null);}
+      setDeskState(next);setDeskReady(true);setDeskError('');}
     catch(error){setDeskError(error instanceof Error?error.message:'读取未完成');}
   };
   const restoreDraft=()=>{
@@ -1169,11 +1178,13 @@ export function DeskView({noteJump,loadedJumpKey}: {noteJump?:{id:string;key:str
   }, [clearDragImage, stopDragAutoScroll]);
 
   const canUseLocalService = serviceHealth.source === 'sidecar' && serviceHealth.ok;
+  useEffect(()=>registerPageGuard(()=>queuedImports.current.length?'排队的收藏还没存完，请稍后再切换页面。':''),[]);
   useEffect(()=>{
-    if(state.isLoading||importChecking||importInFlight.current||!canUseLocalService)return;
+    if(state.isLoading||importChecking||importInFlight.current||!queuedImports.current.length||serviceHealth===HEALTH_UNKNOWN)return;
+    if(!canUseLocalService){const dropped=queuedImports.current.splice(0).length;setImportRecovery(`本地服务未连接，排队的 ${dropped} 张没有收藏，恢复连接后请重新拖入。`);return;}
     const next=queuedImports.current.shift();
     if(next)void runImport(next);
-  },[state.isLoading,importChecking,canUseLocalService]);
+  },[state.isLoading,importChecking,serviceHealth,importFeedback]);
 
   const isEmpty = notes.length === 0;
   const hasNoSearchResults = !isEmpty && hasActiveSearch && visibleNotes.length === 0;

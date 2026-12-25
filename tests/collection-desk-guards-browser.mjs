@@ -27,6 +27,26 @@ try {
   await page.locator("[data-empty-group-id]").first().waitFor();
   await page.getByRole("button", { name: /^全部/ }).first().click();
   await page.locator(".collection-card-arrival[draggable=true]").first().waitFor();
+  // 上次没存成的草稿还在本机，又碰上第一次读取失败：重新读取后草稿要能找回，不能被悄悄删掉。
+  const storageKey = "digital-world:collection-draft:v2";
+  let saved;
+  for (let i = 0; i < 100 && !saved?.groups.length; i++) {
+    await page.waitForTimeout(100);
+    saved = await app.api("/desk-workspace");
+  }
+  assert.equal(saved.groups.length, 1, "先等新建的分组存好");
+  const draft = { baseRevision: saved.revision, workspace: { groups: [...saved.groups, { id: "draft-group", name: "没存成的分组", kind: "custom" }], noteGroupMap: saved.noteGroupMap } };
+  await page.evaluate(([name, value]) => localStorage.setItem(name, value), [storageKey, JSON.stringify(draft)]);
+  fail = true;
+  await page.reload();
+  await again.waitFor();
+  fail = false;
+  await again.click();
+  await page.getByRole("button", { name: "恢复草稿" }).waitFor();
+  assert.ok(await page.evaluate((name) => localStorage.getItem(name), storageKey), "草稿还在本机");
+  await page.getByRole("button", { name: "恢复草稿" }).click();
+  await page.getByText("没存成的分组").filter({ visible: true }).first().waitFor();
+  assert.deepEqual(asked, []);
   // 页面不够长就加高，保证能滚；先滚开一段，上下都有余地。
   await page.addStyleTag({ content: ".collection-desk{min-height:3000px}" });
   await page.evaluate(() => window.scrollTo(0, 400));
