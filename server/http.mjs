@@ -506,7 +506,7 @@ export async function startServer({
         const toolJob = url.pathname.match(/^\/api\/(inspiration|organizer)\/jobs\/([a-f0-9-]{36})(\/cancel)?$/);
         if (toolJob && request.method === (toolJob[3] ? "POST" : "GET"))
           return send(response, 200, (toolJob[1] === "organizer" ? organizer : inspiration)[toolJob[3] ? "cancel" : "job"](toolJob[2]));
-        const organizerAction = url.pathname.match(/^\/api\/organizer\/(choose|scan|plan|apply|undo)$/)?.[1];
+        const organizerAction = url.pathname.match(/^\/api\/organizer\/(choose|scan|plan|apply|undo|table)$/)?.[1];
         if (organizerAction && request.method === "POST") {
           const input = await body(request, 512 * 1024);
           return send(response, 200, await (organizerAction === "undo" ? organizer.undo(input?.run) : organizer[organizerAction](input)));

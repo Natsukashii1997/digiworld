@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 export function createJobs({ keep = 20 } = {}) {
   const jobs = new Map(), running = new Set(); // running：真正还在跑的，被取消、被顶掉但没收完尾的也算
   let closed = false;
-  const view = ({ id, state, result, error }) => ({ id, state, ...(state === 'done' && { result }), ...(state === 'failed' && { error }) });
+  const view = ({ id, state, result, error, progress }) => ({ id, state, ...(state === 'running' && progress && { progress }), ...(state === 'done' && { result }), ...(state === 'failed' && { error }) });
   return {
     // 同一类动作只留最新的一次：离开页面又回来重做时，新的顶掉还在跑的旧的。
     start(kind, run) {
@@ -13,7 +13,7 @@ export function createJobs({ keep = 20 } = {}) {
       const job = { id: randomUUID(), kind, state: 'running', abort: new AbortController() };
       jobs.set(job.id, job);
       for (const [id, old] of jobs) if (jobs.size > keep && old.state !== 'running') jobs.delete(id);
-      job.done = Promise.resolve().then(() => run(job.abort.signal)).then(
+      job.done = Promise.resolve().then(() => run(job.abort.signal, text => { job.progress = text; })).then(
         result => { if (job.state === 'running') Object.assign(job, { state: 'done', result }); },
         error => { if (job.state === 'running') Object.assign(job, { state: 'failed', error: error?.message || '没成功，请重试' }); });
       running.add(job.done);
