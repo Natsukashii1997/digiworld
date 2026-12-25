@@ -1,7 +1,7 @@
 #!/bin/bash
 # 编译「数码世界.app」（原生窗口壳，加载常驻服务 cn.personal-ai-workbench.server 的本地页面；常驻菜单栏，带划词翻译）。
 #   bash desktop/app-shell/build.sh                  试装到 work/app-shell/数码世界试装.app（编号也和正式版不同，见 identity.sh）
-#   bash desktop/app-shell/build.sh ~/Applications   装成正式应用
+#   bash desktop/app-shell/build.sh ~/Applications   装成正式应用（用本机固定证书签名，没有证书就停下）
 # 环境变量 WORKBENCH_URL 可改加载地址（默认 http://127.0.0.1:5178/）。
 # 目标位置已有别的「数码世界.app」（例如 Safari 网页应用）时不覆盖，先备份移走再装。
 set -euo pipefail
@@ -13,6 +13,7 @@ mkdir -p "$output_dir"
 output_dir="$(cd "$output_dir" && pwd)"
 bundle_id="$(app_identity "$output_dir" | sed -n 1p)"
 app_name="$(app_identity "$output_dir" | sed -n 2p)"
+signer="$(app_signer "$bundle_id")"
 # 目标其实是「应用程序」，只是换了写法（小写、符号链接）：会被认成试装版，和正式版混在一起，要求写标准路径
 if [ "$bundle_id" != "$OFFICIAL_ID" ]; then
   for apps in /Applications "$HOME/Applications"; do
@@ -23,6 +24,10 @@ app_dir="$output_dir/$app_name.app"
 if [ -e "$app_dir" ]; then
   existing="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app_dir/Contents/Info.plist" 2>/dev/null || true)"
   [ "$existing" = "$bundle_id" ] || { echo "$app_dir 已存在且不是本外壳（$existing），先备份移走再装" >&2; exit 2; }
+fi
+# 没有证书就在编译前停下，不退回临时签名：那样装一次，辅助功能和屏幕录制的授权就作废一次
+if [ "$signer" != - ] && ! /usr/bin/security find-identity -p codesigning 2>/dev/null | grep -F "\"$signer\"" >/dev/null; then
+  echo "没找到签名证书「$signer」，没有打包，已装的那份没动。先按驿窗项目的说明装好证书再来" >&2; exit 2
 fi
 work="$project_dir/work/app-shell/build"
 rm -rf "$work"
@@ -38,7 +43,8 @@ done
 cat > "$work/数码世界.app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>CFBundleName</key><string>$app_name</string><key>CFBundleDisplayName</key><string>$app_name</string><key>CFBundleIdentifier</key><string>$bundle_id</string><key>CFBundleExecutable</key><string>DigitalWorld</string><key>CFBundleIconFile</key><string>AppIcon</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleShortVersionString</key><string>1.0</string><key>CFBundleVersion</key><string>$(git -C "$project_dir" rev-parse --short HEAD)</string><key>LSMinimumSystemVersion</key><string>14.0</string><key>NSAccessibilityUsageDescription</key><string>划词翻译要读取你在其他应用里选中的文字，并在你点「替换」时把译文写回输入框。</string><key>NSHighResolutionCapable</key><true/><key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict><key>WorkbenchURL</key><string>$url</string></dict></plist>
 PLIST
-/usr/bin/codesign --force --sign - "$work/数码世界.app"
+/usr/bin/codesign --force --sign "$signer" "$work/数码世界.app"
+/usr/bin/codesign --verify --strict "$work/数码世界.app"
 rm -rf "$app_dir"
 mv "$work/数码世界.app" "$app_dir"
 touch "$app_dir"   # 让访达和程序坞刷新图标
