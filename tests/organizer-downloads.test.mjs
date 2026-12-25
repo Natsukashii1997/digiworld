@@ -92,6 +92,8 @@ const pairsKept = {
   'copy 后面是年份': [['lease v1 copy 2025.txt', `甲 100\n${terms}`], ['lease v2 copy 2026.txt', `乙 200\n${terms}`]],
   '等级写在前面': [['V1 会员权益说明.txt', `甲 100\n${terms}`], ['V2 会员权益说明.txt', `乙 200\n${terms}`]],
   '版本号后面还有附件编号': [['v1 附件(2).txt', `甲 100\n${terms}`], ['v2 附件(1).txt', `乙 200\n${terms}`]],
+  '版本号写在中间': [['附件 v1 甲方.txt', `甲 100\n${terms}`], ['附件 v2 乙方.txt', `乙 200\n${terms}`]],
+  '版本号一样，内容不一样': [['方案 v1.txt', `甲 100\n${terms}`], ['方案 v1 (1).txt', `乙 200\n${terms}`]],
   '后来又下了一次旧版': [['方案 v2.txt', `${terms}\n最终价格 98000`], ['方案.txt', terms], ['方案 v1.txt', `${terms}\n`]],
 };
 for (const [title, list] of Object.entries(pairsKept)) test(`不标灰：${title}`, async t => {
@@ -118,6 +120,8 @@ test('并列编号：多出一份没编号的，也不会把编号的当旧版�
   assert.deepEqual(await mark('1v1 辅导协议.docx', '1v3 辅导协议.docx'), [undefined, undefined], '两种班型是两份东西，绿色也不标');
   assert.deepEqual(await mark('2026-01-02 怎么种花（截至 09-10）.pdf', '2026-01-02 怎么种花（截至 11-30）.pdf'), ['clear', 'latest'], '同一段聊天，导出得早的');
   assert.deepEqual(await mark('2026-01-02 库存（截至 11-30）.pdf', '2026-01-02 库存（截至 12-25）.pdf'), ['older', 'latest'], '不是聊天导出，截至的可能是日期');
+  const said = words(1, 2000), half = [file('a', '2026-01-02 库存（截至 09-10）.pdf', 1, 5000), file('b', '2026-01-02 库存（截至 11-30）.pdf', 2, 5000)];
+  assert.equal((await compare({ a: 'ChatGPT · 2026-01-02\n' + said.slice(0, 1800), b: said }, half)).get('a').mark, 'older', '只有一份认得出是聊天，不算同一段');
 });
 
 test('同名的 Excel 两个人对调了数、税率改了公式：不标灰，真读文件', async t => {
@@ -238,7 +242,7 @@ test('「下载」全程：重复和旧版、截屏不发给 AI；点头前不�
   assert.deepEqual((await table()).folders.map(one => [one.name, Boolean(one.ino)]), [['资料', true], ['截屏', true]]);
   assert.equal((await tool.status()).pending, 0, '看过的、标灰的都不再催');
   const back = await tool.undo(run.id);
-  assert.deepEqual([back.canUndo, back.undone, await tree(folder)], [false, 6, before]);
+  assert.deepEqual(back.steps.filter(step => step.error).map(step => [step.from, step.error]), []); assert.deepEqual([back.canUndo, back.undone, await tree(folder)], [false, 6, before]);
   assert.deepEqual(Object.values(await tagsIn(folder, ['手册 v1.txt', '手册 v2.txt', '会议.txt'])), [[], [], []]);
 });
 
@@ -299,6 +303,26 @@ test('标灰之后又改存过、还在原处的：撤销照实说灰色还在�
   const { tool, folder, planned, confirm } = await downloadsFor(t), run = await tool.apply(confirm((await planned()).plan)), path = join(folder, '手册 v1.txt');
   await fs.writeFile(path + '.新', '改过的'); await fs.rm(path); await fs.rename(path + '.新', path); const tags = await mover(folder); await tags.setTags('手册 v1.txt', ['灰色']); await tags.close();
   const back = await tool.undo(run.id); assert.equal(back.canUndo, true); assert.match(back.steps.find(one => one.from === '手册 v1.txt').error, /灰色还在/);
+});
+
+test('撤销到一半改名工具停了：不管停在哪一步，文件都不丢，再撤销一次就全部回到原样', async t => {
+  let left = Infinity, late = false, broke = 0; // 第 left 步停；late：那一步其实做完了，只是没回话
+  const flaky = async folder => { const real = await mover(folder), step = run => async (...input) => {
+    if (left > 0) { left--; return run(...input); }
+    if (late && left === 0) await run(...input);
+    left = -1; broke++; throw Object.assign(Error('系统的改名工具中途停了'), { sent: true });
+  }; return { ...real, move: step(real.move), tags: step(real.tags), setTags: step(real.setTags), close: () => real.close() }; };
+  const { tool, folder, planned, confirm } = await downloadsFor(t, { mover: flaky }), before = await tree(folder), names = before.filter(name => name !== '资料'); let stops = 0;
+  for (const mode of [false, true]) for (let at = Number(mode); ; at += 4) { // 每步都试要四十多秒，隔几步抽一个；2026-12-26 全跑过一遍
+    left = Infinity; const run = await tool.apply(confirm((await planned()).plan)); assert.equal(run.moved, 6);
+    left = at; late = mode; broke = 0; const first = await tool.undo(run.id), count = (await tree(folder)).filter(name => names.includes(name.split('/').pop())).length;
+    left = Infinity; assert.equal(count, names.length, `停在第 ${at} 步：文件一个不少`);
+    if (broke) { stops++; if (first.canUndo) await tool.undo(run.id); }
+    assert.deepEqual([(await tool.status()).runs[0].canUndo, await tree(folder)], [false, before], `停在第 ${at} 步，再撤销一次`);
+    assert.deepEqual(Object.values(await tagsIn(folder, names)).flat(), [], `停在第 ${at} 步：颜色都去掉了`);
+    if (!broke) break;
+  }
+  assert.ok(stops >= 6, `真的停过 ${stops} 次`);
 });
 
 test('同一份东西只有一个最新版：留在「下载」里的旧绿色也去掉，绿和灰不会同时在', async t => {
