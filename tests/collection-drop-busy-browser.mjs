@@ -70,4 +70,32 @@ try {
   assert.ok(reading, "分组读取确实被推迟过");
   assert.ok(await saved(early.id), "刚打开时拖入的也要存下来");
   assert.deepEqual(seen.filter((text) => /分组草稿|核对上次收藏/.test(text)), []);
+  await page.close();
+  // 列表读不到、整个收藏服务断开：排队的那张要么存下，要么说明没存，不能一直挂着又拦住切页。
+  for (const [name, pattern, id] of [["列表读取失败", "**/api/collection/notes", 23], ["收藏服务断开", "**/api/collection/**", 24]]) {
+    const broken = await browser.newPage({ viewport: { width: 1440, height: 1000 }, reducedMotion: "reduce" });
+    broken.setDefaultTimeout(20000);
+    await broken.goto(`${app.url}/#notes`);
+    await broken.locator(".sidebar .nav-item").first().waitFor();
+    await broken.waitForLoadState("networkidle");
+    await broken.route(pattern, async (route) => {
+      if (id === 23 && route.request().method() !== "GET") return route.continue();
+      await new Promise((done) => setTimeout(done, 1500));
+      await route.fulfill({ status: 503, contentType: "application/json", body: '{"error":"合成：读不到"}' });
+    });
+    await broken.locator(".sidebar .nav-item", { hasText: "收藏" }).first().click();
+    await broken.locator(".collection-desk").waitFor();
+    const transfer = await broken.evaluateHandle((value) => { const data = new DataTransfer(); data.setData("application/x-kankan-note", value); return data; }, "KANKAN_NOTE:" + JSON.stringify(syntheticNote(id)));
+    await broken.locator(".collection-desk").dispatchEvent("drop", { dataTransfer: transfer });
+    await broken.getByText("前一张还没存完，这张排在后面").waitFor();
+    let stored = false, told = false;
+    for (let i = 0; i < 150 && !stored && !told; i++) {
+      await broken.waitForTimeout(100);
+      stored = await saved(syntheticNote(id).id);
+      told = (await broken.locator(".collection-error").allInnerTexts()).some((text) => /没有收藏/.test(text));
+    }
+    assert.ok(stored || told, `${name}：排队的那张既没存下，也没说明`);
+    await broken.waitForFunction(() => { [...document.querySelectorAll(".sidebar .nav-item")].find((item) => item.textContent.includes("随手记"))?.click(); return location.hash === "#notes"; }, null, { polling: 500 });
+    await broken.close();
+  }
 } finally { await browser.close(); await app.close(); }

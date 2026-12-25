@@ -1181,12 +1181,12 @@ export function DeskView({noteJump,loadedJumpKey}: {noteJump?:{id:string;key:str
   useEffect(()=>registerPageGuard(()=>queuedImports.current.length?'排队的收藏还没存完，请稍后再切换页面。':''),[]);
   useEffect(()=>{
     if(state.isLoading||importChecking||importInFlight.current||!queuedImports.current.length||serviceHealth===HEALTH_UNKNOWN)return;
-    // 分组还在读：等读完再存。读失败了就不再等，照常存，由原来的提示说明。
-    if(!deskReady&&!deskError)return;
     if(!canUseLocalService){const dropped=queuedImports.current.splice(0).length;setImportRecovery(`本地服务未连接，排队的 ${dropped} 张没有收藏，恢复连接后请重新拖入。`);return;}
+    // 分组还在读：等读完再存。收藏列表或分组读失败了就不再等，照常存，由原来的提示说明。
+    if(!deskReady&&!deskError&&!state.error)return;
     const next=queuedImports.current.shift();
     if(next)void runImport(next);
-  },[state.isLoading,importChecking,serviceHealth,importFeedback,deskReady,deskError]);
+  },[state.isLoading,importChecking,serviceHealth,importFeedback,deskReady,deskError,state.error]);
 
   const isEmpty = notes.length === 0;
   const hasNoSearchResults = !isEmpty && hasActiveSearch && visibleNotes.length === 0;
