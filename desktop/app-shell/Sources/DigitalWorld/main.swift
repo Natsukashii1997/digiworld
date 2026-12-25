@@ -1,7 +1,7 @@
 // 数码世界：原生窗口壳，加载 launchd 常驻服务提供的本地页面（地址取 Info.plist 的 WorkbenchURL）。
 // 照牛马之家（work-desk desktop/macos/NiumaHome.swift）：本站链接留在窗口内；外部链接、新窗口交给默认浏览器；补齐 alert/confirm/prompt、文件选择和下载。
 // 比牛马之家多一处：WKWebView 退出、关窗不触发 beforeunload，重新载入也不替页面弹离开确认，所以这几处先在页面里派发一次，页面拦下来再问。
-// 划词翻译（#190）：常驻菜单栏，关窗只隐藏、页面留着不丢内容；退出仍先问离开确认。划词见 Selection.swift，常驻见 Resident.swift。
+// 划词翻译（#190）：常驻菜单栏，关窗、从程序坞退出（#245）只隐藏、页面留着不丢内容；真退出仍先问离开确认。划词见 Selection.swift，常驻见 Resident.swift。
 import AppKit
 import DigitalWorldCore
 import WebKit
@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     var web: WKWebView!
     var downloads: [ObjectIdentifier: URL] = [:]
     var leaveConfirmed = false
+    private var tucking = false // 正在退出全屏，退完就收起窗口
     var resident: Resident!
     var clipboard: ClipboardHistoryController!
     var overlay: OverlayController!
@@ -70,6 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     }
 
     func showWindow() {
+        tucking = false
         NSApp.setActivationPolicy(.regular)
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -98,6 +100,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if leaveConfirmed { return .terminateNow }
+        if QuitRules.tucks(sender: quitSender) { tuckAway(); return .terminateCancel }
         // 替换借的剪贴板还没了结：退出前问还原还是保留，还原失败再问，备份不随退出静默丢掉
         guard resident.selection.result.settleBeforeQuit() else { return .terminateCancel }
         confirmLeave { ok in
@@ -117,11 +120,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         try? opener.run()
     }
 
-    // 关窗只是隐藏，页面和未保存内容都还在，所以不再问离开确认；退出（⌘Q、菜单栏「退出」）照旧先问
+    // 关窗、从程序坞退出都只是隐藏，页面和未保存内容都还在，所以不再问离开确认；退出（⌘Q、菜单栏「退出」）照旧先问
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        sender.orderOut(nil)
-        NSApp.setActivationPolicy(.accessory)
+        tuckAway()
         return false
+    }
+
+    /// 收起窗口，只留菜单栏。全屏时直接藏窗口会留下一块黑屏，先退出全屏再收。
+    /// 选文件的面板挂在窗口上，先取消掉：跟着窗口一起藏起来的话网页等不到回话，以后也选不了文件。
+    private func tuckAway() {
+        if let sheet = window.attachedSheet { window.endSheet(sheet, returnCode: .cancel) }
+        guard !window.styleMask.contains(.fullScreen) else {
+            if !tucking { tucking = true; window.toggleFullScreen(nil) }
+            return
+        }
+        window.orderOut(nil)
+        NSApp.setActivationPolicy(.accessory)
+    }
+    func windowDidExitFullScreen(_ note: Notification) { resumeTuck() }
+    func windowDidEnterFullScreen(_ note: Notification) { resumeTuck() } // 正在进全屏时收到的，那一下切换不算数，进完再来一次
+    func windowDidFailToExitFullScreen(_ window: NSWindow) { tucking = false } // 没退成就算了，下次照样能收
+    private func resumeTuck() {
+        guard tucking else { return }
+        tucking = false
+        tuckAway()
+    }
+
+    /// 正在处理的退出指令是哪个应用发来的；不是别的应用发来的（菜单、⌘Q、自动重启）返回 nil。
+    private var quitSender: String? {
+        guard let event = NSAppleEventManager.shared().currentAppleEvent, event.eventClass == kCoreEventClass, event.eventID == kAEQuitApplication,
+              let pid = event.attributeDescriptor(forKeyword: AEKeyword(keySenderPIDAttr))?.int32Value else { return nil }
+        return NSRunningApplication(processIdentifier: pid)?.bundleIdentifier
     }
 
     @objc func reload(_ sender: Any?) {
