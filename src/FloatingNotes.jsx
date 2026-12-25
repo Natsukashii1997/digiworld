@@ -7,7 +7,7 @@ import {Pin,Minus,ArrowUpRight,StickyNote,ListTodo,Clock3} from 'lucide-react';
 import {Pixel} from './pixel.jsx';
 import hopeBadge from './hope-badge.png';
 import {useReducedMotion} from './v14.jsx';
-import {NoteEditor,NoteLines} from './NoteEditor.jsx';
+import {NoteEditor,NoteBody} from './NoteEditor.jsx';
 import {parseStoredNote,serializeEditorDoc,boundedDoc,sortedNotes,toggleEditorTask,storedEditorContent} from './note-document.js';
 import {plainText} from './rich-note.js';
 import {request,session} from './api.js';
@@ -24,7 +24,7 @@ const labels={saved:'已保存',saving:'保存中…',draft:'草稿在本机',fa
 function ReadNote({note,onEdit,onToggle}){
  const doc=parseStoredNote(note),body=useRef(null),[long,setLong]=useState(false),[expanded,setExpanded]=useState(false);
  useLayoutEffect(()=>{const el=body.current;if(!el)return;const observer=new ResizeObserver(()=>setLong(el.scrollHeight>162));observer.observe(el);setLong(el.scrollHeight>162);return()=>observer.disconnect();},[note.text]);
- return <><div ref={body} className={'sn-body'+(long&&!expanded?' fn-truncated':'')} role="group" aria-label={'便签正文：'+plainText(note.text).slice(0,40)} tabIndex={0} onClick={e=>{if(!e.target.closest('input,label,button')&&!window.getSelection()?.toString())onEdit();}} onKeyDown={e=>{if(e.target===e.currentTarget&&e.key==='Enter'){e.preventDefault();onEdit();}}}><NoteLines doc={doc} onToggle={index=>onToggle(toggleEditorTask(doc,index))}/></div>{long&&<button className="sn-more" onClick={()=>setExpanded(v=>!v)}>{expanded?'收起全文':'展开全文'}</button>}</>;
+ return <><div ref={body} className={'sn-body'+(long&&!expanded?' fn-truncated':'')} role="group" aria-label={'便签正文：'+plainText(note.text).slice(0,40)} tabIndex={0} onClick={e=>{if(!e.target.closest('input,label,button')&&!window.getSelection()?.toString())onEdit();}} onKeyDown={e=>{if(e.target===e.currentTarget&&e.key==='Enter'){e.preventDefault();onEdit();}}}><NoteBody body={body} doc={doc} onToggle={index=>onToggle(toggleEditorTask(doc,index))}/></div>{long&&<button className="sn-more" onClick={()=>setExpanded(v=>!v)}>{expanded?'收起全文':'展开全文'}</button>}</>;
 }
 export default function FloatingNotes(){
  const singleId=new URLSearchParams(location.search).get('noteId');

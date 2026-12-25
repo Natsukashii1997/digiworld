@@ -4,7 +4,6 @@
 import AppKit
 import ApplicationServices
 import DigitalWorldCore
-import ImageIO
 import WebKit
 
 final class ClipboardHistoryController: NSObject, WKScriptMessageHandlerWithReply {
@@ -101,17 +100,9 @@ final class ClipboardHistoryController: NSObject, WKScriptMessageHandlerWithRepl
             })
         }
         guard let capture = ClipRules.capture(items: items), board.changeCount == count else { return } // 读到一半又变了：下一轮记新的
-        let thumb = capture.kind == .image ? capture.contents.first { [ClipType.png, ClipType.tiff].contains($0.type) }.flatMap { Self.thumbnail($0.value) } : nil
+        let thumb = capture.kind == .image ? ClipRules.image(capture.contents).flatMap { ClipImage.shrink($0, most: ClipImage.thumb) } : nil
         write { try $0.add(capture, app: app?.bundleIdentifier, appName: app?.localizedName, thumb: thumb, at: now) }
         panel.changed()
-    }
-
-    private static func thumbnail(_ data: Data) -> Data? {
-        let options = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 240,
-                       kCGImageSourceCreateThumbnailWithTransform: true] as CFDictionary
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options) else { return nil }
-        return NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
     }
 
     // 存储出错由 ClipVault 记着给页面看，不闷声丢
@@ -176,7 +167,7 @@ final class ClipboardHistoryController: NSObject, WKScriptMessageHandlerWithRepl
     private func status() -> [String: Any] {
         let counts: (total: Int, pinned: Int) = read { try $0.counts() } ?? (0, 0)
         var out: [String: Any] = ["shell": true, "paused": paused, "access": access.rawValue, "accessibility": AXIsProcessTrusted(),
-                                  "total": counts.total, "pinned": counts.pinned, "maxItems": ClipRules.maxItems, "maxDays": Int(ClipRules.maxAge / 86400),
+                                  "previews": true, "total": counts.total, "pinned": counts.pinned, "maxItems": ClipRules.maxItems, "maxDays": Int(ClipRules.maxAge / 86400),
                                   "excluded": excluded.map { ["id": $0, "name": Self.appName($0)] }]
         if let error = vault?.error { out["error"] = error }
         return out
@@ -191,9 +182,10 @@ final class ClipboardHistoryController: NSObject, WKScriptMessageHandlerWithRepl
         var out: [String: Any] = ["id": Int(item.id), "kind": item.kind.rawValue, "title": item.title, "at": item.lastAt * 1000, "copies": item.copies, "pinned": item.pinned]
         if let app = item.app { out["app"] = app }
         if let name = item.appName { out["appName"] = name }
-        if let thumb = item.thumb { out["thumb"] = "data:image/png;base64,\(thumb.base64EncodedString())" }
+        if let thumb = item.thumb { out["thumb"] = url(thumb) }
         return out
     }
+    nonisolated private static func url(_ png: Data) -> String { "data:image/png;base64,\(png.base64EncodedString())" }
 
     /// 只认本站主页面：内嵌框架、别的来源发来的一律不答。
     func trusted(_ message: WKScriptMessage) -> Bool {
@@ -217,6 +209,14 @@ final class ClipboardHistoryController: NSObject, WKScriptMessageHandlerWithRepl
             }
         case "text": // 转存用：给完整文字
             if let contents = read({ try $0.contents(id: id) }) { reply["text"] = ClipRules.string(contents) }
+        case "image": // 轮盘详情卡要看清的那张：从存着的原图现缩（#247）。放后台做，大图不卡界面
+            guard let data = read({ try $0.contents(id: id) }).flatMap(ClipRules.image) else { return replyHandler(nil, "没有这张图") }
+            let most = ClipImage.wanted(body["most"])
+            DispatchQueue.global(qos: .userInitiated).async {
+                let image = ClipImage.shrink(data, most: most).map(Self.url)
+                DispatchQueue.main.async { replyHandler(image.map { ["image": $0] }, image == nil ? "这张图读不出来" : nil) }
+            }
+            return
         case "copy": reply["ok"] = putBack(id: id)
         case "paste": reply["ok"] = panel.paste(id: id)
         case "pin", "unpin": reply["ok"] = write { try $0.pin(id: id, action == "pin") }

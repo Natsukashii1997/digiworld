@@ -31,6 +31,16 @@ export function captureBookmark(root,doc) {
   const anchor=position(root,selection.anchorNode,selection.anchorOffset,doc),focus=position(root,selection.focusNode,selection.focusOffset,doc);
   return anchor&&focus?docSelection(doc,anchor,focus):null;
 }
+// 选中的内容，用来比较重绘前后有没有变：每行另起一行，图片记编号，不含勾选框、序号这些装饰。
+export function pickedContent(root) {
+  const selection=root?.ownerDocument.defaultView.getSelection();
+  if(!selection?.rangeCount||selection.isCollapsed||!selection.getRangeAt(0).intersectsNode(root))return null;
+  const part=selection.getRangeAt(0).cloneContents();
+  for(const el of part.querySelectorAll('[data-note-ui]'))el.remove();
+  for(const el of part.querySelectorAll('[data-note-image]'))el.textContent=el.dataset.noteImage;
+  for(const el of part.querySelectorAll('[data-note-line]'))el.prepend('\n');
+  return part.textContent;
+}
 export function bookmarkFromRange(root,doc,range){if(!range||!root.contains(range.startContainer)||!root.contains(range.endContainer))return null;const a=position(root,range.startContainer,range.startOffset,doc),b=position(root,range.endContainer,range.endOffset,doc);return a&&b?docSelection(doc,a,b):null;}
 function domPoint(root,point) {
   const element=lineElements(root)[point.line]?.querySelector('[data-note-text]');if(!element)return null;

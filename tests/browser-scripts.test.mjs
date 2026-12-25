@@ -19,7 +19,7 @@ const NODE_ONLY = new Set(["model-learning-reverse-fixture.mjs", "savepoint-rela
 const NOT_IN_BASELINE = new Map([
   ["project-catalog-live-browser.mjs", "连接正式的 5178，不在合成数据上运行"],
   // 下面十个现在不通过（search-reload 只在机器忙时不通过），断言留着；产品修好后移进基线，定为不修就删掉。
-  ["notes-selection-browser.mjs", "随手记选中一段字后，页面重绘会丢掉选区，炼入变成整条"],
+  ["notes-toggle-busy-browser.mjs", "随手记上一次勾选还在保存时再勾另一个，第二下被忽略且没有提示"],
   ["notes-copy-ime-browser.mjs", "中文输入未完成时点复制，偶尔冒出未捕获错误"],
   ["cockpit-contrast-browser.mjs", "Agent 页、规则页的辅助文字对比度不足"],
   ["cockpit-narrow-browser.mjs", "1280 以下：Agent 页、名册读不到时的项目空间在 390、320 宽横向溢出，已知未达标，已登记"],

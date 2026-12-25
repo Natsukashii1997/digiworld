@@ -1,15 +1,15 @@
-# 2026-12-22 Claude：#216 其余旧浏览器脚本的去向，回归基线 118 个
+# 2026-12-22 Claude：#216 其余旧浏览器脚本的去向，回归基线 119 个
 
 ## 时间与授权
 
 - 接 [#180、#172 的交接](2026-12-22-claude-180-browser-tests.md)「未做」第一条，由协调会话 12-22 派单。只改测试和说明，不改界面和产品行为。
-- 分支 `claude/216-legacy-browser`，从 `0269ce6` 开始，合并前变基到含 #215 的 `76dcc9c`，之后随主干变基，最后一次到含 #234 的 `f8e160a`。
+- 分支 `claude/216-legacy-browser`，从 `0269ce6` 开始，合并前变基到含 #215 的 `76dcc9c`，之后随主干变基，之后到含 #234 的 `f8e160a`；12-25 起改为合入主干，最后一次到含 #242 的 `826534f`。
 
 ## 结果
 
-不在原基线里的 77 个旧脚本：改写 51 个、删除 25 个，`project-catalog-live-browser.mjs` 连接正式的 5178，保留但不跑。另新写 `cockpit-browser.mjs`，把 #215 修好后转绿的 `notes-save-retry-browser.mjs` 也收进来，加上 #215 自带的 `notes-save-failure-browser.mjs`，基线由 61 个增加到 115 个，加上 #232 自带的 `tool-wheel-browser.mjs` 、#234 自带的 `settings-ai-line-browser.mjs` 和 #240 自带的 `floating-notes-slip-browser.mjs`（合入主干时登记）现在是 118 个。
+不在原基线里的 77 个旧脚本：改写 51 个、删除 25 个，`project-catalog-live-browser.mjs` 连接正式的 5178，保留但不跑。另新写 `cockpit-browser.mjs`，把 #215 修好后转绿的 `notes-save-retry-browser.mjs` 也收进来，加上 #215 自带的 `notes-save-failure-browser.mjs`，基线由 61 个增加到 115 个，加上 #232 自带的 `tool-wheel-browser.mjs`、#234 自带的 `settings-ai-line-browser.mjs` 、#240 自带的 `floating-notes-slip-browser.mjs`（合入主干时登记）和 #242 自带的 `notes-selection-browser.mjs`，现在是 119 个。
 
-另有 10 个脚本现在不通过（`search-reload` 只在机器忙时不通过），不在基线里（见「发现的产品问题」）：`notes-selection`、`notes-copy-ime`、`cockpit-contrast`、`cockpit-narrow`、`narrow-fit`、`small-controls`、`collection-drop-busy`、`search-reload`、`notes-reconnect-retry`、`projects-heading`。`notes-selection`、`notes-copy-ime`、`collection-drop-busy` 对应第 14、12、17 条：情形出自改写前的脚本，步骤重写成能稳定触发的；`narrow-fit` 里的规则页是新增的；其余是从改写的脚本里拆出来的原有断言，没有删掉也没有放宽。`small-controls` 收着改写时按现有尺寸登记的小控件原来的 44px 要求。
+另有 10 个脚本现在不通过（`search-reload` 只在机器忙时不通过），不在基线里（见「发现的产品问题」）：`notes-toggle-busy`、`notes-copy-ime`、`cockpit-contrast`、`cockpit-narrow`、`narrow-fit`、`small-controls`、`collection-drop-busy`、`search-reload`、`notes-reconnect-retry`、`projects-heading`。`notes-toggle-busy`、`notes-copy-ime`、`collection-drop-busy` 对应第 24、12、17 条：情形出自改写前的脚本，步骤重写成能稳定触发的；`narrow-fit` 里的规则页是新增的；其余是从改写的脚本里拆出来的原有断言，没有删掉也没有放宽。`small-controls` 收着改写时按现有尺寸登记的小控件原来的 44px 要求。
 
 ## 隔离
 
@@ -27,7 +27,7 @@ GitHub 查询是带探针运行时发现的：`project-status-fixture.mjs` 原�
 
 - `notes-context-format-browser.mjs`：看到服务端写入就离开，页面还没收到保存回执，重开时按设计恢复到编辑状态。改为等「已保存」。回执延后 1.5 秒：改前必失败，改后通过。
 - `projects-space-browser.mjs`：热力条偶发 0 格。合成夹具改为 Git 读取超时、目录身份核实失败时重读；一直失败的仍照原样返回。失败当场没有留下接口返回，原因是推断，依据是人为造出两种超时都会让提交读数变成「读不到」。
-- `notes-rich-browser.mjs`：见产品问题第 14 条。改前同样步骤 48 次失败 1 次，改后 60 次全过。
+- `notes-rich-browser.mjs`：见产品问题第 14 条。曾改成等正文稳定再选字，#242 修好产品后已去掉，恢复原来的「选中后立即炼入」。去掉后连跑 12 次失败 1 次，查出的是第 24 条，改为勾第二个任务前等上一次保存收尾。
 
 ## 连续复制两张 Design 卡
 
@@ -98,7 +98,7 @@ GitHub 查询是带探针运行时发现的：`project-status-fixture.mjs` 原�
 
 下面这些要求在改写后的脚本里没有守住，原样留在不进基线的脚本里，现在不通过。这些脚本在主干上都不在基线，所以没有哪条要求是从基线里移出去的；要让它们进基线，得先改产品或登记为已定，两样都不在本次范围内。
 
-**12-25 更新**：清单审查指出其中 15 处放宽没有常浩同意的记录。常浩回「按现状登记并合并」，已分 7 行写进 `docs/DECIDED.md`，按已知未达标处理，不是永久认可；改好产品后把原要求移回基线。`notes-rich` 那一行不在这 15 处里，仍按产品问题第 14 条处理。上文和下文写的「没有已定依据」「没有登记依据」是登记之前的情况。
+**12-25 更新**：清单审查指出其中 15 处放宽没有常浩同意的记录。常浩回「按现状登记并合并」，已分 7 行写进 `docs/DECIDED.md`，按已知未达标处理，不是永久认可；改好产品后把原要求移回基线。`notes-rich` 的等待不在这 15 处里，清单审查单独指出；常浩回「先修这个毛病」，已由 #242 修好产品，等待也已去掉。上文和下文写的「没有已定依据」「没有登记依据」是登记之前的情况。
 
 | 改写后的脚本 | 没守住的要求 | 留红的脚本 |
 |---|---|---|
@@ -106,7 +106,6 @@ GitHub 查询是带探针运行时发现的：`project-status-fixture.mjs` 原�
 | `assets-pin`、`assets-warehouse`、`notes-copy`、`ui-dispatch155`、`ui-v14-batch2` | 若干控件至少 44×44（置顶按钮 32） | `small-controls` |
 | `collection-redesign` | 320、1024 宽展开确认删除后按钮不越界 | `narrow-fit` |
 | `notes-copy` | 中文输入未完成时复制没有未捕获错误 | `notes-copy-ime` |
-| `notes-rich` | 选中一段字后立即炼入，只炼入选中的字（现在先等后台读取结束再选字） | `notes-selection` |
 | `ui-final-254` | Agent 页、名册读不到时的项目空间，390、320 宽不溢出 | `cockpit-narrow` |
 | `ui-refine351` | Agent 页 390 宽不溢出 | `cockpit-narrow` |
 | `ui-refine351` | 名册读不到时的项目空间，窄屏不溢出 | `narrow-fit` |
@@ -120,6 +119,7 @@ GitHub 查询是带探针运行时发现的：`project-status-fixture.mjs` 原�
 
 - `tests/projects-space-fixture.mjs`：目录核实失败或读 Git 超时时最多重读 10 次，用到它的有 `projects-space`、`project-relations`、`projects-tiers`。
 - `tests/seed-projects.mjs`：登记合成项目时目录核实不了最多重读 20 次，仍不行就报错（以前是不报错地漏登记；只在 macOS 上这样，其他平台读不到卷标识，照旧跳过），用到它的有 `project-catalog`、`project-relations`、`projects-space`、`projects-tiers`、`ui-v14-projects`。
+- `notes-rich`：勾第二个任务前等上一次保存收尾，避开产品问题第 24 条；原来的情形在 `notes-toggle-busy-browser.mjs` 留红。
 - `collection-plate375`：等上一次收藏收尾再拖入，避开产品问题第 17 条；原来的情形在 `collection-drop-busy-browser.mjs` 留红。
 - `collection-cocktail`、`collection-plate375`：拖放前先滚一段，避开产品问题第 22 条的自动滚屏边区。
 - `notes-context-format`：等页面显示「已保存」再离开。
@@ -159,7 +159,7 @@ GitHub 查询是带探针运行时发现的：`project-status-fixture.mjs` 原�
 
 CI 曾经卡住：合成项目登记失败时直接报错的写法在 Linux 上每次触发，`project-relations.test.mjs` 失败后服务没有关闭，`npm test` 到 15 分钟被取消。本机是 macOS，`npm test` 一直全过，所以改夹具后要看 CI，不能只看本机。
 
-## 发现的产品问题（第 13 条已由 #234 修好，其余没有改）
+## 发现的产品问题（第 13 条已由 #234、第 14 条已由 #242 修好，其余没有改）
 
 1. **安全体检没读到 Git 状态时仍写「未发现问题」**（`src/ProjectStatus.jsx:183-191`）。
 2. **机器很忙时项目状态整屏变未知**：`server/directory-identity.mjs:14` 给 `df`、`diskutil` 限时 2.5 秒，超时就当目录无法核实。实测单次 `diskutil` 平时 0.12 秒，16 个并发 0.88 秒，28 个并发约 2.5 秒；每次读项目都会重新调用。
@@ -175,7 +175,7 @@ CI 曾经卡住：合成项目登记失败时直接报错的写法在 Linux 上�
 12. **便签正在输入中文时点「复制」，偶尔冒出未捕获错误**：`src/note-clipboard.js` 的 `copyNote` 把同一个失败分给纯文本、HTML 两份剪贴板内容，浏览器没来得及接手就报错。45 次里 3 次，提示每次都正常显示。`notes-copy-browser.mjs` 只在这一步放过这一句原文；不放过任何错误的断言在 `notes-copy-ime-browser.mjs`（连续点 200 次）。
 13. **设置页「AI 接入」一行显示不全**（#200 起）：约需 1094px，1440 宽只有约 748px，1280 宽约 588px，后半句被截成省略号，也没有悬停提示。常浩 12-23 点名修这一行，已由 #234（PR #235，`f8e160a`）修好；`settings-ai-line-browser.mjs` 随之进基线，设置页的截断检查恢复为不放行任何元素。
 
-14. **随手记里选中一段字后，页面一重绘选区就没了，再点「炼入焚决」会变成整条炼入**：没有富文本结构的便签（现在新建的普通、待办便签，以及旧便签）每次重绘都重新生成行编号（`src/note-document.js:8,49`，`src/NotesV16.jsx:34`、`src/NoteEditor.jsx:25`），整段正文被换掉。按代码，卡片任何一次重绘都会这样；用探针派发一次窗口 `focus` 可稳定触发，切走窗口再切回来走的就是这条重新读取（`src/App.jsx:250-264`）。对话框会照实显示整条内容。存有富文本结构的便签（时间轴、带样式、用工具栏切过列表或粘贴过富文本的）不受影响。`notes-rich-browser.mjs` 改为等正文不再变化后再选字；重绘后选区还在的断言在 `notes-selection-browser.mjs`，修好后移进基线并去掉这段等待。
+14. **随手记里选中一段字后，页面一重绘选区就没了，再点「炼入焚决」会变成整条炼入**：没有富文本结构的便签（现在新建的普通、待办便签，以及旧便签）每次重绘都重新生成行编号（`src/note-document.js:8,49`，`src/NotesV16.jsx:34`、`src/NoteEditor.jsx:25`），整段正文被换掉。按代码，卡片任何一次重绘都会这样；用探针派发一次窗口 `focus` 可稳定触发，切走窗口再切回来走的就是这条重新读取（`src/App.jsx:250-264`）。对话框会照实显示整条内容。存有富文本结构的便签（时间轴、带样式、用工具栏切过列表或粘贴过富文本的）不受这一条影响。常浩 12-25 回「先修这个毛病」，已由 #242（PR #251，`826534f`）修好；`notes-selection-browser.mjs` 随之进基线，`notes-rich-browser.mjs` 选字前的等待已去掉。
 15. **侧栏切页的文字变色不会被运行中开启的「减少动态效果」打断**：`.nav-item` 的 `color` 过渡 160 毫秒，会照常播完。样式规范写「动画全部停止，包括运行中切换」，这种短暂变色算不算没有写明。没有断言。
 16. **小于 44×44 的控件**：资产页的分类筛选（高 36）、卡片置顶和删除（30×30）、卡片分类下拉（高 22）、复制全文（高 36），新建设计的「选择效果图」（高 36），随手记的复制和删除（28×28）、新建按钮（高 40）、加粗（宽 32）、标题输入行（高 32）。样式规范写「控件至少 44×44」；12-25 按现有尺寸登记为已知未达标。断言在 `small-controls-browser.mjs`，在 320、390、1280、1440 宽核对；改好产品后移回原脚本，之前保留。
 17. **个人收藏上一次收藏还没收尾时，再拖进一张会被忽略，也没有提示**：`src/collection/app/components/DeskView.tsx` 的 `runImport` 在 `importInFlight` 或 `isLoading` 时直接返回，不发请求。机器忙时这段收尾会拉长到几秒，按代码，刷新后刚加载时同样如此（没有单独断言）。断言在 `collection-drop-busy-browser.mjs`（把收尾的健康检查推迟 4 秒，稳定复现）；原基线脚本 `collection-plate375-browser.mjs` 因此偶发失败，已改为等加载结束再拖。
@@ -185,8 +185,9 @@ CI 曾经卡住：合成项目登记失败时直接报错的写法在 Linux 上�
 21. **悬浮便签资料位置不符时点「重试」，会把原草稿再写 2 次本机草稿区**，记录多出 `phase:'draft'`；内容没有丢，也没有串到另一个位置。断言在 `notes-reconnect-retry-browser.mjs`。
 22. **收藏拖到窗口上下边 110 像素内会自动滚屏，停一下再松手可能放不中原来对准的分组**。没有断言。
 23. **设置页「完整备份」一行末尾被截断**：合成数据下 1280 宽需要 617px，只有 588px，1440 宽放得下；正式 5178 上 1440、1280 宽都被截断（12-23 只读实测）（`src/settings-v16.css` 的 `.st-res`）。修 #234 时实测发现，常浩只点名「AI 接入」一行，这一行没有改，也没有脚本核对。
+24. **随手记连着勾两个任务，第二下可能不生效**：上一次勾选还在保存时，`src/NotesV16.jsx` 的 `toggle` 直接返回，第二下被忽略，也没有提示。把第一次保存的回应压住 1 秒可稳定复现，#242 改动前后都一样；平时保存很快，机器忙时才容易碰到。以前每次重绘都会重建整段正文，测试工具发现元素没了会自动重点一次，所以没有暴露（推断）。断言在 `notes-toggle-busy-browser.mjs`。
 
-第 3、9、12、13、14、15、16、17、18、20、21 条由脚本复现，第 19、22、23 条实测，第 5 条用探针复现，第 11 条实测过压缩用时，其余来自改写脚本时的观察和读代码。
+第 3、9、12、13、14、15、16、17、18、20、21、24 条由脚本复现，第 19、22、23 条实测，第 5 条用探针复现，第 11 条实测过压缩用时，其余来自改写脚本时的观察和读代码。
 
 上一份交接登记的随手记两个问题已由 #215（`76dcc9c`）修好。改写时发现它还会让当场「核对并重试」存不上，修好后对应断言已通过。
 
