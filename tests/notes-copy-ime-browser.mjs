@@ -1,6 +1,4 @@
-// 便签正在输入中文时点「复制」，应该只给出提示，不冒出未捕获错误。现在偶尔不通过，等产品处理后再进基线（拆自 notes-copy-browser.mjs）：
-// src/note-clipboard.js 的 copyNote 把同一个失败分给纯文本、HTML 两份剪贴板内容，浏览器没来得及接手就报错。单次很少出现，所以重复多次。
-// 修好后把 notes-copy-browser.mjs 里放过这句错误的一段一并删掉。
+// 便签正在输入中文时点「复制」，只给出提示，不冒出未捕获错误。单次很少出现，所以重复多次。
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { fixture } from "./fixture.mjs";

@@ -2,7 +2,7 @@
 // 标题取自审核包第 3 节的「内容（简）」，审核包之后新增的编号从 CLAUDE.md 对应节标题补。
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { createSafeReader, tilde, freshness, instructionSync, runGit } from "./cockpit-read.mjs";
+import { createSafeReader, tilde, freshness, instructionSync, runGit, lineCount } from "./cockpit-read.mjs";
 
 const DOCTOR_MAX_MS = 7 * 24 * 60 * 60 * 1000;
 const REVIEW_FILE = "2026-11-07-全局规则审核包.md";
@@ -150,7 +150,7 @@ async function projectRules(reader, roster) {
       read("AGENTS.md"), read("CLAUDE.md"), read("docs/LESSONS.md"),
       inWork ? reader.list(join(path, "docs", "adr")) : null,
     ]);
-    const lines = (f) => (f ? f.text.split("\n").length : null);
+    const lines = (f) => (f ? lineCount(f.text) : null);
     return {
       name: p.name || p.id || "未知", type: p.type || null, readable: inWork,
       agents: lines(agents), claude: lines(claude),

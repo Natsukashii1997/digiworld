@@ -774,7 +774,7 @@ function SearchPalette({ state, onClose, navigate, openResult }) {
   const [q, setQ] = useState("");
   // 延迟值让输入保持流畅；大主库时搜索在输入之后计算。
   const query = useDeferredValue(q);
-  const sources=useSearchSources(query);
+  const sources=useSearchSources(query,state);
   const snapshot=sources.workspace || state;
   const found = useMemo(() => searchWorkspace(snapshot, query), [snapshot, query]);
   const [opening,setOpening]=useState(false),[openError,setOpenError]=useState('');

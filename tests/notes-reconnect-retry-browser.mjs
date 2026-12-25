@@ -1,6 +1,4 @@
-// 悬浮便签：资料位置不符时点「重试」，本机草稿区写 0 次、记录逐字不变。现在不通过：点重试等于点到卡片外，会保存退出（2026-10-28，0d3c248），
-// 同样内容写 2 次，记录多出 phase:'draft'。草稿没有丢，也没有串到另一个位置；要么改产品，要么定为按现状后删掉本脚本。
-// 拆自 notes-reconnect-browser.mjs，那里核对现在每次写入的内容。
+// 悬浮便签：资料位置不符时点「重试」，本机草稿区写 0 次、记录逐字不变（同样的内容不重复写）。
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {fixture} from './fixture.mjs';

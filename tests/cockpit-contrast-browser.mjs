@@ -1,5 +1,4 @@
-// Agent 页、规则页的文字对比度，现在不通过，等产品处理后再进基线（拆自 accessibility.mjs，两页的其余核对仍在那里）：
-// 辅助文字与「未知」标签用 --faint（#5d6987），对比度 2.85–3.59，WCAG AA 要求 4.5。
+// Agent 页、规则页的文字对比度达到 WCAG AA（4.5）。其余核对在 accessibility.mjs。
 // 用合成家目录，不读本机真实的 ~/.claude、~/.codex。
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";

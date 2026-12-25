@@ -1,8 +1,10 @@
-import {useEffect,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {request} from './api.js';
 const empty={hits:[],total:0};
+// 每次打开先问主库修订号，页面手里的就是最新的便直接用；不一致才重读整个主库。
 // A fresh main-store snapshot per opening; collection is independently queried and cancellable.
-export function useSearchSources(query) {
+export function useSearchSources(query,held) {
+  const latest=useRef(held);latest.current=held;
   const [retryKey,setRetryKey]=useState(0);
   const [main,setMain]=useState({data:null,loading:true,error:''});
   const [collection,setCollection]=useState({query:'',data:empty,loading:false,error:''});
@@ -10,7 +12,8 @@ export function useSearchSources(query) {
     let live=true;const controller=new AbortController();
     setMain(old=>({...old,loading:true,error:''}));
     const timeout=setTimeout(()=>{controller.abort();if(live)setMain(old=>({...old,loading:false,error:'主库读取超时，暂时显示上次内容；打开前会再次核对。'}));},8000);
-    request('/workspace',undefined,'GET',true,{signal:controller.signal}).then(data=>{
+    const options={signal:controller.signal};
+    request('/workspace/revision',undefined,'GET',true,options).then(({revision})=>latest.current&&revision===latest.current.revision?latest.current:request('/workspace',undefined,'GET',true,options)).then(data=>{
       if(live&&!controller.signal.aborted)setMain({data,loading:false,error:''});
     }).catch(()=>{if(live&&!controller.signal.aborted)setMain(old=>({...old,loading:false,error:'主库读取失败，暂时显示上次内容；打开前会再次核对。'}));}).finally(()=>clearTimeout(timeout));
     return()=>{live=false;clearTimeout(timeout);controller.abort();};

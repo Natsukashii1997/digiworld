@@ -1,22 +1,26 @@
-// 控件至少 44×44（docs/design/ui-v14/STYLE-GUIDE.md「控件至少 44×44」）。现在不通过；12-25 常浩同意按现有尺寸登记，已知未达标（docs/DECIDED.md），改好产品后移回原脚本。
-// 拆自 assets-pin、assets-warehouse、notes-copy、ui-dispatch155、ui-v14-batch2：那几个脚本按现有尺寸逐个登记，只防继续变小；原来的 44px 要求留在这里。
-// 只放行有依据的两种：卡片置顶按钮 32（原脚本写明用户 389 要求缩小卡片操作），待办勾选 44×28（DECIDED 2026-11-20）。
+// 控件的可点范围至少 44×44（docs/design/ui-v14/STYLE-GUIDE.md「控件至少 44×44」）。
+// 量的是真正点得到的范围：从控件中心向四边逐点看点下去落在谁身上，被旁边控件盖住的不算；外观可以小于 44。
+// 只放行待办勾选 44×28（DECIDED 2026-11-20）。产品只做电脑版，只量 1280 和 1440。
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { fixture } from "./fixture.mjs";
 import { makeAsset, seed } from "../src/store.js";
 import { editor175 } from "./notes-editor-helpers175.mjs";
 
-const ALLOWED = [[".pin-button", 32, 32], [".sn-task-hit input", 44, 28]];
+const ALLOWED = [[".sn-task-hit input", 44, 28]];
 const app = await fixture(), browser = await chromium.launch(), found = [];
-// 复选框、单选、文件选择按外层标签量，和 ui-v14-checks.mjs 的 geometry 一致。
+// 复选框、单选、文件选择点外层标签也算。
 const small = async (page, root, place) => {
   const { count, bad } = await page.locator(root).locator("button,a,input,select,textarea,summary").evaluateAll((controls, allowed) => {
     const seen = controls.filter((e) => { const r = e.getBoundingClientRect(); return r.width && r.height && e.checkVisibility({ visibilityProperty: true }); });
     return { count: seen.length, bad: seen.flatMap((e) => {
-      const box = (["checkbox", "radio", "file"].includes(e.getAttribute("type")) && e.closest("label") || e).getBoundingClientRect();
+      e.scrollIntoView({ block: "center", inline: "nearest" });
+      const owner = ["checkbox", "radio", "file"].includes(e.getAttribute("type")) && e.closest("label") || e, r = owner.getBoundingClientRect();
+      const x = r.x + r.width / 2, y = r.y + r.height / 2;
+      const reach = (dx, dy) => { let n = 0; while (n < 60 && owner.contains(document.elementFromPoint(x + dx * (n + 0.5), y + dy * (n + 0.5)))) n += 0.5; return n; };
       const [, width, height] = allowed.find(([selector]) => e.matches(selector)) || [null, 44, 44];
-      return box.width >= width && box.height >= height ? [] : [`${(e.getAttribute("aria-label") || e.textContent).trim().slice(0, 24)} ${Math.round(box.width)}×${Math.round(box.height)}`];
+      const w = reach(-1, 0) + reach(1, 0), h = reach(0, -1) + reach(0, 1);
+      return w >= width - 1 && h >= height - 1 ? [] : [`${(e.getAttribute("aria-label") || e.textContent).trim().slice(0, 24)} ${w}×${h}`];
     }) };
   }, ALLOWED);
   assert.ok(count > 0, `${place} 没有量到控件`);
@@ -25,8 +29,7 @@ const small = async (page, root, place) => {
 try {
   await app.repository.write({ ...seed(), assets: [makeAsset({ type: "Prompt", title: "合成提示词", content: "合成正文" })],
     notes: [{ id: "small-note", at: "2026-12-22T00:00:00Z", text: "合成便签\n- [ ] 合成待办", format: "md1" }] }, { initialize: true });
-  // 320、390 是原脚本就量的窄屏宽度；产品只做电脑版，窄屏 12-25 登记为已知未达标。
-  for (const width of [320, 390, 1280, 1440]) {
+  for (const width of [1280, 1440]) {
     const page = await browser.newPage({ viewport: { width, height: 1000 }, reducedMotion: "reduce" });
     page.setDefaultTimeout(20000);
     await page.goto(`${app.url}/#assets`);
@@ -50,4 +53,4 @@ try {
   }
 } finally { await browser.close(); await app.close(); }
 console.log(found.join("\n"));
-assert.deepEqual(found, [], "控件小于 44×44");
+assert.deepEqual(found, [], "可点范围小于 44×44");

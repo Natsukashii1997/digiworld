@@ -143,6 +143,9 @@ export function runGit(args, { maxBuffer = 256 * 1024 } = {}) {
 }
 
 // 显示用路径：把 home 换成 ~。
+// 行数：文件末尾的换行不另算一行，和编辑器里看到的行号一致。
+export const lineCount = (text) => (text ? text.replace(/\r?\n$/, "").split("\n").length : 0);
+
 export function tilde(path, home) {
   return path === home ? "~" : path.startsWith(home + sep) ? "~" + path.slice(home.length) : path;
 }

@@ -1,6 +1,5 @@
-// 随手记连着勾两个任务：上一次勾选还在保存时点第二个，第二个也应该生效。现在不通过，等产品处理后再进基线：
-// 保存没收尾时 NotesV16.jsx 的 toggle 直接返回，第二下被忽略；弹出的提示是「先核对或重试失败输入，再修改任务。」，其实并没有失败。这里把第一次保存的回应压住 1 秒，稳定复现。
-// notes-rich-browser.mjs 因此先等上一次保存收尾再点第二个；修好后去掉那处等待。
+// 随手记连着勾两个任务：上一次勾选还在保存时点第二个，第二个排队，收尾后接着存；保存期间不报「待核对」，也不弹误导的提示。
+// 这里把第一次保存的回应压住 1 秒，稳定复现。
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { fixture } from "./fixture.mjs";
@@ -26,7 +25,10 @@ try {
   await box("第一件").click();
   await page.waitForTimeout(300);
   assert.equal(held, 1, "第一次勾选正在保存");
+  assert.equal(await page.getByText("保存结果待核对").count(), 0, "还在保存，不算失败");
   await box("第二件").click();
+  assert.equal(await box("第二件").isChecked(), true, "点了马上显示勾上");
+  assert.equal(await page.getByText("先核对或重试失败输入").count(), 0, "没有误导的提示");
   await page.waitForTimeout(3000);
   const text = (await app.repository.read()).notes[0].text;
   assert.equal(text, "- [x] 第一件\n- [x] 第二件", "两次勾选都要保存");

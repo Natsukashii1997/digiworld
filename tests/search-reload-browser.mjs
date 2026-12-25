@@ -1,6 +1,5 @@
-// 搜索：打开浮层就连续输入两次，每次到结果不超过 500 毫秒，主库重读算在内。机器忙时不通过（多数是首次搜索超），等产品处理后再进基线。
-// 每次打开搜索都会重读整个主库（src/useSearchSources.js），这里合成 22 MB：空闲时零点几秒，机器忙时要几秒，期间一直标着读取中。
-// 数据、计时起止点和上限都与 search-browser.mjs 改写前的「palette-cold」「palette-warm」相同，只有入口从资产页换成提示词页；那里只核对主库读完之后的再次搜索。
+// 搜索：打开浮层就连续输入两次，每次到结果不超过 500 毫秒。打开时主库没变就不再重读整库（合成 22 MB），变了照样读到最新的。
+// 计时在页面里做：从输入事件到结果出现（首次）、到读取标记收起（再次），不含测试工具和浏览器来回通信的时间，机器忙时那部分有七八百毫秒。
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { fixture } from "./fixture.mjs";
@@ -22,20 +21,36 @@ try {
   page.setDefaultTimeout(30000);
   await page.goto(app.url + "/#prompts");
   await page.locator(".asset-card").first().waitFor({ timeout: 60000 });
+  let reads = 0;
+  page.on("request", (request) => { if (request.method() === "GET" && new URL(request.url()).pathname === "/api/workspace") reads++; });
   const timings = {};
-  const measure = async (label, run, done) => {
-    const t0 = Date.now();
-    await run();
-    await done();
-    timings[label] = Date.now() - t0;
+  const measure = async (label, text, done) => {
+    const spent = page.evaluate((done) => new Promise((resolve) => document.addEventListener("input", () => {
+      const started = performance.now(), ready = () => done === "结果出现"
+        ? [...document.querySelectorAll(".search-results button")].some((b) => /容量资产 377/.test(b.textContent))
+        : document.querySelector('.search-results[aria-busy="false"]');
+      const check = () => { if (performance.now() - started < 1 || !ready()) return false; resolve(Math.round(performance.now() - started)); return true; };
+      const watch = new MutationObserver(() => { if (check()) watch.disconnect(); });
+      watch.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
+    }, { capture: true, once: true })), done);
+    await page.waitForTimeout(100);
+    await input.fill(text);
+    timings[label] = await spent;
   };
   const input = page.getByLabel("全局搜索");
   await page.keyboard.press("Meta+k");
   await input.waitFor();
-  await measure("首次搜索", () => input.fill("唯一标记-zeta"),
-    () => page.getByRole("dialog", { name: "搜索工作台" }).getByRole("button", { name: /容量资产 377/ }).waitFor());
-  await measure("再次搜索", () => input.fill("唯一标记-zeta 容量"),
-    () => page.locator('.search-results[aria-busy="false"]').waitFor());
+  await measure("首次搜索", "唯一标记-zeta", "结果出现");
+  await measure("再次搜索", "唯一标记-zeta 容量", "读完");
   console.log("耗时", JSON.stringify(timings));
   for (const [label, ms] of Object.entries(timings)) assert.ok(ms <= 500, `${label} ${ms}ms > 500ms`);
+  assert.equal(reads, 0, "主库没变，打开搜索不重读整库");
+  // 别处改了主库：再打开搜索要读到最新的。
+  const latest = await app.repository.read();
+  await app.repository.write({ ...latest, assets: [makeAsset({ type: "Prompt", title: "别处新加的提示词", content: "合成" }), ...latest.assets] }, { expectedRevision: latest.revision });
+  await page.keyboard.press("Escape");
+  await input.waitFor({ state: "detached" });
+  await page.keyboard.press("Meta+k");
+  await input.fill("别处新加");
+  await page.getByRole("dialog", { name: "搜索工作台" }).getByRole("button", { name: /别处新加的提示词/ }).waitFor();
 } finally { await browser.close(); await app.close(); }

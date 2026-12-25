@@ -1,6 +1,5 @@
-// 个人收藏：上一次收藏还没收尾时再拖进一张，应该存下来，或者给出新的提示。现在不通过，等产品处理后再进基线。
-// src/collection/app/components/DeskView.tsx 的 runImport 在上一次未完成（importInFlight）或正在加载（isLoading）时直接返回：不发请求，也没有提示。
-// 这里把第一次收尾的健康检查推迟 4 秒，稳定复现机器忙时的情形。原来是 collection-plate375-browser.mjs 偶发失败的原因，那里改为等加载结束再拖。
+// 个人收藏：上一次收藏还没收尾时再拖进一张，要马上说明排在后面，收尾后真的存下来，不能悄悄丢掉。
+// 这里把第一次收尾的健康检查推迟 4 秒，稳定复现机器忙时的情形。
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { collectionFixture, syntheticNote } from "./collection-fixture.mjs";
@@ -42,4 +41,6 @@ try {
   }
   console.log(JSON.stringify({ kept, notice }));
   assert.ok(kept || notice, "第二张既没有存下来，也没有任何提示");
+  for (let i = 0; i < 150 && !kept; i++) { await page.waitForTimeout(100); kept = await saved(second.id); }
+  assert.ok(kept, "排队的第二张最后要存下来");
 } finally { await browser.close(); await app.close(); }

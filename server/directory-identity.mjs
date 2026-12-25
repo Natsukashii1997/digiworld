@@ -10,12 +10,15 @@ export const identityOptions = (project, root) => ({ identityVersion: project?.l
 
 // Device numbers are only meaningful during an operation. Never persist them as
 // the stable identity of a macOS volume; diskutil is read-only and bounded.
+// 机器忙时 df、diskutil 会超过 2.5 秒，整页项目状态就全成了未知：放宽到 10 秒，同时在查同一块盘的只跑一次。
+const querying = new Map();
 async function diskVolumeUuid(path) {
-  const options = { timeout: 2500, maxBuffer: 128 * 1024, env: { ...process.env, LC_ALL: 'C' } };
+  const options = { timeout: 10000, maxBuffer: 128 * 1024, env: { ...process.env, LC_ALL: 'C' } };
   const result = await exec('/bin/df', ['-P', path], options);
   const device = result.stdout.trim().split('\n').at(-1)?.trim().split(/\s+/)[0];
   if (!/^\/dev\/disk\d+(?:s\d+)*$/.test(device || '')) throw failure('无法核实稳定卷身份，保留原登记', 409);
-  const { stdout } = await exec('/usr/sbin/diskutil', ['info', '-plist', device], options);
+  if (!querying.has(device)) querying.set(device, exec('/usr/sbin/diskutil', ['info', '-plist', device], options).finally(() => querying.delete(device)));
+  const { stdout } = await querying.get(device);
   return stdout.match(/<key>VolumeUUID<\/key>\s*<string>([^<]+)<\/string>/)?.[1] || '';
 }
 export function createStableIdentityReader({ filesystem = fs, volumeUuid = diskVolumeUuid } = {}) {

@@ -4,6 +4,7 @@
 // 从不覆盖当前数据目录。切换到恢复出的目录由用户手动完成（停止工作台后改 WORKBENCH_DATA_DIR 或改名）。
 // 普通导出（/api/backup，JSON 合并）保持现状。
 import { lstat, mkdir, open, readdir, readFile, rename, rm } from "node:fs/promises";
+import { Worker } from "node:worker_threads";
 import { basename, dirname, join, relative, resolve, isAbsolute } from "node:path";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { unzipSync, zipSync, strToU8, strFromU8 } from "fflate";
@@ -291,6 +292,16 @@ const stamp = (ms) => {
   return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
 };
 
+// 在单独线程里打包或预览；失败时带回原来的提示和状态码。
+function inWorker(workerData) {
+  return new Promise((done, reject) => {
+    const worker = new Worker(new URL("./full-backup-worker.mjs", import.meta.url), { workerData });
+    worker.once("message", ({ error, result }) => (error ? reject(fail(error.message, error.status)) : done(result)));
+    worker.once("error", reject);
+    worker.once("exit", (code) => reject(fail(`完整备份线程意外退出（${code}），没有生成结果，请重试`, 500)));
+  });
+}
+
 export function createFullBackup(repository, { clock = Date.now, records = createBackupRecords(repository.directory, { clock }), afterRename } = {}) {
   const directory = resolve(repository.directory);
   const previews = new Map(), active = new Set();
@@ -302,9 +313,9 @@ export function createFullBackup(repository, { clock = Date.now, records = creat
     async create() {
       // 在主库写队列内打包，打包期间主库不会提交新修订。
       const { bytes, manifest, operation } = await repository.withSnapshot({}, async () => {
-        const packed = await packDirectory(directory, { clock });
-        inspectBackup(packed.bytes); // 服务端重新解包核对 SHA256，成功后才留生成回执。
-        const operation = await records.record({ sha256:sha(packed.bytes),bytes:packed.bytes.length,files:packed.manifest.files.length });
+        // 压缩和核对都很占 CPU，放到单独线程里做，生成期间服务照常响应。服务端重新解包核对 SHA256，成功后才留生成回执。
+        const packed = await inWorker({ task: "pack", directory, at: clock() });
+        const operation = await records.record({ sha256:packed.sha256,bytes:packed.bytes.length,files:packed.manifest.files.length });
         return { ...packed,operation };
       });
       return {
@@ -318,7 +329,7 @@ export function createFullBackup(repository, { clock = Date.now, records = creat
       const bytes = input?.bytes;
       if (!(bytes instanceof Uint8Array)) throw fail("请选择完整备份文件（.zip）");
       if (bytes.length > LIMITS.archiveBytes) throw fail(FULL_BACKUP_LIMIT_MESSAGE, 413);
-      const result = await previewRestore(directory, bytes);
+      const result = await inWorker({ task: "preview", directory, bytes });
       prune();
       const operationId = randomUUID(), target = operations.target(operationId);
       const token = randomBytes(16).toString("hex");

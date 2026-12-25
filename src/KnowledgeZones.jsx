@@ -98,7 +98,7 @@ export function ProfilePanel({ state, config, vault, mcp, adoptState, notify, na
           <p>
             权威来源：{vault ? `“${vault.name}”中的 ` : "Vault 中的 "}
             {folders.length ? folders.map((f) => `“${f}”`).join("、") : "（规则里没有个人说明区）"}
-            文件夹。Agent 通过本机 MCP 服务读取；它们只能提交修改建议，进入待处理，由你采纳或拒绝。
+            文件夹。Agent 通过本机 MCP 服务读取；它们只能提交修改建议，不能直接改。
           </p>
         </div>
         <Badge tone={config.profileSharing ? "success" : "muted"}>
