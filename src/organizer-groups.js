@@ -1,4 +1,5 @@
-// 「下载」方案的分组（#253）：几百个文件按去处一组一组看，整组点头。只排列，不改方案。
+// 「下载」方案的分组（#253）：几百个文件按去处一组一组看，整组点头。只排列，不改方案。整理页和工具轮盘（#256）共用。
+export const EXECUTOR = { claude: "Claude", codex: "Codex" };
 export const TAG_LOOK = { 绿色: ["green", "最新版"], 灰色: ["gray", "可以清"], 蓝色: ["blue", "截屏"], 紫色: ["purple", "AI 聊天"], 黄色: ["yellow", "没把握"] };
 
 const kindOf = item => item.clear ? "clear" : item.filed ? "filed" : item.isNew ? "new" : item.folder ? "folder" : item.changed ? "stay" : "none";
@@ -22,3 +23,5 @@ export function groupItems(items) {
   }
   return [...groups.values()].sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || b.items.length - a.items.length);
 }
+const SKIPPED = [["hidden", "隐藏文件"], ["secret", "密钥或密码类文件"], ["unfinished", "没下载完的文件"], ["special", "快捷方式等特殊文件"], ["over", "超出一次 200 个上限的文件"]];
+export const skippedText = skipped => SKIPPED.filter(([key]) => skipped[key]).map(([key, label]) => `${label} ${skipped[key]} 个`).join("，");

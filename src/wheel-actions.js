@@ -64,7 +64,6 @@ export function createRunner({ shell, wheel, clipboard, overlay, native, request
     async text() { return { aside: "", work: async () => { const { text } = await wheel("text"); await transfer("note", text); return `已存进随手记：${firstLine(text, 16)}`; } }; },
     async translate({ replace }) { await wheel("translate", { replace }); return { gone: true }; },
     async page({ page, detail }) { return open(page, detail); },
-    async finder() { return open("organizer", { folder: (await wheel("finder")).folder }); },
     async disk({ clean }) { await wheel("diskslim", clean ? { clean } : {}); return { gone: true }; },
     async pin() { await wheel("pin"); return { gone: true }; },
     async clipboard({ action, leave: away, done }) {
@@ -82,11 +81,6 @@ export function createRunner({ shell, wheel, clipboard, overlay, native, request
     async executor({ value, done }) {
       await request("/ai-settings", { executor: value });
       return { ok: done, refresh: ["ai", "organizer"] };
-    },
-    async undo({ run }) {
-      const done = await request("/organizer/undo", { run });
-      return done.canUndo ? { bad: `放回了 ${done.undone} 个，还有 ${done.moved + done.unsure} 个放不回去，原因看文件整理页。`, refresh: ["organizer"] }
-        : { ok: `已撤销，${done.undone} 个文件回到原位`, refresh: ["organizer"] };
     },
   };
   return async run => {

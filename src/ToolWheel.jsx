@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import {
-  AppWindow, ArrowLeftRight, Bookmark, Check, ClipboardPlus, Download, File, FolderOpen, HardDrive, Image as ImageIcon, KeyRound, Languages, LayoutGrid, Link2, Lock,
-  MessageSquareText, Paintbrush, Pin, Power, PowerOff, RefreshCw, ScanSearch, Sparkles, SquareDashed, StickyNote, Text, TriangleAlert, Undo2, Workflow, X,
+  AppWindow, ArrowLeftRight, Bookmark, Check, ClipboardPlus, Download, File, FolderCheck, FolderInput, FolderMinus, FolderOpen, FolderPlus, FolderSearch, FolderX, HardDrive, Image as ImageIcon, KeyRound, Languages, LayoutGrid, Link2, Lock,
+  MessageSquareText, Paintbrush, Pin, Power, PowerOff, RefreshCw, ScanSearch, Send, Sparkles, Square, SquareCheck, SquareDashed, StickyNote, Text, TriangleAlert, Undo2, Workflow, X,
 } from "lucide-react";
 import { ICONS } from "./Home.jsx";
 import { ago } from "./HomeOverviewContent.jsx";
@@ -12,9 +12,11 @@ import { collectDesign } from "./inspiration-save.js";
 import { askNative, askOverlay, askWheel, inShell } from "./wheel-native.js";
 import { GET_ONLY, createRunner, hasPlugin, hostOf } from "./wheel-actions.js";
 import { glassParts } from "./wheel-glass.js";
+import { isRunning, isWaiting } from "./wheel-organizer.js";
+import { SortCard, useSorting } from "./WheelOrganizer.jsx";
 import { Dial, Fan, ToolMark } from "./WheelDial.jsx";
 import {
-  CLOSED, SIZE, SOURCES, aimsAtFan, badgeOf, barOf, delta, dragTo, fanOf, itemAt, itemsOf, placeCard, placeWheel, point, polar, reduce, ringAt, ringOf, ringText, sharpSize, shotOf, stepsOf, toolState, wheelKey, wheelTools, wrap, zoneAt,
+  CLOSED, SIZE, SOURCES, SPAN, turnAt, aimsAtCard, aimsAtFan, badgeOf, barOf, cardSide, delta, dragTo, fanOf, itemAt, itemsOf, placeCard, placeWheel, point, polar, reduce, ringAt, ringOf, ringText, sharpSize, shotOf, stepsOf, toolState, wheelKey, wheelTools, wrap, zoneAt,
 } from "./tool-wheel.js";
 import "./tool-wheel.css";
 
@@ -25,6 +27,7 @@ const ICON = {
   keep: ClipboardPlus, note: StickyNote, bookmark: Bookmark, get: Sparkles, pin: Pin, prompt: MessageSquareText, disk: HardDrive, sweep: Paintbrush, collect: ScanSearch,
   text: Text, link: Link2, image: ImageIcon, file: File, key: KeyRound, folder: FolderOpen, download: Download, undo: Undo2, window: AppWindow, region: SquareDashed,
   close: X, on: Power, off: PowerOff, swap: ArrowLeftRight, translate: Languages, lock: Lock, retry: RefreshCw, wait: RefreshCw, ai: Workflow,
+  send: Send, go: FolderInput, ticked: SquareCheck, blank: Square, "folder-on": FolderCheck, "folder-some": FolderMinus, "folder-off": FolderX, "folder-new": FolderPlus, nowhere: FolderSearch, // 文件整理（#256）
 };
 // 详情卡：指到哪一条就说哪一条。圆心是空的，所以点下去会怎样、办成没办成都写在这里。
 // peek 是眼前那个网页（外壳认出来的）：先让人看清收的是哪一页，再点。
@@ -81,10 +84,11 @@ function useGlass({ frame, fan, tool, swing, card }) {
   return flat;
 }
 
+const LIST = 420; // 列着文件的详情卡多宽，和看图片的一样
 // 表盘、第二圈和详情卡。只管画，状态和动作都从外面来。
 export function WheelView({ frame, view, tools, ctx, ring, fan, card, onTool, onItem }) {
   const { items } = ring, turning = ringText(ring);
-  const count = tools.length, tool = tools[view.tool], item = items[view.item], side = placeCard(frame, frame.area, !view.notice && item?.preview?.shot ? shotOf(item.preview.image)?.card : undefined), shown = (view.notice && <Said {...view.notice} />) || card;
+  const count = tools.length, tool = tools[view.tool], item = items[view.item], side = placeCard(frame, frame.area, view.notice ? undefined : item?.list ? LIST : item?.preview?.shot ? shotOf(item.preview.image)?.card : undefined, cardSide(tool?.id, (view.tool * 360) / count)), shown = (view.notice && <Said {...view.notice} />) || card;
   const turned = useSwing(view.tool, (view.tool * 360) / count), swing = frame.still ? null : turned, box = useRef(null), ids = useMemo(() => tools.map(one => one.id), [tools]); // still：旧系统的模糊层不跟着滑，两边都只淡入
   const flat = useGlass({ frame, fan, tool: view.tool, swing, card: box });
   const active = view.item >= 0 && item ? `tw-item-${view.item}` : tool ? `tw-tool-${tool.id}` : undefined;
@@ -105,7 +109,7 @@ export function WheelView({ frame, view, tools, ctx, ring, fan, card, onTool, on
       {items.map((one, i) => {
         const at = (ring.last ? ringAt : itemAt)(fan.angles[i]), Icon = ICON[one.icon] || LayoutGrid;
         return <button key={one.id} type="button" role="menuitem" tabIndex={-1} id={`tw-item-${i}`} aria-disabled={!one.run || undefined} data-item={one.id}
-          className={`tw-item${i === view.item ? " is-on" : ""}${one.run ? "" : " is-dim"}${view.armed === one.id ? " is-armed" : ""}`} style={{ left: at.x, top: at.y }}
+          className={`tw-item${i === view.item ? " is-on" : ""}${one.run ? "" : " is-dim"}${one.dim ? " is-none" : ""}${view.armed === one.id ? " is-armed" : ""}`} style={{ left: at.x, top: at.y }}
           onClick={event => { if (event.detail === 0) { event.stopPropagation(); onItem?.(i); } }}>
           {one.thumb ? <img className="tw-thumb-image" src={one.thumb} alt="" /> : <Icon size={20} strokeWidth={1.8} aria-hidden="true" className={one.icon === "wait" ? "tw-wait" : ""} />}
           <span className="tw-item-name">{view.armed === one.id ? one.confirm : one.label}</span>
@@ -179,7 +183,13 @@ export function ToolWheel() {
   const { data, errors, load, ensure, renew } = useReadings(shell);
   const root = useRef(null), trail = useRef([]), hold = useRef(null), settle = useRef(0), later = useRef(0), turned = useRef({ sum: 0, at: 0 }), working = useRef(false), old = useRef(false), leaving = useRef(false), jobs = useRef(0), turnOf = useRef(0), drag = useRef(null); // jobs：收起后还在办的有几件；turnOf：每次打开、收起都加一，没办完的事据此认出不是这一次了
 
-  const ctx = { data, errors, shell, app: frame?.app || "", canPaste: !!frame?.accessibility, acts: !!frame?.acts }; // acts：外壳认得 #240 的几个动作
+  const said = useRef(null); // 整理走完一步要在盘上说的话，等第二圈换好了再说
+  const [sort, sorting] = useSorting(note => {
+    load("organizer");
+    if (now.current.view.open && !leaving.current) said.current = note.open ? { tone: note.bad ? "bad" : "ok", text: note.text } : null; // 还开着：清单、方案直接换上来，只有办完和没办成才说
+    else void askWheel("say", { text: note.text, bad: true }).catch(() => {}); // bad 只是让外壳多留几秒，字和颜色一样
+  });
+  const ctx = { data, errors, shell, sort, app: frame?.app || "", canPaste: !!frame?.accessibility, acts: !!frame?.acts }; // acts：外壳认得 #240 的几个动作
   const tool = tools[view.tool], ring = ringOf(tool?.id, tool ? itemsOf(tool.id, ctx) : [], view.from, data.clips?.status?.total), { items } = ring, axis = (view.tool * 360) / tools.length;
   const fan = tool ? fanOf(items.length, axis) : null, item = items[view.item], extra = useCardExtras(item);
 
@@ -187,7 +197,7 @@ export function ToolWheel() {
   const runner = useMemo(() => createRunner({ shell, wheel: askWheel, clipboard: askClipboard, overlay: askOverlay, native: askNative, request, transfer, collectDesign }), [shell, transfer]);
   useEffect(() => { void keepOldDraft(transfer); }, [transfer]);
   const now = useRef({}); // 事件里要用的都是最新的
-  now.current = { view, fan, items, tools, frame, ring };
+  now.current = { view, fan, items, tools, frame, ring, sort };
 
   const leave = useCallback(() => {
     clearTimeout(later.current); clearTimeout(settle.current);
@@ -226,14 +236,31 @@ export function ToolWheel() {
     return result;
   }, [runner, load, leave, away, shell]);
 
-  const runTool = useCallback(index => execute({ type: "page", page: index < 0 ? "home" : now.current.tools[index].id }), [execute]);
+  const runTool = useCallback(index => { // 整理到一半点进页面的，清单和方案跟着过去
+    const page = index < 0 ? "home" : now.current.tools[index].id;
+    return execute({ type: "page", page, detail: page === "organizer" ? sorting.handOver() : undefined });
+  }, [execute, sorting]);
   const runItem = useCallback(index => {
     const { items, view } = now.current, one = items[index];
     if (!one?.run) return;
     if (one.run.type === "reload") return load(one.run.source);
     if (one.confirm && view.armed !== one.id) return send({ type: "arm", id: one.id });
+    if (one.run.type === "sort") return void sorting.act(one.run); // 文件整理一步步在盘上走，不占着别的格子
     void execute(one.run);
-  }, [execute, load]);
+  }, [execute, load, sorting]);
+  // 整理走了一步，第二圈换了一批：鼠标正指着哪条就亮哪条，没指着就亮第一条，再说这一步的结果
+  useEffect(() => {
+    const { view, fan, tools, items } = now.current, note = said.current, here = tools[view.tool]?.id === "organizer";
+    said.current = null;
+    if (!sort.step || !view.open) return;
+    if (here && view.item >= 0) {
+      const last = view.by ? null : trail.current.at(-1), hit = last ? zoneAt(last.x, last.y, { count: tools.length, fan }) : null;
+      send({ type: "turn", from: 0, by: view.by });
+      send({ type: "item", index: hit?.zone === "item" && items[hit.index] ? hit.index : 0, by: view.by });
+    }
+    if (here || note) send({ type: "notice", notice: note });
+  }, [sort.step]);
+  useEffect(() => { sorting.catchUp(data.organizer?.runs); }, [data.organizer, sorting]);
   // 外壳：打开时给位置和原应用，画好了回一声再显示，免得闪一下上次的样子
   useEffect(() => {
     const html = document.documentElement;
@@ -245,13 +272,17 @@ export function ToolWheel() {
       setFrame({ ...detail, ...at });
       trail.current = []; hold.current = { x: detail.x - at.x, y: detail.y - at.y }; turned.current = { sum: 0, at: 0, since: performance.now() };
       send({ type: "open" });
-      renew();
+      renew(); sorting.wake();
       root.current?.focus();
       if (!shell) return;
       requestAnimationFrame(() => requestAnimationFrame(() => void askWheel("shown", { seq: detail.seq }).catch(() => {})));
-      outdated().then(yes => { old.current = yes; }, () => {});
+      outdated().then(yes => {
+        old.current = yes;
+        if (!yes || !isWaiting(now.current.sort)) return; // 服务换了新版，清单和方案只在旧的那份内存里
+        said.current = { tone: "bad", text: "数码世界刚更新过，上次没执行的整理作废了，文件没动。请重新整理一次。" }; sorting.reset();
+      }, () => {});
     };
-    const close = () => { turnOf.current++; send({ type: "close" }); if (old.current && !jobs.current) { old.current = false; void askWheel("reload").catch(() => {}); } };
+    const close = () => { turnOf.current++; send({ type: "close" }); if (old.current && !jobs.current && !isRunning(now.current.sort)) { old.current = false; void askWheel("reload").catch(() => {}); } };
     const onNative = event => { if (event.detail?.type === "open") open(event.detail); else if (event.detail?.type === "close") close(); };
     window.addEventListener("dw-wheel", onNative);
     if (shell) {
@@ -262,12 +293,12 @@ export function ToolWheel() {
       open({ seq: 1, x: right / 2, y: bottom / 2, area: { left: 0, top: 0, right, bottom }, app: "", accessibility: false });
     }
     return () => window.removeEventListener("dw-wheel", onNative);
-  }, [shell, renew]);
+  }, [shell, renew, sorting]);
   useEffect(() => () => { clearTimeout(later.current); clearTimeout(settle.current); }, []);
   useEffect(() => { if (tool && view.open) ensure(SOURCES[tool.id] || []); }, [tool, view.open, ensure]);
   useEffect(() => { if (view.open) root.current?.focus(); }, [view.open]);
   // 剪贴板历史翻到哪读到哪：离读进来的末尾不到两屏就多读一些（20、60、180、全部），缩略图多，不在呼出时一次读完
-  const loaded = ring.last ? ring.last + items.length : 0, near = loaded && loaded < ring.total && ring.last - ring.from < 10 ? loaded * 3 : 0;
+  const loaded = ring.last ? ring.last + SPAN : 0, near = loaded && loaded < ring.total && ring.last - ring.from < 10 ? loaded * 3 : 0;
   useEffect(() => { if (near) load("clips", near); }, [near, load]);
 
   const place = event => ({ x: event.clientX - now.current.frame.x, y: event.clientY - now.current.frame.y });
@@ -296,7 +327,13 @@ export function ToolWheel() {
     const recent = trail.current.filter(one => time - one.time < 80);
     trail.current = [...(recent.length ? recent : trail.current.slice(-1)), { ...at, time }]; // 停了一会儿再动，方向从停住的地方算
     clearTimeout(settle.current);
-    const { fan, tools, view: was } = now.current, hit = zoneAt(at.x, at.y, { count: tools.length, fan });
+    const { fan, tools, items, frame, view: was } = now.current, hit = zoneAt(at.x, at.y, { count: tools.length, fan });
+    const card = items[was.item]?.list && root.current.querySelector(".tw-card")?.getBoundingClientRect(); // 卡片上有东西要点的：过去的路上不换到别的格子。刚从工具划到这一格就拐过去也算，所以只看最后一小段的方向
+    if (card) {
+      if (event.target.closest(".tw-card")) return;
+      const box = { left: card.left - frame.x, right: card.right - frame.x, top: card.top - frame.y, bottom: card.bottom - frame.y };
+      if (hit.zone !== "outside" && !(hit.zone === "item" && hit.index === was.item) && aimsAtCard(turnAt(trail.current), at, box)) { settle.current = setTimeout(() => pickAt(at.x, at.y), 240); return; }
+    }
     if (hit.zone === "tool" && was.tool >= 0 && hit.index !== was.tool && aimsAtFan(trail.current[0], at, fan)) {
       settle.current = setTimeout(() => pickAt(at.x, at.y), 120); // 停在路上了，就算指到这一个
       return;
@@ -360,7 +397,7 @@ export function ToolWheel() {
 
   return <main ref={root} className="tw" tabIndex={-1} onPointerMove={onPointerMove} onPointerDown={onPointerDown} onMouseDown={onMouseDown} onClick={onClick} onContextMenu={event => event.preventDefault()}>
     {frame && view.open && <WheelView key={frame.seq} frame={frame} view={{ ...view, ...(busy && { armed: "", notice: null }) }} tools={tools} ctx={ctx} ring={ring} fan={fan} onTool={runTool} onItem={runItem}
-      card={item && (item.peek || item.preview || item.hint) ? <Card item={item} busy={!!busy} armed={view.armed === item.id} pastes={shell && ctx.canPaste} {...extra} /> : busy ? <Working /> : null} />}
+      card={item?.list ? <SortCard key={item.id} item={item} sort={sort} executor={data.organizer?.executor} armed={view.armed === item.id} act={sorting.act} onRun={() => runItem(view.item)} /> : item && (item.peek || item.preview || item.hint) ? <Card item={item} busy={!!busy} armed={view.armed === item.id} pastes={shell && ctx.canPaste} {...extra} /> : busy ? <Working /> : null} />}
     {!shell && frame && !view.open && <button type="button" className="tw-button tw-again" onClick={event => { event.stopPropagation(); renew(); send({ type: "open" }); }}>再打开工具轮盘</button>}
   </main>;
 }
