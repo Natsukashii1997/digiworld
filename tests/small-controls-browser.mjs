@@ -1,4 +1,4 @@
-// 控件至少 44×44（docs/design/ui-v14/STYLE-GUIDE.md「控件至少 44×44」）。现在不通过，等常浩定：改产品，或把这些小尺寸登记进 docs/DECIDED.md。
+// 控件至少 44×44（docs/design/ui-v14/STYLE-GUIDE.md「控件至少 44×44」）。现在不通过；12-25 常浩同意按现有尺寸登记，已知未达标（docs/DECIDED.md），改好产品后移回原脚本。
 // 拆自 assets-pin、assets-warehouse、notes-copy、ui-dispatch155、ui-v14-batch2：那几个脚本按现有尺寸逐个登记，只防继续变小；原来的 44px 要求留在这里。
 // 只放行有依据的两种：卡片置顶按钮 32（原脚本写明用户 389 要求缩小卡片操作），待办勾选 44×28（DECIDED 2026-11-20）。
 import assert from "node:assert/strict";
