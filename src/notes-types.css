@@ -3,9 +3,9 @@
 @font-face{font-family:"WB HanziPen";font-weight:700;font-display:swap;src:url(/fonts/hanzipen-sc-bold.ttf) format("truetype")}
 /* 主标题用翩翩体粗，和正文区分（用户 2026-10-28 第二轮选定，原手札体粗）；没装这款字体时回到系统字体。翩翩体粗笔画偏细，再加 .5px 描边（同悬浮窗顶栏做法，用户 2026-10-28）。 */
 .notes-v16 .sn-title{margin:0;padding:0;color:var(--text);font:700 var(--fs-section)/1.35 "HanziPen SC","WB HanziPen",var(--sans);letter-spacing:.04em;-webkit-text-stroke:.5px currentColor;text-align:center;overflow-wrap:anywhere}
-.notes-v16 input.sn-title-input{box-sizing:border-box;width:100%;min-width:0;min-height:32px;height:32px;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;font-weight:700;text-align:center}
-.notes-v16 input.sn-title-input{margin-bottom:calc(4px - var(--s-5))}
-.notes-v16.fn-panel input.sn-title-input{margin-bottom:-4px}
+.notes-v16 input.sn-title-input{box-sizing:border-box;width:100%;min-width:0;position:relative;z-index:1;min-height:44px;height:44px;margin-top:-6px;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;font-weight:700;text-align:center}
+.notes-v16 input.sn-title-input{margin-bottom:calc(-2px - var(--s-5))}
+.notes-v16.fn-panel input.sn-title-input{margin-bottom:-10px}
 .notes-v16 .sn-cell.editing{position:relative;z-index:2}
 .notes-v16 input.sn-title-input::placeholder{color:var(--muted);font-weight:400;-webkit-text-stroke:0}
 .notes-v16 input.sn-title-input:is(:focus,:focus-visible){outline:none;box-shadow:none}
@@ -38,8 +38,8 @@
 .fn-single .sn-body{min-height:100px}
 .fn-single .fn-stack{display:contents}
 /* 便签条：窗口是透明的，只剩便签栏里那样的一张卡。上边留出回形针，四周留出微倾斜和投影。 */
-html:has(.fn-slip){background:none;scrollbar-width:none}
-html:has(.fn-slip),html:has(.fn-slip) body,html:has(.fn-slip) #root{height:auto;overflow:visible}
+html.floating-slip-page{background:none;scrollbar-width:none}
+html.floating-slip-page,html.floating-slip-page body,html.floating-slip-page #root{height:auto;overflow:visible}
 /* 整页滚，不套滚动层：窗口跟着内容变高时，WebKit 里滚动层的裁剪框会停在旧高度，下半张卡画不出来（真机实测）。 */
 .notes-v16.fn-slip{height:auto;border:0;border-radius:0;background:none;box-shadow:none;overflow:visible}
 .fn-slip .fn-scroll{padding:0;overflow:visible}
@@ -64,6 +64,12 @@ html:has(.fn-slip),html:has(.fn-slip) body,html:has(.fn-slip) #root{height:auto;
 .notes-v16 .sn-corner-actions .sn-copy-wrap{position:relative;top:auto;right:auto}
 .notes-v16 .sn-corner-actions .sn-ico{width:28px;min-width:28px;height:28px;min-height:28px;padding:0}
 .notes-v16 .sn-corner-actions svg{width:14px;height:14px}
+/* 图标外观 28×28，用透明的 ::after 把可点范围放到 44×44；两个按钮以中线为界，不重叠。 */
+.notes-v16 .sn-corner-actions .sn-ico{position:relative}
+.notes-v16 .sn-corner-actions .sn-ico::after{content:"";position:absolute;inset:-12px -1px -4px -15px}
+.notes-v16 .sn-corner-actions .sn-ico.delete::after{inset:-12px -15px -4px -1px}
+/* 独立便签窗口和便签条里，删除键右边紧挨着关闭键，不往右伸。 */
+.notes-v16.fn-single .sn-corner-actions .sn-ico.delete::after{right:0}
 .notes-v16.fn-single .sn-corner-actions{position:relative;top:auto;right:auto;margin-left:auto}
 @media(pointer:coarse){.notes-v16 .sn-corner-actions .sn-ico{width:44px;min-width:44px;height:44px;min-height:44px}}
 /* 按类型新建（用户 2026-10-28 选 A）：三种类型常驻，点哪种开哪种；图标按类型着色，悬停时边框随之亮起。随手记页与悬浮窗共用。 */
@@ -93,6 +99,8 @@ html:has(.fn-slip),html:has(.fn-slip) body,html:has(.fn-slip) #root{height:auto;
 .notes-v16 .page-heading .page-heading-action{flex:none;align-self:center;margin-left:auto}
 .notes-v16 .page-heading-action .sn-type-tiles{container-type:normal;gap:var(--s-2)}
 .notes-v16 .page-heading-action .sn-type-tile{flex:0 0 auto;justify-content:center;min-height:40px;padding:0 var(--s-4);border:1px solid color-mix(in srgb,var(--tc) 30%,transparent);border-radius:var(--r-pill);background:color-mix(in srgb,var(--tc) 9%,transparent);color:var(--text)}
+/* 外观高 40，可点范围放到 44。 */
+@media(min-width:761px){.notes-v16 .page-heading-action .sn-type-tile{position:relative;overflow:visible}.notes-v16 .page-heading-action .sn-type-tile::after{content:"";position:absolute;inset:-3px 0}}
 .notes-v16 .page-heading-action .sn-type-tile:hover:not(:disabled){border-color:color-mix(in srgb,var(--tc) 60%,transparent);background:color-mix(in srgb,var(--tc) 16%,transparent)}
 /* 筛选和便签墙放进与悬浮窗同款的深蓝面板 */
 .notes-v16 .sn-page{padding:var(--s-6);border:1px solid var(--line-2);border-radius:var(--r-floating);background:var(--m-panel);box-shadow:inset 0 1px 0 color-mix(in srgb,#fff 6%,transparent),0 30px 60px -20px color-mix(in srgb,#000 85%,transparent),0 0 0 .5px color-mix(in srgb,#000 60%,transparent)}
@@ -126,7 +134,7 @@ html:has(.fn-slip),html:has(.fn-slip) body,html:has(.fn-slip) #root{height:auto;
 .notes-v16 .sn-add-event::first-letter{color:var(--cyan)}
 .notes-v16 .sn-add-event:hover{color:var(--text-2)}
 /* 用户 2026-10-28：工具栏字色旁加「加粗」（与 ⌘B、右键加粗同一逻辑）；窄屏与悬浮窗排在「A▾」之后；按钮收窄到 32 宽贴近字色（可见间距约 10，宽屏约 20） */
-.notes-v16 .sn-tools>.sn-bold{width:32px;min-width:32px;margin-left:-8px;font:800 var(--fs-title) var(--sans)}
+.notes-v16 .sn-tools>.sn-bold{width:44px;min-width:44px;margin-left:0;font:800 var(--fs-title) var(--sans)}
 .notes-v16 .sn-tools>.sn-bold[aria-pressed=true]{color:var(--text);background:color-mix(in srgb,var(--text) 10%,transparent)}
 @media(max-width:760px){.notes-v16 .sn-tools>.sn-bold{order:3;margin-left:-12px}}
 .notes-v16.fn-panel .sn-editor-compact .sn-tools>.sn-bold{order:2;width:32px;min-width:32px;margin-left:-14px}

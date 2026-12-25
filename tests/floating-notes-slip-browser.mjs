@@ -56,6 +56,16 @@ try {
     const id = await w.page.locator(".sn").getAttribute("data-note-id"); await w.tell("open"); await w.page.waitForTimeout(200); assert.equal(await w.page.locator(".sn").getAttribute("data-note-id"), id); assert.equal((await notes()).length, many);
     await w.page.keyboard.type("正写着的"); await w.tell("open"); await until("存好旧的、换新的", async () => (await notes()).some(note => note.text === "正写着的") && (await w.page.locator(".sn").getAttribute("data-note-id")) !== id); assert.equal((await w.editor.innerText()).trim(), "");
   });
+  await step("上一张还在存的时候接着写：再开一张是空白的新卡，点回同一张也不会被关掉，字都存下", async () => {
+    const slow = async route => { if (route.request().method() === "PUT") await new Promise(next => setTimeout(next, 800)); await route.continue(); };
+    await w.page.route("**/api/notes/*", slow); const has = text => async () => (await notes()).some(note => note.text === text);
+    await w.tell("open"); await w.editor.waitFor(); await w.page.keyboard.type("慢存的上一张"); await w.page.evaluate(() => window.dispatchEvent(new Event("blur"))); await w.editor.waitFor({ state: "detached" });
+    await w.tell("open"); await w.editor.waitFor(); assert.equal((await w.editor.innerText()).trim(), "", "打开的是新的一张");
+    await w.page.waitForTimeout(1200); assert.equal(await w.editor.count(), 1, "上一张存完，不能关掉正在写的"); await w.page.keyboard.type("紧接着的新一张");
+    await w.page.keyboard.press("Meta+Enter"); await w.editor.waitFor({ state: "detached" }); await w.page.locator(".sn-body").click(); await w.editor.waitFor();
+    await w.page.waitForTimeout(1200); assert.equal(await w.editor.count(), 1, "存完不能关掉又点开的这张"); await w.page.keyboard.press("Meta+ArrowDown"); await w.page.keyboard.type("，再补一句"); await w.page.keyboard.press("Meta+Enter");
+    await until("两张都存上", async () => await has("慢存的上一张")() && await has("紧接着的新一张，再补一句")()); await w.page.unroute("**/api/notes/*", slow); await w.tell("open"); await w.editor.waitFor();
+  });
   await step("点到别处：有内容的存好收成卡片，空白的留着；Esc 存好再收起窗口", async () => {
     await w.page.evaluate(() => window.dispatchEvent(new Event("blur"))); await w.page.waitForTimeout(150); assert.equal(await w.editor.count(), 1, "空白的不收");
     await w.page.keyboard.type("点到别处前写的"); await w.page.evaluate(() => window.dispatchEvent(new Event("blur"))); await w.editor.waitFor({ state: "detached" }); await until("存上", async () => (await notes()).some(note => note.text === "点到别处前写的"));

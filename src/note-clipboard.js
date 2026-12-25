@@ -43,9 +43,9 @@ export async function copyNote(getDoc){
  const value=Promise.resolve().then(getDoc).then(async doc=>noteClipboard(doc,await clipboardImages(doc)));
  if(isNative()){const result=await hostMessage('copyRich',await value);if(result!==true)throw Error('未能写入剪贴板，请重试');return;}
  if(!navigator.clipboard?.write||!globalThis.ClipboardItem){await value;throw Error('当前环境无法复制格式，请使用桌面随手记');}
+ // 写入可能先于内容失败（例如正在输入中文）：两种格式各自的失败都要有人接，否则冒成未捕获错误；原因仍由 write 抛给调用处。
+ const plain=value.then(({plain})=>new Blob([plain],{type:'text/plain'})),html=value.then(({html})=>new Blob([html],{type:'text/html'}));
+ plain.catch(()=>{});html.catch(()=>{});
  // Start the clipboard write in the click gesture; resolve editor flushing inside the item.
- await navigator.clipboard.write([new ClipboardItem({
-  'text/plain':value.then(({plain})=>new Blob([plain],{type:'text/plain'})),
-  'text/html':value.then(({html})=>new Blob([html],{type:'text/html'}))
- })]);
+ await navigator.clipboard.write([new ClipboardItem({'text/plain':plain,'text/html':html})]);
 }

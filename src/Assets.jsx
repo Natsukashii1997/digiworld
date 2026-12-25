@@ -193,10 +193,13 @@ export const ASSET_TABS = [
 ];
 
 const TYPE_COLOR = { Design: "var(--pink)", Skill: "var(--orange)", Workflow: "var(--violet)", Rule: "var(--lcd)", MCP: "var(--violet)" };
+// 卡片最多露 7 行，后面的看不见；整篇塞进页面会让长提示词多的页每次重排都卡住（#252）。
+const CARD_TEXT = 2000;
 function cardBody(asset, version) {
-  if (asset.type === "Prompt") return version.content || version.description;
-  if (asset.type === "Design") return version.description;
-  return version.description || version.content;
+  const text = asset.type === "Prompt" ? version.content || version.description
+    : asset.type === "Design" ? version.description
+    : version.description || version.content;
+  return text && text.slice(0, CARD_TEXT);
 }
 // Design 页两种形式各一种固定色（定稿第 7 版）：设计 Skill 橙、设计 Prompt 粉。
 const DESIGN_KINDS = [["skill", "设计 Skill", "var(--orange)"], ["prompt", "设计 Prompt", "var(--pink)"]];
@@ -259,7 +262,7 @@ function AssetCard({ asset: a, index, state, save, adoptState, notify, select, c
         </span>}
         <span className="sr-only">使用 {usage.count} 次</span>
         <span className="ac2-body">
-          <h3 className={design && isLinkedDesignSkill(v) ? "mono" : ""}><span className="ac2-hl">{v.title}</span></h3>
+          <h2 className={design && isLinkedDesignSkill(v) ? "mono" : ""}><span className="ac2-hl">{v.title}</span></h2>
           <span className={`ac2-text${cardBody(a, v) ? "" : " empty"}`}>{cardBody(a, v) || (design ? "还没有风格说明。" : "还没有正文。")}</span>
           {design && isLinkedDesignSkill(v) && (
             <span className="ac2-repo">{v.design.repo.replace("https://", "")}{v.design.path ? ` · ${v.design.path}` : ""}</span>
@@ -331,7 +334,7 @@ function SkillCard({ item, index, meta, categories, usageSince, onMeta, notify }
         </span>
         <span className="sr-only">{unrecorded ? "调用次数未记录" : `调用 ${total} 次`}</span>
         <span className="ac2-body">
-          <h3 className="mono"><span className="ac2-hl">{item.name}</span></h3>
+          <h2 className="mono"><span className="ac2-hl">{item.name}</span></h2>
           <span className={`ac2-text${item.description ? "" : " empty"}`}>{item.description || (item.missing ? "没读到 SKILL.md 的说明。" : "SKILL.md 里没有说明。")}</span>
           {item.agents.length > 0 && <span className="ac2-agents">{item.agents.map((a) => <span key={a}>{a}</span>)}</span>}
         </span>

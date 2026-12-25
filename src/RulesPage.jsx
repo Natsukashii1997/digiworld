@@ -210,16 +210,27 @@ export function RulesPage() {
   const { data, error, busy, reload } = useCockpit("/cockpit/rules");
   const [on, setOn] = useState("pref");
   const bodyRef = useRef(null);
-  // 目录高亮跟随滚动：哪一块的标题最近越过顶部就亮哪一块。
+  const jumped = useRef(false);
+  // 目录高亮跟随滚动：哪一块的标题最近越过顶部就亮哪一块，滚到底亮最后一块。
+  // 点目录跳过去的，亮点的那一块，直到用户自己再滚动：靠后的几块滚不到顶，只看位置会亮错。
   useEffect(() => {
     if (!data) return undefined;
     const sections = [...(bodyRef.current?.querySelectorAll("section[data-layer]") || [])];
-    const io = new IntersectionObserver((entries) => {
-      const seen = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
-      if (seen[0]) setOn(seen[0].target.dataset.layer);
-    }, { rootMargin: "-80px 0px -60% 0px" });
-    sections.forEach((s) => io.observe(s));
-    return () => io.disconnect();
+    const follow = () => {
+      if (jumped.current || !sections.length) return;
+      const root = document.documentElement;
+      const bottom = window.scrollY > 0 && window.scrollY + window.innerHeight >= root.scrollHeight - 2;
+      const passed = sections.filter((s) => s.getBoundingClientRect().top <= 100);
+      setOn((bottom ? sections.at(-1) : passed.at(-1) || sections[0]).dataset.layer);
+    };
+    const release = () => { jumped.current = false; };
+    const manual = ["wheel", "touchmove", "keydown", "pointerdown"];
+    window.addEventListener("scroll", follow, { passive: true });
+    manual.forEach((type) => window.addEventListener(type, release, { passive: true }));
+    return () => {
+      window.removeEventListener("scroll", follow);
+      manual.forEach((type) => window.removeEventListener(type, release));
+    };
   }, [data]);
   const L = data?.layers;
   const prefs = data?.prefs || [];
@@ -237,6 +248,7 @@ export function RulesPage() {
   };
   const jump = (id) => (e) => {
     e.preventDefault();
+    jumped.current = true;
     setOn(id);
     bodyRef.current?.querySelector(`#ck-s-${id}`)?.scrollIntoView({ block: "start", behavior: "smooth" });
   };

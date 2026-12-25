@@ -507,7 +507,7 @@ function ReadScreen(props) {
       <i className="pj-scanline" ref={line} aria-hidden="true" />
       <header className="sc-head">
         <span className="en">LOAD · SLOT {pad2(index + 1)}</span>
-        <h3>{item.name}</h3>
+        <h2>{item.name}</h2>
         <PathLabel value={item.root || "本地位置未知"} />
         {stalled && (
           <span className="pj-zzz" aria-label={`停滞 ${item.activity.idleDays} 天`}><i>z</i><i>z</i><i>Z</i></span>
@@ -968,11 +968,11 @@ export function ProjectsV16({
         <div className="pj-racks">
           {(curated ? groupPortfolioSections(projects, c.projectCatalog) : groupProjectRacks(projects, c.roots || [])).map((g, i) => (
             <div className="pj-rack" key={g.key}>
-              <h4>
+              <h3>
                 <span className="en">{curated ? "ZONE" : "RACK"} {pad2(i + 1)}</span>
                 <b title={g.label}>{g.label}</b>
                 <LcdText text={pad2(g.items.length)} px={2} label={`${g.items.length} 个`} />
-              </h4>
+              </h3>
               <ul>
                 {g.items.map((p) => (
                   <li

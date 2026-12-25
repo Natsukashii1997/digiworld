@@ -3,7 +3,7 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { parse as parseYaml } from "yaml";
-import { createSafeReader, tilde, maskSecrets, freshness, instructionSync } from "./cockpit-read.mjs";
+import { createSafeReader, tilde, maskSecrets, freshness, instructionSync, lineCount } from "./cockpit-read.mjs";
 
 const QUOTA_MAX_MS = 30 * 60 * 1000;
 const GATEWAY_MAX_MS = 15 * 60 * 1000;
@@ -68,7 +68,7 @@ async function instructions(reader, path, syncFor) {
   const toc = outline(text);
   const prefs = [...new Set(toc.flatMap((t) => t.prefs))].sort();
   return {
-    path: display, state: "ok", lines: file.text.split("\n").length, updatedAt: file.mtime,
+    path: display, state: "ok", lines: lineCount(file.text), updatedAt: file.mtime,
     origin: ORIGIN[syncFor] || "本机文件，没有进任何仓库",
     sync: syncFor ? await instructionSync(reader, syncFor) : { level: "unk", text: "没有仓库版，无从比对" },
     prefs, toc, text,

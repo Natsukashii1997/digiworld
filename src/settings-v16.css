@@ -226,9 +226,9 @@
 .settings-v16 .st-name { font: 700 var(--fs-body) var(--sans); color: var(--text); }
 .settings-v16 .st-dots { color: var(--muted); white-space: pre; }
 .settings-v16 .st-res { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* 「AI 接入」逐项列在用的 AI 功能，一行放不下就换行（issue 234）。1280 宽最多三行，行距收到 1.25 才放得进 56px 行高，不挤动下面各行。 */
+/* 结果一行放不下就换行，不截断（issue 234 先放开「AI 接入」，后来「完整备份」等各行一起）。1280 宽最多三行，行距收到 1.25 才放得进 56px 行高，不挤动下面各行。 */
 @media (min-width: 761px) {
-  .settings-v16 .st-line[data-line="ai"] .st-res { line-height: 1.25; white-space: normal; overflow-wrap: anywhere; }
+  .settings-v16 .st-res { line-height: 1.25; white-space: normal; overflow-wrap: anywhere; }
 }
 .settings-v16 .st-ctl { display: flex; align-items: center; justify-content: flex-end; gap: 10px; min-width: 150px; }
 .settings-v16 .st-ctl .button { min-height: 44px; }

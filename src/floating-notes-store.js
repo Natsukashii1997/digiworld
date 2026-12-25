@@ -10,14 +10,21 @@ const valid=r=>r&&validDeleteBase(r.deleteBase)&&/^[a-zA-Z0-9_-]{1,100}$/.test(r
 export function createFloatingNotes({api,storage,identity,newId=()=>crypto.randomUUID(),onChange=()=>{},protect=()=>false,keepBlank=()=>false}){
  let refreshGeneration=0,initializing=null,savedAt=null,notes=[],records={},rootIdentity=null,online=false,error='',storageError='',loaded=false,bound=false,serial=Promise.resolve();
  const pending=new Map();
+ // 上一次交给本机草稿区的内容；同样的内容不再写一遍。阶段每次载入都会重算，不算内容。
+ let kept=null;
+ const ordered=v=>Array.isArray(v)?v.map(ordered):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,ordered(v[k])])):v;
+ const unfinished=()=>Object.values(records).filter(r=>r.dirty||r.sent||r.deleteBase);
+ const keyOf=()=>JSON.stringify([rootIdentity,unfinished().map(({phase,...r})=>ordered(r))]);
  const snapshot=()=>({savedAt,notes:[...notes],records:structuredClone(records),online,error,storageError,recoveryReady:loaded,ready:loaded&&bound});
  const emit=()=>onChange(snapshot());
  function persist(){
   if(!loaded||!rootIdentity)return Promise.resolve();
-  const value={version:1,rootIdentity,records:Object.values(records).filter(r=>r.dirty||r.sent||r.deleteBase).map(r=>({...r,phase:r.sent?'unknown':r.phase}))};
-  const encoded=JSON.stringify(value);if(value.records.length>MAX_DRAFTS||encoded.length>MAX_BYTES){storageError='本机草稿区已满，请先保存已有便签。';emit();return Promise.reject(Error(storageError));}
+  const value={version:1,rootIdentity,records:unfinished().map(r=>({...r,phase:r.sent?'unknown':r.phase}))};
+  const key=keyOf();if(kept?.key===key)return kept.task;
+  const encoded=JSON.stringify(value);if(value.records.length>MAX_DRAFTS||encoded.length>MAX_BYTES){kept=null;storageError='本机草稿区已满，请先保存已有便签。';emit();return Promise.reject(Error(storageError));}
   const task=serial.catch(()=>{}).then(()=>storage.save(value));serial=task;
-  return task.then(()=>{storageError='';emit();},()=>{storageError='草稿暂时无法留在本机，请保留窗口并重试。';emit();throw Error(storageError);});
+  const done=task.then(()=>{storageError='';emit();},()=>{if(kept?.key===key)kept=null;storageError='草稿暂时无法留在本机，请保留窗口并重试。';emit();throw Error(storageError);});
+  kept={key,task:done};return done;
  }
  async function connect(){
   const generation=++refreshGeneration;
@@ -30,7 +37,7 @@ export function createFloatingNotes({api,storage,identity,newId=()=>crypto.rando
  // Only unfinished work belongs to the recovery root. Empty recovery metadata
  // must not lock a new app session out of an otherwise healthy workspace.
  async function initialize(){
-  try{const recovered=await storage.load();if(recovered){if(recovered.version!==1||!Array.isArray(recovered.records)||recovered.records.length>MAX_DRAFTS||(recovered.records.length>0&&!/^[a-f0-9]{64}$/.test(recovered.rootIdentity||''))||!recovered.records.every(valid)||JSON.stringify(recovered).length>MAX_BYTES)throw Error('本机草稿需要核对，原文件已保留。');if(recovered.records.length)rootIdentity=recovered.rootIdentity;for(const r of recovered.records)records[r.id]={...r,dirty:!r.deleteBase,phase:r.sent||r.deleteBase?'unknown':'draft'};}loaded=true;}
+  try{const recovered=await storage.load();if(recovered){if(recovered.version!==1||!Array.isArray(recovered.records)||recovered.records.length>MAX_DRAFTS||(recovered.records.length>0&&!/^[a-f0-9]{64}$/.test(recovered.rootIdentity||''))||!recovered.records.every(valid)||JSON.stringify(recovered).length>MAX_BYTES)throw Error('本机草稿需要核对，原文件已保留。');if(recovered.records.length)rootIdentity=recovered.rootIdentity;for(const r of recovered.records)records[r.id]={...r,dirty:!r.deleteBase,phase:r.sent||r.deleteBase?'unknown':'draft'};if(recovered.records.length)kept={key:keyOf(),task:Promise.resolve()};}loaded=true;}
   catch(e){storageError=e.message;emit();return;}
   await refresh();
  }

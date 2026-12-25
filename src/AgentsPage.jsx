@@ -136,7 +136,7 @@ function SideCards({ agent, mySkillsTotal }) {
   return (
     <>
       <div className="ck-card">
-        <h4>模型<span className="ck-lbl">MODEL</span></h4>
+        <h3>模型<span className="ck-lbl">MODEL</span></h3>
         {model ? (
           <>
             <dl className="ck-kv">
@@ -149,7 +149,7 @@ function SideCards({ agent, mySkillsTotal }) {
         ) : <span className="ck-muted ck-small">未知：本机读不到</span>}
       </div>
       <div className="ck-card">
-        <h4>Skill<span className="ck-lbl">{skills ? `${skills.total} 个` : "未知"}</span></h4>
+        <h3>Skill<span className="ck-lbl">{skills ? `${skills.total} 个` : "未知"}</span></h3>
         {skills ? (
           <>
             <ul className="ck-list">{skills.parts.map(([label, n]) => <li key={label}><span>{label}</span><span className="who ck-mono">{n}</span></li>)}</ul>
@@ -159,7 +159,7 @@ function SideCards({ agent, mySkillsTotal }) {
         ) : <span className="ck-muted ck-small">未知：本机读不到</span>}
       </div>
       <div className="ck-card">
-        <h4>MCP<span className="ck-lbl">{mcp ? `${mcp.length} 个` : "未知"}</span></h4>
+        <h3>MCP<span className="ck-lbl">{mcp ? `${mcp.length} 个` : "未知"}</span></h3>
         {mcp ? (
           <>
             {mcp.length ? <div className="ck-chips">{mcp.map((m) => <span key={m} className="ck-chip">{m}</span>)}</div> : <span className="ck-note">没有配置</span>}
@@ -168,7 +168,7 @@ function SideCards({ agent, mySkillsTotal }) {
         ) : <span className="ck-muted ck-small">未知：本机读不到</span>}
       </div>
       <div className="ck-card">
-        <h4>Hook<span className="ck-lbl">{hooks == null ? "未知" : hooks.length ? `${hooks.length} 组` : "无"}</span></h4>
+        <h3>Hook<span className="ck-lbl">{hooks == null ? "未知" : hooks.length ? `${hooks.length} 组` : "无"}</span></h3>
         {hooks?.length ? (
           <ul className="ck-list">
             {hooks.map((h) => (
@@ -178,7 +178,7 @@ function SideCards({ agent, mySkillsTotal }) {
         ) : <span className="ck-muted ck-small">{hooks == null ? "未知：本机读不到" : "没有配置 hook"}</span>}
       </div>
       <div className="ck-card">
-        <h4>来源与读取时间</h4>
+        <h3>来源与读取时间</h3>
         <ul className="ck-list">
           {sources.map((s) => (
             <li key={s.label} className="ck-srcrow">
@@ -210,12 +210,12 @@ function Dossier({ agent, mySkillsTotal }) {
         <div className="ck-portrait">
           <span className="corner tl" /><span className="corner tr" /><span className="corner bl" /><span className="corner br" />
           <div className="ck-stage"><Pixel sprite={c.key} scale={c.s} title={c.name} /></div>
-          <h3>{c.name}</h3>
+          <h2>{c.name}</h2>
           <span className="ck-pxlabel">{agent.en} · {agent.role}</span>
         </div>
         <div className="ck-ident-r">
           <div className="ck-ident">
-            <h3>{agent.name}</h3>
+            <h2>{agent.name}</h2>
             <p>{agent.desc}</p>
             <div className="ck-meta"><span className="ck-chip">{agent.entry}</span><Pill level={agent.status.level}>{agent.status.text}</Pill></div>
             <dl className="ck-kv" style={{ marginTop: 4 }}>

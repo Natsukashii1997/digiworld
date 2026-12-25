@@ -29,6 +29,7 @@ import {
   selectDraggedNoteInput,
 } from '../lib/drag-import.mjs';
 import { CARD_H, CARD_W, EXPANDED_GRID_GAP_X, EXPANDED_GRID_GAP_Y, getDragAutoScrollVelocity, getDeskGroupColumnCount, getExpandedGridCenterX } from '../lib/desk-card-metrics.mjs';
+import { registerPageGuard } from '../../../navigation-guard.js';
 import { shouldUseLightweightCanvas } from '../lib/desk-performance.mjs';
 import {
   formatMediaTime,
@@ -41,7 +42,10 @@ const DRAG_PAYLOAD_PREFIX = 'KANKAN_NOTE:';
 const GROUP_TAG_H = 44;
 const GROUP_TAG_GAP = 8;
 
-type ImportPhase = 'idle' | 'dragging' | 'recognized' | 'processing' | 'complete' | 'error';
+// 还没查过本地服务时的占位，和「查过、没连上」分开。
+const HEALTH_UNKNOWN: LocalServiceHealth = { ok: false, source: 'sidecar' };
+
+type ImportPhase = 'idle' | 'dragging' | 'recognized' | 'processing' | 'queued' | 'complete' | 'error';
 
 type ImportFeedback = {
   phase: ImportPhase;
@@ -638,7 +642,7 @@ export function DeskView({noteJump,loadedJumpKey}: {noteJump?:{id:string;key:str
     }
   },[notes,state.isLoading,state.error,expanded]);
   const [dims, setDims] = useState({ w: 1200, h: 800 });
-  const [serviceHealth, setServiceHealth] = useState<LocalServiceHealth>({ ok: false, source: 'sidecar' });
+  const [serviceHealth, setServiceHealth] = useState<LocalServiceHealth>(HEALTH_UNKNOWN);
   const [importFeedback, setImportFeedback] = useState<ImportFeedback>(IDLE_IMPORT_FEEDBACK);
   const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
   const [editingGroupName, setEditingGroupName] = useState('');
@@ -667,6 +671,8 @@ export function DeskView({noteJump,loadedJumpKey}: {noteJump?:{id:string;key:str
   const [importWarning,setImportWarning]=useState('');
   const [importRecovery,setImportRecovery]=useState(''),[importChecking,setImportChecking]=useState(false);
   const importInFlight=useRef(false);
+  // 上一次收藏没收尾、或收藏还在读取时拖进来的，先排队，收尾后接着存。
+  const queuedImports=useRef<string[]>([]);
   useEffect(() => {if(reducedMotion)setNewArrivalIds(new Set());}, [reducedMotion]);
   useEffect(() => {
     if(!deskReady || state.isLoading)return;
@@ -809,8 +815,14 @@ export function DeskView({noteJump,loadedJumpKey}: {noteJump?:{id:string;key:str
     catch(error){setDeskError(error instanceof Error?error.message:'保存未完成，草稿仍保留');}
   };
   const reloadDesk=async()=>{
-    if((recoverableDraft||JSON.stringify(deskState)!==savedDeskRef.current)&&!window.confirm('丢弃未保存的分组草稿，重新读取已保存分组？'))return;
-    try{const remote=await getDeskWorkspace();const next=ensureDeskState(remote,notes) as DeskState;savedDeskRef.current=JSON.stringify(next);savedRevisionRef.current=remote.revision;deskStateHydratedRef.current=true;window.localStorage.removeItem(DESK_WORKSPACE_STORAGE_KEY);setRecoverableDraft(null);setDeskState(next);setDeskReady(true);setDeskError('');}
+    // 分组还没读成功过时，页面上的是占位分组，不用问；上次留在本机的草稿另外找回来，不能跟着删掉。
+    const first=!deskStateHydratedRef.current;
+    if((recoverableDraft||!first&&JSON.stringify(deskState)!==savedDeskRef.current)&&!window.confirm('丢弃未保存的分组草稿，重新读取已保存分组？'))return;
+    try{const remote=await getDeskWorkspace();const next=ensureDeskState(remote,notes) as DeskState;savedDeskRef.current=JSON.stringify(next);savedRevisionRef.current=remote.revision;deskStateHydratedRef.current=true;
+      const draft=first?readLocalDeskWorkspace():null;
+      if(draft&&JSON.stringify(ensureDeskState(draft.workspace,notes))!==savedDeskRef.current)setRecoverableDraft(draft);
+      else {window.localStorage.removeItem(DESK_WORKSPACE_STORAGE_KEY);setRecoverableDraft(null);}
+      setDeskState(next);setDeskReady(true);setDeskError('');}
     catch(error){setDeskError(error instanceof Error?error.message:'读取未完成');}
   };
   const restoreDraft=()=>{
@@ -872,7 +884,12 @@ export function DeskView({noteJump,loadedJumpKey}: {noteJump?:{id:string;key:str
 
   const runImport = async (value = '', resume = false) => {
     const input = value.trim();
-    if ((!input && !resume) || state.isLoading || importInFlight.current) return;
+    if (!input && !resume) return;
+    if (state.isLoading || importInFlight.current) {
+      if (input && !queuedImports.current.includes(input)) queuedImports.current.push(input);
+      if (input) setImportFeedback({phase:'queued',title:getDraggedNoteTitle(input),message:'前一张还没存完，这张排在后面'});
+      return;
+    }
     if (!canUseLocalService) {setImportRecovery('本地服务未连接，请恢复连接后核对。');return;}
     importInFlight.current=true;setImportChecking(true);setImportWarning('');
     dispatch({ type: 'SET_LOADING', payload: true });
@@ -892,7 +909,9 @@ export function DeskView({noteJump,loadedJumpKey}: {noteJump?:{id:string;key:str
     } catch (error) {
       if(!localDeleteMounted.current)return;
       const message=error instanceof Error?error.message:'收藏结果待核对，原操作记录已保留。';
-      setImportRecovery(message);setImportFeedback(IDLE_IMPORT_FEEDBACK);
+      // 前一张要先核对，排着的不能接着存；说清楚没存，不悄悄丢掉。
+      const dropped=queuedImports.current.splice(0).length;
+      setImportRecovery(dropped?`${message}（后面排队的 ${dropped} 张没有收藏，核对完请重新拖入）`:message);setImportFeedback(IDLE_IMPORT_FEEDBACK);
     } finally {
       importInFlight.current=false;
       if(localDeleteMounted.current){setImportChecking(false);dispatch({type:'SET_LOADING',payload:false});}
@@ -1082,8 +1101,10 @@ export function DeskView({noteJump,loadedJumpKey}: {noteJump?:{id:string;key:str
     }
   }, []);
 
-  const updateDragAutoScroll = useCallback((clientY: number) => {
-    const velocity = getDragAutoScrollVelocity(clientY, window.innerHeight);
+  const updateDragAutoScroll = useCallback((clientY: number, target: EventTarget) => {
+    const overTarget = target instanceof Element && Boolean(target.closest('.collection-drop-zone,[data-group-id],[data-empty-group-id]'));
+    const top = document.querySelector('.topbar')?.getBoundingClientRect().bottom || 0;
+    const velocity = getDragAutoScrollVelocity(clientY, window.innerHeight, { overTarget, top });
     dragScrollVelocityRef.current = velocity;
 
     if (!velocity) {
@@ -1157,6 +1178,15 @@ export function DeskView({noteJump,loadedJumpKey}: {noteJump?:{id:string;key:str
   }, [clearDragImage, stopDragAutoScroll]);
 
   const canUseLocalService = serviceHealth.source === 'sidecar' && serviceHealth.ok;
+  useEffect(()=>registerPageGuard(()=>queuedImports.current.length?'排队的收藏还没存完，请稍后再切换页面。':''),[]);
+  useEffect(()=>{
+    if(state.isLoading||importChecking||importInFlight.current||!queuedImports.current.length||serviceHealth===HEALTH_UNKNOWN)return;
+    if(!canUseLocalService){const dropped=queuedImports.current.splice(0).length;setImportRecovery(`本地服务未连接，排队的 ${dropped} 张没有收藏，恢复连接后请重新拖入。`);return;}
+    // 分组还在读：等读完再存。收藏列表或分组读失败了就不再等，照常存，由原来的提示说明。
+    if(!deskReady&&!deskError&&!state.error)return;
+    const next=queuedImports.current.shift();
+    if(next)void runImport(next);
+  },[state.isLoading,importChecking,serviceHealth,importFeedback,deskReady,deskError,state.error]);
 
   const isEmpty = notes.length === 0;
   const hasNoSearchResults = !isEmpty && hasActiveSearch && visibleNotes.length === 0;
@@ -1183,7 +1213,7 @@ export function DeskView({noteJump,loadedJumpKey}: {noteJump?:{id:string;key:str
         if(localDeleteInFlight.current || undoInFlight.current){event.preventDefault();event.stopPropagation();return;}
         if (draggedNoteIdsRef.current.length || draggedGroupIdRef.current) {
           event.preventDefault();
-          updateDragAutoScroll(event.clientY);
+          updateDragAutoScroll(event.clientY, event.target);
           return;
         }
         if (acceptsExternalNoteDrag(event.dataTransfer.types)) {
@@ -1200,7 +1230,7 @@ export function DeskView({noteJump,loadedJumpKey}: {noteJump?:{id:string;key:str
         if (draggedNoteIdsRef.current.length || draggedGroupIdRef.current) {
           event.preventDefault();
           event.dataTransfer.dropEffect = 'move';
-          updateDragAutoScroll(event.clientY);
+          updateDragAutoScroll(event.clientY, event.target);
           return;
         }
         if (acceptsExternalNoteDrag(event.dataTransfer.types)) {

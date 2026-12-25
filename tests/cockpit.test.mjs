@@ -198,7 +198,7 @@ test("规则：六块数据、偏好只取编号与出处、过期与未知", ()
   assert.equal(value.guards.find((g) => g.id === "sync").level, "warn");
   // 5 项目规则：名册里指向工作目录外的项目不读
   assert.deepEqual(value.projects.map((p) => [p.name, p.readable, p.agents, p.lessons, p.adr]), [
-    ["牛马之家", true, 3, 2, 1], ["越界项目", false, null, null, null], ["回跳项目", false, null, null, null]]);
+    ["牛马之家", true, 2, 2, 1], ["越界项目", false, null, null, null], ["回跳项目", false, null, null, null]]);
   assert.deepEqual(value.memory, { count: 1, location: "~/.claude/projects/*/memory/" });
   // 6 问题与变更：第 4 节以外的条目不算；冲突排前
   assert.deepEqual(value.issues.map((i) => [i.id, i.group, i.title]), [["B1", "冲突", "要不要提议交接"], ["A1", "真源", "三处都像真源，没有写改哪几处"]]);

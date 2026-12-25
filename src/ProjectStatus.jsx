@@ -180,6 +180,8 @@ export function SafetyBlock({ safety }) {
         安全体检
         {issues.length ? (
           <Badge tone="danger">{issues.length} 项问题</Badge>
+        ) : checks.git.state === "unknown" ? (
+          <Badge tone="muted">没查到，状态未知</Badge>
         ) : (
           <Badge tone="muted">未发现问题</Badge>
         )}
