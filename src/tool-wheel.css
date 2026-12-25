@@ -105,7 +105,7 @@ html.tw-plain, .tw-plain body { background: var(--tp-btn-line); }
 .tw-card {
   position: absolute; top: 0; box-sizing: border-box; display: grid; gap: var(--s-2); max-height: 480px; padding: var(--s-4) 18px; overflow: auto; border-radius: var(--r); background: var(--tw-card);
   box-shadow: inset 0 0 0 0.5px color-mix(in srgb, #fff 90%, transparent), inset 0 1px 0 #fff, 0 0 0 0.5px color-mix(in srgb, var(--tw-line) 18%, transparent), 0 18px 40px -16px color-mix(in srgb, var(--tw-shade) 42%, transparent);
-  transform: translateY(-50%); animation: tw-fade var(--t-fast) ease-out;
+  transform: translateY(round(-50%, 1px)); animation: tw-fade var(--t-fast) ease-out; /* 取整：上移半个像素，图和字都会发毛 */
 }
 .is-glass:not(.is-flat) .tw-card { background: linear-gradient(170deg, color-mix(in srgb, #fff 82%, transparent), color-mix(in srgb, var(--tw-card) 78%, transparent) 46%, color-mix(in srgb, var(--tw-card) 80%, transparent)); }
 .tw .tw-card-title { color: var(--tw-ink); font-size: var(--fs-read); font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; }

@@ -229,11 +229,11 @@ try {
   });
 
   await step("图片预览：先摆小图占好位置，清楚的来了原地换上；旧版外壳照旧（#247）", async w => {
-    // 合成的「截图」：横的 1520×420、竖的 500×1400、小的 64×40；小图照外壳的做法把长边压到 240，清楚的压到网页要的大小
+    // 合成的「截图」：横的 1520×424（缩完高 107，单数）、竖的 500×1400、小的 64×40；小图照外壳的做法把长边压到 240，清楚的压到网页要的大小
     await w.page.evaluate(() => {
       const draw = (width, height) => { const canvas = Object.assign(document.createElement("canvas"), { width, height }), pen = canvas.getContext("2d"), size = Math.min(30, height / 3); pen.fillStyle = "#fff"; pen.fillRect(0, 0, width, height); pen.fillStyle = "#1d2330"; pen.font = `${size}px -apple-system, "PingFang SC", sans-serif`; for (let y = size * 2, i = 1; y < height - 8; y += size * 1.8, i++) pen.fillText(`${i}. 合成的截图：这一行字指着就该认得出来，已合并 PR #${i}`, 24, y); return canvas; };
       const shrink = (from, most) => { const k = Math.min(1, most / Math.max(from.width, from.height)), to = Object.assign(document.createElement("canvas"), { width: Math.round(from.width * k), height: Math.round(from.height * k) }), pen = to.getContext("2d"); pen.imageSmoothingQuality = "high"; pen.drawImage(from, 0, 0, to.width, to.height); return to.toDataURL("image/png"); };
-      const shots = [draw(1520, 420), draw(500, 1400), draw(64, 40)];
+      const shots = [draw(1520, 424), draw(500, 1400), draw(64, 40)];
       window.__state.images = shots.map((one, i) => ({ id: 901 + i, kind: "image", title: "", at: Date.now(), appName: "示例应用", thumb: shrink(one, 240) }));
       window.__state.full = Object.fromEntries(shots.map((one, i) => [901 + i, most => shrink(one, most)]));
     });
@@ -247,7 +247,8 @@ try {
     await w.open(); await w.tool("clipboard"); await w.page.waitForFunction(() => document.querySelector("#tw-item-0")?.dataset.item === "clip-901"); await show(0);
     const waiting = await box(); assert.equal(await wide(), 420); assert.equal(waiting[2], 384); assert.equal(await image.evaluate(node => node.naturalWidth), 240, "先摆小图");
     await w.page.evaluate(() => window.__state.release()); await w.page.locator(".tw-card-image.is-sharp").waitFor(); await w.page.waitForFunction(() => document.querySelector(".tw-card-image").naturalWidth === 384); // 屏幕是 1 倍的：384 格像素摆 384 宽
-    assert.deepEqual(await box(), waiting, "换上清楚的，位置和大小不动"); await w.page.screenshot({ path: join(out, "clip-preview-after.png") });
+    assert.deepEqual(await box(), waiting, "换上清楚的，位置和大小不动");
+    assert.equal(waiting[3], 107); const shift = await card.evaluate(node => new DOMMatrix(getComputedStyle(node).transform).f); assert.ok(Number.isInteger(shift), `单数高的图也不错开半个像素：${shift}`); await w.page.screenshot({ path: join(out, "clip-preview-after.png") });
     await show(1); await w.page.waitForFunction(() => document.querySelector(".tw-card-image").naturalHeight === 320); assert.equal(await wide(), SIZE.card, "竖图不加宽"); assert.equal((await box())[3], 320); await w.page.screenshot({ path: join(out, "clip-preview-tall.png") });
     // 第一张还没到就指到第二张：晚到的不能贴到第二张上
     await w.page.evaluate(() => { const state = window.__state; state.slow = { 901: new Promise(done => { state.late = done; }) }; }); await w.clear(); await w.item("clipboard", 0); await w.page.waitForFunction(() => window.__sent.some(one => one.action === "image" && one.id === 901));
