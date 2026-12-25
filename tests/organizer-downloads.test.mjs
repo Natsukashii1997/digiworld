@@ -80,6 +80,18 @@ const pairsKept = {
   '括号里是附件编号': [['附件（1）v2.txt', `甲 100\n${terms}`], ['附件（2）v1.txt', `乙 200\n${terms}`]],
   '括号里是半角编号': [['附件(1) v1.txt', `甲 100\n${terms}`], ['附件(2) v2.txt', `乙 200\n${terms}`]],
   '截至的是日期': [['库存说明（截至1月31日）v2.txt', `甲 100\n${terms}`], ['库存说明（截至2月28日）v1.txt', `乙 200\n${terms}`]],
+  '一对一和一对三': [['1v1 辅导协议.txt', `甲 100\n${terms}`], ['1v3 辅导协议.txt', `乙 200\n${terms}`]],
+  '一对几写在末尾': [['辅导协议 1V1.txt', `甲 100\n${terms}`], ['辅导协议 1V6.txt', `乙 200\n${terms}`]],
+  '一对几中间有空格': [['辅导协议 1 v 1.txt', `甲 100\n${terms}`], ['辅导协议 1 v 3.txt', `乙 200\n${terms}`]],
+  '电压电流': [['充电器 5V2A 检测报告.txt', `甲 100\n${terms}`], ['充电器 5V3A 检测报告.txt', `乙 200\n${terms}`]],
+  '只差加号井号': [['辅导协议-C++ v1.txt', `甲 100\n${terms}`], ['辅导协议-C# v2.txt', `乙 200\n${terms}`]],
+  '只差一个加号': [['A 套餐协议 v1.txt', `甲 100\n${terms}`], ['A+ 套餐协议 v2.txt', `乙 200\n${terms}`]],
+  '只差货币符号': [['报价单（¥）v1.txt', `甲 100\n${terms}`], ['报价单（$）v2.txt', `乙 200\n${terms}`]],
+  '只差大于小于': [['团购协议（≤100人）v1.txt', `甲 100\n${terms}`], ['团购协议（≥100人）v2.txt', `乙 200\n${terms}`]],
+  '副本后面是年份': [['租赁合同 v1 副本2025.txt', `甲 100\n${terms}`], ['租赁合同 v2 副本2026.txt', `乙 200\n${terms}`]],
+  'copy 后面是年份': [['lease v1 copy 2025.txt', `甲 100\n${terms}`], ['lease v2 copy 2026.txt', `乙 200\n${terms}`]],
+  '等级写在前面': [['V1 会员权益说明.txt', `甲 100\n${terms}`], ['V2 会员权益说明.txt', `乙 200\n${terms}`]],
+  '版本号后面还有附件编号': [['v1 附件(2).txt', `甲 100\n${terms}`], ['v2 附件(1).txt', `乙 200\n${terms}`]],
   '后来又下了一次旧版': [['方案 v2.txt', `${terms}\n最终价格 98000`], ['方案.txt', terms], ['方案 v1.txt', `${terms}\n`]],
 };
 for (const [title, list] of Object.entries(pairsKept)) test(`不标灰：${title}`, async t => {
@@ -95,14 +107,17 @@ for (const [title, list] of Object.entries(pairsKept)) test(`不标灰：${title
 });
 
 test('并列编号：多出一份没编号的，也不会把编号的当旧版；只有版本号不一样的照样认', async () => {
-  const all = words(1, 2000), mark = async (...names) => { const list = names.map((name, i) => file(`f${i}`, name, i + 1, 5000)); const marks = await compare(Object.fromEntries(list.map((one, i) => [one.id, all.slice(0, 1700 + i * 100)])), list); return list.map(one => marks.get(one.id)?.mark); };
+  const all = words(1, 2000), mark = async (...names) => { const list = names.map((name, i) => file(`f${i}`, name, i + 1, 5000)); const marks = await compare(Object.fromEntries(list.map((one, i) => [one.id, (/种花/.test(one.name) ? 'ChatGPT · 2026-01-02\n' : '') + all.slice(0, 1700 + i * 100)])), list); return list.map(one => marks.get(one.id)?.mark); };
   assert.ok(!(await mark('落地页 1.html', '落地页.html', '落地页 2.html')).includes('clear')); assert.ok(!(await mark('直播流程第一场.docx', '直播流程.docx', '直播流程第二场.docx')).includes('clear'));
   assert.deepEqual(await mark('落地页 1.html', '落地页.html'), [undefined, undefined], '一个有编号一个没有，也不当新旧');
   assert.deepEqual(await mark('落地页 v1.html', '落地页 v2.html'), ['clear', 'latest']);
+  for (const [old, fresh] of [['Annual report v1.docx', 'Annual report v2.docx'], ['方案_v1.2.docx', '方案 v1.10.docx'], ['方案（v1）.docx', '方案(v2).docx'], ['教材第一版.docx', '教材第三版.docx'], ['管理办法（2026）v1.docx', '管理办法（2026）v2.docx']]) assert.deepEqual(await mark(old, fresh), ['clear', 'latest'], old);
   for (const copy of ['方案 v1 (1).docx', '方案 v1 副本.docx', '方案 v1 copy.docx']) assert.deepEqual(await mark(copy, '方案 v2.docx'), ['clear', 'latest'], copy);
   assert.deepEqual(await mark('2026-01-02 怎么种花（截至 09-10） (1).pdf', '2026-01-02 怎么种花（截至 11-30）.pdf'), ['clear', 'latest']);
   assert.deepEqual(await mark('运营月报 2026-01 v2.docx', '运营月报 2026-02 v1.docx'), [undefined, undefined], '两个月的月报是两份东西，绿色也不标');
+  assert.deepEqual(await mark('1v1 辅导协议.docx', '1v3 辅导协议.docx'), [undefined, undefined], '两种班型是两份东西，绿色也不标');
   assert.deepEqual(await mark('2026-01-02 怎么种花（截至 09-10）.pdf', '2026-01-02 怎么种花（截至 11-30）.pdf'), ['clear', 'latest'], '同一段聊天，导出得早的');
+  assert.deepEqual(await mark('2026-01-02 库存（截至 11-30）.pdf', '2026-01-02 库存（截至 12-25）.pdf'), ['older', 'latest'], '不是聊天导出，截至的可能是日期');
 });
 
 test('同名的 Excel 两个人对调了数、税率改了公式：不标灰，真读文件', async t => {
