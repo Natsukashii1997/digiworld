@@ -151,7 +151,8 @@ export function OrganizerPage({ navigate }) {
     if (picked?.folder) await read(picked.folder);
   });
   // 在工具轮盘上办到一半、点进来细改的（#256）：接着那份清单或方案，不用重读重问
-  useHandoff("organizer", detail => { if (!busy && detail.scan) { setNote(null); setScan(detail.scan); setOff(new Set(detail.off)); setExamples(detail.examples !== false); setPlan(detail.plan || null); if (!detail.scan.managed) setFolder(detail.scan.folder); } });
+  // 已经开着同一份的不覆盖：手写的名字、改过的去处都在这边
+  useHandoff("organizer", detail => { const same = detail.plan ? plan?.id === detail.plan.id : detail.scan && scan?.id === detail.scan.id; if (!busy && detail.scan && !same) { setNote(null); setScan(detail.scan); setOff(new Set(detail.off)); setExamples(detail.examples !== false); setPlan(detail.plan || null); if (!detail.scan.managed) setFolder(detail.scan.folder); } });
   const chosen = scan ? scan.files.filter(file => !off.has(file.id)) : [];
   const ask = () => run("plan", async () => {
     // 带上页面写明的执行方：别处换过就先停下，更新这一页，让人看清楚再点

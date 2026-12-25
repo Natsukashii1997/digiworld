@@ -439,3 +439,13 @@ test('轮盘上：带去整理页的是整份清单和方案，盘上那份等�
   const calls = [], quick = createSorting({ request: async path => { calls.push(path); return { id: 's', folder: '/合成/乙', folders: [], skipped: {}, files: [{ id: 'f1', name: 'a.txt', excerpt: '' }] }; }, every: 1 });
   await quick.act({ step: 'scan', folder: '/合成/乙' }); assert.equal(quick.state.stage, 'ready'); quick.act(sortItems(quick.state, { executor: 'claude' })[0].run); assert.equal(quick.state.stage, 'ready', '清单刚出来，手里那一下是冲着上一格点的'); assert.deepEqual(calls, ['/organizer/scan']);
 });
+
+test('轮盘上的说明写全：只改名的、换颜色的都算进去；带上改过的归类也写明；刚换一批格子时「停下」「不要」也不算', async () => {
+  const item = (id, more) => ({ id, from: `${id}.md`, name: `${id}.md`, folder: '', marks: false, ...more }), scan = { managed: true, folders: ['甲'], skipped: {}, examples: [{ name: '旧的.md', folder: '甲' }], files: [{ id: 'a', name: 'a.md' }] };
+  const plan = { items: [item('a', { folder: '甲' }), item('b', { name: '乙.md' }), item('c', { filed: true, folder: '甲', marks: true }), item('d', { clear: true, marks: true }), item('e', { clear: true, filed: true, marks: true }), item('f', {})] };
+  assert.deepEqual(applyFacts({ plan, scan }, 'Claude'), ['1 个归进 1 个文件夹。', '2 个标灰，留在「下载」等清理。', '1 个以前归好的，换一下颜色。', '1 个留在原处，只改名字或颜色。', '1 个不动。']);
+  assert.match(sendFacts({ scan, off: new Set(), examples: true }, 'Claude').join(''), /带上你以前改过的归类 1 条当例子/); assert.doesNotMatch(sendFacts({ scan, off: new Set(), examples: false }, 'Claude').join(''), /以前改过/);
+  let answer; const sorting = createSorting({ request: () => new Promise(done => { answer = done; }), every: 1 }), tick = () => new Promise(done => setTimeout(done, 5));
+  sorting.act({ step: 'scan', folder: '/合成/甲' }); sorting.act({ step: 'stop' }); await tick(); assert.equal(sorting.state.stage, 'scan', '双击「整理」的第二下落在「停下」上，不算');
+  answer({ id: 's', folder: '/合成/甲', folders: [], skipped: {}, files: [{ id: 'f', name: 'f.md', excerpt: '' }] }); await tick(); sorting.act({ step: 'drop' }); assert.equal(sorting.state.stage, 'ready');
+});

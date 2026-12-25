@@ -182,6 +182,7 @@ export function ToolWheel() {
   const { data, errors, load, ensure, renew } = useReadings(shell);
   const root = useRef(null), trail = useRef([]), hold = useRef(null), settle = useRef(0), later = useRef(0), turned = useRef({ sum: 0, at: 0 }), working = useRef(false), old = useRef(false), leaving = useRef(false), jobs = useRef(0), turnOf = useRef(0), drag = useRef(null); // jobs：收起后还在办的有几件；turnOf：每次打开、收起都加一，没办完的事据此认出不是这一次了
 
+  const armedAt = useRef(0); // 什么时候变成「再点一次」的
   const said = useRef(null); // 整理走完一步要在盘上说的话，等第二圈换好了再说
   const [sort, sorting] = useSorting(note => {
     load("organizer");
@@ -248,7 +249,8 @@ export function ToolWheel() {
     const { items, view } = now.current, one = items[index];
     if (!one?.run) return;
     if (one.run.type === "reload") return load(one.run.source);
-    if (one.confirm && view.armed !== one.id) return send({ type: "arm", id: one.id });
+    if (one.confirm && view.armed !== one.id) { armedAt.current = performance.now(); return send({ type: "arm", id: one.id }); }
+    if (one.run.type === "sort" && one.confirm && performance.now() - armedAt.current < 400) return; // 手快双击的第二下不算看过了
     if (one.run.type === "sort") return void sorting.act(one.run); // 文件整理一步步在盘上走，不占着别的格子
     void execute(one.run);
   }, [execute, load, sorting]);

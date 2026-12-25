@@ -28,7 +28,7 @@ const undoneText = done => done.canUndo ? { bad: `放回了 ${done.undone} 个�
 // ---------- 一步一步走 ----------
 
 const GUARD = 500; // 格子刚换了一批，手里那一下多半是冲着上一批点的，不算
-const BIG = ["scan", "finder", "send", "apply", "undo"];
+const BIG = ["scan", "finder", "send", "apply", "undo", "stop", "drop"];
 
 /** request 走本机接口；finder 问外壳访达开着哪个文件夹；changed 每次变化都叫；settled 是一步走完要说的话（open 是要不要在盘上也说）。 */
 export function createSorting({ request, finder, changed = () => {}, settled = () => {}, every = 1000, guard = GUARD }) {
@@ -164,10 +164,11 @@ export const sortText = sort => ({ scan: "正在看文件", ready: "等你点头
 // ---------- 详情卡上的说明 ----------
 
 /** 发之前写清楚：发什么、不发什么。 */
-export function sendFacts({ scan, off }, who) {
-  const picked = scan.files.filter(file => !off.has(file.id)), count = key => picked.filter(file => file[key]).length, asked = picked.filter(file => !file.shot && !file.clear).length, skipped = skippedText(scan.skipped || {});
+export function sendFacts(sort, who) {
+  const { scan, off } = sort, past = scan.managed && sort.examples ? examplesOf(sort).length : 0, picked = scan.files.filter(file => !off.has(file.id)), count = key => picked.filter(file => file[key]).length, asked = picked.filter(file => !file.shot && !file.clear).length, skipped = skippedText(scan.skipped || {});
   return [
     ...(asked ? [scan.managed ? `${asked} 个发给 ${who}：名字、大小、日期和开头最多 300 字，加上分类表。图片先在这台电脑上认字，图片不发。` : `${asked} 个发给 ${who}：名字、大小、日期和开头的字，加上这个文件夹和里面子文件夹的名字。`] : []),
+    ...(asked && past ? [`带上你以前改过的归类 ${past} 条当例子：文件名和去处。`] : []),
     ...(count("shot") ? [`${count("shot")} 个截屏直接进「截屏」，不发。`] : []),
     ...(count("clear") ? [`${count("clear")} 个旧版或一模一样的，标灰留在原处，不发。`] : []),
     ...(scan.waiting ? [`另有 ${scan.waiting} 个以前标了灰还没清的，这次不看。`] : []),
@@ -177,11 +178,13 @@ export function sendFacts({ scan, off }, who) {
 /** 执行之前写清楚：归到哪、新建什么、标灰几个。 */
 export function applyFacts({ plan, scan }, who) {
   const active = activeOf(plan), moved = active.filter(item => item.folder && !item.filed), places = new Set(moved.map(item => item.folder)), fresh = [...places].filter(name => !scan.folders.includes(name));
-  const gray = active.filter(item => item.clear && !item.folder).length, still = plan.items.length - active.length;
+  const gray = active.filter(item => item.clear && !item.folder).length, tint = active.filter(item => item.filed && !(item.clear && !item.folder)).length, stay = active.length - moved.length - gray - tint, still = plan.items.length - active.length;
   return [
     ...(moved.length ? [`${moved.length} 个归进 ${places.size} 个文件夹。`] : []),
     ...(fresh.length ? [`新建文件夹：${fresh.map(name => `「${name}」`).join("")}。`] : []),
     ...(gray ? [`${gray} 个标灰，留在「下载」等清理。`] : []),
+    ...(tint ? [`${tint} 个以前归好的，换一下颜色。`] : []),
+    ...(stay ? [`${stay} 个留在原处，只改名字或颜色。`] : []),
     ...(still ? [`${still} 个不动。`] : []),
     ...(plan.lost ? [`${plan.lost} 个 ${who} 没答上来，这次先不动，下次再问。`] : []),
   ];
