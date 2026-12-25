@@ -47,6 +47,27 @@ try {
   assert.match(page.url(), /#learning$/);
   for (let i = 0; i < 150 && !kept; i++) { await page.waitForTimeout(100); kept = await saved(second.id); }
   assert.ok(kept, "排队的第二张最后要存下来");
+  await page.locator(".collection-import-feedback").waitFor({ state: "detached" });
   await page.locator(".sidebar .nav-item", { hasText: "随手记" }).first().click();
   await page.waitForURL(/#notes$/);
+  // 收藏页刚打开、分组还在读的时候就拖入：等分组读完再存，不能提示用户去处理并不存在的分组草稿。
+  slow = false;
+  let reading = 0;
+  await page.route("**/api/collection/desk-workspace", async (route) => {
+    if (route.request().method() === "GET") { reading++; await new Promise((done) => setTimeout(done, 3000)); }
+    await route.continue();
+  });
+  const early = syntheticNote(22);
+  await page.locator(".sidebar .nav-item", { hasText: "收藏" }).first().click();
+  await page.locator(".collection-desk").waitFor();
+  await drop(early);
+  const seen = [];
+  for (let i = 0; i < 100; i++) {
+    seen.push(...await notices());
+    if (await saved(early.id) && i > 60) break;
+    await page.waitForTimeout(100);
+  }
+  assert.ok(reading, "分组读取确实被推迟过");
+  assert.ok(await saved(early.id), "刚打开时拖入的也要存下来");
+  assert.deepEqual(seen.filter((text) => /分组草稿|核对上次收藏/.test(text)), []);
 } finally { await browser.close(); await app.close(); }
