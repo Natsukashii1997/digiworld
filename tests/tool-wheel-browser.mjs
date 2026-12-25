@@ -21,13 +21,13 @@ const prompt = (title, content, pinned) => ({ ...makeAsset({ type: "Prompt", tit
 
 // 假外壳：记下网页发来的每条消息，按约定回话
 const shell = () => {
-  const now = Date.now(), items = Array.from({ length: 13 }, (_, i) => ({ id: i + 1, kind: i === 1 ? "link" : i === 2 ? "file" : "text", title: i === 1 ? "https://www.example.com/a" : i === 2 ? "/合成/报告.pdf" : `合成记录 ${i + 1}`, at: now - i * 60000, appName: "示例应用" }));
+  const now = Date.now(), items = Array.from({ length: 137 }, (_, i) => ({ id: i + 1, kind: i === 1 ? "link" : i === 2 ? "file" : "text", title: i === 1 ? "https://www.example.com/a" : i === 2 ? "/合成/报告.pdf" : i % 2 ? `合成记录 ${i + 1}` : `合成的一条很长很长的剪贴板记录 ${i + 1}`, at: now - i * 60000, appName: "示例应用" }));
   const state = window.__state = { paused: false, floats: 1, enabled: true, trusted: true, page: { url: "https://example.com/合成", title: "合成网页" }, pressed: "已收藏", picked: "选中的合成文字" };
   window.__sent = [];
   const on = (name, reply) => ({ postMessage: async message => { window.__sent.push({ to: name, ...message }); return reply(message); } });
   window.webkit = { messageHandlers: {
     dwWheel: on("wheel", ({ action, parts, leave }) => (action === "say" && leave ? (window.dispatchEvent(new CustomEvent("dw-wheel", { detail: { type: "close" } })), { shown: true }) : action === "glass" && state.refuse && parts.length ? Promise.reject(Error("玻璃的形状不对")) : ["page", "text", "press", "finder"].includes(action) && state.deny ? Promise.reject(Error(state.deny)) : action === "page" ? state.page : action === "press" ? { text: state.pressed } : action === "text" ? { text: state.picked } : action === "finder" ? { folder: "/合成/资料" } : ["paste", "pasteClip"].includes(action) ? { ok: true, pasted: state.trusted } : { ok: true })),
-    dwClipboard: on("clipboard", ({ action }) => { if (action === "pause") state.paused = true; if (action === "resume") state.paused = false; return { items, text: "合成记录全文", status: { access: "allowed", paused: state.paused, total: 13, accessibility: true } }; }),
+    dwClipboard: on("clipboard", ({ action, limit }) => { if (action === "pause") state.paused = true; if (action === "resume") state.paused = false; return { items: items.slice(0, limit), text: "合成记录全文", status: { access: "allowed", paused: state.paused, total: items.length, accessibility: true } }; }),
     dwOverlay: on("overlay", ({ action }) => { if (action === "closeAll") state.floats = 0; return { max: 6, screenRecording: true, items: Array.from({ length: state.floats }, (_, id) => ({ id })) }; }),
     dwNative: on("native", ({ action }) => { if (action === "disable") state.enabled = false; if (action === "enable") state.enabled = true; return { enabled: state.enabled, accessibility: state.trusted }; }),
   } };
@@ -213,12 +213,41 @@ try {
     await w.clear(); await w.open(); await w.tool("diskslim"); await w.page.mouse.click(...w.spot(SIZE.fanIn + 5, index("diskslim") * 36)); assert.equal((await w.sent("wheel", "close")).length, 0);
   });
 
-  await step("滚轮：圆盘上转工具；第二圈里不翻页", async w => {
+  await step("滚轮：圆盘上转工具；别的工具的第二圈不翻页", async w => {
     await w.page.evaluate(() => Object.defineProperty(Event.prototype, "timeStamp", { get: () => 0 })); // 鼠标工具补发的滚轮事件在 WebKit 里就是这样
     const at = await w.open(); await w.page.mouse.wheel(0, 40); await w.page.waitForTimeout(300); assert.equal(await w.page.locator(".tw-tool.is-on").count(), 0, "刚呼出时带出来的一格滚动不算");
     await w.page.mouse.wheel(0, 40); await w.page.locator("#tw-tool-notes.is-on").waitFor(); await w.page.waitForTimeout(90); await w.page.mouse.wheel(0, 40); await w.page.locator("#tw-tool-learning.is-on").waitFor();
     await w.page.mouse.move(at.x + 2, at.y + 2); assert.equal(await w.page.locator("#tw-tool-learning.is-on").count(), 1, "手抖一下不丢");
-    await w.tool("clipboard"); await w.page.waitForFunction(() => document.querySelectorAll(".tw-item").length === 4); await w.item("clipboard", 2); const names = () => w.page.locator(".tw-item-name").allTextContents(), before = await names(); await w.page.waitForTimeout(260); await w.page.mouse.wheel(0, 40); await w.page.waitForTimeout(90); assert.deepEqual(await names(), before, "只有最近 4 条"); assert.equal(await w.page.locator("#tw-tool-clipboard.is-on").count(), 1);
+    await w.tool("prompts"); await w.item("prompts", 1); const names = () => w.page.locator(".tw-item-name").allTextContents(), before = await names(); await w.page.waitForTimeout(260); await w.page.mouse.wheel(0, 40); await w.page.waitForTimeout(90); assert.deepEqual(await names(), before); assert.equal(await w.page.locator("#tw-tool-prompts.is-on").count(), 1); assert.equal(await w.page.locator(".tw-bar").count(), 0);
+  });
+
+  // 剪贴板历史（#243）：现在摆着第几条到第几条。编号记在 data-item 上，和名字怎么写无关
+  const clips = w => w.page.locator(".tw-item").evaluateAll(nodes => nodes.map(node => Number(node.dataset.item.replace("clip-", ""))));
+  const run = (from, n = 5) => Array.from({ length: n }, (_, i) => from + i), ready = w => w.page.waitForFunction(() => document.querySelectorAll(".tw-item").length === 5);
+  const until = async (w, first) => { await w.page.waitForFunction(first => document.querySelector("#tw-item-0")?.dataset.item === `clip-${first}`, first); assert.deepEqual(await clips(w), run(first)); };
+
+  await step("剪贴板：默认最近 5 条；指在外圈上滚，一直翻到最早那条，点一下贴的就是指着的", async w => {
+    await w.open(); await w.tool("clipboard"); await ready(w); assert.deepEqual(await clips(w), run(1)); assert.match(await w.read(), /记着 137 条/);
+    const reach = await w.page.locator(".tw-item-name").evaluateAll(nodes => { const wheel = document.querySelector(".tw-wheel").getBoundingClientRect(), far = (b, node) => (b.bottom > node.bottom + 1 ? 0 : Math.hypot(Math.max(Math.abs(b.left - wheel.left), Math.abs(b.right - wheel.left)), Math.max(Math.abs(b.top - wheel.top), Math.abs(b.bottom - wheel.top)))); return Math.max(...nodes.flatMap(node => { const text = document.createRange(); text.selectNodeContents(node); return [...text.getClientRects()].map(b => far(b, node.getBoundingClientRect())); })); }); // 第三行起是藏起来的，不量
+    assert.ok(reach < SIZE.fanOuter - 4, `名字不碰外沿的滚动条：最远 ${reach}`); await w.item("clipboard", 2); await w.page.waitForTimeout(260);
+    assert.deepEqual([...new Set((await w.sent("clipboard", "list")).map(one => one.limit))], [20], "呼出时只读前 20 条");
+    await w.page.mouse.wheel(0, 40); await until(w, 2); assert.equal(await w.read(), "第 2–6 条，共 137 条"); assert.equal(await w.page.locator("#tw-item-2.is-on").count(), 1, "指着的格子不动"); assert.equal(await w.page.locator("#tw-tool-clipboard.is-on").count(), 1, "没有换到别的工具");
+    await w.page.waitForTimeout(90); await w.page.mouse.wheel(0, -40); await until(w, 1); await w.page.waitForTimeout(90); await w.page.mouse.wheel(0, -40); await w.page.waitForTimeout(90); await until(w, 1);
+    await w.page.mouse.wheel(0, 200); await until(w, 6); // 滚得快一次翻一屏
+    for (let i = 0; i < 40; i++) { await w.page.mouse.wheel(0, 200); await w.page.waitForTimeout(80); }
+    await until(w, 133); assert.equal(await w.read(), "第 133–137 条，共 137 条"); const limits = [...new Set((await w.sent("clipboard", "list")).map(one => one.limit))]; assert.deepEqual(limits, [20, 60, 180], "翻到哪读到哪");
+    assert.match(await w.card(), /合成记录全文/); await w.clear(); await w.click(); await w.page.waitForFunction(() => window.__sent.some(one => one.action === "pasteClip")); assert.equal((await w.sent("wheel", "pasteClip"))[0].id, 135);
+    await w.open(); await w.tool("clipboard"); await ready(w); await until(w, 1); // 重新呼出从最近的摆起
+  });
+
+  await step("剪贴板：按住外圈拖也能翻，松手不算点；方向键走到头接着翻", async w => {
+    await w.open(); await w.tool("clipboard"); await ready(w); await w.item("clipboard", 4); const axis = index("clipboard") * 36, slots = fanOf(5, axis).angles; await w.page.waitForTimeout(260);
+    await w.page.mouse.down(); await w.page.mouse.move(...w.spot(SIZE.fan, slots[1]), { steps: 12 }); await until(w, 4); assert.equal(await w.page.locator("#tw-item-1.is-on").count(), 1, "高亮跟着指针"); await w.page.mouse.up(); await w.page.waitForTimeout(120);
+    assert.equal((await w.sent("wheel", "pasteClip")).length, 0, "拖完松手不贴"); assert.equal((await w.sent("wheel", "close")).length, 0);
+    await w.page.mouse.down(); await w.page.mouse.move(...w.spot(SIZE.icon, axis + 72), { steps: 12 }); await w.page.mouse.up(); await w.page.waitForTimeout(60); assert.equal(await w.page.locator("#tw-tool-clipboard.is-on").count(), 1, "拖出外圈也不会打开别的工具"); assert.equal((await w.sent("wheel", "open")).length, 0);
+    await w.page.keyboard.press("Escape"); await w.clear(); await w.open(); for (let i = 0; i <= index("clipboard"); i++) await w.page.keyboard.press("ArrowRight"); await ready(w); await w.page.keyboard.press("ArrowDown"); for (let i = 0; i < 6; i++) await w.page.keyboard.press("ArrowRight");
+    await until(w, 3); await w.page.locator("#tw-item-4.is-on").waitFor(); for (let i = 0; i < 9; i++) await w.page.keyboard.press("ArrowLeft"); await until(w, 1); await w.page.locator("#tw-item-0.is-on").waitFor(); assert.equal(await w.page.locator("#tw-tool-clipboard.is-on").count(), 1);
+    await w.click(); assert.equal((await w.sent("wheel", "open")).length + (await w.sent("wheel", "pasteClip")).length + (await w.sent("wheel", "close")).length, 1, "拖过以后点击照常");
   });
 
   await step("斜着划向第二圈最边上，不会半路换成旁边的工具", async w => {

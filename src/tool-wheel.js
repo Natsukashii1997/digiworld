@@ -30,6 +30,25 @@ export function fanOf(count, axis) {
 }
 // 第二圈条目的中心：越靠两侧越往里收一点，长名字离内外沿差不多远。
 export const itemAt = a => point(SIZE.fan - 3 * Math.abs(Math.sin((a * Math.PI) / 180)), a);
+export const ringAt = a => point(SIZE.fan - 4 - 3 * Math.abs(Math.sin((a * Math.PI) / 180)), a); // 外沿刻着滚动条的再往里收一点，字不碰到它
+
+// 剪贴板历史一次摆 5 条，在第二圈上往前翻（#243）；别的工具一次摆完。from 是从第几条摆起，total 是历史一共有几条（all 只是读进来的）。
+export const SPAN = 5;
+export function ringOf(id, all, from, total = all.length) {
+  if (id !== "clipboard" || all.length <= SPAN) return { items: all, from: 0, last: 0, total: all.length };
+  const last = all.length - SPAN, start = Math.min(last, Math.max(0, from));
+  return { items: all.slice(start, start + SPAN), from: start, last, total: Math.max(total, all.length) };
+}
+// 翻开以后表圈上写翻到哪了；没翻的照旧写读数。
+export const ringText = ({ items, from, total }) => (from ? `第 ${from + 1}–${from + items.length} 条，共 ${total} 条` : "");
+// 滚得快一次翻几条，最多翻一整屏；拖的时候条目跟着指针走。
+export const stepsOf = sum => Math.sign(sum) * Math.min(SPAN, Math.max(1, Math.round(Math.abs(sum) / 40)));
+export const dragTo = (start, angle, fan) => start.from - Math.round((fan.turn * delta(angle, start.angle)) / fan.step);
+// 第二圈外沿的滚动条：滑块的起止角度。历史很长时滑块也留 9 度，看得见。
+export function barOf({ items, from, total }, fan) {
+  const half = fan.half - 7, size = Math.max(9, (2 * half * items.length) / total), lead = -half + size / 2 + ((2 * half - size) * from) / Math.max(1, total - items.length);
+  return { half, size, angle: fan.axis + fan.turn * lead };
+}
 
 // 指针落在哪：圆心、第几个工具、第二圈第几条，还是外面。
 export function zoneAt(x, y, { count, fan }) {
@@ -94,7 +113,8 @@ export const textSpan = text => Math.max(18, Math.ceil(([...text].reduce((sum, c
 // ---------- 走法 ----------
 
 // by：这个选择是怎么来的。"key" 键盘、"scroll" 滚轮，空的是鼠标指到的；前两种不跟着鼠标的小抖动跑。
-export const CLOSED = { open: false, tool: -1, item: -1, by: "", notice: null, armed: "" };
+// from：第二圈翻到第几条，换工具、重新打开都从头摆起。
+export const CLOSED = { open: false, tool: -1, item: -1, from: 0, by: "", notice: null, armed: "" };
 
 // 状态只在这里变：换条目就收回「再点一次确认」。
 export function reduce(state, action) {
@@ -105,14 +125,15 @@ export function reduce(state, action) {
       const by = action.by || "";
       if (state.tool === action.index && state.item < 0 && state.by === by) return state;
       if (state.tool === action.index) return { ...state, item: -1, by, armed: "" };
-      return { ...state, tool: action.index, item: -1, by, notice: null, armed: "" };
+      return { ...state, tool: action.index, item: -1, from: 0, by, notice: null, armed: "" };
     }
     case "item": {
       const by = action.by || "";
       if (state.item === action.index && state.by === by) return state;
       return state.item === action.index ? { ...state, by } : { ...state, item: action.index, by, notice: null, armed: "" };
     }
-    case "center": return state.by || (state.tool < 0 && !state.notice) ? state : { ...state, tool: -1, item: -1, notice: null, armed: "" };
+    case "center": return state.by || (state.tool < 0 && !state.notice) ? state : { ...state, tool: -1, item: -1, from: 0, notice: null, armed: "" };
+    case "turn": return state.from === action.from ? state : { ...state, from: action.from, by: action.by || "", notice: null, armed: "" };
     case "notice": return { ...state, notice: action.notice, armed: "" };
     case "arm": return { ...state, armed: action.id, notice: null }; // 上次没办成的提示让开，别盖住「再点一次」
     default: return state;
@@ -121,7 +142,8 @@ export function reduce(state, action) {
 
 export const wrap = (i, n) => ((i % n) + n) % n;
 // 键盘：左右、Tab 转；往下进第二圈，往上退回；回车执行；Esc 收起。输入法组字时的按键归输入法。
-export function wheelKey(event, state, { tools, items }) {
+// ring：第二圈能翻的，走到头接着翻，翻到底就停住，不绕回去。
+export function wheelKey(event, state, { tools, items, ring }) {
   if (event.isComposing || event.keyCode === 229) return null;
   if (event.key === "Escape") return { type: "leave" };
   if (event.metaKey || event.ctrlKey) return null;
@@ -129,6 +151,7 @@ export function wheelKey(event, state, { tools, items }) {
   const inFan = state.item >= 0 && items > 0;
   if (next || back) {
     const step = next ? 1 : -1;
+    if (inFan && ring?.last && !(state.item + step in ring.items)) return { type: "turn", from: Math.min(ring.last, Math.max(0, ring.from + step)), by: "key" };
     if (inFan) return { type: "item", index: wrap(state.item + step, items), by: "key" };
     return { type: "tool", index: state.tool < 0 ? (next ? 0 : tools - 1) : wrap(state.tool + step, tools), by: "key" };
   }
@@ -213,7 +236,7 @@ const ITEMS = {
   clipboard: ctx => !ctx.shell ? [SHELL_ONLY] : listed(ctx, "clips", ({ items = [], status }) => {
     const problem = accessProblem(status);
     if (problem) return [{ id: "clip-access", label: "打开读取权限", icon: "key", hint: "现在记不了复制历史", preview: { title: "记不了复制历史", text: problem }, run: { type: "clipboard", action: "allowAccess", leave: true } }];
-    return items.length ? items.slice(0, 4).map(clip => ({ id: `clip-${clip.id}`, label: clipLabel(clip), icon: clip.kind, thumb: clip.thumb, at: new Date(clip.at).toISOString(), hint: pasteHint(ctx),
+    return items.length ? items.map(clip => ({ id: `clip-${clip.id}`, label: clipLabel(clip), icon: clip.kind, thumb: clip.thumb, at: new Date(clip.at).toISOString(), hint: pasteHint(ctx),
       preview: { title: KIND[clip.kind], meta: clip.appName, at: new Date(clip.at).toISOString(), text: clip.kind === "image" ? "" : clip.title, image: clip.thumb, clip: ["text", "link"].includes(clip.kind) ? clip.id : null }, run: { type: "clip", id: clip.id } }))
       : [{ id: "clip-none", label: "还没有记录", icon: "text", hint: status?.paused ? "现在暂停着，去「设置」那一格打开" : "复制过的内容会出现在这里" }];
   }),

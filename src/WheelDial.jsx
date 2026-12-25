@@ -6,7 +6,7 @@ import { SIZE, blockPath, delta, dialPath, fanPath, norm, point, textSpan } from
 // 渐变的色阶是画面的一部分，写在这里；会被别处用到的颜色在 tokens.css 的 --tw-*。
 
 const BOX = "-300 -300 600 600";
-const LUGS = [45, 135, 225, 315], GROOVE = 164.8;
+const LUGS = [45, 135, 225, 315], GROOVE = 164.8, BAR = SIZE.fanOuter - 2.7;
 const at = (r, a) => { const p = point(r, a); return `${p.x.toFixed(2)} ${p.y.toFixed(2)}`; };
 const arcLine = (r, from, to) => `M${at(r, from)}A${r} ${r} 0 0 ${to > from ? 1 : 0} ${at(r, to)}`;
 const DIAL = dialPath();
@@ -95,8 +95,8 @@ const Body = React.memo(() => <>
   {LUGS.map(a => <rect key={a} className="tw-lug" x="-8" y="-0.9" width="16" height="1.8" rx="0.9" transform={`translate(${at(180.5, a)}) rotate(${a})`} />)}
 </>);
 
-// ids 工具顺序；picked 指到第几个；text 刻在表圈上的读数。
-export function Dial({ ids, picked, text }) {
+// ids 工具顺序；picked 指到第几个；text 刻在表圈上的读数；still：正在翻页，字只换不重新淡入。
+export function Dial({ ids, picked, text, still }) {
   const on = picked >= 0, axis = on ? (picked * 360) / ids.length : 0, low = on && norm(axis + 90) > 180.001, span = on ? textSpan(text) : 27; // 下半圈的字反过来刻，读着是正的
   return <>
     <svg className={`tw-full${on ? ` tw-c-${ids[picked]}` : ""}`} viewBox={BOX} aria-hidden="true">
@@ -104,7 +104,7 @@ export function Dial({ ids, picked, text }) {
       {TICKS.map(a => { const off = Math.abs(delta(a, axis)), big = a % (360 / ids.length) === 0; return <path key={a} className={`tw-tick${big ? " is-big" : ""}${off < span ? " is-gone" : on && off < span + 7 ? " is-lit" : ""}`} d={`M${at(big ? 169.5 : 172, a)}L${at(175.5, a)}`} />; })}
       <Keys ids={ids} picked={picked} />
       <path id="tw-arc-up" d={arcLine(168.7, -90, 90)} fill="none" /><path id="tw-arc-down" d={arcLine(176.4, 270, 90)} fill="none" />
-      <g key={`${picked}-${text}`} transform={`rotate(${low ? axis - 180 : delta(axis, 0)})`}><text className={`tw-read${on ? "" : " is-idle"}`} textAnchor="middle"><textPath href={low ? "#tw-arc-down" : "#tw-arc-up"} startOffset="50%">{text}</textPath></text></g>
+      <g key={`${picked}-${still ? "" : text}`} transform={`rotate(${low ? axis - 180 : delta(axis, 0)})`}><text className={`tw-read${on ? "" : " is-idle"}`} textAnchor="middle"><textPath href={low ? "#tw-arc-down" : "#tw-arc-up"} startOffset="50%">{text}</textPath></text></g>
     </svg>
     <i className="tw-flow" aria-hidden="true" />
   </>;
@@ -124,8 +124,8 @@ function Thumb({ fan, picked, armed }) {
   </g>;
 }
 
-// swing 是从上一个工具顺着环滑过来的角度；第一次展开是 null，原地张开。
-export function Fan({ id, fan, picked, armed, swing }) {
+// swing 是从上一个工具顺着环滑过来的角度；第一次展开是 null，原地张开。bar 是能翻的时候刻在外沿的滚动条。
+export function Fan({ id, fan, picked, armed, swing, bar }) {
   const d = fanPath(fan), { fanIn, fanOuter } = SIZE, mark = Math.min(9, fan.half - 5);
   return <svg className={`tw-full tw-slab tw-c-${id}${swing === null ? "" : " is-swing"}`} viewBox={BOX} aria-hidden="true" style={{ "--swing": `${swing || 0}deg` }}>
     <Shade id="tw-fan" d={d} dy={12} blur={15} thin={DIAL} />
@@ -136,6 +136,7 @@ export function Fan({ id, fan, picked, armed, swing }) {
     <path className="tw-veil" d={d} /><path className="tw-fan-face" d={d} fill="url(#tw-fan-base)" /><path className="tw-outline" d={d} />
     <path d={blockPath(fanIn + 0.7, fanOuter - 0.7, fan.axis - fan.half + 0.18, fan.axis + fan.half - 0.18, 10.3)} fill="none" stroke="url(#tw-fan-rim)" strokeWidth="1.3" />
     {Array.from({ length: fan.count - 1 }, (_, i) => { const a = fan.axis + fan.turn * (i + 1 - fan.count / 2) * fan.step; return <path key={i} className={`tw-rule${picked === i || picked === i + 1 ? " is-off" : ""}`} d={`M${at(fanIn + 20, a)}L${at(fanOuter - 20, a)}`} />; })}
+    {bar && <><path className="tw-bar" d={arcLine(BAR, fan.axis - bar.half, fan.axis + bar.half)} /><path className="tw-bar-at" d={arcLine(BAR, -bar.size / 2, bar.size / 2)} style={{ transform: `rotate(${bar.angle}deg)` }} /></>}
     <path className="tw-root-mark" d={arcLine(fanIn + 0.6, fan.axis - mark, fan.axis + mark)} />
     <Thumb fan={fan} picked={picked} armed={armed} />
   </svg>;
