@@ -11,3 +11,15 @@ app_identity() {
     *) printf '%s\n' "$OFFICIAL_ID.trial" 数码世界试装 ;;
   esac
 }
+
+# 正式版用本机自签的固定证书（和磁盘瘦身、驿窗同一张）：系统按「编号 + 证书」认应用，重装不掉授权（#249）。
+# 试装版用临时签名（-），不跟着拿到正式版的授权。
+OFFICIAL_SIGNER="PostPane Local Signing"
+
+# app_signer <编号>：输出 codesign --sign 要用的身份
+app_signer() {
+  case "$1" in
+    "$OFFICIAL_ID") printf '%s\n' "$OFFICIAL_SIGNER" ;;
+    *) printf '%s\n' - ;;
+  esac
+}
