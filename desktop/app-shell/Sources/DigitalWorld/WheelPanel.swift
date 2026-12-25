@@ -157,6 +157,7 @@ final class WheelController: NSObject, WKScriptMessageHandlerWithReply, WKNaviga
         self.clipboard = clipboard
         self.openPage = openPage
         let config = WKWebViewConfiguration()
+        config.preferences.inactiveSchedulingPolicy = .none // 收起后接着办的事要等结果（采集、文件整理）：不设的话几秒后系统就把网页冻住，办完了也叫不出来（#256）
         config.websiteDataStore = .default()
         web = WheelWebView(frame: NSRect(x: 0, y: 0, width: 800, height: 800), configuration: config)
         web.setValue(false, forKey: "drawsBackground")
