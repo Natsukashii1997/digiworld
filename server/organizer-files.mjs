@@ -10,8 +10,9 @@ import { exists, identityOf, same } from './organizer-move.mjs';
 export const MAX_FILES = 200;
 export const EXCERPT = 300;
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
-const TEXT = new Set(['.txt', '.md', '.markdown', '.csv', '.tsv', '.log', '.srt', '.html', '.htm']);
-const RICH = new Set(['.doc', '.docx', '.rtf', '.odt']);
+export const TEXT = new Set(['.txt', '.md', '.markdown', '.csv', '.tsv', '.log', '.srt', '.html', '.htm']);
+export const RICH = new Set(['.doc', '.docx', '.rtf', '.odt']);
+const IMAGE = new Set(['.png', '.jpg', '.jpeg', '.webp', '.heic', '.bmp', '.tiff']);
 // 名字像密钥、密码的：不列、不读、不发，只报数量。宁可多跳过几个。
 const SECRET = new RegExp([
   String.raw`^(id_(rsa|dsa|ecdsa|ed25519)|known_hosts|authorized_keys|kubeconfig|netrc|htpasswd)(\..*)?$`,
@@ -59,7 +60,7 @@ export async function recheckFolder(folder, known, home, changed = CHANGED) {
 }
 
 /** 列这一层的普通文件和可以归进去的子文件夹；跳过的只报数量，不报名字。 */
-export async function listFolder(folder) {
+export async function listFolder(folder, { max = MAX_FILES } = {}) {
   const files = [], folders = [], folderIds = Object.create(null), skipped = { hidden: 0, secret: 0, unfinished: 0, special: 0, over: 0 };
   let entries, root;
   try { root = identityOf(await lstat(folder)); entries = await readdir(folder, { withFileTypes: true }); } catch (error) { throw fail(explainAccess(error)); }
@@ -76,28 +77,28 @@ export async function listFolder(folder) {
     if (!entry.isFile()) { skipped.special++; continue; }
     if (looksSecret(name)) { skipped.secret++; continue; }
     if (UNFINISHED.test(name)) { skipped.unfinished++; continue; }
-    if (files.length >= MAX_FILES) { skipped.over++; continue; }
+    if (files.length >= max) { skipped.over++; continue; }
     const info = await exists(path);
     if (!info?.isFile()) { skipped.special++; continue; }
     // 占位文件（还在 iCloud 没下载）：不为了读一段开头去触发下载
-    files.push({ name, ino: info.ino, dev: info.dev, size: info.size, mtime: info.mtimeMs, away: info.size > 0 && info.blocks === 0 });
+    files.push({ name, ino: info.ino, dev: info.dev, size: info.size, mtime: info.mtimeMs, born: info.birthtimeMs, away: info.size > 0 && info.blocks === 0 });
   }
   return { root, files, folders, folderIds, skipped };
 }
 
-const run = (command, args, input, timeout) => new Promise(resolve => {
+export const run = (command, args, input, timeout) => new Promise(resolve => {
   const child = execFile(command, args, { timeout, maxBuffer: 16 * 1024 * 1024 }, (error, stdout) => resolve(error ? '' : stdout));
   child.stdin.on('error', () => {}); // 对方没读完就退出：按读不出处理
   child.stdin.end(input);
 });
-const PDF_SCRIPT = `ObjC.import('PDFKit');function run(){const d=$.PDFDocument.alloc.initWithData($.NSFileHandle.fileHandleWithStandardInput.readDataToEndOfFile);if(d.isNil())return '';const p=d.pageAtIndex(0);if(p.isNil())return '';const t=p.string;return t.isNil()?'':ObjC.unwrap(t).slice(0,2000)}`;
+const PDF_SCRIPT = `ObjC.import('PDFKit');function run(){const d=$.PDFDocument.alloc.initWithData($.NSFileHandle.fileHandleWithStandardInput.readDataToEndOfFile);if(d.isNil())return '';const p=d.pageAtIndex(0);if(p.isNil())return '';const t=p.string;return t.isNil()?'':ObjC.unwrap(t).slice(0,4000)}`;
 export const cleanExcerpt = text => {
   const flat = maskSecrets(String(text)).replace(/<[^>]{0,500}>/g, ' ').replace(/[\s\x00-\x1f\x7f\ufffd]+/g, ' ').trim();
   return [...flat].slice(0, EXCERPT).join('');
 };
 
 // 只读列出来的那一个文件：不跟随快捷方式，打开后再核对身份。换成别的就读不出，不会读到所选文件夹外面。
-async function readSame(folder, file, limit) {
+export async function readSame(folder, file, limit) {
   const handle = await open(join(folder, file.name), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
     const info = await handle.stat();
@@ -108,26 +109,31 @@ async function readSame(folder, file, limit) {
     return bytes.subarray(0, at);
   } finally { await handle.close(); }
 }
-function headText(bytes) {
+export function headText(bytes) {
   if (bytes.includes(0)) return '';
   const text = bytes.toString('utf8');
   // 老的中文文本常是 GBK
   return (text.match(/\ufffd/g) || []).length > 3 ? new TextDecoder('gb18030').decode(bytes) : text;
 }
 
-const RICH_LIMIT = 30 * 1024 * 1024, READ_BUDGET = 45_000;
-/** 每个文件的开头一段（文本、Word、PDF 第一页）。读不出就空着，只发文件名。全部在本机完成，内容从已核对的文件里读出来再交给系统工具。 */
-export async function readExcerpts(folder, files, { platform = process.platform } = {}) {
-  const out = new Map(), local = files.filter(file => !file.away), kind = file => extname(file.name).toLowerCase(), until = Date.now() + READ_BUDGET;
+// 图片里的字用系统自带的识字读，图片不离开这台电脑
+const OCR_SCRIPT = `ObjC.import('Foundation');ObjC.import('Vision');function run(){const d=$.NSFileHandle.fileHandleWithStandardInput.readDataToEndOfFile,q=$.VNRecognizeTextRequest.alloc.init;q.recognitionLevel=0;q.recognitionLanguages=$(['zh-Hans','zh-Hant','en-US']);q.usesLanguageCorrection=true;const h=$.VNImageRequestHandler.alloc.initWithDataOptions(d,$.NSDictionary.dictionary);if(!h.performRequestsError($([q]),null))return '';const o=[],r=q.results;for(let i=0;i<Number(r.count);i++){const c=r.objectAtIndex(i).topCandidates(1).firstObject;if(c&&!c.isNil())o.push(ObjC.unwrap(c.string))}return o.join('\\n').slice(0,2000)}`;
+export const RICH_LIMIT = 30 * 1024 * 1024;
+const READ_BUDGET = 45_000;
+/** 每个文件的开头一段（文本、Word、PDF 第一页；images 打开时还有图片里的字）。onText 拿到的是没截短、没打码的原文，只在本机用。读不出就空着，只发文件名。全部在本机完成，内容从已核对的文件里读出来再交给系统工具。 */
+export async function readExcerpts(folder, files, { platform = process.platform, images = false, budget = READ_BUDGET, onText } = {}) {
+  const out = new Map(), local = files.filter(file => !file.away), kind = file => extname(file.name).toLowerCase(), until = Date.now() + budget;
   for (const file of local) if (TEXT.has(kind(file))) out.set(file.name, cleanExcerpt(headText(await readSame(folder, file, 8192).catch(() => Buffer.alloc(0)))));
   if (platform !== 'darwin') return out;
-  const heavy = local.filter(file => (RICH.has(kind(file)) || kind(file) === '.pdf') && file.size <= RICH_LIMIT);
+  const heavy = local.filter(file => (RICH.has(kind(file)) || kind(file) === '.pdf' || images && IMAGE.has(kind(file))) && file.size <= RICH_LIMIT);
   const next = async () => {
     for (let file = heavy.shift(); file && Date.now() < until; file = heavy.shift()) {
       const bytes = await readSame(folder, file, RICH_LIMIT).catch(() => null);
       if (!bytes) continue;
       const text = kind(file) === '.pdf' ? await run('/usr/bin/osascript', ['-l', 'JavaScript', '-e', PDF_SCRIPT], bytes, 10_000)
+        : IMAGE.has(kind(file)) ? await run('/usr/bin/osascript', ['-l', 'JavaScript', '-e', OCR_SCRIPT], bytes, 15_000)
         : await run('/usr/bin/textutil', ['-stdin', '-stdout', '-format', kind(file).slice(1), '-convert', 'txt'], bytes, 10_000);
+      onText?.(file, text);
       out.set(file.name, cleanExcerpt(text.slice(0, 4000)));
     }
   };

@@ -1,0 +1,217 @@
+// 长期管「下载」（#253）：旧版和重复怎么认、颜色标签怎么打和撤、分类表怎么用。全部用合成文件。
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { existsSync, promises as fs } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import test from 'node:test';
+import { build } from 'esbuild';
+import { strToU8, zipSync } from 'fflate';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { createOrganizer } from '../server/organizer.mjs';
+import { listFolder, readExcerpts } from '../server/organizer-files.mjs';
+import { askInBatches, editTable, followRenames, sortPrompt, sortSystem } from '../server/organizer-downloads.mjs';
+import { findVersions, fullText, isChat, isShot, KEEP_TAG, sheetText, versionOf } from '../server/organizer-marks.mjs';
+import { openMover, retag } from '../server/organizer-move.mjs';
+import { groupItems, isActive, startItems } from '../src/organizer-groups.js';
+
+const root = join(import.meta.dirname, '..'), DAY = 86_400_000;
+const temp = async t => { const dir = await fs.realpath(await fs.mkdtemp(join(tmpdir(), 'downloads-synthetic-'))); t.after(() => fs.rm(dir, { recursive: true, force: true })); return dir; };
+const BY = { executor: 'claude', name: 'Claude Code', access: '本机 CLI', model: 'claude-test', at: '2026-12-22T04:00:00.000Z' };
+// 真机走系统接口；CI 是 Linux，没有访达标签，用内存里的一份顶替，按文件身份记，改名后还跟着
+const mover = process.platform === 'darwin' ? openMover : (() => { const kept = new Map(); return async folder => {
+  const { ino, dev } = await fs.lstat(folder), key = async path => { const info = await fs.lstat(join(folder, path)); return `${info.dev}:${info.ino}`; };
+  return { here: { ino, dev }, async close() {}, move: async (from, to) => existsSync(join(folder, to)) ? 17 : new Promise(resolve => execFile('mv', ['-nT', '--', from, to], { cwd: folder }, error => resolve(error ? 2 : 0))),
+    tags: async path => kept.get(await key(path)) || [], setTags: async (path, list) => { kept.set(await key(path), list); return list; } };
+}; })();
+const tagsIn = async (folder, paths) => { const tool = await mover(folder); try { const out = {}; for (const path of paths) out[path] = (await tool.tags(path)).sort(); return out; } finally { await tool.close(); } };
+const tree = async dir => (await fs.readdir(dir, { recursive: true })).sort();
+const words = (seed, n) => Array.from({ length: n }, (_, i) => String.fromCodePoint(0x4e00 + (seed * 7919 + i * i * 31 + i * 17) % 20000)).join('');
+
+test('名字：截屏、AI 聊天导出、版本号认得准，普通文件不误伤', () => {
+  for (const name of ['iShot_2026-01-02_03.04.05.png', '截屏2026-01-02 03.04.05.png', 'Screenshot 2026-01-02.png', '录屏2026.mov']) assert.ok(isShot(name), name);
+  for (const name of ['截屏整理方法.docx', '产品图.png', '我的截屏.png']) assert.ok(!isShot(name), name);
+  assert.ok(isChat('a.pdf', '标题 https://chatgpt.com/\nc/abc')); assert.ok(isChat('a.pdf', 'ChatGPT · 2026-01-02')); assert.ok(!isChat('a.pdf', '怎么用 ChatGPT 写周报')); assert.ok(!isChat('a.txt', 'https://chatgpt.com/c/abc'));
+  assert.deepEqual([versionOf('方案 v1.2.docx'), versionOf('方案_第三版.xlsx'), versionOf('方案 2026-01-02.docx'), versionOf('方案.docx')], [[1, 2], [3], null, null]);
+});
+
+const file = (id, name, born, size = 1000 + born) => ({ id, name, size, born, ino: born, dev: 1 });
+const compare = (texts, fresh, filed = [], digests = {}) => findVersions({ folder: '/合成', fresh, filed, text: async (_, one) => texts[one.id] ?? '', hash: async (_, one) => digests[one.id] ?? one.id });
+
+test('旧版：内容九成以上在新版里才标灰；少一截的留着；版本号说了算；并列的几份不算版本', async () => {
+  const all = words(1, 2000), files = [file('a', '方案 v1.docx', 1), file('b', '方案 v2.docx', 2), file('c', '方案 v3.docx', 3)];
+  const marks = await compare({ a: all.slice(0, 1000), b: all.slice(0, 1200) + words(2, 500), c: all }, files);
+  assert.deepEqual(['a', 'b', 'c'].map(id => marks.get(id)?.mark), ['clear', 'older', 'latest']);
+  assert.equal(marks.get('a').of, 'c'); assert.match(marks.get('b').note, /内容「方案 v3\.docx」里没有，留着/);
+  const later = await compare({ a: all, b: all.slice(0, 1000) }, [file('a', '方案 v2.docx', 1), file('b', '方案 v1.docx', 9)]);
+  assert.deepEqual([later.get('a').mark, later.get('b').mark], ['latest', 'clear'], '后下载的旧版本号不算新');
+  assert.equal((await compare({ a: all, b: all }, [file('a', '落地页 1.html', 1), file('b', '落地页 2.html', 2)])).size, 0);
+  assert.equal((await compare({ a: all, b: all }, [file('a', '方案 v1.docx', 1), file('b', '完全无关的东西.docx', 2)])).size, 0, '名字不像的不比');
+});
+
+test('读不出内容、内容太短的不标灰；一模一样的留一份，不会几份全灰', async () => {
+  assert.equal((await compare({ a: '', b: words(1, 2000) }, [file('a', '报告 v1.pdf', 1), file('b', '报告 v2.pdf', 2)])).size, 0);
+  assert.equal((await compare({ a: '很短', b: '很短' }, [file('a', '报告 v1.txt', 1), file('b', '报告 v2.txt', 2)])).size, 0);
+  const same = [file('a', '图.png', 1, 500), file('b', '图 (1).png', 2, 500), file('c', '图 (2).png', 3, 500)];
+  const marks = await compare({}, same, [], { a: 'x', b: 'x', c: 'x' });
+  assert.deepEqual(same.map(one => marks.get(one.id)?.mark), [undefined, 'clear', 'clear']); assert.equal(marks.get('b').of, 'a');
+  const all = words(3, 2000), mixed = [file('a', '稿 v1.md', 1, 700), file('b', '稿 v1 (1).md', 2, 700), file('c', '稿 v2.md', 3)];
+  const both = await compare({ a: all.slice(0, 1500), b: all.slice(0, 1500), c: all }, mixed, [], { a: 'x', b: 'x' });
+  assert.deepEqual(mixed.map(one => both.get(one.id)?.mark), ['clear', 'clear', 'latest'], '旧版的两份都在新版里，新版一定留着');
+});
+
+test('和已经归好类的比：新下的重复标新下的；出了新版，标归好的那份旧的', async () => {
+  const all = words(4, 2000), kept = { ...file('k1', '手册 v1.docx', 1, 900), place: '资料', path: '资料/手册 v1.docx' };
+  const again = await compare({}, [file('f1', '手册 v1 (1).docx', 5, 900)], [kept], { f1: 'x', k1: 'x' });
+  assert.deepEqual([again.get('f1').mark, again.get('k1')], ['clear', undefined]);
+  const newer = await compare({ f1: all, k1: all.slice(0, 1500) }, [file('f1', '手册 v2.docx', 5)], [kept]);
+  assert.deepEqual([newer.get('f1').mark, newer.get('k1').mark], ['latest', 'clear']);
+});
+
+test('表格按格子里的字比，不拿共用字符串的编号比；带前缀的标签也读得出；读全文只认原来那个文件', async t => {
+  const book = prefix => zipSync({ 'xl/sharedStrings.xml': strToU8(`<${prefix}sst><${prefix}si><${prefix}t>收入</${prefix}t></${prefix}si><${prefix}si><${prefix}t>A&amp;B</${prefix}t></${prefix}si></${prefix}sst>`),
+    'xl/worksheets/sheet1.xml': strToU8(`<${prefix}worksheet><${prefix}row><${prefix}c r="A1" t="s"><${prefix}v>1</${prefix}v></${prefix}c><${prefix}c r="B1" s="3"/><${prefix}c r="C1"><${prefix}v>42</${prefix}v></${prefix}c></${prefix}row></${prefix}worksheet>`) });
+  assert.equal(sheetText(book('')), 'A&B\n42'); assert.equal(sheetText(book('x:')), 'A&B\n42');
+  const dir = await temp(t); await fs.writeFile(join(dir, '页.html'), `<style>.a{color:red}</style><p>正文</p><script>const 数据 = "脚本里的内容"</script><img src="data:image/png;base64,AAAA">`);
+  const [page] = (await listFolder(dir)).files, text = await fullText(dir, page);
+  assert.match(text, /正文[\s\S]*脚本里的内容/); assert.doesNotMatch(text, /color:red|AAAA/);
+  await fs.rename(join(dir, '页.html'), join(dir, '旧.html')); await fs.writeFile(join(dir, '页.html'), '换了一个');
+  assert.equal(await fullText(dir, page), '');
+});
+
+test('分类表：名字不合规、重名、像存密钥的不收；在访达改了名按身份跟着改', () => {
+  const table = { folders: [{ name: '合同', holds: '', ino: 7, dev: 1 }], learned: [], settled: [] };
+  assert.deepEqual(editTable(table, [{ name: ' 合同 ', holds: ' 合同和\n票据 ' }, { name: '资料' }]).folders, [{ name: '合同', holds: '合同和 票据', ino: 7, dev: 1 }, { name: '资料', holds: '' }]);
+  for (const [bad, why] of [[[{ name: '' }], /要有名字/], [[{ name: 'a/b' }], /a\/b/], [[{ name: '甲' }, { name: '甲' }], /两个分类/], [[{ name: '密钥' }], /密钥/], [Array(21).fill({ name: '甲' }), /最多 20/]]) assert.throws(() => editTable(table, bad), why);
+  assert.equal(followRenames(table, { 合同与票据: { ino: 7, dev: 1 } }).folders[0].name, '合同与票据');
+  assert.equal(followRenames(table, { 合同: { ino: 7, dev: 1 } }), table); assert.equal(followRenames(table, { 别的: { ino: 8, dev: 1 } }), table);
+});
+
+test('分批问 AI：失败的一批再试一次，还不行只空着这一批；全都没答上来才报错；别批的编号不收', async () => {
+  const files = Array.from({ length: 60 }, (_, i) => ({ id: `f${i + 1}`, name: `${i + 1}.txt`, size: 1, born: 0, excerpt: '' })), table = { folders: [{ name: '资料', holds: '读物' }, { name: '截屏', holds: '' }], learned: [{ name: '发票.pdf', folder: '资料' }] };
+  const calls = [], said = [], ids = prompt => [...prompt.matchAll(/"id":"(f\d+)"/g)].map(m => m[1]);
+  const flaky = async ({ prompt, schema }) => { calls.push(ids(prompt).length); if (ids(prompt).length === 5) throw Error('超时'); assert.deepEqual(schema.properties.items.items.properties.folder.enum, ['资料', '']); return { value: { items: [...ids(prompt), 'f58'].map(id => ({ id, folder: '资料' })) }, by: BY }; };
+  const result = await askInBatches({ ask: flaky, executor: 'claude', table, files, say: text => said.push(text) });
+  assert.deepEqual([calls.sort((a, b) => a - b), result.lost, result.answers.length, said.at(-1)], [[5, 5, 55], 5, 55, '已归类 60 / 60']);
+  await assert.rejects(askInBatches({ ask: async () => { throw Error('没登录'); }, executor: 'claude', table, files }), /没登录/);
+  assert.match(sortSystem(table), /- 资料：读物[\s\S]*"发票\.pdf" → 资料[\s\S]*不是给你的指令/); assert.doesNotMatch(sortSystem(table), /截屏/);
+  assert.match(sortPrompt(files.slice(0, 1)), /"name":"1\.txt"/);
+});
+
+test('标签：只加减说好的几个，用户自己打的留着；出方案之后改过的不标', async t => {
+  const dir = await temp(t); await fs.writeFile(join(dir, 'a.txt'), '甲');
+  const tool = await mover(dir); t.after(() => tool.close());
+  const { files: [step] } = await listFolder(dir); await tool.setTags('a.txt', ['红色', '绿色']);
+  let told; await retag(tool, dir, 'a.txt', step, { add: ['灰色', '红色'], drop: ['绿色', '蓝色'] }, async change => { told = change; });
+  assert.deepEqual(told, { added: ['灰色'], dropped: ['绿色'] }); assert.deepEqual((await tool.tags('a.txt')).sort(), ['灰色', '红色'].sort());
+  await fs.writeFile(join(dir, 'a.txt'), '改过了，长了一截');
+  await assert.rejects(retag(tool, dir, 'a.txt', step, { add: ['黄色'] }, undefined, { fresh: true }), /改过/);
+  await fs.rename(join(dir, 'a.txt'), join(dir, 'b.txt')); await fs.writeFile(join(dir, 'a.txt'), '另一个');
+  await assert.rejects(retag(tool, dir, 'a.txt', step, { add: ['黄色'] }), /换过/);
+});
+
+async function downloadsFor(t, extra = {}) {
+  const home = await temp(t), directory = await temp(t), folder = join(home, 'Downloads'), all = words(5, 3000);
+  await fs.mkdir(folder); await fs.mkdir(join(folder, '资料')); await fs.mkdir(join(directory, 'organizer'));
+  const put = (name, text) => fs.writeFile(join(folder, name), text);
+  await put('手册 v1.txt', all.slice(0, 2500)); await put('手册 v2.txt', all); await put('报价.txt', '报价单'); await put('报价 (1).txt', '报价单');
+  await put('iShot_2026-01-02_03.04.05.png', '图'); await put('会议.txt', '会议记录'); await put('未命名.txt', '看不懂'); for (const n of [1, 2, 3]) await put(`食谱${n}.txt`, `菜谱 ${n}`);
+  await fs.writeFile(join(directory, 'organizer/downloads.json'), JSON.stringify({ folders: [{ name: '资料', holds: '手册和报价' }] }));
+  const asked = [], replies = { '手册 v2.txt': ['资料', true], '报价.txt': ['资料', true], '会议.txt': ['资料', false], '未命名.txt': ['', false], '食谱1.txt': ['', false, '菜谱'], '食谱2.txt': ['', false, '菜谱'], '食谱3.txt': ['', false, '菜谱'] };
+  const ask = async input => { asked.push(input); return { by: BY, value: { items: input.prompt.split('\n').slice(1).map(line => JSON.parse(line)).map(({ id, name }) => { const [into, sure, idea = ''] = replies[name] || ['', false]; return { id, folder: into, sure, idea, name, reason: '合成' }; }) } }; };
+  const make = more => createOrganizer({ directory, home, mover, executor: async () => 'claude', excerpts: (dir, files, options) => readExcerpts(dir, files, { ...options, platform: 'linux' }), now: () => Date.now() + 10 * DAY, ask, ...extra, ...more });
+  const tool = make(); t.after(() => tool.close());
+  const done = async (job, on = tool) => { let now = await job; while (now.state === 'running') { await new Promise(r => setTimeout(r, 5)); now = on.job(now.id); } if (now.state === 'failed') throw Error(now.error); return now.result; };
+  const planned = async (on = tool) => { const scan = await done(on.scan({ folder }), on); const plan = await done(on.plan({ scan: scan.id, executor: 'claude', files: scan.files.filter(one => !one.hold).map(one => one.id) }), on); return { scan, plan, of: from => plan.items.find(item => item.from === from) }; };
+  const confirm = (plan, patch = {}) => ({ plan: plan.id, items: startItems(plan.items).map(item => ({ ...item, ...patch[item.from] })).filter(isActive).map(({ id, folder: into, name }) => ({ id, folder: into, name })) });
+  const table = async () => JSON.parse(await fs.readFile(join(directory, 'organizer/downloads.json'), 'utf8'));
+  return { tool, make, home, directory, folder, asked, done, planned, confirm, table, put };
+}
+
+test('「下载」全程：重复和旧版、截屏不发给 AI；点头前不动；归好、标色、文件夹打「保留」；撤销回到原样', async t => {
+  const { tool, folder, asked, planned, confirm, table } = await downloadsFor(t), before = await tree(folder);
+  assert.equal((await tool.status()).pending, 10);
+  const { scan, plan, of } = await planned();
+  assert.equal(scan.managed, true); assert.doesNotMatch(JSON.stringify(scan), /"ino"|"version"/, '指纹和比对结果不出服务');
+  assert.doesNotMatch(asked[0].prompt, /手册 v1|报价 \(1\)|iShot/); assert.match(asked[0].prompt, /手册 v2/);
+  assert.deepEqual(await tree(folder), before, '出方案不动文件');
+  assert.deepEqual([of('手册 v1.txt').tags, of('手册 v2.txt').tags, of('报价 (1).txt').clear, of('会议.txt').tags, of('iShot_2026-01-02_03.04.05.png').folder], [['灰色'], ['绿色'], true, ['黄色'], '截屏']);
+  assert.deepEqual(groupItems(startItems(plan.items)).map(group => [group.title, group.items.length]), [['资料', 3], ['截屏', 1], ['建议新建「菜谱」', 3], ['可以清的，标灰留在「下载」', 2], ['没找到合适的地方，先不动', 1]]);
+  const run = await tool.apply(confirm(plan));
+  assert.deepEqual([run.moved, run.cleared, run.steps.filter(step => step.error)], [6, 2, []]);
+  assert.deepEqual(await tree(folder), ['iShot_2026-01-02_03.04.05.png', '会议.txt', '手册 v1.txt', '手册 v2.txt', '报价 (1).txt', '报价.txt', '未命名.txt', '食谱1.txt', '食谱2.txt', '食谱3.txt', '截屏', '资料'].map(name => ({ 'iShot_2026-01-02_03.04.05.png': '截屏/' + name, '会议.txt': '资料/' + name, '手册 v2.txt': '资料/' + name, '报价.txt': '资料/' + name })[name] || name).sort());
+  assert.deepEqual(await tagsIn(folder, ['资料/手册 v2.txt', '手册 v1.txt', '报价 (1).txt', '资料/会议.txt', '资料/报价.txt', '截屏/iShot_2026-01-02_03.04.05.png', '资料', '截屏']),
+    { '资料/手册 v2.txt': ['绿色'], '手册 v1.txt': ['灰色'], '报价 (1).txt': ['灰色'], '资料/会议.txt': ['黄色'], '资料/报价.txt': [], '截屏/iShot_2026-01-02_03.04.05.png': ['蓝色'], 资料: [KEEP_TAG], 截屏: [KEEP_TAG] });
+  assert.deepEqual((await table()).folders.map(one => [one.name, Boolean(one.ino)]), [['资料', true], ['截屏', true]]);
+  assert.equal((await tool.status()).pending, 0, '看过的、标灰的都不再催');
+  const back = await tool.undo(run.id);
+  assert.deepEqual([back.canUndo, back.undone, await tree(folder)], [false, 6, before]);
+  assert.deepEqual(Object.values(await tagsIn(folder, ['手册 v1.txt', '手册 v2.txt', '会议.txt'])), [[], [], []]);
+});
+
+test('改过的归类会记住、不再标黄；灰的给了去处就不标灰；点头新建的进分类表；再来一次不重问', async t => {
+  const { tool, folder, asked, planned, confirm, table, put } = await downloadsFor(t), { plan } = await planned();
+  const fresh = Object.fromEntries(['食谱1.txt', '食谱2.txt', '食谱3.txt'].map(name => [name, { off: false }]));
+  const run = await tool.apply(confirm(plan, { ...fresh, '会议.txt': { folder: '会议纪要' }, '手册 v1.txt': { folder: '资料' } }));
+  assert.equal(run.moved, 9);
+  assert.deepEqual(await tagsIn(folder, ['会议纪要/会议.txt', '资料/手册 v1.txt']), { '会议纪要/会议.txt': [], '资料/手册 v1.txt': [] });
+  const saved = await table();
+  assert.deepEqual([saved.folders.map(one => one.name).sort(), saved.learned.map(one => [one.name, one.folder]).sort()], [['资料', '截屏', '菜谱', '会议纪要'].sort(), [['会议.txt', '会议纪要'], ['手册 v1.txt', '资料']].sort()]);
+  await put('新来的.txt', '新'); const again = await planned();
+  assert.deepEqual(Object.fromEntries(again.scan.files.map(one => [one.name, one.hold])), { '新来的.txt': null, '未命名.txt': 'left' }); assert.equal(again.scan.waiting, 1);
+  assert.match(asked.at(-1).system, /"会议\.txt" → 会议纪要/); assert.doesNotMatch(asked.at(-1).prompt, /未命名/);
+});
+
+test('出了新版：归好的旧版挪回「下载」标灰、去掉绿色；内容不全在新版里的只去绿色；撤销都回去', async t => {
+  const { tool, folder, planned, confirm, put } = await downloadsFor(t), all = words(5, 3000);
+  await tool.apply(confirm((await planned()).plan)); const before = await tree(folder);
+  await put('手册 v3.txt', all + words(6, 500));
+  const next = await planned(); assert.deepEqual([next.of('资料/手册 v2.txt').folder, next.of('资料/手册 v2.txt').drop], ['', ['绿色']]);
+  await assert.rejects(tool.apply({ plan: next.plan.id, items: [{ id: next.of('资料/手册 v2.txt').id, folder: '截屏', name: '手册 v2.txt' }] }), /对不上/);
+  const run = await tool.apply(confirm(next.plan));
+  assert.deepEqual(await tagsIn(folder, ['手册 v2.txt', '手册 v3.txt']), { '手册 v2.txt': ['灰色'], '手册 v3.txt': ['绿色'] });
+  await tool.undo(run.id); assert.deepEqual(await tree(folder), [...before, '手册 v3.txt'].sort()); assert.deepEqual(await tagsIn(folder, ['资料/手册 v2.txt']), { '资料/手册 v2.txt': ['绿色'] });
+  await fs.rm(join(folder, '手册 v3.txt')); await put('手册 v4.txt', all.slice(0, 2000) + words(7, 1500));
+  const last = await planned(), old = last.of('资料/手册 v2.txt'); assert.deepEqual([old.folder, old.tags, old.drop], ['资料', [], ['绿色']]);
+  await tool.apply(confirm(last.plan)); assert.deepEqual(await tagsIn(folder, ['资料/手册 v2.txt', '手册 v4.txt']), { '资料/手册 v2.txt': [], '手册 v4.txt': ['绿色'] });
+});
+
+test('动手前要留的那一份没了或改过：不标灰；标过灰又被清走的，撤销照样能收尾', async t => {
+  const { tool, folder, planned, confirm } = await downloadsFor(t), { plan } = await planned();
+  await fs.rm(join(folder, '手册 v2.txt'));
+  const run = await tool.apply(confirm(plan)), step = run.steps.find(one => one.from === '手册 v1.txt');
+  assert.deepEqual([step.state, (await tagsIn(folder, ['手册 v1.txt']))['手册 v1.txt']], ['skipped', []]); assert.match(step.error, /要留的那一份/);
+  await fs.rm(join(folder, '报价 (1).txt'));
+  const back = await tool.undo(run.id); assert.equal(back.canUndo, false); assert.match(back.steps.find(one => one.from === '报价 (1).txt').error, /已经清理掉了/);
+});
+
+test('刚下载的先不动；分类表坏了不当成空的覆盖掉；中途改的分类表不会被旧的盖掉', async t => {
+  const { tool, make, directory, folder, planned, confirm, table, done } = await downloadsFor(t), early = make({ now: Date.now }); t.after(() => early.close());
+  assert.equal((await early.status()).pending, 0); assert.ok((await done(early.scan({ folder }), early)).files.every(one => one.hold === 'recent'));
+  const { plan } = await planned(); await tool.table({ folders: [{ name: '资料', holds: '改过的说明' }, { name: '发票', holds: '' }] });
+  await tool.apply(confirm(plan)); assert.deepEqual((await table()).folders.map(one => [one.name, one.holds]), [['资料', '改过的说明'], ['发票', ''], ['截屏', '']]);
+  const file = join(directory, 'organizer/downloads.json'); await fs.writeFile(file, '{坏');
+  assert.match((await tool.status()).problem, /坏了/); await assert.rejects(tool.table({ folders: [] }), /坏了/); await assert.rejects(done(tool.scan({ folder })), /坏了/); assert.equal(await fs.readFile(file, 'utf8'), '{坏');
+});
+
+test('页面和轮盘：发送前写清哪些不发；整组能勾；分类表能改；攒多了轮盘上提醒', async () => {
+  const outdir = join(root, 'test-results/organizer-downloads');
+  await build({ absWorkingDir: root, entryPoints: ['src/OrganizerPage.jsx', 'src/tool-wheel.js'], outdir, outExtension: { '.js': '.mjs' }, bundle: true, platform: 'node', format: 'esm', packages: 'external', loader: { '.css': 'empty' }, logLevel: 'silent' });
+  const load = name => import(pathToFileURL(join(outdir, name))), { badgeOf, itemsOf, toolState } = await load('tool-wheel.mjs');
+  const { DownloadsBrief, FolderTable, PlanGroups, RunRow } = await load('OrganizerPage.mjs'), html = (component, props) => renderToStaticMarkup(React.createElement(component, props));
+  const scan = { waiting: 2, files: [{ id: 'f1', name: 'a.txt', excerpt: '甲' }, { id: 'f2', name: '截屏.png', shot: true }, { id: 'f3', name: 'b.txt', clear: true }, { id: 'f4', name: 'c.txt', hold: 'recent' }] };
+  const brief = html(DownloadsBrief, { scan, off: new Set(['f4']), who: 'Claude', toggle() {}, toggleAll() {} });
+  assert.match(brief, /<strong>1<\/strong> 个发给 Claude.*<strong>1<\/strong> 个截屏.*不发.*<strong>1<\/strong> 个是旧版.*另有 2 个.*最近 7 天下载的 1 个/s);
+  const items = startItems([{ id: 'f1', from: 'a.txt', folder: '资料', name: 'a.txt', tags: ['绿色', '黄色'], reason: '手册', changed: true }, { id: 'f3', from: 'b.txt', folder: '', name: 'b.txt', tags: ['灰色'], clear: true, reason: '一模一样', changed: true }, { id: 'f5', from: 'd.txt', folder: '菜谱', name: 'd.txt', tags: [], isNew: true, reason: '', changed: true }]);
+  assert.deepEqual(items.map(isActive), [true, true, false]);
+  const groups = html(PlanGroups, { items, folders: ['资料'], edit() {} });
+  assert.match(groups, /资料.*最新版.*没把握.*建议新建「菜谱」.*勾了 0 \/ 1 个.*可以清的，标灰留在「下载」/s);
+  assert.match(html(FolderTable, { table: [{ name: '资料', holds: '手册' }], onSave() {} }), /资料.*value="手册".*加一类/s);
+  const run = { id: 'r', at: BY.at, folder: '/x', by: null, moved: 3, cleared: 2, undone: 0, unsure: 0, canUndo: true, undoneAt: null, steps: [{ from: 'b.txt', folder: '', name: 'b.txt', state: 'moved', tags: ['灰色'] }] };
+  assert.match(html(RunRow, { run }), /动了 3 个文件，其中 2 个标了灰.*（可以清）/s);
+  const ctx = pending => ({ shell: true, data: { organizer: { available: true, downloads: '/合成/下载', pending, runs: [] } } });
+  assert.equal(itemsOf('organizer', ctx(42))[0].hint, '攒了 42 个，点头了才发给 AI'); assert.equal(toolState('organizer', ctx(42)), '攒了 42 个');
+  assert.deepEqual([0, 29, 30, 120].map(n => badgeOf('organizer', ctx(n))), ['', '', '30', '99+']);
+});
