@@ -260,7 +260,7 @@ export function createOrganizer({ directory, home, ask, executor, choose = choos
             const unanswered = new Set(scan.files.filter(file => missed.has(file.id)).map(file => file.ino));
             // 这段时间里分类表可能改过，以现在存着的为准
             // 文件都整理完、记录也存好了，分类表没存上只提醒一句，不能报成整理失败
-            await loadTable(tableFile).then(async table => saveTable(tableFile, await learnFrom({ table: followRenames(table, scan.folderIds), record, folder: scan.folder, corrections, stayed, unanswered })))
+            await loadTable(tableFile).then(async table => saveTable(tableFile, await learnFrom({ table: followRenames(table, scan.folderIds), record, folder: scan.folder, corrections, stayed, unanswered }))).then(() => saveRun(record))
               .catch(error => { warning = `文件都整理好了，分类表没更新：${error.message}`; });
           }
           return { ...view(record), ...(warning && { warning }) };
@@ -284,6 +284,7 @@ export function createOrganizer({ directory, home, ask, executor, choose = choos
                 if (step.state === 'moved') { step.state = 'undone'; delete step.error; }
                 else Object.assign(step, { state: 'skipped', error: '执行时被打断，这个没有动' });
               } else if (!at && step.added?.includes(TAGS.clear)) {
+                if (await exists(join(record.folder, pathOf(step))) && (await tool.tags(pathOf(step))).includes(TAGS.clear)) throw fail('标灰之后又改存过，没有动它。灰色还在，要留着就在访达里去掉灰色标签');
                 // 标灰就是等着被清走的：不在了算有了着落，不让撤销入口一直挂着
                 Object.assign(step, { state: 'gone', error: '标过灰，现在不在「下载」里了，多半已经清理掉。要找回，去磁盘清理里撤销，或看废纸篓' });
               } else if (!at) throw fail('不在记录的位置了，可能被你挪走、删掉或改存过，没有动');

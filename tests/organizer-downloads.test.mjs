@@ -1,6 +1,5 @@
 // 长期管「下载」（#253）：旧版和重复怎么认、颜色标签怎么打和撤、分类表怎么用。全部用合成文件。
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
 import { existsSync, promises as fs } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -20,12 +19,12 @@ import { groupItems, isActive, startItems } from '../src/organizer-groups.js';
 const root = join(import.meta.dirname, '..'), DAY = 86_400_000;
 const temp = async t => { const dir = await fs.realpath(await fs.mkdtemp(join(tmpdir(), 'downloads-synthetic-'))); t.after(() => fs.rm(dir, { recursive: true, force: true })); return dir; };
 const BY = { executor: 'claude', name: 'Claude Code', access: '本机 CLI', model: 'claude-test', at: '2026-12-22T04:00:00.000Z' };
-// 真机走系统接口；CI 是 Linux，没有访达标签，用内存里的一份顶替，按文件身份记，改名后还跟着
-const mover = process.platform === 'darwin' ? openMover : (() => { const kept = new Map(); return async folder => {
+// 真机走系统接口；CI 是 Linux，没有访达标签，用内存里的一份顶替，按文件身份记，改名后还跟着。本机想照 CI 那样跑就设 STAND_IN=1
+const mover = process.platform === 'darwin' && !process.env.STAND_IN ? openMover : (() => { const kept = new Map(); return async folder => {
   const { ino, dev } = await fs.lstat(folder), key = async path => { const info = await fs.lstat(join(folder, path)); return `${info.dev}:${info.ino}:${info.birthtimeMs}`; }; // Linux 会把删掉的文件号再用一次，加上建立时间才认得准
- 
-  return { here: { ino, dev }, async close() {}, move: async (from, to) => existsSync(join(folder, to)) ? 17 : new Promise(resolve => execFile('mv', ['-nT', '--', from, to], { cwd: folder }, error => resolve(error ? 2 : 0))),
-    tags: async path => kept.get(await key(path)) || [], setTags: async (path, list) => { kept.set(await key(path), list); return list; } };
+  return { here: { ino, dev }, async close() {}, move: async (from, to) => existsSync(join(folder, to)) ? 17 : fs.rename(join(folder, from), join(folder, to)).then(() => 0, () => 2),
+    tags: async path => kept.get(await key(path).catch(() => '')) || [], // 不在的文件和系统接口一样给空的
+    setTags: async (path, list) => { kept.set(await key(path), list); return list; } };
 }; })();
 const tagsIn = async (folder, paths) => { const tool = await mover(folder); try { const out = {}; for (const path of paths) out[path] = (await tool.tags(path)).sort(); return out; } finally { await tool.close(); } };
 const tree = async dir => (await fs.readdir(dir, { recursive: true })).sort();
@@ -67,6 +66,14 @@ const pairsKept = {
   '同样的行只剩一部分': [['订单明细.csv', Array.from({ length: 900 }, (_, i) => `订单,${i % 90},已付款`).join('\n')], ['订单明细 (1).csv', Array.from({ length: 95 }, (_, i) => `订单,${i % 90},已付款`).join('\n')]],
   '网页样式不一样': [['首页.html', `<style>body{color:#123}</style><p>${terms}</p>`], ['首页 (1).html', `<style>body{color:#456}</style><p>${terms}</p>`]],
   '新的少了图片': [['作品集 v1.html', `<p>${terms}</p><img src="data:image/png;base64,${'QUJD'.repeat(20)}">`], ['作品集 v2.html', `<p>${terms}</p>${' '.repeat(200)}`]],
+  '每个月一份，各写各的版本号': [['运营月报 2026-01 v1.txt', `一月 100\n${terms}`], ['运营月报 2026-02 v2.txt', `二月 200\n${terms}`]],
+  '编号像日期': [['采购合同2026001 v1.txt', `一号\n${terms}`], ['采购合同2026002 v2.txt', `二号\n${terms}`]],
+  '一个有日期一个没有': [['采购合同 v1.txt', `一号\n${terms}`], ['采购合同 2026-02 v2.txt', `二号\n${terms}`]],
+  '月份缩写结尾是 v': [['Weekly report Nov 12.txt', `12\n${terms}`], ['Weekly report Nov 19.txt', `19\n${terms}`]],
+  '等级不是版本号': [['课程大纲 lv1.txt', `一级\n${terms}`], ['课程大纲 lv2.txt', `二级\n${terms}`]],
+  '同名网页，表格里两个人换了班': [['排班表.html', `<p>${terms}</p><table><tr><td>甲</td><td>早</td></tr><tr><td>乙</td><td>晚</td></tr></table>`], ['排班表 (1).html', `<p>${terms}</p><table><tr><td>乙</td><td>早</td></tr><tr><td>甲</td><td>晚</td></tr></table>`]],
+  '同名网页，填的内容不一样': [['登记.html', `<p>${terms}</p><input value="张某某">`], ['登记 (1).html', `<p>${terms}</p><input value="李某某">`]],
+  '同名，名次反过来': [['排名.md', `${terms}\n甲\n乙\n丙`], ['排名 (1).md', `${terms}\n丙\n乙\n甲`]],
   '后来又下了一次旧版': [['方案 v2.txt', `${terms}\n最终价格 98000`], ['方案.txt', terms], ['方案 v1.txt', `${terms}\n`]],
 };
 for (const [title, list] of Object.entries(pairsKept)) test(`不标灰：${title}`, async t => {
@@ -86,7 +93,15 @@ test('并列编号：多出一份没编号的，也不会把编号的当旧版�
   assert.ok(!(await mark('落地页 1.html', '落地页.html', '落地页 2.html')).includes('clear')); assert.ok(!(await mark('直播流程第一场.docx', '直播流程.docx', '直播流程第二场.docx')).includes('clear'));
   assert.deepEqual(await mark('落地页 1.html', '落地页.html'), [undefined, undefined], '一个有编号一个没有，也不当新旧');
   assert.deepEqual(await mark('落地页 v1.html', '落地页 v2.html'), ['clear', 'latest']);
+  assert.deepEqual(await mark('运营月报 2026-01 v2.docx', '运营月报 2026-02 v1.docx'), [undefined, undefined], '两个月的月报是两份东西，绿色也不标');
   assert.deepEqual(await mark('2026-01-02 怎么种花（截至 09-10）.pdf', '2026-01-02 怎么种花（截至 11-30）.pdf'), ['clear', 'latest'], '同一段聊天，导出得早的');
+});
+
+test('同名的 Excel 两个人对调了数、税率改了公式：不标灰，真读文件', async t => {
+  const dir = await temp(t), sheet = (first, second, rate) => zipSync({ 'xl/worksheets/sheet1.xml': strToU8(`<worksheet>${[...first, ...second, ...Array.from({ length: 300 }, (_, i) => `明细${i}`)].map(one => `<c t="str"><v>${one}</v></c>`).join('')}<c><f>A1*${rate}</f></c></worksheet>`) });
+  await fs.writeFile(join(dir, '工资表.xlsx'), sheet(['甲', '9000'], ['乙', '7000'], 0.06)); await fs.writeFile(join(dir, '工资表 (1).xlsx'), sheet(['甲', '7000'], ['乙', '9000'], 0.13));
+  const files = (await listFolder(dir)).files.map((one, i) => ({ ...one, id: `f${i}`, born: one.name.includes('(1)') ? 2 : 1 })), marks = await findVersions({ folder: dir, fresh: files });
+  assert.deepEqual(files.map(one => marks.get(one.id)?.mark).sort(), ['latest', 'older']);
 });
 
 test('图片、批注、公式少了不标灰；一样不少才标；看不出里面少没少的老格式不标', async () => {
@@ -246,6 +261,21 @@ test('挪回来标灰的旧版被清走了：撤销能收尾，写明多半清�
   const { tool, folder, planned, confirm, put } = await downloadsFor(t); await tool.apply(confirm((await planned()).plan));
   await put('手册 v3.txt', words(5, 3000) + words(6, 500)); const run = await tool.apply(confirm((await planned()).plan)); await fs.rm(join(folder, '手册 v2.txt'));
   const back = await tool.undo(run.id); assert.deepEqual([back.canUndo, Boolean(back.undoneAt)], [false, true]); assert.match(back.steps.find(one => one.from === '资料/手册 v2.txt').error, /多半已经清理掉/);
+});
+
+test('撤销只收回这一次学到的：以前改过的同名归类、自己加的空说明分类都留着', async t => {
+  const { tool, planned, confirm, table, put, folder } = await downloadsFor(t); await tool.apply(confirm((await planned()).plan, { '会议.txt': { folder: '会议纪要' } }));
+  await tool.table({ folders: [...(await table()).folders, { name: '自己加的', holds: '' }] }); await put('会议.txt', '又一份'); await put('随手.txt', '随手');
+  const second = await planned(), run = await tool.apply(confirm(second.plan, { '随手.txt': { folder: '自己加的' } })); assert.ok((await tree(folder)).includes('自己加的'));
+  assert.ok((await table()).learned.some(one => one.name === '随手.txt')); await tool.undo(run.id);
+  assert.deepEqual((await table()).learned.map(one => [one.name, one.folder]), [['会议.txt', '会议纪要']], '上一次学到的还在');
+  assert.ok((await table()).folders.some(one => one.name === '自己加的')); assert.ok(!(await tree(folder)).includes('自己加的'));
+});
+
+test('标灰之后又改存过、还在原处的：撤销照实说灰色还在，不当成清掉了', async t => {
+  const { tool, folder, planned, confirm } = await downloadsFor(t), run = await tool.apply(confirm((await planned()).plan)), path = join(folder, '手册 v1.txt');
+  await fs.writeFile(path + '.新', '改过的'); await fs.rm(path); await fs.rename(path + '.新', path); const tags = await mover(folder); await tags.setTags('手册 v1.txt', ['灰色']); await tags.close();
+  const back = await tool.undo(run.id); assert.equal(back.canUndo, true); assert.match(back.steps.find(one => one.from === '手册 v1.txt').error, /灰色还在/);
 });
 
 test('同一份东西只有一个最新版：留在「下载」里的旧绿色也去掉，绿和灰不会同时在', async t => {

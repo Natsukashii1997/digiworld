@@ -17,7 +17,7 @@ export async function loadTable(file) {
   let text;
   try { text = await readFile(file, 'utf8'); } catch (error) { if (error.code === 'ENOENT') return empty(); throw error; }
   try { const value = JSON.parse(text); if (!Array.isArray(value.folders)) throw 0; return { ...empty(), ...value }; }
-  catch { throw fail('分类表的文件坏了，没有动任何东西', 500); }
+  catch { throw fail('分类表的文件坏了，没有改它', 500); }
 }
 export async function saveTable(file, table) {
   const handle = await open(file + '.tmp', 'w', 0o600);
@@ -180,13 +180,16 @@ export function buildItems({ scan, files, answers, normalize }) {
 /** 撤销之后：放回去的重新算没整理，这次学到的归类、这次新建又去掉的文件夹都不算数。 */
 export function unlearn(table, record, dropped) {
   const back = record.steps.filter(step => step.state === 'undone'), inos = new Set(back.map(step => step.ino)), names = new Set(back.map(step => step.from));
-  return { ...table, folders: table.folders.filter(one => one.holds || !dropped.includes(one.name)), learned: table.learned.filter(one => !names.has(one.name)), settled: table.settled.filter(ino => !inos.has(ino)) };
+  // 只收回这一次加进去的；以前学到的、用户自己加的分类不动
+  const { folders = [], learned = [] } = record.taught || {}, taken = one => names.has(one.name) && learned.some(item => item.name === one.name && item.folder === one.folder);
+  return { ...table, folders: table.folders.filter(one => one.holds || !folders.includes(one.name) || !dropped.includes(one.name)), learned: table.learned.filter(one => !taken(one)), settled: table.settled.filter(ino => !inos.has(ino)) };
 }
 
 /** 执行完把这次学到的记进分类表：新建的分类、文件夹身份、用户改过的归类、看过但留在原处的。 */
 export async function learnFrom({ table, record, folder, corrections, stayed, unanswered = new Set() }) {
   const folders = table.folders.map(one => record.folders[one.name] ? { ...one, ino: record.folders[one.name].ino, dev: record.folders[one.name].dev } : one);
   for (const step of record.steps) if (step.folder && step.state === 'moved' && !folders.some(one => placeKey('', one.name) === placeKey('', step.folder))) folders.push({ name: step.folder, holds: '', ...record.folders[step.folder] });
+  record.taught = { folders: folders.slice(table.folders.length).map(one => one.name), learned: corrections.map(({ name, folder: into }) => ({ name, folder: into })) }; // 撤销时照这个收回
   const left = record.steps.filter(step => step.state === 'moved' && !step.folder && !unanswered.has(step.ino)).map(step => step.ino);
   const present = new Set((await listFolder(folder, { max: Infinity })).files.map(file => file.ino));
   const names = new Set(corrections.map(one => one.name));

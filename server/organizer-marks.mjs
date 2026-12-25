@@ -16,11 +16,15 @@ export const isChat = (name, text) => extname(name).toLowerCase() === '.pdf' && 
 
 // ---- 名字是不是同一份东西 ----
 const DATE = /20\d\d[-_.年]?\d{1,2}[-_.月]?\d{0,2}日?/g, COPY = /[(（]\d+[)）]|（截至[^）]*）| ?副本| copy/gi;
-const NUMBER = /v\s?(\d+(?:\.\d+)*)|第([一二三四五六七八九十]|\d+)版/i;
-const VERSION = /v\s?\d+(?:\.\d+)*|\d+(?:\.\d+)+|第(?:[一二三四五六七八九十]|\d+)版|优化版|修订版|终稿|定稿|最终版|完整版|版/gi;
+const NUMBER = /(?<![a-z])v\s?(\d+(?:\.\d+)*)|第([一二三四五六七八九十]|\d+)版/i;
+const VERSION = /(?<![a-z])v\s?\d+(?:\.\d+)*|\d+(?:\.\d+)+|第(?:[一二三四五六七八九十]|\d+)版|优化版|修订版|终稿|定稿|最终版|完整版|版/gi;
 const base = name => name.slice(0, name.length - extname(name).length).normalize('NFC').toLowerCase();
 /** 名字去掉日期、副本标记、版本号，只剩字和数字 */
 const plain = name => base(name).replace(DATE, '').replace(COPY, '').replace(VERSION, '').replace(/[^\p{L}\p{N}]+/gu, '');
+/** 名字只去掉版本号和副本标记，日期、编号、别的字都留着 */
+const stem = name => base(name).replace(COPY, ' ').replace(NUMBER, ' ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+/** 名字里的日期。AI 聊天导出开头那个是导出的日子，同一段聊天隔天再导会变，不算 */
+const dates = name => (/^20\d\d-\d\d-\d\d .+\.pdf$/i.test(name) ? '' : (base(name).match(DATE) || []).map(one => one.replace(/\D/g, '')).join());
 const pairs = text => { const out = new Set(); for (let i = 0; i < text.length - 1; i++) out.add(text.slice(i, i + 2)); if (!out.size && text) out.add(text); return out; };
 // 去掉日期、版本号之后还剩的编号：「落地页 1」「落地页 2」「第一场」「第二次」是并列的几份，不是新旧版本
 const serial = text => (text.match(/\d+|第[一二三四五六七八九十]+/g) || []).join();
@@ -32,10 +36,10 @@ export function versionOf(name) {
   return found[1] ? found[1].split('.').map(Number) : [CN.includes(found[2]) ? CN.indexOf(found[2]) + 1 : Number(found[2])];
 }
 const newer = (a, b) => { for (let i = 0; i < Math.max(a.length, b.length); i++) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) - (b[i] || 0); return 0; };
-const features = file => { const text = plain(file.name); return { ext: extname(file.name).toLowerCase(), text, pairs: pairs(text), serial: serial(text), version: versionOf(file.name), until: base(file.name).match(/^(20\d\d-\d\d-\d\d) .*（截至 ?(\d+)-(\d+)）/)?.slice(1) }; };
+const features = file => { const text = plain(file.name); return { ext: extname(file.name).toLowerCase(), text, pairs: pairs(text), serial: serial(text), stem: stem(file.name), dates: dates(file.name), version: versionOf(file.name), until: base(file.name).match(/^20\d\d-\d\d-\d\d .*（截至 ?(\d+)-(\d+)）/)?.slice(1).map(Number) }; };
 /** 可能是同一份东西的几版：编号一样，名字相近，而且是「同名」「一个包含另一个」或「都写了版本号」。「合同-张三」「合同-李四」不是。 */
 function related(a, b) {
-  if (a.ext !== b.ext || a.serial !== b.serial || !a.text || !b.text) return false;
+  if (a.ext !== b.ext || a.serial !== b.serial || !a.text || !b.text || (a.dates && b.dates && a.dates !== b.dates)) return false;
   if (a.text === b.text) return true;
   if (!a.text.includes(b.text) && !b.text.includes(a.text) && !(a.version && b.version)) return false;
   const [small, big] = a.pairs.size < b.pairs.size ? [a.pairs, b.pairs] : [b.pairs, a.pairs];
@@ -43,8 +47,8 @@ function related(a, b) {
   for (const one of small) if (big.has(one)) same++;
   return same / small.size >= 0.6;
 }
-/** 名字上就写明了 old 比 fresh 旧：同名、版本号小；或者同一天的同一段 AI 聊天，「截至」的时间早 */
-const superseded = (old, fresh) => old.text === fresh.text && (old.version && fresh.version ? newer(fresh.version, old.version) > 0 : Boolean(!old.version && !fresh.version && old.until && fresh.until && old.until[0] === fresh.until[0] && newer(fresh.until.slice(1).map(Number), old.until.slice(1).map(Number)) > 0));
+/** 名字上就写明了 old 比 fresh 旧：除了版本号，名字（连日期、编号）全一样，而且版本号小；或者同一天的同一段 AI 聊天，「截至」的时间早 */
+const superseded = (old, fresh) => old.stem === fresh.stem && (old.version && fresh.version ? newer(fresh.version, old.version) > 0 : Boolean(!old.version && !fresh.version && old.until && fresh.until && newer(fresh.until, old.until) > 0));
 
 // ---- 内容重合多少 ----
 // CLEAR：写明了是旧版的，有这么多内容新版里都有，才算可以清；SAME：重合到这么多，才算同一份东西
@@ -61,13 +65,6 @@ export function shared(a, b) {
   let i = 0, j = 0, n = 0;
   while (i < a.length && j < b.length) if (a[i] === b[j]) { n++; i++; j++; } else if (a[i] < b[j]) i++; else j++;
   return n;
-}
-/** old 的每一行 fresh 里都有，一行出现几次也不能少 */
-function everyLine(old, fresh) {
-  const count = new Map();
-  for (const line of fresh) count.set(line, (count.get(line) || 0) + 1);
-  for (const line of old) { const left = count.get(line) || 0; if (!left) return false; count.set(line, left - 1); }
-  return true;
 }
 /** 文字以外的东西（图片、样式、批注、公式、图表）old 有的 fresh 都有 */
 const everyPart = (old, fresh) => [...old.parts].every(one => fresh.parts.has(one)) && Object.entries(old.counts).every(([key, n]) => (fresh.counts[key] || 0) >= n);
@@ -142,8 +139,8 @@ const HASH_LIMIT = 512 * 1024 * 1024;
 /**
  * 找出旧版和重复。fresh 是「下载」里散着的，filed 是已经归好类的（只拿来和 fresh 比，它们互相之间不比）。
  * 返回 Map：编号 → { mark, of, note }。mark：latest 最新版；clear 可以清；older 旧版但有新版里没有的内容，留着。
- * clear 只给三种：一模一样的；名字写明是旧版（同名、版本号小，或同一段聊天导出得早）、九成以上内容新版都有的；
- * 没写明、但同名而且一行不少全在新版里的。后两种还要求图片、样式、批注、公式一样不少。每组一定留一份，看不准的什么都不标。
+ * clear 只给两种：一模一样的；名字写明是旧版（只差版本号而且小，或同一段聊天导出得早）、九成以上内容新版都有，图片、样式、批注、公式也不少的。
+ * 名字没写明的，内容再像也只标 older：换了位置、改了公式、对调了两个数，比文字看不出来。每组一定留一份，看不准的什么都不标。
  */
 export async function findVersions({ folder, fresh, filed = [], signal, hash = fingerprint, whole = wholeFile, compare = 4, say }) {
   const all = [...fresh, ...filed], isFresh = new Set(fresh), marks = new Map(), stop = () => { if (signal?.aborted) throw new Error('已取消'); };
@@ -160,18 +157,14 @@ export async function findVersions({ folder, fresh, filed = [], signal, hash = f
   const next = async () => { for (let file = need.shift(); file; file = need.shift()) {
     stop();
     const { text, parts, counts } = await whole(folder, file);
-    read.set(file, { prints: prints(text), lines: text.split(/[\n\r\u2028\f]+/).map(line => line.replace(/\s+/g, '')).filter(Boolean), parts, counts });
+    read.set(file, { prints: prints(text), parts, counts });
     say?.(read.size, total);
   } };
   await Promise.all(Array.from({ length: compare }, next));
   const comparable = file => (read.get(file)?.prints.length || 0) >= ENOUGH;
   const inside = (a, b) => shared(read.get(a).prints, read.get(b).prints) / read.get(a).prints.length; // a 的内容有多少在 b 里
-  /** old 留着没用了：内容、图片、样式都在 kept 里 */
-  const covered = (old, kept) => {
-    const a = known.get(old), b = known.get(kept);
-    if (a.text !== b.text || a.serial !== b.serial || OPAQUE.has(a.ext) || kept.size < old.size * CLEAR || !everyPart(read.get(old), read.get(kept))) return false;
-    return superseded(a, b) ? inside(old, kept) >= CLEAR : !(a.version && b.version && newer(a.version, b.version) > 0) && everyLine(read.get(old).lines, read.get(kept).lines);
-  };
+  /** old 留着没用了：名字写明是旧版，九成以上内容、全部图片和样式都在 kept 里 */
+  const covered = (old, kept) => superseded(known.get(old), known.get(kept)) && !OPAQUE.has(known.get(old).ext) && kept.size >= old.size * CLEAR && everyPart(read.get(old), read.get(kept)) && inside(old, kept) >= CLEAR;
 
   const parent = new Map(all.map(file => [file, file])), root = file => { while (parent.get(file) !== file) file = parent.get(file); return file; };
   for (const list of Map.groupBy([...digest].filter(([, value]) => value), ([, value]) => value).values()) for (const [file] of list) parent.set(root(file), root(list[0][0]));
@@ -191,7 +184,7 @@ export async function findVersions({ folder, fresh, filed = [], signal, hash = f
       if (kept !== file && isFresh.has(file)) { marks.set(file.id, { mark: 'clear', of: kept.id, note: `和「${kept.name}」一模一样` }); continue; }
       if (twin(file, latest) || !comparable(file) || !comparable(latest) || !related(known.get(file), known.get(latest))) continue;
       const lost = 1 - inside(file, latest);
-      if (covered(file, latest)) marks.set(file.id, { mark: 'clear', of: latest.id, note: `内容${lost < 0.005 ? '' : '基本'}都在「${latest.name}」里了` });
+      if (covered(file, latest)) marks.set(file.id, { mark: 'clear', of: latest.id, note: `内容${lost ? '基本' : ''}都在「${latest.name}」里了` });
       else if (lost <= 1 - SAME) marks.set(file.id, { mark: 'older', of: latest.id, note: `${lost < 0.01 ? '和' : `有 ${Math.round(100 * lost)}% 的内容`}「${latest.name}」${lost < 0.01 ? '有细小的差别' : '里没有'}，留着` });
       versions ||= marks.has(file.id);
     }

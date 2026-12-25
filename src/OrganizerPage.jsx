@@ -81,7 +81,7 @@ export function PlanGroups({ items, folders, edit, busy }) {
             <tbody>{group.items.map(item => <tr key={item.id} className={item.off ? "is-off" : ""}>
               {!fixed && <td className="nt-check"><input type="checkbox" checked={!item.off} disabled={busy} onChange={() => edit([item.id], { off: !item.off })} aria-label={`执行 ${item.from} 这一条`} /></td>}
               <td>{item.from}<Tags tags={item.tags} /></td>
-              <td>{item.filed ? item.folder || "挪回「下载」" : <input className="nt-input" list="or-folders" value={item.folder} disabled={busy || item.off} placeholder={item.clear ? "标灰，留在原处" : "留在原处"} aria-label={`${item.from} 放进的文件夹`} onChange={event => edit([item.id], { folder: event.target.value })} />}</td>
+              <td>{item.filed ? item.folder || (item.from.includes("/") ? "挪回「下载」" : "留在原处") : <input className="nt-input" list="or-folders" value={item.folder} disabled={busy || item.off} placeholder={item.clear ? "标灰，留在原处" : "留在原处"} aria-label={`${item.from} 放进的文件夹`} onChange={event => edit([item.id], { folder: event.target.value })} />}</td>
               <td>{item.filed ? item.name : <input className="nt-input" value={item.name} disabled={busy || item.off} aria-label={`${item.from} 的新名字`} onChange={event => edit([item.id], { name: event.target.value })} />}</td>
               <td>{item.reason}{item.note && item.note !== item.reason && <span className="nt-meta">{item.note}</span>}</td>
             </tr>)}</tbody>
