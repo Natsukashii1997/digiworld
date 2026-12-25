@@ -51,6 +51,18 @@ try {
     await small(page, "main", `随手记编辑@${width}`);
     await page.close();
   }
+  // 独立便签窗口：删除键放大的可点范围不能盖到旁边的关闭键。
+  {
+    const page = await browser.newPage({ viewport: { width: 368, height: 600 }, reducedMotion: "reduce" });
+    await page.goto(`${app.url}/?noteId=small-note#/float`);
+    const close = page.getByRole("button", { name: "关闭便签窗口" });
+    await close.waitFor();
+    await page.waitForTimeout(500);
+    const r = await close.boundingBox();
+    const hits = await page.evaluate(({ x, y, width, height }) => [0.25, 0.5, 0.75].map((k) => document.elementFromPoint(x + width * k, y + height / 2)?.closest("button")?.getAttribute("aria-label")), r);
+    assert.deepEqual(hits, Array(3).fill("关闭便签窗口"), "关闭键左中右都点得到它自己");
+    await page.close();
+  }
 } finally { await browser.close(); await app.close(); }
 console.log(found.join("\n"));
 assert.deepEqual(found, [], "可点范围小于 44×44");

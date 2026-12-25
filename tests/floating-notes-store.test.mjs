@@ -57,3 +57,10 @@ test('便签条手里还没写字的那张，刷新时留着；没说要留的�
  c.finish(held);assert.equal(c.snapshot().records[held],undefined);
  held=c.begin(old);notes=[];await c.refresh();assert.equal(c.snapshot().records.old,undefined);
 });
+test('草稿超过上限后改回上次存过的样子，「草稿区已满」的提示要消失',async()=>{
+ let disk=null,n=0;const c=createFloatingNotes({api:async()=>({notes:[]}),storage:{load:async()=>null,save:async value=>{disk=structuredClone(value);}},identity:async()=>({dataRootIdentity:'a'.repeat(64)}),newId:()=>`draft-${++n}`});
+ const full='长'.repeat(20000);await c.init();for(let i=0;i<74;i++)c.change(c.begin(),{text:full,format:'md1'});
+ const last=c.begin();c.change(last,{text:'短',format:'md1'});await c.persist();assert.equal(disk.records.length,75);
+ c.change(last,{text:full,format:'md1'});await assert.rejects(c.persist(),/已满/);assert.match(c.snapshot().storageError,/已满/);
+ c.change(last,{text:'短',format:'md1'});await c.persist();assert.equal(c.snapshot().storageError,'');assert.equal(disk.records.length,75);
+});

@@ -21,6 +21,9 @@ try {
   page.setDefaultTimeout(30000);
   await page.goto(app.url + "/#prompts");
   await page.locator(".asset-card").first().waitFor({ timeout: 60000 });
+  // 卡片只露 7 行，不把整篇正文塞进页面，否则页面一重排就卡住搜索。
+  const longest = await page.locator(".asset-card .ac2-text").evaluateAll((all) => Math.max(...all.map((el) => el.textContent.length)));
+  assert.ok(longest <= 2000, `卡片里塞了 ${longest} 字`);
   let reads = 0;
   page.on("request", (request) => { if (request.method() === "GET" && new URL(request.url()).pathname === "/api/workspace") reads++; });
   const timings = {};

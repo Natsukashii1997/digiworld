@@ -193,10 +193,13 @@ export const ASSET_TABS = [
 ];
 
 const TYPE_COLOR = { Design: "var(--pink)", Skill: "var(--orange)", Workflow: "var(--violet)", Rule: "var(--lcd)", MCP: "var(--violet)" };
+// 卡片最多露 7 行，后面的看不见；整篇塞进页面会让长提示词多的页每次重排都卡住（#252）。
+const CARD_TEXT = 2000;
 function cardBody(asset, version) {
-  if (asset.type === "Prompt") return version.content || version.description;
-  if (asset.type === "Design") return version.description;
-  return version.description || version.content;
+  const text = asset.type === "Prompt" ? version.content || version.description
+    : asset.type === "Design" ? version.description
+    : version.description || version.content;
+  return text && text.slice(0, CARD_TEXT);
 }
 // Design 页两种形式各一种固定色（定稿第 7 版）：设计 Skill 橙、设计 Prompt 粉。
 const DESIGN_KINDS = [["skill", "设计 Skill", "var(--orange)"], ["prompt", "设计 Prompt", "var(--pink)"]];

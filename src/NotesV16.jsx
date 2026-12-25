@@ -92,15 +92,21 @@ export function NotesV16({state,save,adoptState,notify,navigate,noteJump,onHatch
  attempt={...attempt,kind:'edit',before:actual};
  }else if(attempt.kind==='new'?!!actual:!same(actual,attempt.before)){notify('这条记录已被其他页面修改；失败输入仍保留，请核对后重新编辑。','error');return;}}catch(e){notify(e.message,'error');return;}finally{lock.current=false;if(live.current)setBusy(false);}if(live.current&&loaded){if(desired){try{boundedDoc(desired);const note={...attempt.note,...storedEditorContent(desired)};const savedImages=storedEditorContent(desired).images;if(savedImages)note.images=savedImages;else delete note.images;if(storedEditorContent(desired).format==='md1')note.format='md1';else if(!attempt.before?.format)delete note.format;attempt={...attempt,note,doc:desired};}catch(e){notify(e.message,'warning');return;}}await send(attempt,loaded);}}
  async function toggle(note,index){if(!recovery.ready)return;if(editChanged){notify('当前输入已保留，请先处理这条便签的冲突。','warning');return;}if(!sending&&(lock.current||imeRef.current||failure)){if(failure)notify('先核对或重试失败输入，再修改任务。','warning');return;}let doc;try{doc=toggleEditorTask(parseStoredNote(note),index);}catch(e){notify(e.message,'warning');return;}
- if(sending){queuedToggles.current.push({id:note.id,index,line:taskText(note,index)});setOptimistic(old=>({...old,[note.id]:{...note,...storedEditorContent(doc)}}));return;}
+ // 排队记的是「要变成勾上还是没勾」，不是「再翻一次」：同一项再点只改目标，页面显示什么就存成什么。
+ if(sending){const item={id:note.id,index,line:taskText(note,index),checked:doc.lines[index].checked};queuedToggles.current=[...queuedToggles.current.filter(t=>t.id!==item.id||t.index!==index),item];setOptimistic(old=>({...old,[note.id]:{...note,...storedEditorContent(doc)}}));return;}
  await send({kind:'edit',id:note.id,before:note,note:{...note,...storedEditorContent(doc)},doc,motion:'task'});}
  const taskText=(note,index)=>{const line=parseStoredNote(note).lines[index];return line&&JSON.stringify([line.kind,line.listKind,line.runs.map(r=>r.imageId||r.text)]);};
  useEffect(()=>{
   if(busy||lock.current||!queuedToggles.current.length)return;
-  const next=queuedToggles.current.shift(),note=latest.current.notes.find(n=>n.id===next.id);
-  if(note&&taskText(note,next.index)===next.line){toggle(note,next.index);if(lock.current)return;}
-  else notify('这条便签刚在别处改过，请核对后重新勾选任务。','warning');
-  queuedToggles.current=queuedToggles.current.filter(t=>t.id!==next.id);setOptimistic(old=>{const rest={...old};delete rest[next.id];return rest;});
+  // 同一条便签排着的几项合成一次保存。
+  const id=queuedToggles.current[0].id,items=queuedToggles.current.filter(t=>t.id===id),note=latest.current.notes.find(n=>n.id===id);
+  queuedToggles.current=queuedToggles.current.filter(t=>t.id!==id);
+  try{
+   if(!note||items.some(t=>taskText(note,t.index)!==t.line))throw Error('这条便签刚在别处改过，请核对后重新勾选任务。');
+   const current=parseStoredNote(note),doc=items.reduce((d,t)=>toggleEditorTask(d,t.index,t.checked),current);
+   if(items.some(t=>current.lines[t.index].checked!==t.checked))send({kind:'edit',id,before:note,note:{...note,...storedEditorContent(doc)},doc,motion:'task'});
+  }catch(e){notify(e.message,'warning');}
+  if(!lock.current)setOptimistic(old=>{const rest={...old};delete rest[id];return rest;});
  });
  async function deleteEditing(note){
   if(importing()||lock.current||imeRef.current||failure||editChanged)return;

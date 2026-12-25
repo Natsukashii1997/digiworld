@@ -393,7 +393,7 @@ export function gitRunner(root) {
     Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")),
   );
   const options = {
-    timeout: 5000,
+    timeout: 15000, // 机器忙时 5 秒不够，会把读得到的项目显示成未知；和存档点的 Git 时限一致
     maxBuffer: 16 * 1024 * 1024,
     encoding: "buffer",
     env: {

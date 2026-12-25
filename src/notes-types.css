@@ -38,8 +38,8 @@
 .fn-single .sn-body{min-height:100px}
 .fn-single .fn-stack{display:contents}
 /* 便签条：窗口是透明的，只剩便签栏里那样的一张卡。上边留出回形针，四周留出微倾斜和投影。 */
-html:has(.fn-slip){background:none;scrollbar-width:none}
-html:has(.fn-slip),html:has(.fn-slip) body,html:has(.fn-slip) #root{height:auto;overflow:visible}
+html.floating-slip-page{background:none;scrollbar-width:none}
+html.floating-slip-page,html.floating-slip-page body,html.floating-slip-page #root{height:auto;overflow:visible}
 /* 整页滚，不套滚动层：窗口跟着内容变高时，WebKit 里滚动层的裁剪框会停在旧高度，下半张卡画不出来（真机实测）。 */
 .notes-v16.fn-slip{height:auto;border:0;border-radius:0;background:none;box-shadow:none;overflow:visible}
 .fn-slip .fn-scroll{padding:0;overflow:visible}
@@ -68,6 +68,8 @@ html:has(.fn-slip),html:has(.fn-slip) body,html:has(.fn-slip) #root{height:auto;
 .notes-v16 .sn-corner-actions .sn-ico{position:relative}
 .notes-v16 .sn-corner-actions .sn-ico::after{content:"";position:absolute;inset:-12px -1px -4px -15px}
 .notes-v16 .sn-corner-actions .sn-ico.delete::after{inset:-12px -15px -4px -1px}
+/* 独立便签窗口和便签条里，删除键右边紧挨着关闭键，不往右伸。 */
+.notes-v16.fn-single .sn-corner-actions .sn-ico.delete::after{right:0}
 .notes-v16.fn-single .sn-corner-actions{position:relative;top:auto;right:auto;margin-left:auto}
 @media(pointer:coarse){.notes-v16 .sn-corner-actions .sn-ico{width:44px;min-width:44px;height:44px;min-height:44px}}
 /* 按类型新建（用户 2026-10-28 选 A）：三种类型常驻，点哪种开哪种；图标按类型着色，悬停时边框随之亮起。随手记页与悬浮窗共用。 */
