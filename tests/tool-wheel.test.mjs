@@ -21,7 +21,7 @@ const out = join(root, 'test-results/tool-wheel'); await fs.mkdir(out, { recursi
 const bundle = entry => build({ absWorkingDir: root, entryPoints: [`src/${entry}`], outfile: join(out, entry.replace(/\.jsx?$/, '.mjs')), bundle: true, platform: 'node', format: 'esm', packages: 'external', loader: { '.css': 'empty', '.png': 'dataurl' }, logLevel: 'silent' });
 await Promise.all([bundle('tool-wheel.js'), bundle('ToolWheel.jsx')]);
 const W = await import(pathToFileURL(join(out, 'tool-wheel.mjs'))), { Card, WheelView } = await import(pathToFileURL(join(out, 'ToolWheel.mjs')));
-const { SIZE, CLOSED, SPAN, aimsAtFan, badgeOf, barOf, blockPath, clipLabel, dialPath, dragTo, fanOf, itemAt, itemsOf, norm, placeCard, placeWheel, point, reduce, ringAt, ringOf, ringText, stepsOf, toolState, textSpan, topPrompts, wheelKey, wheelTools, zoneAt } = W;
+const { SIZE, CLOSED, SPAN, aimsAtFan, badgeOf, barOf, blockPath, clipLabel, dialPath, dragTo, fanOf, itemAt, itemsOf, norm, placeCard, placeWheel, point, reduce, ringAt, ringOf, ringText, sharpSize, shotOf, stepsOf, toolState, textSpan, topPrompts, wheelKey, wheelTools, zoneAt } = W;
 
 const at = minutes => new Date(Date.UTC(2026, 11, 23, 4, minutes)).toISOString();
 const prompt = (title, content, extra = {}) => ({ ...makeAsset({ type: 'Prompt', title, content }), ...extra });
@@ -197,6 +197,28 @@ test('靠边靠角：圆盘和第二圈都不出屏；详情卡换边', () => {
   assert.deepEqual(placeWheel({ x: 10, y: 10 }, { left: 0, top: 0, right: 400, bottom: 300 }), { x: 200, y: 150 }, '屏幕太小就居中');
 });
 
+// 只有头的 PNG：尺寸从头里读，不解码
+const png = (w, h) => { const head = Buffer.alloc(33); head.set([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10]); head.writeUInt32BE(13, 8); head.write('IHDR', 12); head.writeUInt32BE(w, 16); head.writeUInt32BE(h, 20); return `data:image/png;base64,${head.toString('base64')}`; };
+
+test('图片的详情卡（#247）：横图摆宽，竖图和小图照旧；换不换边不变，不出屏也不压圆盘', () => {
+  assert.deepEqual(shotOf(png(240, 60)), { w: 384, h: 96, small: false, card: 420 });
+  assert.equal(shotOf(png(240, 200)).card, 420); assert.equal(shotOf(png(240, 240)).card, 356, '方图按高 320 摆'); assert.equal(shotOf(png(110, 240)).card, SIZE.card, '竖图摆宽了也不会更大');
+  assert.deepEqual(shotOf(png(64, 40)), { w: 64, h: 40, small: true, card: SIZE.card }); assert.deepEqual([shotOf(png(110, 240)).w, shotOf(png(110, 240)).h], [147, 320]); assert.equal(shotOf(png(240, 1)).h, 2);
+  // 清楚的那张一格像素对一格：差一两像素以它为准；高分屏按倍率折算；原图没这么大的留在占好的位置里
+  const size = shotOf(png(240, 66)); assert.deepEqual([size.w, size.h], [384, 106]); assert.deepEqual(sharpSize(size, png(384, 107), 1), { w: 384, h: 107 }); assert.deepEqual(sharpSize(size, png(768, 212), 2), { w: 384, h: 106 });
+  assert.deepEqual(sharpSize(size, png(300, 83), 1), { w: 384, h: 106 }); assert.deepEqual(sharpSize(size, '不是图', 1), { w: 384, h: 106 });
+  for (const bad of [undefined, '', 'data:image/png;base64,AA==', 'https://example.com/a.png', png(0, 40)]) assert.equal(shotOf(bad), null);
+  const area = { left: 0, top: 30, right: 1920, bottom: 1015 };
+  for (const right of [900, 1280, 1440, 1920]) for (let x = 0; x <= right; x += 20) {
+    const zone = { ...area, right }, spot = placeWheel({ x, y: 500 }, zone), usual = placeCard(spot, zone), wide = placeCard(spot, zone, 420), from = spot.x + wide.x;
+    assert.equal(wide.side, usual.side, `${right}/${x} 换边了`); assert.ok(wide.width >= SIZE.card && wide.width <= 420); assert.equal(usual.width, SIZE.card);
+    if (right < 900 + 1) continue; // 太窄的屏平常也压着圆盘
+    assert.ok(from >= 0 && from + wide.width <= right, `${right}/${x} 出屏`);
+    if (usual.x >= SIZE.fanOuter || usual.x + SIZE.card <= -SIZE.fanOuter) assert.ok(wide.x >= SIZE.fanOuter || wide.x + wide.width <= -SIZE.fanOuter, `${right}/${x} 压住圆盘`);
+  }
+  assert.equal(placeCard({ x: 700, y: 500 }, area, 420).width, 420); assert.equal(placeCard({ x: 700, y: 500 }, { ...area, right: 1360 }, 420).width, 350, '旁边不够就窄一点');
+});
+
 test('从图标斜着划向第二圈的边上，路过旁边的工具不切换；沿着圈走就照常切换', () => {
   const fan = fanOf(6, 72), from = point(SIZE.icon, 72), aim = point(SIZE.fan, fan.angles[0]);
   const on = t => ({ x: from.x + (aim.x - from.x) * t, y: from.y + (aim.y - from.y) * t });
@@ -368,6 +390,16 @@ test('渲染：十个入口都有全名；读数刻在表圈上，点了会怎�
   assert.match(render({ tool: 5 }, ctx({ clips: { ...DATA.clips, items: [{ id: 3, kind: 'text', title: '<img src=x onerror=alert(1)>', at: 1 }] } })), /&lt;img src=x/, '复制来的内容只当文字');
 });
 
+test('渲染：图片先摆小图占好位置，清楚的来了换上；旧版外壳照原来的样子（#247）', () => {
+  const clips = (thumb, previews) => ctx({ clips: { ...DATA.clips, status: { ...DATA.clips.status, previews }, items: [{ id: 9, kind: 'image', title: '', thumb, at: 1 }] } });
+  const fresh = render({ tool: 5, item: 0 }, clips(png(240, 60), true)); assert.match(fresh, /tw-card-image is-shot" style="width:384px;aspect-ratio:384 \/ 96"/); assert.match(fresh, /tw-card is-right[^>]*width:420px/);
+  const old = render({ tool: 5, item: 0 }, clips(png(240, 60), undefined)); assert.match(old, /class="tw-card-image" src=/); assert.match(old, /tw-card is-right[^>]*width:300px/);
+  assert.match(render({ tool: 5, item: 0 }, clips(png(64, 40), true)), /tw-card-image is-small" src=/);
+  assert.match(render({ tool: 5, item: 0, notice: { tone: 'ok', text: '好了' } }, clips(png(240, 60), true)), /tw-card is-right[^>]*width:300px/, '说结果的卡片不加宽');
+  const item = itemsOf('clipboard', clips(png(240, 60), true))[0], sharp = renderToStaticMarkup(React.createElement(Card, { item, sharp: 'data:image/png;base64,SHARP' }));
+  assert.match(sharp, /is-shot is-sharp"[^>]*src="data:image\/png;base64,SHARP"/); assert.equal(item.preview.shot, 9); assert.equal(itemsOf('clipboard', ctx())[0].preview.shot, null);
+});
+
 test('外圈翻历史：滚得快翻得多，拖着走跟手，滚动条从头走到尾', () => {
   assert.deepEqual([24, 40, 60, 130, 900].map(stepsOf), [1, 1, 2, 3, SPAN]); assert.deepEqual([-24, -900].map(stepsOf), [-1, -SPAN]);
   for (const axis of [180, 0, 90, 270]) {
@@ -414,6 +446,7 @@ test('外壳源码：快捷键独占登记且能关；只认本站主页面；�
   assert.match(wheel, /self\.seq == mine, !self\.drawn else/, '一直没画好就收掉'); assert.match(wheel, /case "pasteClip":\n\s*guard opened else/, '收起以后不再贴');
   assert.match(wheel, /withTimeInterval: 1, repeats: false/); assert.match(wheel, /func windowDidResignKey\(_ notification: Notification\) \{ close\(\) \}/);
   assert.ok(history.indexOf('== .excludedApp { secret = count }') < history.indexOf('guard access.records else { return }'), '没授权时也先认来源'); assert.match(history, /if \[\.marked, \.excludedApp\]\.contains\(skip\(false\)\) \{ secret = count \}/); assert.match(history, /WheelRules\.withheld\(secret: marked \|\| secret == board\.changeCount/);
+  assert.match(history, /"previews": true/, '告诉网页给得了清楚的图，少了这句网页会悄悄退回小图'); assert.match(history, /case "image":[^\n]*\n\s*guard let data = read\(\{ try \$0\.contents\(id: id\) \}\)\.flatMap\(ClipRules\.image\)[^\n]*\n\s*let most = ClipImage\.wanted\(body\["most"\]\)\n\s*DispatchQueue\.global[^\n]*\n\s*let image = ClipImage\.shrink\(data, most: most\)/, '从原图按要的大小缩，在后台做');
   assert.match(main, /callAsyncJavaScript\(script, arguments: \["page": page, "detail": detail \?\? NSNull\(\)\]/, '内容按参数传，不拼进脚本');
   assert.match(wheel, /"glass": true, "still": !WheelGlass\.slides,/, '告诉网页垫了玻璃，旧系统的不会滑'); assert.match(wheel, /case "glass":\n\s*guard opened, body\["seq"\] as\? Int == seq else/, '上一次打开的玻璃形状不要'); assert.equal(wheel.split('glass.clear()').length, 4, '打开、收起、只出提示时都先清掉');
   assert.match(wheel, /"acts": true/, '网页据此给「眼前窗口」那几格'); assert.match(wheel, /guard !opened else \{ return replyHandler\(\["shown": false\], nil\) \}/, '又打开了就不盖提示');

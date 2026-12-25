@@ -96,6 +96,8 @@ public enum ClipRules {
         return ClipCapture(kind: kind, title: title(shown), search: String(shown.prefix(searchLimit)), contents: contents, digest: digest)
     }
 
+    public static func image(_ contents: [ClipContent]) -> Data? { contents.first { ClipType.images.contains($0.type) }?.value }
+
     public static func string(_ contents: [ClipContent]) -> String {
         contents.first { $0.type == ClipType.string }.flatMap { String(data: $0.value, encoding: .utf8) } ?? ""
     }

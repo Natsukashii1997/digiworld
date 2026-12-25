@@ -105,7 +105,7 @@ html.tw-plain, .tw-plain body { background: var(--tp-btn-line); }
 .tw-card {
   position: absolute; top: 0; box-sizing: border-box; display: grid; gap: var(--s-2); max-height: 480px; padding: var(--s-4) 18px; overflow: auto; border-radius: var(--r); background: var(--tw-card);
   box-shadow: inset 0 0 0 0.5px color-mix(in srgb, #fff 90%, transparent), inset 0 1px 0 #fff, 0 0 0 0.5px color-mix(in srgb, var(--tw-line) 18%, transparent), 0 18px 40px -16px color-mix(in srgb, var(--tw-shade) 42%, transparent);
-  transform: translateY(-50%); animation: tw-fade var(--t-fast) ease-out;
+  transform: translateY(round(-50%, 1px)); animation: tw-fade var(--t-fast) ease-out; /* 取整：上移半个像素，图和字都会发毛 */
 }
 .is-glass:not(.is-flat) .tw-card { background: linear-gradient(170deg, color-mix(in srgb, #fff 82%, transparent), color-mix(in srgb, var(--tw-card) 78%, transparent) 46%, color-mix(in srgb, var(--tw-card) 80%, transparent)); }
 .tw .tw-card-title { color: var(--tw-ink); font-size: var(--fs-read); font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; }
@@ -114,6 +114,9 @@ html.tw-plain, .tw-plain body { background: var(--tp-btn-line); }
 .tw .tw-card-text { color: var(--tw-ink-2); font-size: var(--fs-caption); line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
 .tw .tw-card-text + .tw-card-meta { margin-top: 0; }
 .tw-card-image { display: block; width: 100%; max-height: 220px; border-radius: var(--r-s); object-fit: contain; background: color-mix(in srgb, #fff 60%, transparent); }
+.tw-card-image.is-shot { justify-self: center; height: auto; max-width: 100%; max-height: none; }
+.tw-card-image.is-sharp { object-fit: scale-down; } /* 原图没有这么大就不拉大 */
+.tw-card-image.is-small { width: auto; max-width: 100%; }
 .tw .tw-card-warn { padding: var(--s-2) 10px; border: 1px solid var(--tp-warn-line); border-radius: var(--r-s); background: var(--tp-warn-bg); color: var(--tp-warn-ink); font-size: var(--fs-small); }
 .tw-card-foot, .tw-said { display: flex; align-items: center; gap: 6px; }
 .tw .tw-card-foot { margin-top: var(--s-1); color: color-mix(in srgb, var(--tw-to) 80%, var(--tw-ink)); font-size: var(--fs-small); font-weight: 600; }

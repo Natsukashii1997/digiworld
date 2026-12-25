@@ -24,6 +24,7 @@
 - 跳过划词的借用：`ClipboardBorrow.claim(on:)` 报出哪些变化是数码世界自己造成的（临时译文、拷贝取字、还原），历史不记；借用前先查一次剪贴板，免得漏记用户刚复制的内容。
 - 存储（`ClipStore`）：`~/Library/Application Support/digiworld/clipboard/history.sqlite`，目录 0700、文件 0600，不进完整备份；保留 30 天、最多 500 条，固定的不清，单项超过 5MB 不存；删除即抹掉。
 - 小窗（`ClipboardPanel.swift`）：菜单栏剪贴板图标左键开合、右键出菜单，不设快捷键；加载本站 `#/clipboard`，能接键盘但不激活数码世界。选一条：放进剪贴板（只在本机）、收起小窗、核对原应用仍在前台后发 ⌘V；没有辅助功能权限就只复制。
+- 图片（`ClipImage.swift`）：记录时把长边压到 240 存成小图，列表和轮盘格子用它；轮盘的详情卡要看清时，网页发 `image`，带上要显示的长边像素（`most`），外壳从存着的原图一次缩到位（#247），不另存，以前记下的图片也能看清；网页按屏幕像素一格对一格摆，再缩一道字会发毛。外壳在状态里用 `previews: true` 告诉网页它给得了，旧外壳没有这句，网页照旧摆小图。
 - 网页经 `dwClipboard` 消息读写，外壳只认本站主页面。转存在网页侧（`src/clipboard-transfer.js`），走现有接口。
 - macOS 15.4 起后台读剪贴板受系统「从其他 App 粘贴」授权管；不是「允许」时不自动读，页面和小窗写明并给入口。
 - 核对：`open -n -g work/app-shell/test/数码世界试装.app --args --clipboard-board 测试名 --clipboard-store /绝对路径/history.sqlite`，用单独的剪贴板和历史库，不碰正式的；加 `--try-clipboard` 启动后直接弹小窗。

@@ -14,7 +14,7 @@ test('DigitalWorldCore 单测：翻译方向、语言包变体、取字批次、
   const out = `${run.stdout}\n${run.stderr}`;
   assert.equal(run.status, 0, out.slice(-4000));
   assert.match(out, /Test run with \d+ tests? (in \d+ suites? )?passed/);
-  for (const suite of ['LanguageDirectionTests', 'LanguageVariantTests', 'GestureTests', 'ReplaceCheckTests', 'RequestBookTests', 'PanelLoaderTests', 'AppCopyTests', 'ClipboardBorrowTests', 'WriteCheckTests', 'CaptureTests', 'ManualAccessibilityTests', 'PasteCheckTests', 'ReplaceTransactionTests', 'ReplaceTextTests', 'PasteAmbiguityTests', 'PasteWaitTests', 'PasteGateTests', 'PendingClipboardTests', 'CopyGrabTests', 'AnyAppGestureTests', 'ClipSkipTests', 'ClipCaptureTests', 'ClipWatchTests', 'ClipStoreTests', 'OverlayTests', 'WheelTests', 'FrontTests', 'QuitTests']) {
+  for (const suite of ['LanguageDirectionTests', 'LanguageVariantTests', 'GestureTests', 'ReplaceCheckTests', 'RequestBookTests', 'PanelLoaderTests', 'AppCopyTests', 'ClipboardBorrowTests', 'WriteCheckTests', 'CaptureTests', 'ManualAccessibilityTests', 'PasteCheckTests', 'ReplaceTransactionTests', 'ReplaceTextTests', 'PasteAmbiguityTests', 'PasteWaitTests', 'PasteGateTests', 'PendingClipboardTests', 'CopyGrabTests', 'AnyAppGestureTests', 'ClipSkipTests', 'ClipCaptureTests', 'ClipWatchTests', 'ClipStoreTests', 'OverlayTests', 'WheelTests', 'FrontTests', 'QuitTests', 'ClipImageTests']) {
     assert.match(out, new RegExp(`Suite ${suite} passed`), `${suite} 没跑或没过`);
   }
 });

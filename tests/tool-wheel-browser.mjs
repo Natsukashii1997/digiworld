@@ -27,7 +27,7 @@ const shell = () => {
   const on = (name, reply) => ({ postMessage: async message => { window.__sent.push({ to: name, ...message }); return reply(message); } });
   window.webkit = { messageHandlers: {
     dwWheel: on("wheel", ({ action, parts, leave }) => (action === "say" && leave ? (window.dispatchEvent(new CustomEvent("dw-wheel", { detail: { type: "close" } })), { shown: true }) : action === "glass" && state.refuse && parts.length ? Promise.reject(Error("玻璃的形状不对")) : ["page", "text", "press", "finder"].includes(action) && state.deny ? Promise.reject(Error(state.deny)) : action === "page" ? state.page : action === "press" ? { text: state.pressed } : action === "text" ? { text: state.picked } : action === "finder" ? { folder: "/合成/资料" } : ["paste", "pasteClip"].includes(action) ? { ok: true, pasted: state.trusted } : { ok: true })),
-    dwClipboard: on("clipboard", ({ action, limit }) => { if (action === "pause") state.paused = true; if (action === "resume") state.paused = false; return { items: items.slice(0, limit), text: "合成记录全文", status: { access: "allowed", paused: state.paused, total: items.length, accessibility: true } }; }),
+    dwClipboard: on("clipboard", ({ action, limit, id, most }) => { if (action === "image") return state.sharp?.[id] ? (state.slow?.[id] || state.hold).then(() => ({ image: state.sharp[id](most) })) : Promise.reject(Error("不认识的请求")); if (action === "pause") state.paused = true; if (action === "resume") state.paused = false; return { items: [...(state.images || []), ...items].slice(0, limit), text: "合成记录全文", status: { access: "allowed", paused: state.paused, total: items.length, accessibility: true, previews: state.previews } }; }),
     dwOverlay: on("overlay", ({ action }) => { if (action === "closeAll") state.floats = 0; return { max: 6, screenRecording: true, items: Array.from({ length: state.floats }, (_, id) => ({ id })) }; }),
     dwNative: on("native", ({ action }) => { if (action === "disable") state.enabled = false; if (action === "enable") state.enabled = true; return { enabled: state.enabled, accessibility: state.trusted }; }),
   } };
@@ -227,6 +227,37 @@ try {
     await w.page.mouse.move(at.x + 2, at.y + 2); assert.equal(await w.page.locator("#tw-tool-learning.is-on").count(), 1, "手抖一下不丢");
     await w.tool("prompts"); await w.item("prompts", 1); const names = () => w.page.locator(".tw-item-name").allTextContents(), before = await names(); await w.page.waitForTimeout(260); await w.page.mouse.wheel(0, 40); await w.page.waitForTimeout(90); assert.deepEqual(await names(), before); assert.equal(await w.page.locator("#tw-tool-prompts.is-on").count(), 1); assert.equal(await w.page.locator(".tw-bar").count(), 0);
   });
+
+  await step("图片预览：先摆小图占好位置，清楚的来了原地换上；旧版外壳照旧（#247）", async w => {
+    // 合成的「截图」：横的 1520×424（缩完高 107，单数）、竖的 500×1400、小的 64×40；小图照外壳的做法把长边压到 240，清楚的压到网页要的大小
+    await w.page.evaluate(() => {
+      const draw = (width, height) => { const canvas = Object.assign(document.createElement("canvas"), { width, height }), pen = canvas.getContext("2d"), size = Math.min(30, height / 3); pen.fillStyle = "#fff"; pen.fillRect(0, 0, width, height); pen.fillStyle = "#1d2330"; pen.font = `${size}px -apple-system, "PingFang SC", sans-serif`; for (let y = size * 2, i = 1; y < height - 8; y += size * 1.8, i++) pen.fillText(`${i}. 合成的截图：这一行字指着就该认得出来，已合并 PR #${i}`, 24, y); return canvas; };
+      const shrink = (from, most) => { const k = Math.min(1, most / Math.max(from.width, from.height)), to = Object.assign(document.createElement("canvas"), { width: Math.round(from.width * k), height: Math.round(from.height * k) }), pen = to.getContext("2d"); pen.imageSmoothingQuality = "high"; pen.drawImage(from, 0, 0, to.width, to.height); return to.toDataURL("image/png"); };
+      const shots = [draw(1520, 424), draw(500, 1400), draw(64, 40)];
+      window.__state.images = shots.map((one, i) => ({ id: 901 + i, kind: "image", title: "", at: Date.now(), appName: "示例应用", thumb: shrink(one, 240) }));
+      window.__state.full = Object.fromEntries(shots.map((one, i) => [901 + i, most => shrink(one, most)]));
+    });
+    const card = w.page.locator(".tw-card"), image = w.page.locator(".tw-card-image");
+    const box = async () => { const b = await image.boundingBox(); return [b.x, b.y, b.width, b.height].map(Math.round); }, wide = async () => Math.round((await card.boundingBox()).width);
+    const show = async i => { await w.item("clipboard", i); await image.waitFor(); await w.page.waitForTimeout(260); };
+    await w.open(); await w.tool("clipboard"); await w.page.locator(".tw-item").nth(4).waitFor(); await show(0);
+    assert.equal(await wide(), SIZE.card, "旧版外壳：卡片不加宽"); assert.deepEqual(await w.sent("clipboard", "image"), [], "旧版外壳：不去要它不认识的");
+    await w.page.screenshot({ path: join(out, "clip-preview-before.png") }); await w.page.keyboard.press("Escape");
+    await w.page.evaluate(() => { const state = window.__state; state.previews = true; state.sharp = state.full; state.hold = new Promise(done => { state.release = done; }); });
+    await w.open(); await w.tool("clipboard"); await w.page.waitForFunction(() => document.querySelector("#tw-item-0")?.dataset.item === "clip-901"); await show(0);
+    const waiting = await box(); assert.equal(await wide(), 420); assert.equal(waiting[2], 384); assert.equal(await image.evaluate(node => node.naturalWidth), 240, "先摆小图");
+    await w.page.evaluate(() => window.__state.release()); await w.page.locator(".tw-card-image.is-sharp").waitFor(); await w.page.waitForFunction(() => document.querySelector(".tw-card-image").naturalWidth === 384); // 屏幕是 1 倍的：384 格像素摆 384 宽
+    assert.deepEqual(await box(), waiting, "换上清楚的，位置和大小不动");
+    assert.equal(waiting[3], 107); const shift = await card.evaluate(node => new DOMMatrix(getComputedStyle(node).transform).f); assert.ok(Number.isInteger(shift), `单数高的图也不错开半个像素：${shift}`); await w.page.screenshot({ path: join(out, "clip-preview-after.png") });
+    await show(1); await w.page.waitForFunction(() => document.querySelector(".tw-card-image").naturalHeight === 320); assert.equal(await wide(), SIZE.card, "竖图不加宽"); assert.equal((await box())[3], 320); await w.page.screenshot({ path: join(out, "clip-preview-tall.png") });
+    // 第一张还没到就指到第二张：晚到的不能贴到第二张上
+    await w.page.evaluate(() => { const state = window.__state; state.slow = { 901: new Promise(done => { state.late = done; }) }; }); await w.clear(); await w.item("clipboard", 0); await w.page.waitForFunction(() => window.__sent.some(one => one.action === "image" && one.id === 901));
+    await show(1); await w.page.waitForFunction(() => document.querySelector(".tw-card-image").naturalHeight === 320); await w.page.evaluate(() => window.__state.late()); await w.page.waitForTimeout(200); assert.equal(await image.evaluate(node => node.naturalHeight), 320, "晚到的旧图没有贴过来");
+    await show(2); assert.deepEqual((await box()).slice(2), [64, 40], "小图照原大小"); assert.equal(await wide(), SIZE.card);
+    await w.item("clipboard", 3); await w.page.waitForTimeout(260); assert.equal(await image.count(), 0); assert.equal(await wide(), SIZE.card, "文字的卡片不变"); assert.deepEqual([...new Set((await w.sent("clipboard", "image")).map(one => `${one.id}:${one.most}`))], ["901:384", "902:320"], "按要显示的大小要；小图本来就是原图，不再要");
+    await w.clear(); await show(0); await w.click(); await w.page.waitForFunction(() => window.__sent.some(one => one.action === "pasteClip")); assert.equal((await w.sent("wheel", "pasteClip"))[0].id, 901, "点下去贴的还是原图那一条");
+    await w.page.setViewportSize({ width: 1440, height: 900 }); await w.open(720, 450, { area: { left: 0, top: 25, right: 1440, bottom: 835 } }); await w.tool("clipboard"); await w.page.locator(".tw-item").nth(4).waitFor(); await show(0); assert.equal(await wide(), 410, "旁边不够 420 就用到屏幕边"); const edge = await card.boundingBox(); assert.ok(edge.x + edge.width <= 1440 - SIZE.margin + 0.5);
+  }, { width: 1920, height: 1080 });
 
   // 剪贴板历史（#243）：现在摆着第几条到第几条。编号记在 data-item 上，和名字怎么写无关
   const clips = w => w.page.locator(".tw-item").evaluateAll(nodes => nodes.map(node => Number(node.dataset.item.replace("clip-", ""))));
