@@ -5,14 +5,13 @@ import { OpenDiskSlim } from "./DiskSlim.jsx";
 import { request } from "./api.js";
 import { cancelJob, waitJob } from "./tool-job.js";
 import { useHandoff } from "./handoff.js";
-import { EXECUTOR, groupItems, isActive, nameOf, skippedText, startItems, TAG_LOOK } from "./organizer-groups.js";
+import { EXECUTOR, groupItems, groupSteps, isActive, nameOf, skippedText, startItems, TAG_LOOK } from "./organizer-groups.js";
 import "./new-tools.css";
 
-// AI 文件整理器（#199）：选文件夹 → 看清会发出去什么 → AI 出方案 → 逐条确认 → 程序执行 → 可撤销。
+// AI 文件整理器（#199）：选文件夹 → 看清会发出去什么 → AI 出方案 → 逐条确认 → 程序执行 → 可撤销。轮盘上点一下就整理到底（#258），这一页看结果；想先看方案再动的，也在这里。
 // 「下载」长期管（#253）：照固定的分类表归，按组确认，打访达颜色标签；别的文件夹还是逐条看。
 export { skippedText };
 export const byText = by => by ? `${by.name} · ${by.access} · ${by.model}` : "";
-const where = (folder, name) => folder ? `${folder} / ${name}` : name;
 
 export function ScanList({ scan, off, toggle, busy }) {
   return <div className="nt-scroll"><table className="nt-table">
@@ -111,13 +110,18 @@ export function FolderTable({ table, busy, onSave }) {
   </form>;
 }
 
-export function RunRow({ run, busy, onUndo }) {
-  const still = run.steps.filter(step => step.state === "skipped").length;
-  return <li className="nt-row">
+export function RunRow({ run, busy, onUndo, open = false }) {
+  const still = run.steps.filter(step => step.state === "skipped").length, base = step => step.from.split("/").pop();
+  return <li className="nt-row" id={`or-run-${run.id}`}>
     <span>
       <span className="nt-name">{run.folder}</span>
       <span className="nt-meta">{fmtTime(run.at)} · {run.undoneAt ? "已撤销" : `动了 ${run.moved} 个文件`}{still > 0 && ` · ${still} 个没动`}{!run.undoneAt && run.cleared > 0 && `，其中 ${run.cleared} 个标了灰`}{run.unsure > 0 && ` · ${run.unsure} 个结果不明，点撤销会再找一次`}{run.by && ` · 方案来自 ${byText(run.by)}`}</span>
-      <details><summary className="nt-meta">看明细</summary><ul className="nt-steps">{run.steps.map((step, i) => <li key={i}>{step.from} → {where(step.folder, step.name)}{step.tags && `（${step.tags.map(tag => TAG_LOOK[tag]?.[1] || tag).join("、")}）`}{step.state === "undone" && "（已放回）"}{step.error && `（${step.error}）`}</li>)}</ul></details>
+      <details open={open}><summary className="nt-meta">看明细</summary>
+        <div className="nt-places">{groupSteps(run).map(group => <details key={group.key} className="nt-place"><summary><span className="nt-group-name">{group.title}</span><span className="nt-meta">{group.steps.length} 个</span></summary>
+          <ul className="nt-steps">{group.steps.map((step, i) => <li key={i}>{step.from}{step.name !== base(step) && ` → ${step.name}`}{step.tags && `（${step.tags.map(tag => TAG_LOOK[tag]?.[1] || tag).join("、")}）`}{step.error && `（${step.error}）`}</li>)}</ul>
+        </details>)}</div>
+        {!run.undoneAt && (run.recent > 0 || run.earlier > 0) && <p className="nt-line">{[run.recent > 0 && `最近 7 天下载的 ${run.recent} 个没动，满 7 天后再整理`, run.earlier > 0 && `以前就留在原处的 ${run.earlier} 个没再问`].filter(Boolean).join("；")}。要现在动它们，在上面读「下载」后勾上。</p>}
+      </details>
     </span>
     <span className="nt-tools">{run.canUndo && <Button secondary disabled={busy} onClick={() => onUndo(run.id)}>撤销</Button>}</span>
   </li>;
@@ -125,7 +129,7 @@ export function RunRow({ run, busy, onUndo }) {
 
 export function OrganizerPage({ navigate }) {
   const [status, setStatus] = useState(null), [folder, setFolder] = useState(""), [scan, setScan] = useState(null), [off, setOff] = useState(new Set());
-  const [plan, setPlan] = useState(null), [busy, setBusy] = useState(""), [job, setJob] = useState(null), [note, setNote] = useState(null), [progress, setProgress] = useState(""), [examples, setExamples] = useState(true);
+  const [plan, setPlan] = useState(null), [busy, setBusy] = useState(""), [job, setJob] = useState(null), [note, setNote] = useState(null), [progress, setProgress] = useState(""), [examples, setExamples] = useState(true), [shown, setShown] = useState("");
   const live = useRef(true);
   const load = useCallback(async () => {
     try { const value = await request("/organizer"); if (live.current) setStatus(value); }
@@ -140,6 +144,8 @@ export function OrganizerPage({ navigate }) {
   };
   // 慢的动作先拿编号再等，等的时候能取消、看得到做到哪了
   const wait = async started => { if (live.current) setJob(started); const value = await waitJob("organizer", started, { alive: () => live.current, onProgress: setProgress }); if (live.current) { setJob(null); setProgress(""); } return value; };
+  // 动文件的停不下来，只看进度
+  const follow = started => waitJob("organizer", started, { alive: () => live.current, onProgress: setProgress });
   const read = async path => {
     setPlan(null); setScan(null);
     const started = await request("/organizer/scan", { folder: path }), value = started.state ? await wait(started) : started;
@@ -150,9 +156,10 @@ export function OrganizerPage({ navigate }) {
     const picked = await waitJob("organizer", await request("/organizer/choose", {}), { alive: () => live.current });
     if (picked?.folder) await read(picked.folder);
   });
-  // 在工具轮盘上办到一半、点进来细改的（#256）：接着那份清单或方案，不用重读重问
-  // 已经开着同一份的不覆盖：手写的名字、改过的去处都在这边
-  useHandoff("organizer", detail => { const same = detail.plan ? plan?.id === detail.plan.id : detail.scan && scan?.id === detail.scan.id; if (!busy && detail.scan && !same) { setNote(null); setScan(detail.scan); setOff(new Set(detail.off)); setExamples(detail.examples !== false); setPlan(detail.plan || null); if (!detail.scan.managed) setFolder(detail.scan.folder); } });
+  // 轮盘上整理完，点提示或「看整理结果」过来（#258）：打开那一次的明细
+  useHandoff("organizer", detail => { if (detail.run) { setShown(detail.run); void load(); } });
+  const arrived = Boolean(shown) && Boolean(status?.runs?.some(one => one.id === shown));
+  useEffect(() => { if (arrived) document.getElementById(`or-run-${shown}`)?.scrollIntoView({ block: "start" }); }, [arrived, shown]);
   const chosen = scan ? scan.files.filter(file => !off.has(file.id)) : [];
   const ask = () => run("plan", async () => {
     // 带上页面写明的执行方：别处换过就先停下，更新这一页，让人看清楚再点
@@ -163,7 +170,7 @@ export function OrganizerPage({ navigate }) {
   const active = plan ? plan.items.filter(item => plan.managed ? isActive(item) : item.changed && !item.off) : [];
   const edit = (ids, patch) => setPlan(prev => ({ ...prev, items: prev.items.map(item => ids.includes(item.id) ? { ...item, ...patch } : item) }));
   const apply = () => run("apply", async () => {
-    const done = await request("/organizer/apply", { plan: plan.id, items: active.map(item => ({ id: item.id, folder: item.folder.trim(), name: plan.managed ? nameOf(item) : item.name.trim() })) });
+    const done = await follow(await request("/organizer/apply", { plan: plan.id, later: true, items: active.map(item => ({ id: item.id, folder: item.folder.trim(), name: plan.managed ? nameOf(item) : item.name.trim() })) }));
     if (!live.current) return;
     const failed = done.steps.length - done.moved - done.unsure;
     setPlan(null); setScan(null);
@@ -171,7 +178,7 @@ export function OrganizerPage({ navigate }) {
     await load();
   });
   const undo = id => run("undo", async () => {
-    const done = await request("/organizer/undo", { run: id });
+    const done = await follow(await request("/organizer/undo", { run: id, later: true }));
     if (live.current) setNote({ tone: "success", text: done.canUndo ? `放回了 ${done.undone} 个，还有 ${done.moved + done.unsure} 个放不回去，原因看明细。` : `已撤销，${done.undone} 个文件回到原名原位。${done.warning || ""}` });
     await load();
   });
@@ -236,7 +243,7 @@ export function OrganizerPage({ navigate }) {
       <div className="nt-actions">
         <Button disabled={!!busy || !active.length} onClick={apply}>{busy === "apply" ? "正在整理…" : `执行 ${active.length} 条`}</Button>
         <Button secondary disabled={!!busy} onClick={() => setPlan(null)}>不要这份，回到文件清单</Button>
-        {busy === "apply" && active.length > 100 && <span className="nt-line" role="status">文件多，要等几十秒，可以先去做别的。</span>}
+        {busy === "apply" && progress && <span className="nt-line" role="status">{progress}</span>}
       </div>
     </section>}
     {status?.table && !scan && !plan && <section className="nt-card" aria-labelledby="or-table">
@@ -245,7 +252,8 @@ export function OrganizerPage({ navigate }) {
     </section>}
     <section className="nt-card" aria-labelledby="or-runs">
       <h2 id="or-runs" className="nt-h">整理记录</h2>
-      {status?.runs?.length ? <ul className="nt-list">{status.runs.map(one => <RunRow key={one.id} run={one} busy={!!busy} onUndo={undo} />)}</ul> : <p className="nt-line">{status ? "还没整理过。" : "正在读取…"}</p>}
+      {busy === "undo" && progress && <p className="nt-line" role="status">{progress}</p>}
+      {status?.runs?.length ? <ul className="nt-list">{status.runs.map(one => <RunRow key={one.id} run={one} busy={!!busy} onUndo={undo} open={one.id === shown} />)}</ul> : <p className="nt-line">{status ? "还没整理过。" : "正在读取…"}</p>}
     </section>
   </>;
 }

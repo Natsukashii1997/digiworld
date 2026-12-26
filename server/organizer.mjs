@@ -111,7 +111,15 @@ export function createOrganizer({ directory, home, ask, executor, choose = choos
   }, { fresh });
   const unmark = (tool, record, step, path) => retag(tool, record.folder, path, step, { add: step.dropped, drop: step.added });
   const done = step => step.state === 'moved';
-  const view = ({ id, at, folder, by, steps, undoneAt }) => ({ id, at, folder, by: by || null, undoneAt: undoneAt || null,
+  // 几百个文件要一两分钟，网页等不了那么久：later 先回编号再问结果。动文件的不能半路停，也不会被下一次顶掉
+  const moving = new Set();
+  const inTurn = (later, work) => {
+    if (!later) return exclusive(() => work(() => {}));
+    const job = jobs.start(`move-${randomUUID()}`, (_, say) => exclusive(() => work(say)));
+    moving.add(job.id);
+    return job;
+  };
+  const view = ({ id, at, folder, by, steps, undoneAt, created = [], left = [], lost = [], recent = 0, earlier = 0 }) => ({ id, at, folder, by: by || null, undoneAt: undoneAt || null, created, left, lost, recent, earlier,
     // 有 waiting 说明执行到一半被打断：也允许撤销
     canUndo: !undoneAt && steps.some(step => ['moved', 'waiting'].includes(step.state)),
     moved: steps.filter(done).length, cleared: steps.filter(step => done(step) && !step.error && step.added?.includes(TAGS.clear)).length, undone: steps.filter(step => step.state === 'undone').length, unsure: steps.filter(step => step.state === 'waiting').length,
@@ -174,7 +182,7 @@ export function createOrganizer({ directory, home, ask, executor, choose = choos
       });
     },
     job: id => jobs.get(id),
-    cancel: id => jobs.cancel(id),
+    cancel: id => { if (moving.has(id)) throw fail('正在动文件，停不下来。做完可以撤销', 409); return jobs.cancel(id); },
     table(input) {
       ready();
       return exclusive(async () => {
@@ -186,7 +194,7 @@ export function createOrganizer({ directory, home, ask, executor, choose = choos
     },
     apply(input) {
       ready();
-      return exclusive(async () => {
+      return inTurn(input?.later, async say => {
         const plan = plans.get(input?.plan);
         if (!plan) throw fail('这份方案已经执行过或过期了，请重新出一份', 410);
         const { scan } = plan, seen = new Set(), used = new Set(), steps = [], corrections = [];
@@ -216,7 +224,10 @@ export function createOrganizer({ directory, home, ask, executor, choose = choos
         // 已有的归档夹是哪一个，动手前就记下：刚挪完就断电，撤销时也认得出
         const into = Object.create(null);
         for (const step of steps) for (const folder of [step.folder, placeOf(step)]) if (own(scan.folderIds, folder)) into[folder] = scan.folderIds[folder];
-        const record = { id: randomUUID(), at: new Date(now()).toISOString(), folder: scan.folder, root: scan.root, volume: await volume(scan.folder), folders: into, created: [], by: plan.by, steps };
+        const idle = scan.files.filter(file => plan.ids.has(file.id) && !steps.some(step => step.from === file.name)), silent = file => plan.items?.get(file.id)?.reason === NO_ANSWER, unseen = hold => scan.files.filter(file => file.hold === hold && !plan.ids.has(file.id)).length;
+        const record = { id: randomUUID(), at: new Date(now()).toISOString(), folder: scan.folder, root: scan.root, volume: await volume(scan.folder), folders: into, created: [], by: plan.by, steps,
+          // 看结果时要答得上「剩下的为什么没动」：看过没动的、AI 没答上来的、这次没看的
+          left: idle.filter(file => !silent(file)).map(file => file.name), lost: idle.filter(silent).map(file => file.name), recent: unseen('recent'), earlier: unseen('left') };
         return withMover(scan.folder, scan.root, async tool => {
           plans.delete(plan.id);
           for (const step of steps) if (step.state !== 'skipped' && (step.add || step.drop)) {
@@ -224,7 +235,8 @@ export function createOrganizer({ directory, home, ask, executor, choose = choos
             Object.assign(step, { added: (step.add || []).filter(tag => !has.includes(tag)), dropped: (step.drop || []).filter(tag => has.includes(tag)) });
           }
           await saveRun(record); // 先记账再动手，每动一个记一次：中途断电也知道动过哪些
-          for (const step of steps) {
+          for (const [n, step] of steps.entries()) {
+            say(`已整理 ${n} / ${steps.length}`);
             if (step.state === 'skipped') continue;
             try {
               if (step.folder && !own(record.folders, step.folder)) {
@@ -267,14 +279,15 @@ export function createOrganizer({ directory, home, ask, executor, choose = choos
         });
       });
     },
-    undo(id) {
+    undo(id, { later } = {}) {
       ready();
-      return exclusive(async () => {
+      return inTurn(later, async say => {
         const record = await loadRun(id);
         await reattach(record);
         await recheckFolder(record.folder, record.root, home, ELSEWHERE);
         return withMover(record.folder, record.root, async tool => {
-          for (const step of [...record.steps].reverse()) {
+          for (const [n, step] of [...record.steps].reverse().entries()) {
+            say(`已放回 ${n} / ${record.steps.length}`);
             if (!['moved', 'waiting'].includes(step.state)) continue;
             try {
               const moves = pathOf(step) !== step.from, tagged = Boolean(step.added?.length || step.dropped?.length);

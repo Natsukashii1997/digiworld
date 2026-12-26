@@ -40,8 +40,12 @@
 .nt-table .nt-input { min-height:32px; padding:0 var(--s-2); font-size:var(--fs-caption); }
 .nt-table tr.is-off td { opacity:.55; }
 .nt-scroll { max-height:520px; overflow:auto; }
-.nt-row summary { min-height:0; margin:0; padding:0; }
+.nt-row summary { display:flex; min-height:0; margin:0; padding:0; }
 .nt-steps { margin:var(--s-1) 0 0; padding-left:var(--s-5); color:var(--text-2); font-size:var(--fs-small); line-height:1.7; overflow-wrap:anywhere; }
+/* 整理记录按结果分组（issue 258） */
+.nt-places { display:grid; gap:var(--s-1); margin-top:var(--s-2); }
+.nt-place summary { min-height:0; margin:0; padding:var(--s-1) 0; color:var(--text-2); font-size:var(--fs-caption); line-height:1.6; }
+.nt-place summary .nt-meta { display:inline; }
 /* 「下载」长期管（issue 253） */
 .nt-stack, .nt-groups { display:grid; gap:var(--s-3); }
 .nt-groups { gap:var(--s-2); }

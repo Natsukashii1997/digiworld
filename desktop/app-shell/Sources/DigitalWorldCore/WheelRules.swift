@@ -102,4 +102,7 @@ public enum WheelRules {
     public static func zoom(_ scale: CGFloat, about center: CGPoint, anchor: CGPoint) -> CGAffineTransform {
         CGAffineTransform(a: scale, b: 0, c: 0, d: scale, tx: (center.x - anchor.x) * (1 - scale), ty: (center.y - anchor.y) * (1 - scale))
     }
+    /// 能点的提示留多久：只数人在用电脑的秒数（最近 3 秒内动过鼠标或键盘），走开了不数，回来还看得到（#258）。
+    public static let tipStays = 10
+    public static func seen(_ seconds: Int, idle: Double) -> Int { idle < 3 ? seconds + 1 : seconds }
 }

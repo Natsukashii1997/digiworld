@@ -2,6 +2,7 @@
 // 返回 { gone } 表示轮盘已经收起；{ aside, work } 表示先收起、在鼠标旁说一声 aside，work 办完了再说结果；
 // 否则返回要在详情卡上说的话（ok 成功、bad 没成），以及过多久自动收起（close，毫秒）、要重读哪几份数据（refresh）。
 import { firstLine } from "./clipboard-transfer.js";
+import { calledOf } from "./wheel-organizer.js";
 
 export const hostOf = url => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return ""; } };
 
@@ -10,7 +11,7 @@ const READ = 1800, DONE = 900; // 要人看完再动手的提示停留久一点
 export const hasPlugin = url => /^https:\/\/((www|m)\.xiaohongshu\.com|www\.douyin\.com)\//i.test(url || "");
 export const GET_ONLY = "Get 笔记目前只支持小红书和抖音。";
 
-export function createRunner({ shell, wheel, clipboard, overlay, native, request, transfer, collectDesign, browser = globalThis }) {
+export function createRunner({ shell, wheel, clipboard, overlay, native, request, transfer, collectDesign, sorting, browser = globalThis }) {
   const open = async (page, detail) => {
     if (shell) { await wheel("open", { page, detail }); return { gone: true }; }
     browser.location.hash = page;
@@ -64,6 +65,13 @@ export function createRunner({ shell, wheel, clipboard, overlay, native, request
     async text() { return { aside: "", work: async () => { const { text } = await wheel("text"); await transfer("note", text); return `已存进随手记：${firstLine(text, 16)}`; } }; },
     async translate({ replace }) { await wheel("translate", { replace }); return { gone: true }; },
     async page({ page, detail }) { return open(page, detail); },
+    // 文件整理（#258）：点一下就办到底，中间不再问。没给 folder 就是访达眼前那个文件夹
+    async tidy({ folder, executor }) {
+      const at = folder || (await wheel("finder")).folder;
+      return { aside: `开始整理${calledOf(at)}，好了叫你`, work: () => sorting.tidy({ folder: at, executor }), refresh: ["organizer"] };
+    },
+    async undo({ run, folder }) { return { aside: `正在把${calledOf(folder)}放回原样，好了叫你`, work: () => sorting.undo({ run, folder }), refresh: ["organizer"] }; },
+    async stop() { return sorting.stop() ? { ok: "停下了，文件没动过" } : { bad: "已经在动文件，停不下来。做完可以撤销" }; },
     async disk({ clean }) { await wheel("diskslim", clean ? { clean } : {}); return { gone: true }; },
     async pin() { await wheel("pin"); return { gone: true }; },
     async clipboard({ action, leave: away, done }) {

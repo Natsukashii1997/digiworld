@@ -136,7 +136,7 @@ export function Fan({ id, fan, picked, armed, swing, bar }) {
     <path className="tw-veil" d={d} /><path className="tw-fan-face" d={d} fill="url(#tw-fan-base)" /><path className="tw-outline" d={d} />
     <path d={blockPath(fanIn + 0.7, fanOuter - 0.7, fan.axis - fan.half + 0.18, fan.axis + fan.half - 0.18, 10.3)} fill="none" stroke="url(#tw-fan-rim)" strokeWidth="1.3" />
     {Array.from({ length: fan.count - 1 }, (_, i) => { const a = fan.axis + fan.turn * (i + 1 - fan.count / 2) * fan.step; return <path key={i} className={`tw-rule${picked === i || picked === i + 1 ? " is-off" : ""}`} d={`M${at(fanIn + 20, a)}L${at(fanOuter - 20, a)}`} />; })}
-    {bar && <><path className="tw-bar" d={arcLine(BAR, bar.axis - bar.half, bar.axis + bar.half)} /><path className="tw-bar-at" d={arcLine(BAR, -bar.size / 2, bar.size / 2)} style={{ transform: `rotate(${bar.angle}deg)` }} /></>}
+    {bar && <><path className="tw-bar" d={arcLine(BAR, fan.axis - bar.half, fan.axis + bar.half)} /><path className="tw-bar-at" d={arcLine(BAR, -bar.size / 2, bar.size / 2)} style={{ transform: `rotate(${bar.angle}deg)` }} /></>}
     <path className="tw-root-mark" d={arcLine(fanIn + 0.6, fan.axis - mark, fan.axis + mark)} />
     <Thumb fan={fan} picked={picked} armed={armed} />
   </svg>;

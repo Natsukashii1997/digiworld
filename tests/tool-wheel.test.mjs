@@ -21,7 +21,7 @@ const out = join(root, 'test-results/tool-wheel'); await fs.mkdir(out, { recursi
 const bundle = entry => build({ absWorkingDir: root, entryPoints: [`src/${entry}`], outfile: join(out, entry.replace(/\.jsx?$/, '.mjs')), bundle: true, platform: 'node', format: 'esm', packages: 'external', loader: { '.css': 'empty', '.png': 'dataurl' }, logLevel: 'silent' });
 await Promise.all([bundle('tool-wheel.js'), bundle('ToolWheel.jsx')]);
 const W = await import(pathToFileURL(join(out, 'tool-wheel.mjs'))), { Card, WheelView } = await import(pathToFileURL(join(out, 'ToolWheel.mjs')));
-const { SIZE, CLOSED, SPAN, aimsAtCard, aimsAtFan, badgeOf, barOf, blockPath, cardSide, clipLabel, dialPath, dragTo, fanOf, itemAt, itemsOf, norm, placeCard, placeWheel, point, reduce, ringAt, ringOf, ringText, sharpSize, shotOf, stepsOf, toolState, textSpan, topPrompts, turnAt, wheelKey, wheelTools, zoneAt } = W;
+const { SIZE, CLOSED, SPAN, aimsAtFan, badgeOf, barOf, blockPath, clipLabel, dialPath, dragTo, fanOf, itemAt, itemsOf, norm, placeCard, placeWheel, point, reduce, ringAt, ringOf, ringText, sharpSize, shotOf, stepsOf, toolState, textSpan, topPrompts, wheelKey, wheelTools, zoneAt } = W;
 
 const at = minutes => new Date(Date.UTC(2026, 11, 23, 4, minutes)).toISOString();
 const prompt = (title, content, extra = {}) => ({ ...makeAsset({ type: 'Prompt', title, content }), ...extra });
@@ -32,7 +32,7 @@ const DATA = {
     assetActivity: [{ assetId: PROMPTS[2].id, action: 'copy-prompt', kind: 'use', at: at(8) }] },
   collection: { notes: [{ id: 'c1', title: '合成收藏', sourceUrl: 'https://example.com/1', savedAt: at(1), content: '摘要' }, { id: 'c2', title: '归档的', sourceUrl: 'https://example.com/2', savedAt: at(3) }], archived: { c2: at(4) } },
   disk: { installed: true, state: 'fresh', availableBytes: 52e9, totalBytes: 500e9, level: 'low', pickedBytes: 13e9, cleanLink: true },
-  organizer: { available: true, downloads: '/合成/下载', runs: [{ id: 'r1', at: at(3), folder: '/合成/下载', canUndo: true, moved: 3, unsure: 1, steps: [{ from: 'a.pdf', folder: '文档', name: '甲.pdf', state: 'moved' }, { from: 'b.pdf', folder: '', name: 'b.pdf', state: 'skipped' }] }] },
+  organizer: { available: true, downloads: '/合成/下载', executor: 'claude', runs: [{ id: 'r1', at: at(3), folder: '/合成/下载', canUndo: true, moved: 3, unsure: 1, cleared: 1, left: ['c.pdf', 'd.pdf'], steps: [{ from: 'a.pdf', folder: '文档', name: '甲.pdf', state: 'moved' }, { from: 'b.pdf', folder: '', name: 'b.pdf', state: 'skipped' }] }] },
   clips: { items: [{ id: 1, kind: 'text', title: '合成文字', at: Date.UTC(2026, 11, 23), appName: '示例应用' }, { id: 2, kind: 'file', title: '/合成/报告 终稿.pdf', at: 1 }], status: { access: 'allowed', paused: false, total: 40, accessibility: true } },
   overlay: { max: 6, items: [], screenRecording: true }, native: { enabled: true, accessibility: true },
   ai: { defaultExecutor: { value: 'claude', label: 'Claude Code', options: ['claude', 'codex'] }, executors: [{ id: 'claude', name: 'Claude Code' }, { id: 'codex', name: 'Codex' }] },
@@ -111,7 +111,10 @@ test('撤销整理要再点一次；只列真的动过的文件；没有可撤�
   const undo = find('organizer', 'org-undo');
   assert.equal(undo.confirm, '再点一次撤销'); assert.equal(undo.hint, '把 4 个文件放回原位'); assert.equal(undo.preview.text, 'a.pdf → 文档 / 甲.pdf');
   assert.deepEqual(itemsOf('organizer', ctx({ organizer: { available: true, runs: [] } })).map(item => item.id), ['org-downloads', 'org-finder']);
-  assert.deepEqual(find('organizer', 'org-downloads').run, { type: 'sort', step: 'scan', folder: '/合成/下载' }); assert.deepEqual(find('organizer', 'org-finder').run, { type: 'sort', step: 'finder' }); assert.deepEqual(undo.run, { type: 'sort', step: 'undo', run: 'r1' }, '都在盘上办，不开大窗口（#256）');
+  assert.deepEqual(find('organizer', 'org-downloads').run, { type: 'tidy', folder: '/合成/下载', executor: 'claude' }); assert.deepEqual(find('organizer', 'org-finder').run, { type: 'tidy', executor: 'claude' }); assert.deepEqual(undo.run, { type: 'undo', run: 'r1', folder: '/合成/下载' });
+  for (const id of ['org-downloads', 'org-finder']) { const item = find('organizer', id); assert.equal(item.confirm, undefined, '点一下就整理，不再问（#258）'); assert.match(item.preview.text, /发给 Claude.*密钥类文件不发.*可以整个撤销/, '点之前写明发给谁、发什么'); }
+  const result = find('organizer', 'org-result'); assert.deepEqual(result.run, { type: 'page', page: 'organizer', detail: { run: 'r1' } }); assert.equal(result.preview.text, '文档 1 个\n标灰等清理 1 个\n没动 2 个');
+  for (const stage of ['read', 'ask', 'move', 'back']) { const busy = ctx({}, { sort: { stage, name: '「下载」', progress: '已归类 5 / 9' } }), items = itemsOf('organizer', busy); assert.deepEqual(items.map(one => one.id), stage === 'read' || stage === 'ask' ? ['sort-wait', 'sort-stop'] : ['sort-wait']); assert.equal(items[0].hint, '「下载」已归类 5 / 9'); assert.equal(items[0].run, undefined); assert.equal(toolState('organizer', busy), items[0].label); }
   assert.equal(itemsOf('organizer', ctx({ organizer: { available: false, runs: [] } }))[0].run, undefined);
   const older = ctx({ organizer: { available: true, runs: [{ ...DATA.organizer.runs[0], id: 'r2', at: at(8), canUndo: false }, DATA.organizer.runs[0]] } });
   assert.deepEqual(itemsOf('organizer', older).map(item => item.id), ['org-downloads', 'org-finder'], '最近一次撤完了，不指向更早那次'); assert.equal(toolState('organizer', older), '');
@@ -183,38 +186,10 @@ test('能翻的那一圈：名字不碰外沿的滚动条，也不碰隔壁', ()
   for (const p of spots) { const x = Math.abs(p.x), y = Math.abs(p.y), far = Math.hypot(x + 31, y + 28.5), near = Math.hypot(Math.max(0, x - 31), Math.max(0, y - 28.5)); assert.ok(far <= SIZE.fanOuter - 4 && near >= SIZE.fanIn - 4, `内 ${near.toFixed(1)} 外 ${far.toFixed(1)}`); }
 });
 
-test('整理方案的分组：多了能翻，「执行」「不要这份」钉在末尾；键盘走得到；滚动条只刻在翻的那一段（#256）', () => {
-  const all = [...Array.from({ length: 9 }, (_, i) => ({ id: `g${i}` })), { id: 'go', pin: true }, { id: 'no', pin: true }], ids = from => ringOf('organizer', all, from, 481).items.map(one => one.id);
-  assert.deepEqual(ids(0), ['g0', 'g1', 'g2', 'g3', 'g4', 'go', 'no']); assert.deepEqual(ids(99), ['g4', 'g5', 'g6', 'g7', 'g8', 'go', 'no']); assert.equal(ringText(ringOf('organizer', all, 4, 481)), '第 5–9 组，共 9 组', '不拿剪贴板的条数');
-  assert.equal(ringOf('organizer', all.slice(4), 2).last, 0, '五组以内一次摆完'); assert.equal(ringOf('organizer', all.slice(4), 2).items.length, 7);
-  const key = (name, item, from) => { const ring = ringOf('organizer', all, from); return wheelKey({ key: name }, { tool: 6, item }, { tools: 10, items: ring.items.length, ring }); };
-  assert.deepEqual(key('ArrowRight', 4, 0), { type: 'turn', from: 1, by: 'key' }); assert.deepEqual(key('ArrowRight', 4, 4), { type: 'item', index: 5, by: 'key' }, '翻到底了走到「执行」'); assert.deepEqual(key('ArrowRight', 6, 4), { type: 'item', index: 6, by: 'key' }, '到头停住');
-  assert.deepEqual(key('ArrowLeft', 5, 4), { type: 'item', index: 4, by: 'key' }); assert.deepEqual(key('ArrowLeft', 0, 4), { type: 'turn', from: 3, by: 'key' });
-  const axis = wheelTools().findIndex(tool => tool.id === 'organizer') * 36, fan = fanOf(7, axis), bar = barOf(ringOf('organizer', all, 0), fan); assert.ok(Math.abs(bar.axis - fan.angles[2]) < 1e-9, '正中对着翻的那五格的中间'); assert.equal(bar.half, 2.5 * fan.step - 7);
-  const spots = fan.angles.map(ringAt); for (let i = 1; i < spots.length; i++) assert.ok(Math.abs(spots[i].x - spots[i - 1].x) >= 62 || Math.abs(spots[i].y - spots[i - 1].y) >= 57, String(i));
-  for (const p of spots) { const x = Math.abs(p.x), y = Math.abs(p.y); assert.ok(Math.hypot(x + 31, y + 28.5) <= SIZE.fanOuter - 4 && Math.hypot(Math.max(0, x - 31), Math.max(0, y - 28.5)) >= SIZE.fanIn - 4); }
-});
-
-test('按住不放的回车不算：一次按键过不了「等你点头」和「再点一次」（#256）', () => {
+test('按住不放的回车不算：一次按键过不了「再点一次」（#256）', () => {
   const at = { tool: 6, item: 0 }, more = { tools: 10, items: 3 };
   assert.deepEqual(wheelKey({ key: 'Enter' }, at, more), { type: 'run' }); assert.deepEqual(wheelKey({ key: 'Enter', repeat: true }, at, more), { type: 'held' }, '要拦下来，不能落到有焦点的按钮上');
   assert.deepEqual(wheelKey({ key: 'ArrowRight', repeat: true }, at, more), { type: 'item', index: 1, by: 'key' }, '方向键按住照样走');
-});
-
-test('整理的详情卡和第二圈放同一边；朝卡片去的路上不换到别的格子，朝别处去照常（#256）', () => {
-  const area = { left: 0, top: 30, right: 1920, bottom: 1015 }, axis = id => wheelTools().findIndex(tool => tool.id === id) * 36;
-  assert.equal(cardSide('organizer', axis('organizer')), 'left'); for (const tool of wheelTools()) if (tool.id !== 'organizer') assert.equal(cardSide(tool.id, axis(tool.id)), 'right', `${tool.id} 还在右边`);
-  const left = placeCard({ x: 960, y: 500 }, area, 420, 'left'); assert.deepEqual([left.side, left.width, left.x], ['left', 420, -SIZE.fanOuter - SIZE.cardGap - 420]); assert.equal(placeCard({ x: 320, y: 500 }, area, 420, 'left').side, 'right', '左边放不下还是换边');
-  const box = { left: left.x, right: left.x + 420, top: -200, bottom: 200 };
-  assert.equal(aimsAtCard({ x: -100, y: 220 }, { x: -130, y: 205 }, box), true); assert.equal(aimsAtCard({ x: -130, y: 205 }, { x: -100, y: 220 }, box), false, '往回走'); assert.equal(aimsAtCard({ x: -100, y: 220 }, { x: -110, y: 260 }, box), false, '往下走，出了卡片的高度'); assert.equal(aimsAtCard(undefined, { x: 0, y: 0 }, box), false);
-  // 从工具划到最下面那一格，不停顿就拐向卡片：起点要从拐弯后算，不然会被路过的格子抢走
-  const fan = fanOf(7, axis('organizer')), tool = point(SIZE.icon, axis('organizer')), end = { x: left.x + 380, y: 0 };
-  for (const item of [0, 1, 2, 3, 4]) for (const high of [90, 240]) {
-    const goal = { ...box, top: -high, bottom: high }, from = point(SIZE.fan, fan.angles[item]), trail = []; let time = 0;
-    const walk = (a, b, n, check) => { for (let i = 1; i <= n; i++) { time += 8; trail.push({ x: a.x + ((b.x - a.x) * i) / n, y: a.y + ((b.y - a.y) * i) / n, time }); while (time - trail[0].time >= 80) trail.shift(); check?.(trail.at(-1)); } };
-    walk(tool, from, 10); walk(from, end, 30, at => { const hit = zoneAt(at.x, at.y, { count: 10, fan }); if (hit.zone !== 'outside' && !(hit.zone === 'item' && hit.index === item)) assert.equal(aimsAtCard(turnAt(trail), at, goal), true, `第 ${item} 格，卡片半高 ${high}`); });
-  }
-  assert.equal(turnAt([{ time: 0 }]), undefined);
 });
 
 test('靠边靠角：圆盘和第二圈都不出屏；详情卡换边', () => {
@@ -306,9 +281,9 @@ test('键盘：左右和 Tab 转，下进第二圈，上退回，回车执行，
 
 // ---------- 点下去做的事 ----------
 
-function shellRunner({ replies = {}, request = async () => ({}), collectDesign, transfer = async () => ({ message: '已存到随手记' }) } = {}) {
+function shellRunner({ replies = {}, request = async () => ({}), collectDesign, sorting, transfer = async () => ({ message: '已存到随手记' }) } = {}) {
   const log = [], on = name => async (action, detail) => { log.push([name, action, detail]); const reply = replies[action] ?? { ok: true }; if (reply instanceof Error) throw reply; return reply; };
-  const run = createRunner({ shell: true, wheel: on('wheel'), clipboard: on('clipboard'), overlay: on('overlay'), native: on('native'), transfer: async (...x) => { log.push(['transfer', ...x]); return transfer(...x); }, collectDesign,
+  const run = createRunner({ shell: true, wheel: on('wheel'), clipboard: on('clipboard'), overlay: on('overlay'), native: on('native'), transfer: async (...x) => { log.push(['transfer', ...x]); return transfer(...x); }, collectDesign, sorting,
     request: async (path, data) => { log.push(['request', path, data]); return request(path, data); } });
   return { run, log };
 }
@@ -365,6 +340,16 @@ test('选中的字：轮盘收起后才读得到；翻译、便签条、钉窗�
   }
 });
 
+test('文件整理：先收起轮盘再开始，中间不问；访达那格先认出是哪个文件夹；停下照实说（#258）', async () => {
+  const did = [], sorting = { tidy: async input => { did.push(['tidy', input]); return { text: '整理好了', run: 'r' }; }, undo: async input => { did.push(['undo', input]); return { text: '已撤销' }; }, stop: () => sorting.can };
+  const one = shellRunner({ sorting, replies: { finder: { folder: '/合成/资料' } } }), first = await one.run({ type: 'tidy', folder: '/合成/Downloads', executor: 'claude' });
+  assert.equal(first.aside, '开始整理「下载」，好了叫你'); assert.deepEqual([did, one.log], [[], []], '轮盘收起之前不开始'); assert.deepEqual(await first.work(), { text: '整理好了', run: 'r' }); assert.deepEqual(did.pop(), ['tidy', { folder: '/合成/Downloads', executor: 'claude' }]);
+  const finder = await one.run({ type: 'tidy', executor: 'codex' }); assert.equal(finder.aside, '开始整理「资料」，好了叫你'); await finder.work(); assert.deepEqual(did.pop(), ['tidy', { folder: '/合成/资料', executor: 'codex' }]);
+  assert.match((await shellRunner({ sorting, replies: { finder: Error('访达没有打开的窗口') } }).run({ type: 'tidy' })).bad, /访达没有打开/);
+  const back = await one.run({ type: 'undo', run: 'r', folder: '/合成/Downloads' }); assert.equal(back.aside, '正在把「下载」放回原样，好了叫你'); await back.work(); assert.deepEqual(did.pop(), ['undo', { run: 'r', folder: '/合成/Downloads' }]);
+  sorting.can = true; assert.deepEqual(await one.run({ type: 'stop' }), { ok: '停下了，文件没动过' }); sorting.can = false; assert.match((await one.run({ type: 'stop' })).bad, /停不下来。做完可以撤销/);
+});
+
 test('要离开轮盘的动作先收起再做；开关类留在盘上并重读状态', async () => {
   const pick = shellRunner(); assert.deepEqual(await pick.run({ type: 'overlay', action: 'pickRegion', leave: true }), { gone: true });
   assert.deepEqual(pick.log.map(one => one.slice(0, 2)), [['wheel', 'close'], ['overlay', 'pickRegion']]);
@@ -413,7 +398,7 @@ test('渲染：十个入口都有全名；读数刻在表圈上，点了会怎�
   assert.match(idle, /磁盘清理，磁盘空间紧张，可用 [\d.]+ GB/); assert.match(idle, /aria-label="随手记，4 条便签"/, '表圈上的读数读屏也读得到');
   const notes = render({ tool: 0 }); assert.match(notes, /aria-activedescendant="tw-tool-notes"/); assert.match(notes, /<textPath[^>]*>4 条便签</); assert.match(notes, /aria-label="随手记：下一步"/); assert.match(render({ tool: 6 }, ctx({ organizer: null })), /<textPath[^>]*>AI 文件整理器</, '没有读数时写全名');
   const item = render({ tool: 2, item: 1 }); assert.match(item, /aria-activedescendant="tw-item-1"/); assert.match(item, /tw-card-foot.*点一下贴进 ChatGPT/);
-  const armed = render({ tool: 6, item: 2, armed: 'org-undo' }); assert.equal(armed.match(/再点一次撤销/g).length, 2, '详情卡和格子上都说'); assert.match(armed, /tw-thumb is-on is-armed/);
+  const armed = render({ tool: 6, item: 3, armed: 'org-undo' }); assert.equal(armed.match(/再点一次撤销/g).length, 2, '详情卡和格子上都说'); assert.match(armed, /tw-thumb is-on is-armed/);
   assert.match(render({ tool: 0, notice: { tone: 'ok', text: '已存到随手记' } }), /role="status"[^>]*>.*已存到随手记/);
   assert.match(render({ tool: 5 }, ctx({ clips: { ...DATA.clips, items: [{ id: 3, kind: 'text', title: '<img src=x onerror=alert(1)>', at: 1 }] } })), /&lt;img src=x/, '复制来的内容只当文字');
 });
@@ -477,7 +462,7 @@ test('外壳源码：快捷键独占登记且能关；只认本站主页面；�
   assert.ok(history.indexOf('== .excludedApp { secret = count }') < history.indexOf('guard access.records else { return }'), '没授权时也先认来源'); assert.match(history, /if \[\.marked, \.excludedApp\]\.contains\(skip\(false\)\) \{ secret = count \}/); assert.match(history, /WheelRules\.withheld\(secret: marked \|\| secret == board\.changeCount/);
   assert.match(history, /"previews": true/, '告诉网页给得了清楚的图，少了这句网页会悄悄退回小图'); assert.match(history, /case "image":[^\n]*\n\s*guard let data = read\(\{ try \$0\.contents\(id: id\) \}\)\.flatMap\(ClipRules\.image\)[^\n]*\n\s*let most = ClipImage\.wanted\(body\["most"\]\)\n\s*DispatchQueue\.global[^\n]*\n\s*let image = ClipImage\.shrink\(data, most: most\)/, '从原图按要的大小缩，在后台做');
   assert.match(main, /callAsyncJavaScript\(script, arguments: \["page": page, "detail": detail \?\? NSNull\(\)\]/, '内容按参数传，不拼进脚本');
-  assert.match(wheel, /"glass": true, "still": !WheelGlass\.slides,/, '告诉网页垫了玻璃，旧系统的不会滑'); assert.match(wheel, /case "glass":\n\s*guard opened, body\["seq"\] as\? Int == seq else/, '上一次打开的玻璃形状不要'); assert.equal(wheel.split('glass.clear()').length, 4, '打开、收起、只出提示时都先清掉');
+  assert.match(wheel, /"glass": true, "tips": true, "still": !WheelGlass\.slides,/, '告诉网页垫了玻璃，旧系统的不会滑'); assert.match(wheel, /case "glass":\n\s*guard opened, body\["seq"\] as\? Int == seq else/, '上一次打开的玻璃形状不要'); assert.equal(wheel.split('glass.clear()').length, 4, '打开、收起、只出提示时都先清掉');
   assert.match(wheel, /"acts": true/, '网页据此给「眼前窗口」那几格'); assert.match(wheel, /guard !opened else \{ return replyHandler\(\["shown": false\], nil\) \}/, '又打开了就不盖提示');
   for (const [name, hook] of [['grab', 'selection.grab'], ['translate', 'selection.translate'], ['pin', 'overlay.pin'], ['slip', 'slip.open']]) assert.match(resident, new RegExp(`wheel\\.${name} = [^\\n]*${hook.replace('.', '\\.')}`), `${name} 接上了`);
   assert.match(resident, /wheel\.menuItems\(\)\.forEach\(menu\.addItem\)/); assert.match(main, /wheelMenu\.delegate = wheel\n/, '图标被刘海挡住时，主菜单里也够得着');

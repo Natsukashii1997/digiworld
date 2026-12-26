@@ -23,6 +23,15 @@ private final class WheelWebView: WKWebView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
+/// 鼠标旁的一行提示。带着去处的能点（#258）：浮窗不激活数码世界，第一下点击就要算数，字上点也算点在条上。
+private final class TipView: NSView {
+    var onClick: (() -> Void)?
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? { onClick != nil && !isHidden && frame.contains(point) ? self : super.hitTest(point) }
+    override func mouseDown(with event: NSEvent) { onClick?() }
+    override func resetCursorRects() { if onClick != nil { addCursorRect(bounds, cursor: .pointingHand) } }
+}
+
 /// 系统级快捷键 ⌥Tab，不需要任何权限。用独占登记：别的应用已经占着时系统会明说，不会两边一起响。
 private final class HotKey {
     private var ref: EventHotKeyRef?
@@ -119,7 +128,7 @@ final class WheelController: NSObject, WKScriptMessageHandlerWithReply, WKNaviga
     private let container = NSView()
     private let glass = WheelGlass()
     /// 没法开轮盘时的一行提示：白底圆角条，里面一行字。
-    private let pill = NSView()
+    private let pill = TipView()
     private let notice = NSTextField(labelWithString: "")
     private let loader = PanelLoader(now: ProcessInfo.processInfo.systemUptime)
     private lazy var hotKey = HotKey { [weak self] in self?.toggle() }
@@ -309,7 +318,7 @@ final class WheelController: NSObject, WKScriptMessageHandlerWithReply, WKNaviga
             monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown]) { [weak self] event in self?.probe(); return event }
         }
         let place = WheelRules.place(mouse: mouse, screen: screen.frame, visible: screen.visibleFrame), mine = seq
-        tell(["type": "open", "seq": mine, "x": place.at.x, "y": place.at.y, "app": front?.localizedName ?? "", "accessibility": AXIsProcessTrusted(), "acts": true, "glass": true, "still": !WheelGlass.slides,
+        tell(["type": "open", "seq": mine, "x": place.at.x, "y": place.at.y, "app": front?.localizedName ?? "", "accessibility": AXIsProcessTrusted(), "acts": true, "glass": true, "tips": true, "still": !WheelGlass.slides,
               "area": ["left": place.area.left, "top": place.area.top, "right": place.area.right, "bottom": place.area.bottom]])
         // 等页面画好这一次再露出来，免得闪一下上次的样子；页面没回话也不能一直不出来
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in self?.reveal(mine) }
@@ -357,14 +366,20 @@ final class WheelController: NSObject, WKScriptMessageHandlerWithReply, WKNaviga
     func windowDidResignKey(_ notification: Notification) { close() }
 
     /// 在鼠标旁边出一行小提示，过一会儿自己收，不挡别的操作：页面没就绪、收起以后办成没办成都用它说。
-    private func say(_ text: String, for seconds: Double = 2.5) {
+    /// 给了 go 的能点，点了去看；而且只数人在用电脑的时间，走开了就一直留着，回来还看得到（#258）。
+    private func say(_ text: String, for seconds: Double = 2.5, go: (() -> Void)? = nil) {
         settle()
         notice.stringValue = text
+        pill.onClick = go.map { go in { [weak self] in
+            self?.quiet?.invalidate()
+            self?.window.orderOut(nil)
+            go()
+        } }
         pill.isHidden = false
         web.isHidden = true
         glass.clear()
         let area = Self.screen(at: mouse).visibleFrame, size = NSSize(width: min(max(240, notice.intrinsicContentSize.width + 28), area.width - 24).rounded(.up), height: 24)
-        window.ignoresMouseEvents = true
+        window.ignoresMouseEvents = go == nil
         let x = max(area.minX + 12, min(mouse.x - size.width / 2, area.maxX - size.width - 12)), y = min(mouse.y + 12, area.maxY - size.height - 4)
         window.setFrame(NSRect(x: x, y: y, width: size.width, height: size.height), display: true)
         pill.frame = NSRect(origin: .zero, size: size)
@@ -372,11 +387,22 @@ final class WheelController: NSObject, WKScriptMessageHandlerWithReply, WKNaviga
         notice.frame = NSRect(x: 0, y: ((size.height - line) / 2).rounded(), width: size.width, height: line)
         fadeTo(1, over: 0)
         window.orderFrontRegardless()
+        window.invalidateCursorRects(for: pill)
         quiet?.invalidate()
-        quiet = Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { [weak self] _ in
-            guard let self, !self.opened else { return }
-            self.window.orderOut(nil)
+        guard go != nil else {
+            quiet = Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { [weak self] _ in self?.hush() }
+            return
         }
+        var seen = 0
+        quiet = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            seen = WheelRules.seen(seen, idle: CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!))
+            if seen >= WheelRules.tipStays { self?.hush() }
+        }
+    }
+    private func hush() {
+        quiet?.invalidate()
+        guard !opened else { return }
+        window.orderOut(nil)
     }
 
     /// 每次点击、按键都看一眼页面还应不应答；1 秒没回就收起并重载，不让整块屏幕跟着卡住。
@@ -463,7 +489,8 @@ final class WheelController: NSObject, WKScriptMessageHandlerWithReply, WKNaviga
             guard !opened else { return replyHandler(["shown": false], nil) } // 又打开了：写在轮盘的详情卡上
             guard let text = body["text"] as? String, !text.isEmpty else { break }
             mouse = NSEvent.mouseLocation
-            say(text, for: body["bad"] as? Bool == true ? 5 : 2.5)
+            let open = body["open"] as? [String: Any], page = open?["page"] as? String
+            say(text, for: body["bad"] as? Bool == true ? 5 : 2.5, go: page.map { page in { [weak self] in self?.openPage(page, open?["detail"] as? [String: Any]) } })
         case "page": return FrontApp.page(pid: target, done: replyHandler)
         case "press": return FrontApp.press(pid: target, mode: body["mode"] as? String ?? "", done: replyHandler)
         case "finder": return FrontApp.folder(done: replyHandler)

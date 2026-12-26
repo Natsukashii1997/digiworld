@@ -109,4 +109,10 @@ import Testing
             #expect(abs(at.x + anchor.x - center.x) < 0.001 && abs(at.y + anchor.y - center.y) < 0.001)
         }
     }
+
+    @Test func clickableTipWaitsForThePersonToComeBack() {
+        let away = (0..<600).reduce(0) { sum, second in WheelRules.seen(sum, idle: Double(second) + 3) }
+        #expect(away == 0) // 走开十分钟，提示还在
+        #expect((0..<WheelRules.tipStays).reduce(away) { sum, _ in WheelRules.seen(sum, idle: 0.4) } == WheelRules.tipStays)
+    }
 }
