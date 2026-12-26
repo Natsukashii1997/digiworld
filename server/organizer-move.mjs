@@ -43,7 +43,8 @@ export async function volumeOf(folder, { run = execFile, platform = process.plat
 }
 
 /** 打开一个钉在 folder 上的改名进程。move 返回 0 或系统错误号；进程没了就抛错（sent 表示那一条发出去过，结果不明）。 */
-export async function openMover(folder, { timeoutMs = 15_000 } = {}) {
+// 写访达标签偶尔很慢（2026-12-26 机器忙时量到单次 10 秒）：等久一点，不然一次慢就把后面几百个文件全丢下。
+export async function openMover(folder, { timeoutMs = 60_000 } = {}) {
   if (process.platform !== 'darwin') throw fail('文件整理只支持 macOS');
   const child = spawn('/usr/bin/osascript', ['-l', 'JavaScript', '-e', SCRIPT], { cwd: folder, stdio: ['pipe', 'pipe', 'ignore'] });
   const gone = new Promise(resolve => { child.on('error', resolve); child.on('close', resolve); });

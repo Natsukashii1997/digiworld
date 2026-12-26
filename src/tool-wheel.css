@@ -123,27 +123,6 @@ html.tw-plain, .tw-plain body { background: var(--tp-btn-line); }
 .tw .tw-said { gap: var(--s-2); font-size: var(--fs-body); font-weight: 600; line-height: 1.5; }
 .tw .tw-said.is-ok { color: var(--tp-ok-ink); }
 .tw .tw-said.is-bad { color: var(--tp-warn-ink); }
-/* 文件整理（issue 256）：详情卡里能点的清单。卡片总高不变，长了在清单里滚，说明和末行一直看得见 */
-.tw .tw-facts { display: grid; gap: var(--s-1); margin: 0; padding: 0 0 0 var(--s-4); color: var(--tw-ink-2); font-size: var(--fs-caption); line-height: 1.6; }
-.tw-card:has(> .tw-rows) { display: flex; flex-direction: column; }
-.tw-card:has(> .tw-rows) > * { flex: none; }
-.tw .tw-card > .tw-rows { flex: 0 1 auto; min-height: 96px; max-height: 268px; margin: 0; padding: var(--s-1) 0; overflow: auto; border-block: 1px solid color-mix(in srgb, var(--tw-line) 12%, transparent); list-style: none; overscroll-behavior: contain; }
-.tw-row { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: var(--s-2); padding: 5px 0; }
-.tw-row-body { display: grid; gap: 1px; justify-items: start; min-width: 0; }
-.tw button.tw-check { display: grid; place-items: center; width: 16px; height: 16px; margin-top: 2px; border: 1px solid color-mix(in srgb, var(--tw-line) 40%, transparent); border-radius: var(--r-xs); background: color-mix(in srgb, #fff 70%, transparent); }
-.tw button.tw-check[aria-checked="true"] { border-color: var(--tw-to); background: var(--tw-to); color: #fff; }
-.tw button.tw-row-name { max-width: 100%; color: var(--tw-ink); font-size: var(--fs-caption); line-height: 1.5; text-align: left; overflow-wrap: anywhere; }
-.tw button.tw-row-name:hover { color: var(--tw-to); }
-.tw-row-note, .tw .tw-row-more { color: var(--tw-ink-2); font-size: var(--fs-small); line-height: 1.5; overflow-wrap: anywhere; }
-.tw-row.is-off .tw-row-name, .tw-row.is-off .tw-row-note, .tw-row.is-off .nt-tags { opacity: 0.6; }
-.tw-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: var(--s-1) 0; }
-.tw button.tw-chip { padding: 2px var(--s-2); border: 1px solid color-mix(in srgb, var(--tw-line) 22%, transparent); border-radius: var(--r-s); background: color-mix(in srgb, #fff 66%, transparent); color: var(--tw-ink); font-size: var(--fs-small); line-height: 1.5; }
-.tw button.tw-chip:hover { border-color: var(--tw-to); }
-.tw button.tw-chip.is-on { border-color: var(--tw-to); background: color-mix(in srgb, var(--tw-from) 16%, #fff); color: var(--tw-to); font-weight: 600; }
-.tw button.tw-do { align-self: flex-start; justify-self: start; text-align: left; }
-.tw button.tw-do:hover { text-decoration: underline; text-underline-offset: 3px; }
-.tw-item.is-none { opacity: 0.62; } /* 整组都不要的淡下去，还能点回来 */
-.tw-item.is-none.is-on { opacity: 1; }
 .tw button.tw-button { min-height: 44px; padding: 0 var(--s-4); border: 1px solid var(--tp-pri-line); border-radius: var(--r-s); background: var(--orange); color: var(--orange-ink); font-size: var(--fs-body); font-weight: 700; transition: background var(--t-fast) var(--ease); }
 .tw button.tw-button:hover { background: var(--tp-pri-hover); }
 .tw button.tw-button:disabled { border-color: var(--tp-btn-line); background: var(--tp-close-hover); color: var(--tp-muted); }

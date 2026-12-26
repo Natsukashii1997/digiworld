@@ -14,8 +14,8 @@ import { listFolder, readExcerpts } from '../server/organizer-files.mjs';
 import { askInBatches, editTable, followRenames, sortPrompt, sortSystem } from '../server/organizer-downloads.mjs';
 import { findVersions, isChat, isShot, KEEP_TAG, sheetText, versionOf, wholeFile } from '../server/organizer-marks.mjs';
 import { openMover, retag } from '../server/organizer-move.mjs';
-import { groupItems, isActive, startItems } from '../src/organizer-groups.js';
-import { applyFacts, createSorting, sendFacts, sortItems } from '../src/wheel-organizer.js';
+import { groupItems, groupSteps, isActive, startItems } from '../src/organizer-groups.js';
+import { createSorting, sortItems } from '../src/wheel-organizer.js';
 
 const root = join(import.meta.dirname, '..'), DAY = 86_400_000;
 const temp = async t => { const dir = await fs.realpath(await fs.mkdtemp(join(tmpdir(), 'downloads-synthetic-'))); t.after(() => fs.rm(dir, { recursive: true, force: true })); return dir; };
@@ -378,74 +378,94 @@ test('页面和轮盘：发送前写清哪些不发；整组能勾；分类表�
   const run = { id: 'r', at: BY.at, folder: '/x', by: null, moved: 3, cleared: 2, undone: 0, unsure: 0, canUndo: true, undoneAt: null, steps: [{ from: 'b.txt', folder: '', name: 'b.txt', state: 'moved', tags: ['灰色'] }] };
   assert.match(html(RunRow, { run }), /动了 3 个文件，其中 2 个标了灰.*（可以清）/s);
   const ctx = pending => ({ shell: true, data: { organizer: { available: true, downloads: '/合成/下载', pending, runs: [] } } });
-  assert.equal(itemsOf('organizer', ctx(42))[0].hint, '攒了 42 个，点头了才发给 AI'); assert.equal(toolState('organizer', ctx(42)), '攒了 42 个');
+  assert.equal(itemsOf('organizer', ctx(42))[0].preview.meta, '攒了 42 个'); assert.equal(toolState('organizer', ctx(42)), '攒了 42 个');
   assert.deepEqual([0, 29, 30, 120].map(n => badgeOf('organizer', ctx(n))), ['', '', '30', '99+']);
 });
 
-// ---------- 在工具轮盘上走（#256）：同一套真整理服务，AI 是替身 ----------
+// ---------- 在工具轮盘上点一下就整理到底（#258）：同一套真整理服务，AI 是替身 ----------
 
 const wheelFor = async (t, extra) => {
-  const kit = await downloadsFor(t, extra), { tool } = kit, said = [], sent = [];
+  const kit = await downloadsFor(t, extra), { tool } = kit, sent = [], seen = [];
   const request = async (path, data) => {
     sent.push(path.replace(/[a-f0-9-]{36}/, 'ID')); const job = path.match(/jobs\/([a-f0-9-]{36})(\/cancel)?$/);
-    return structuredClone(await (job ? tool[job[2] ? 'cancel' : 'job'](job[1]) : path === '/organizer/undo' ? tool.undo(data.run) : tool[path.split('/').pop()](data)));
+    return structuredClone(await (job ? tool[job[2] ? 'cancel' : 'job'](job[1]) : path === '/organizer/undo' ? tool.undo(data.run, data) : tool[path.split('/').pop()](data)));
   };
-  let next = null; const sorting = createSorting({ request, finder: async () => ({ folder: kit.folder }), settled: note => { said.push(note); next?.(note); }, every: 5, guard: 0 });
-  const step = run => new Promise(resolve => { next = resolve; sorting.act(run); }), items = () => sortItems(sorting.state, { executor: 'claude' }), item = id => items().find(one => one.id === id);
-  return { ...kit, sorting, said, sent, step, items, item, press: id => step(item(id).run) };
+  return { ...kit, sent, seen, sorting: createSorting({ request, changed: state => seen.push(state), every: 5 }) };
 };
+const until = async check => { for (let i = 0; i < 400 && !check(); i++) await new Promise(done => setTimeout(done, 5)); assert.ok(check(), '等不到'); };
 
-test('轮盘上走全程：点头前不发，看方案时不动文件；去掉一组、换一个去处、勾上新建，执行的就是盘上这份；撤销回到原样', async t => {
-  const { sorting, folder, asked, tool, step, press, item, items, said, table } = await wheelFor(t), before = await tree(folder);
-  await step({ type: 'sort', step: 'scan', folder });
-  assert.equal(sorting.state.stage, 'ready'); assert.equal(asked.length, 0, '读完停下等人点头'); assert.match(said[0].text, /「下载」看完了/); assert.equal(said[0].open, false);
-  assert.deepEqual(items().map(one => one.label), ['发给 Claude · 7 个', '先不整理']); assert.match(sendFacts(sorting.state, 'Claude').join(''), /7 个发给 Claude.*图片不发.*1 个截屏.*不发.*2 个旧版/);
-  sorting.act({ step: 'file', id: sorting.state.scan.files.find(one => one.name === '未命名.txt').id }); assert.equal(item('sort-send').label, '发给 Claude · 6 个');
-  await press('sort-send');
-  assert.equal(sorting.state.stage, 'review'); assert.doesNotMatch(asked[0].prompt, /未命名/, '去掉勾的不发'); assert.deepEqual(await tree(folder), before, '看方案不动文件');
-  assert.deepEqual(items().map(one => one.label), ['资料 · 3', '截屏 · 1', '菜谱 · 3', '标灰 · 2', '执行 6 个', '不要这份']); assert.equal(item('sort-new:菜谱').dim, true, '建议新建的先不要');
-  const id = name => sorting.state.plan.items.find(one => one.from === name).id;
-  sorting.act(item('sort-new:菜谱').run); sorting.act(item('sort-folder:截屏').run); sorting.act({ step: 'folder', id: id('会议.txt'), folder: '菜谱' }); sorting.act({ step: 'pick', id: id('报价.txt') });
-  assert.deepEqual([item('sort-new:菜谱').dim, item('sort-folder:截屏').dim, item('sort-folder:资料').label], [false, true, '资料 · 2/3']); assert.equal(item('sort-apply').label, '执行 7 个'); assert.equal(item('sort-apply').confirm, '再点一次执行');
-  assert.match(applyFacts(sorting.state, 'Claude').join(''), /5 个归进 2 个文件夹。新建文件夹：「菜谱」。2 个标灰/);
-  await press('sort-apply');
-  assert.equal(sorting.state.stage, 'idle'); assert.match(said.at(-1).text, /^整理好了 7 个文件，其中 2 个标了灰/); assert.equal(said.at(-1).open, true);
-  assert.deepEqual(await tree(folder), ['iShot_2026-01-02_03.04.05.png', '手册 v1.txt', '报价 (1).txt', '报价.txt', '未命名.txt', '菜谱', '菜谱/会议.txt', '菜谱/食谱1.txt', '菜谱/食谱2.txt', '菜谱/食谱3.txt', '资料', '资料/手册 v2.txt'].sort());
-  assert.deepEqual((await table()).learned.map(one => [one.name, one.folder]), [['会议.txt', '菜谱']], '在盘上换的去处一样记住');
-  await step({ type: 'sort', step: 'undo', run: (await tool.status()).runs[0].id }); assert.match(said.at(-1).text, /^已撤销，7 个文件/); assert.deepEqual(await tree(folder), before);
+test('轮盘上点一下：读、归类、挪、打标签一次做完，中间不停；建议新建的直接建；结果按文件夹分组；撤销回到原样', async t => {
+  const { sorting, folder, tool, sent, seen, table } = await wheelFor(t), before = await tree(folder);
+  const done = await sorting.tidy({ folder, executor: 'claude' });
+  assert.deepEqual([...new Set(seen.map(state => state.stage))], ['read', 'ask', 'move', '']); assert.ok(seen.some(state => /^已整理 \d+ \/ 9$/.test(state.progress)), '动文件时看得到做到哪了');
+  assert.equal(done.bad, false); assert.equal(done.text, '「下载」整理好了：7 个归进 3 个文件夹，2 个标灰等清理。');
+  assert.deepEqual(await tree(folder), ['手册 v1.txt', '报价 (1).txt', '未命名.txt', '截屏', '截屏/iShot_2026-01-02_03.04.05.png', '菜谱', '菜谱/食谱1.txt', '菜谱/食谱2.txt', '菜谱/食谱3.txt', '资料', '资料/会议.txt', '资料/手册 v2.txt', '资料/报价.txt'].sort());
+  assert.deepEqual((await table()).learned, [], 'AI 归的不当成用户改过的');
+  const [run] = (await tool.status()).runs; assert.equal(run.id, done.run); assert.deepEqual([run.created.toSorted(), run.left, run.recent], [['截屏', '菜谱'].toSorted(), ['未命名.txt'], 0]); assert.ok((await table()).folders.some(one => one.name === '菜谱'), '新建的以后也归得进去');
+  assert.deepEqual(groupSteps(run).map(group => [group.title, group.steps.length]), [['资料', 3], ['菜谱（新建）', 3], ['截屏（新建）', 1], ['标灰留在原处，等清理', 2], ['没找到合适的地方，留在原处', 1]]);
+  const back = await sorting.undo({ run: run.id, folder }); assert.equal(back.text, '已撤销，9 个文件回到原位。'); assert.deepEqual(await tree(folder), before); assert.ok(sent.filter(path => path === '/organizer/jobs/ID').length > 3, '动文件也是先拿编号再问结果');
+  assert.deepEqual(groupSteps((await tool.status()).runs[0]).map(group => group.title), ['已放回原处']); assert.equal(sorting.state.stage, '');
 });
 
-test('轮盘上：停下、不要这份、清单过期、方案过期都说清楚，文件不动；访达开着「下载」也按长期管的来', async t => {
-  let release; const held = new Promise(done => { release = done; }), { sorting, folder, step, press, item, said, asked } = await wheelFor(t), before = await tree(folder);
-  await step({ type: 'sort', step: 'finder' }); assert.equal(sorting.state.scan.managed, true);
-  await press('sort-send'); sorting.act(item('sort-drop').run); assert.deepEqual([sorting.state.stage, sorting.state.plan], ['ready', null], '方案不要了回到清单'); sorting.act(item('sort-drop').run); assert.equal(sorting.state.stage, 'idle');
-  // 等 AI 时停下：服务那边也停，回到清单，晚到的结果不冒出来
-  const slow = await wheelFor(t, { ask: async ({ signal }) => { await Promise.race([held, new Promise((_, no) => signal.addEventListener('abort', () => no(Error('已取消'))))]); throw Error('不该走到'); } });
-  await slow.step({ type: 'sort', step: 'scan', folder: slow.folder }); slow.sorting.act(slow.item('sort-send').run); while (!slow.sent.includes('/organizer/jobs/ID')) await new Promise(r => setTimeout(r, 5));
-  const count = slow.said.length; slow.sorting.act(slow.item('sort-stop').run); assert.equal(slow.sorting.state.stage, 'ready'); await new Promise(r => setTimeout(r, 40)); release();
-  assert.ok(slow.sent.includes('/organizer/jobs/ID/cancel')); assert.equal(slow.said.length, count); assert.equal(slow.sorting.state.stage, 'ready');
-  // 服务只记最近 5 份清单：旧的那份发不出去，直接从头来
-  await step({ type: 'sort', step: 'scan', folder }); sorting.state.scan.id = '00000000-0000-4000-8000-000000000000'; const had = asked.length;
-  await press('sort-send'); assert.match(said.at(-1).text, /清单过期了/); assert.equal(said.at(-1).bad, true); assert.equal(sorting.state.stage, 'idle'); assert.equal(asked.length, had);
-  await step({ type: 'sort', step: 'scan', folder }); await press('sort-send'); sorting.state.plan.id = '00000000-0000-4000-8000-000000000000'; await press('sort-apply'); assert.match(said.at(-1).text, /执行过或过期了/); assert.equal(sorting.state.stage, 'idle');
-  assert.deepEqual(await tree(folder), before);
+test('轮盘上停下：还没动文件时能停，服务那边也停，晚到的结果不算；同时只办一件', async t => {
+  const hang = async ({ signal }) => { await new Promise((_, no) => signal.addEventListener('abort', () => no(Error('已取消')))); };
+  const { sorting, folder, sent } = await wheelFor(t, { ask: hang }), before = await tree(folder), going = sorting.tidy({ folder, executor: 'claude' });
+  await until(() => sorting.state.stage === 'ask' && sent.at(-1) === '/organizer/jobs/ID'); await assert.rejects(sorting.tidy({ folder, executor: 'claude' }), /「下载」正在归类，好了会叫你/);
+  assert.deepEqual(sortItems(sorting.state).map(one => one.label), ['正在归类', '停下']); assert.equal(sorting.stop(), true); assert.equal(sorting.state.stage, ''); assert.equal(await going, null, '停下的没有结果要说');
+  assert.ok(sent.includes('/organizer/jobs/ID/cancel')); assert.ok(!sent.includes('/organizer/apply')); assert.deepEqual(await tree(folder), before); assert.equal(sorting.stop(), false, '没在整理就没有可停的');
+  // 刚点就停：编号还没回来，回来以后也要让服务那边停下
+  let answer; const calls = [], early = createSorting({ request: async path => { calls.push(path); return path === '/organizer/scan' ? new Promise(done => { answer = done; }) : {}; }, every: 1 }), first = early.tidy({ folder: '/合成/甲', executor: 'claude' });
+  await until(() => answer); assert.equal(early.stop(), true); answer({ id: 'j', state: 'running' }); assert.equal(await first, null); assert.deepEqual(calls, ['/organizer/scan', '/organizer/jobs/j/cancel']);
 });
 
-test('轮盘上：带去整理页的是整份清单和方案，盘上那份等那边执行了才作废；刚换一批格子的那一下不算', async t => {
-  const { sorting, folder, step, press } = await wheelFor(t); assert.equal(sorting.handOver(), undefined);
-  await step({ type: 'sort', step: 'scan', folder }); assert.deepEqual([sorting.handOver().plan, sorting.handOver().off], [null, []]);
-  await press('sort-send'); const given = structuredClone(sorting.handOver()); assert.equal(given.plan.id, sorting.state.plan.id); assert.equal(given.scan.id, sorting.state.scan.id); assert.equal(sorting.state.stage, 'review', '那边没接住也不会丢');
-  sorting.catchUp([{ at: '2020-01-01T00:00:00.000Z' }]); assert.equal(sorting.state.stage, 'review'); sorting.catchUp([{ at: '2999-01-01T00:00:00.000Z' }]); assert.equal(sorting.state.stage, 'idle');
-  const calls = [], quick = createSorting({ request: async path => { calls.push(path); return { id: 's', folder: '/合成/乙', folders: [], skipped: {}, files: [{ id: 'f1', name: 'a.txt', excerpt: '' }] }; }, every: 1 });
-  await quick.act({ step: 'scan', folder: '/合成/乙' }); assert.equal(quick.state.stage, 'ready'); quick.act(sortItems(quick.state, { executor: 'claude' })[0].run); assert.equal(quick.state.stage, 'ready', '清单刚出来，手里那一下是冲着上一格点的'); assert.deepEqual(calls, ['/organizer/scan']);
+test('轮盘上没办成：AI 全没答上来、执行方换了，都说原因、不动文件；没有可整理的也说清楚', async t => {
+  const broken = await wheelFor(t, { ask: async () => { throw Error('Claude 没登录'); } }), before = await tree(broken.folder);
+  await assert.rejects(broken.sorting.tidy({ folder: broken.folder, executor: 'claude' }), /Claude 没登录/); assert.deepEqual(await tree(broken.folder), before); assert.equal(broken.sorting.state.stage, '');
+  await assert.rejects(broken.sorting.tidy({ folder: broken.folder, executor: 'codex' }), /执行方已经换成/);
+  // 有一批 AI 没答上来：别的照归，说清楚是没答上来，不写成「没找到合适的地方」；以前留在原处的不再问，也说一声
+  const half = await wheelFor(t, { ask: async ({ prompt }) => ({ by: { name: '替身', access: '替身', model: '合成' }, value: { items: [...prompt.matchAll(/"id":"(f\d+)","name":"([^"]+)"/g)].filter(([, , name]) => name !== '报价.txt').map(([, id, name]) => ({ id, name, folder: name.startsWith('会议') ? '资料' : '', sure: true, idea: '', reason: '合成' })) } }) });
+  const first = await half.sorting.tidy({ folder: half.folder, executor: 'claude' }), [record] = (await half.tool.status()).runs; assert.equal(record.id, first.run); assert.match(first.text, /1 个 AI 没答上来，下次再问/); assert.deepEqual(record.lost, ['报价.txt']); assert.ok(record.left.includes('未命名.txt') && !record.left.includes('报价.txt')); assert.equal(groupSteps(record).at(-1).title, 'AI 没答上来，下次整理再问');
+  await half.put('会议2.txt', '新的会议'); await half.sorting.tidy({ folder: half.folder, executor: 'claude' }); assert.deepEqual(await half.tool.status().then(({ runs: [one] }) => [one.steps.map(step => step.from), one.lost, one.earlier]), [['会议2.txt'], ['报价.txt'], record.left.length + 1], '留在原处只换了颜色的那个也算');
+  const fresh = createSorting({ request: async () => ({ id: 's', folder: '/合成/Downloads', filed: 0, folders: [], files: [{ id: 'f1', name: 'a.txt', hold: 'recent' }] }), every: 1 });
+  assert.equal((await fresh.tidy({ folder: '/合成/Downloads', executor: 'claude' })).text, '「下载」里没有要整理的文件，最近 7 天下载的 1 个先不动。');
 });
 
-test('轮盘上的说明写全：只改名的、换颜色的都算进去；带上改过的归类也写明；刚换一批格子时「停下」「不要」也不算', async () => {
-  const item = (id, more) => ({ id, from: `${id}.md`, name: `${id}.md`, folder: '', marks: false, ...more }), scan = { managed: true, folders: ['甲'], skipped: {}, examples: [{ name: '旧的.md', folder: '甲' }], files: [{ id: 'a', name: 'a.md' }] };
-  const plan = { items: [item('a', { folder: '甲' }), item('b', { name: '乙.md' }), item('c', { filed: true, folder: '甲', marks: true }), item('d', { clear: true, marks: true }), item('e', { clear: true, filed: true, marks: true }), item('f', {})] };
-  assert.deepEqual(applyFacts({ plan, scan }, 'Claude'), ['1 个归进 1 个文件夹。', '2 个标灰，留在「下载」等清理。', '1 个以前归好的，换一下颜色。', '1 个留在原处，只改名字或颜色。', '1 个不动。']);
-  assert.match(sendFacts({ scan, off: new Set(), examples: true }, 'Claude').join(''), /带上你以前改过的归类 1 条当例子/); assert.doesNotMatch(sendFacts({ scan, off: new Set(), examples: false }, 'Claude').join(''), /以前改过/);
-  let answer; const sorting = createSorting({ request: () => new Promise(done => { answer = done; }), every: 1 }), tick = () => new Promise(done => setTimeout(done, 5));
-  sorting.act({ step: 'scan', folder: '/合成/甲' }); sorting.act({ step: 'stop' }); await tick(); assert.equal(sorting.state.stage, 'scan', '双击「整理」的第二下落在「停下」上，不算');
-  answer({ id: 's', folder: '/合成/甲', folders: [], skipped: {}, files: [{ id: 'f', name: 'f.md', excerpt: '' }] }); await tick(); sorting.act({ step: 'drop' }); assert.equal(sorting.state.stage, 'ready');
+test('正在动文件的停不下来，也不会被下一次顶掉；不带 later 的老页面照旧直接拿到结果', async t => {
+  const { tool, folder, planned, confirm, done } = await downloadsFor(t), before = await tree(folder), first = tool.apply({ ...confirm((await planned()).plan), later: true });
+  assert.equal(first.state, 'running'); assert.throws(() => tool.cancel(first.id), /停不下来/); const run = await done(first); assert.ok(run.moved > 0);
+  const back = tool.undo(run.id, { later: true }), again = tool.undo(run.id, { later: true }); assert.equal((await done(back)).undone, run.moved); await done(again).catch(() => {}); assert.deepEqual(await tree(folder), before);
+  assert.ok((await tool.apply(confirm((await planned()).plan))).moved > 0);
+});
+
+test('轮盘上再整理一次：旧版从分类里挪回来的写明新位置，只换颜色的不算「归进」，提示和记录说的都是真去向', async t => {
+  const { sorting, folder, tool, put } = await wheelFor(t), all = words(5, 3000), tidy = () => sorting.tidy({ folder, executor: 'claude' }), latest = async () => groupSteps((await tool.status()).runs[0]);
+  await tidy(); await put('手册 v3.txt', all + words(6, 500)); const out = await tidy(), tree1 = await tree(folder);
+  assert.ok(tree1.includes('手册 v2.txt') && !tree1.includes('资料/手册 v2.txt')); assert.doesNotMatch(out.text, /归进/); assert.match(out.text, /1 个标灰等清理/);
+  const group = (await latest()).find(one => one.title === '旧版，从分类里挪回来标灰，等清理'); assert.deepEqual(group.steps.map(step => [step.from, step.to]), [['资料/手册 v2.txt', '手册 v2.txt']]);
+  await tool.undo((await tool.status()).runs[0].id); await fs.rm(join(folder, '手册 v3.txt')); await put('手册 v4.txt', all.slice(0, 2000) + words(7, 1500));
+  const where = (await tree(folder)).join(), last = await tidy(); assert.equal((await tree(folder)).join(), where, '这次一个都没挪'); assert.equal(last.text, '「下载」整理好了：2 个改了名字或颜色。');
+  assert.deepEqual((await latest()).filter(one => one.key !== 'left').map(one => [one.title, one.steps.map(step => step.from).sort()]), [['留在原处，只改名字或颜色', ['手册 v4.txt', '资料/手册 v2.txt']]]);
+});
+
+test('正在动文件：不给再读一份清单；这时候关服务，等它做完照实给结果', async t => {
+  const { tool, folder, planned, confirm } = await downloadsFor(t), job = tool.apply({ ...confirm((await planned()).plan), later: true });
+  await assert.rejects(tool.scan({ folder }), error => error.status === 409 && /正在整理文件/.test(error.message)); await tool.close();
+  const end = tool.job(job.id); assert.deepEqual([end.state, end.result?.moved > 0, end.result?.unsure], ['done', true, 0], '不报成没做完');
+});
+
+test('轮盘上停下：归类结果正好在这时候回来，也不往下动文件', async () => {
+  let answer; const calls = [], plan = { id: 'p', items: [{ id: 'f1', from: 'a.txt', name: 'a.txt', folder: '甲', changed: true }] };
+  const sorting = createSorting({ request: async path => { calls.push(path); return path === '/organizer/scan' ? { id: 's', folder: '/合成/乙', files: [{ id: 'f1', name: 'a.txt' }] } : path === '/organizer/plan' ? new Promise(done => { answer = done; }) : { steps: [] }; }, every: 1 });
+  const going = sorting.tidy({ folder: '/合成/乙', executor: 'claude' }); await until(() => answer); answer(plan); assert.equal(sorting.stop(), true); assert.equal(await going, null); assert.deepEqual(calls, ['/organizer/scan', '/organizer/plan']);
+});
+
+test('别的文件夹超过 200 个：提示和记录都写明还有多少没看', async t => {
+  let into = '资料';
+  const { home, wheel } = await downloadsFor(t, { ask: async ({ prompt }) => ({ by: BY, value: { items: [...prompt.matchAll(/"id":"(f\d+)","name":"([^"]+)"/g)].map(([, id, name]) => ({ id, name, folder: id === 'f1' ? into : '', reason: '合成' })) } }) }).then(async kit => {
+    const request = async (path, data) => { const job = path.match(/jobs\/([a-f0-9-]{36})$/); return structuredClone(await (job ? kit.tool.job(job[1]) : kit.tool[path.split('/').pop()](data))); };
+    return { ...kit, wheel: { tool: kit.tool, sorting: createSorting({ request, every: 5 }) } };
+  }), folder = join(home, '合成文件夹');
+  await fs.mkdir(folder); await Promise.all(Array.from({ length: 203 }, (_, i) => fs.writeFile(join(folder, `文件${i}.txt`), '内容')));
+  assert.equal((await wheel.sorting.tidy({ folder, executor: 'claude' })).text, '「合成文件夹」整理好了：1 个归进 1 个文件夹，一次最多 200 个，还有 3 个没看。'); assert.equal((await wheel.tool.status()).runs[0].over, 3);
+  into = ''; assert.equal((await wheel.sorting.tidy({ folder, executor: 'claude' })).text, '「合成文件夹」看完了，没有要动的文件，一次最多 200 个，还有 2 个没看。');
 });
