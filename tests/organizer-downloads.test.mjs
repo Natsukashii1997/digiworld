@@ -436,3 +436,34 @@ test('正在动文件的停不下来，也不会被下一次顶掉；不带 late
   const back = tool.undo(run.id, { later: true }), again = tool.undo(run.id, { later: true }); assert.equal((await done(back)).undone, run.moved); await done(again).catch(() => {}); assert.deepEqual(await tree(folder), before);
   assert.ok((await tool.apply(confirm((await planned()).plan))).moved > 0);
 });
+
+test('轮盘上再整理一次：旧版从分类里挪回来的写明新位置，只换颜色的不算「归进」，提示和记录说的都是真去向', async t => {
+  const { sorting, folder, tool, put } = await wheelFor(t), all = words(5, 3000), tidy = () => sorting.tidy({ folder, executor: 'claude' }), latest = async () => groupSteps((await tool.status()).runs[0]);
+  await tidy(); await put('手册 v3.txt', all + words(6, 500)); const out = await tidy(), tree1 = await tree(folder);
+  assert.ok(tree1.includes('手册 v2.txt') && !tree1.includes('资料/手册 v2.txt')); assert.doesNotMatch(out.text, /归进/); assert.match(out.text, /1 个标灰等清理/);
+  const group = (await latest()).find(one => one.title === '旧版，从分类里挪回来标灰，等清理'); assert.deepEqual(group.steps.map(step => [step.from, step.to]), [['资料/手册 v2.txt', '手册 v2.txt']]);
+  await tool.undo((await tool.status()).runs[0].id); await fs.rm(join(folder, '手册 v3.txt')); await put('手册 v4.txt', all.slice(0, 2000) + words(7, 1500));
+  const where = (await tree(folder)).join(), last = await tidy(); assert.equal((await tree(folder)).join(), where, '这次一个都没挪'); assert.equal(last.text, '「下载」整理好了：2 个改了名字或颜色。');
+  assert.deepEqual((await latest()).filter(one => one.key !== 'left').map(one => [one.title, one.steps.map(step => step.from).sort()]), [['留在原处，只改名字或颜色', ['手册 v4.txt', '资料/手册 v2.txt']]]);
+});
+
+test('正在动文件：不给再读一份清单；这时候关服务，等它做完照实给结果', async t => {
+  const { tool, folder, planned, confirm } = await downloadsFor(t), job = tool.apply({ ...confirm((await planned()).plan), later: true });
+  await assert.rejects(tool.scan({ folder }), error => error.status === 409 && /正在整理文件/.test(error.message)); await tool.close();
+  const end = tool.job(job.id); assert.deepEqual([end.state, end.result?.moved > 0, end.result?.unsure], ['done', true, 0], '不报成没做完');
+});
+
+test('轮盘上停下：归类结果正好在这时候回来，也不往下动文件', async () => {
+  let answer; const calls = [], plan = { id: 'p', items: [{ id: 'f1', from: 'a.txt', name: 'a.txt', folder: '甲', changed: true }] };
+  const sorting = createSorting({ request: async path => { calls.push(path); return path === '/organizer/scan' ? { id: 's', folder: '/合成/乙', files: [{ id: 'f1', name: 'a.txt' }] } : path === '/organizer/plan' ? new Promise(done => { answer = done; }) : { steps: [] }; }, every: 1 });
+  const going = sorting.tidy({ folder: '/合成/乙', executor: 'claude' }); await until(() => answer); answer(plan); assert.equal(sorting.stop(), true); assert.equal(await going, null); assert.deepEqual(calls, ['/organizer/scan', '/organizer/plan']);
+});
+
+test('别的文件夹超过 200 个：提示和记录都写明还有多少没看', async t => {
+  const { home, wheel } = await downloadsFor(t, { ask: async ({ prompt }) => ({ by: BY, value: { items: [...prompt.matchAll(/"id":"(f\d+)","name":"([^"]+)"/g)].map(([, id, name]) => ({ id, name, folder: id === 'f1' ? '资料' : '', reason: '合成' })) } }) }).then(async kit => {
+    const request = async (path, data) => { const job = path.match(/jobs\/([a-f0-9-]{36})$/); return structuredClone(await (job ? kit.tool.job(job[1]) : kit.tool[path.split('/').pop()](data))); };
+    return { ...kit, wheel: { tool: kit.tool, sorting: createSorting({ request, every: 5 }) } };
+  }), folder = join(home, '合成文件夹');
+  await fs.mkdir(folder); await Promise.all(Array.from({ length: 203 }, (_, i) => fs.writeFile(join(folder, `文件${i}.txt`), '内容')));
+  assert.equal((await wheel.sorting.tidy({ folder, executor: 'claude' })).text, '「合成文件夹」整理好了：1 个归进 1 个文件夹，一次最多 200 个，还有 3 个没看。'); assert.equal((await wheel.tool.status()).runs[0].over, 3);
+});

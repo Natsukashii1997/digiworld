@@ -270,7 +270,7 @@ const ITEMS = {
     return [
       ...(data.available ? [
         { id: "org-downloads", label: "整理「下载」", icon: "download", hint: "点一下就整理，好了叫你", preview: { title: "整理「下载」", meta: data.pending ? `攒了 ${data.pending} 个` : "", text: `文件名和开头几百字发给 ${who}，归进文件夹。密钥类文件不发，最近 7 天下载的先不动。不满意可以整个撤销。` }, run: { type: "tidy", folder: data.downloads, executor: data.executor } },
-        lack || { id: "org-finder", label: "整理访达当前文件夹", icon: "folder", hint: "点一下就整理，好了叫你", preview: { title: "整理访达当前文件夹", text: `文件名和开头几百字发给 ${who}，归进子文件夹，名字看不懂的会改名。密钥类文件不发。不满意可以整个撤销。` }, run: { type: "tidy", executor: data.executor } },
+        lack || { id: "org-finder", label: "整理访达当前文件夹", icon: "folder", hint: "点一下就整理，好了叫你", peek: "folder", preview: { title: "整理访达当前文件夹", text: `文件名和开头几百字发给 ${who}，归进子文件夹，名字看不懂的会改名。密钥类文件不发。不满意可以整个撤销。` }, run: { type: "tidy", executor: data.executor } },
       ] : [{ id: "org-none", label: "这里用不了", icon: "lock", hint: "请用正式的数码世界" }]),
       ...(last ? [{ id: "org-result", label: "看整理结果", icon: "result", hint: "点一下看每个文件去了哪", preview: { title: `${calledOf(last.folder)}整理结果`, meta: `动了 ${last.moved} 个`, at: last.at,
         text: [...placesOf(last).map(([name, count]) => `${name} ${count} 个`), ...(last.cleared ? [`标灰等清理 ${last.cleared} 个`] : []), ...((last.left?.length || last.lost?.length) ? [`没动 ${(last.left?.length || 0) + (last.lost?.length || 0)} 个`] : [])].join("\n") }, run: { type: "page", page: "organizer", detail: { run: last.id } } },

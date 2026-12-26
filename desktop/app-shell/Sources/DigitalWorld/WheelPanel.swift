@@ -366,8 +366,8 @@ final class WheelController: NSObject, WKScriptMessageHandlerWithReply, WKNaviga
     func windowDidResignKey(_ notification: Notification) { close() }
 
     /// 在鼠标旁边出一行小提示，过一会儿自己收，不挡别的操作：页面没就绪、收起以后办成没办成都用它说。
-    /// 给了 go 的能点，点了去看；而且只数人在用电脑的时间，走开了就一直留着，回来还看得到（#258）。
-    private func say(_ text: String, for seconds: Double = 2.5, go: (() -> Void)? = nil) {
+    /// 给了 go 的能点，点了去看；stay 的只数人在用电脑的时间，走开了就一直留着，回来还看得到（#258）。
+    private func say(_ text: String, for seconds: Double = 2.5, stay: Bool = false, go: (() -> Void)? = nil) {
         settle()
         notice.stringValue = text
         pill.onClick = go.map { go in { [weak self] in
@@ -380,8 +380,7 @@ final class WheelController: NSObject, WKScriptMessageHandlerWithReply, WKNaviga
         glass.clear()
         let area = Self.screen(at: mouse).visibleFrame, size = NSSize(width: min(max(240, notice.intrinsicContentSize.width + 28), area.width - 24).rounded(.up), height: 24)
         window.ignoresMouseEvents = go == nil
-        let x = max(area.minX + 12, min(mouse.x - size.width / 2, area.maxX - size.width - 12)), y = min(mouse.y + 12, area.maxY - size.height - 4)
-        window.setFrame(NSRect(x: x, y: y, width: size.width, height: size.height), display: true)
+        window.setFrame(NSRect(origin: WheelRules.tip(mouse: mouse, size: size, visible: area), size: size), display: true)
         pill.frame = NSRect(origin: .zero, size: size)
         let line = notice.intrinsicContentSize.height // 文本框把字画在最上面，按一行的高度居中放
         notice.frame = NSRect(x: 0, y: ((size.height - line) / 2).rounded(), width: size.width, height: line)
@@ -389,7 +388,7 @@ final class WheelController: NSObject, WKScriptMessageHandlerWithReply, WKNaviga
         window.orderFrontRegardless()
         window.invalidateCursorRects(for: pill)
         quiet?.invalidate()
-        guard go != nil else {
+        guard stay else {
             quiet = Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { [weak self] _ in self?.hush() }
             return
         }
@@ -490,7 +489,7 @@ final class WheelController: NSObject, WKScriptMessageHandlerWithReply, WKNaviga
             guard let text = body["text"] as? String, !text.isEmpty else { break }
             mouse = NSEvent.mouseLocation
             let open = body["open"] as? [String: Any], page = open?["page"] as? String
-            say(text, for: body["bad"] as? Bool == true ? 5 : 2.5, go: page.map { page in { [weak self] in self?.openPage(page, open?["detail"] as? [String: Any]) } })
+            say(text, for: body["bad"] as? Bool == true ? 5 : 2.5, stay: body["stay"] as? Bool == true, go: page.map { page in { [weak self] in self?.openPage(page, open?["detail"] as? [String: Any]) } })
         case "page": return FrontApp.page(pid: target, done: replyHandler)
         case "press": return FrontApp.press(pid: target, mode: body["mode"] as? String ?? "", done: replyHandler)
         case "finder": return FrontApp.folder(done: replyHandler)

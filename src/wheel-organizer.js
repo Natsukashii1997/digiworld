@@ -1,6 +1,6 @@
 // 文件整理在轮盘上（#258）：点一下就读文件、归类、挪好，中间不再问；做完说一声，去整理页看结果，不满意整个撤销。
 // 一趟要几分钟，轮盘早就收起了：走到哪记在这里，再呼出看得到进度。接口和整理页是同一套，不另走捷径。
-import { isActive, nameOf } from "./organizer-groups.js";
+import { isActive, nameOf, shifted } from "./organizer-groups.js";
 import { waitJob } from "./tool-job.js";
 
 // stage：空的是没在整理；read 读文件；ask 等 AI；move 在挪；back 在放回。
@@ -12,13 +12,13 @@ const moved = done => done.steps.filter(step => step.state === "moved");
 /** 归进了哪些文件夹，多的在前。 */
 export function placesOf(run) {
   const count = new Map();
-  for (const step of run.steps) if (step.folder && ["moved", "waiting"].includes(step.state)) count.set(step.folder, (count.get(step.folder) || 0) + 1);
+  for (const step of run.steps) if (step.folder && shifted(step) && ["moved", "waiting"].includes(step.state)) count.set(step.folder, (count.get(step.folder) || 0) + 1);
   return [...count].sort((a, b) => b[1] - a[1]);
 }
 
 function doneText(done, name) {
-  const filed = moved(done).filter(step => step.folder).length, places = placesOf(done).length, failed = done.steps.length - done.moved - done.unsure;
-  const parts = [filed && `${filed} 个归进 ${places} 个文件夹`, done.cleared && `${done.cleared} 个标灰等清理`, failed && `${failed} 个没动成`, done.unsure && `${done.unsure} 个结果不明`, done.lost?.length && `${done.lost.length} 个 AI 没答上来，下次再问`].filter(Boolean);
+  const filed = moved(done).filter(step => step.folder && shifted(step)).length, places = placesOf(done).length, failed = done.steps.length - done.moved - done.unsure;
+  const parts = [filed && `${filed} 个归进 ${places} 个文件夹`, done.cleared && `${done.cleared} 个标灰等清理`, failed && `${failed} 个没动成`, done.unsure && `${done.unsure} 个结果不明`, done.lost?.length && `${done.lost.length} 个 AI 没答上来，下次再问`, done.over && `一次最多 200 个，还有 ${done.over} 个没看`].filter(Boolean);
   return `${name}${done.moved ? "整理好了" : "没整理成"}：${parts.join("，") || `${done.moved} 个改了名字或颜色`}。${done.warning || ""}`;
 }
 const undoneText = done => done.canUndo ? { bad: true, text: `放回了 ${done.undone} 个，还有 ${done.moved + done.unsure} 个放不回去，原因看整理记录。`, run: done.id } : { text: `已撤销，${done.undone} 个文件回到原位。${done.warning || ""}` };

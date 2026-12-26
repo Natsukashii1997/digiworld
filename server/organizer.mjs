@@ -112,14 +112,12 @@ export function createOrganizer({ directory, home, ask, executor, choose = choos
   const unmark = (tool, record, step, path) => retag(tool, record.folder, path, step, { add: step.dropped, drop: step.added });
   const done = step => step.state === 'moved';
   // 几百个文件要一两分钟，网页等不了那么久：later 先回编号再问结果。动文件的不能半路停，也不会被下一次顶掉
-  const moving = new Set();
+  let turns = 0;
   const inTurn = (later, work) => {
-    if (!later) return exclusive(() => work(() => {}));
-    const job = jobs.start(`move-${randomUUID()}`, (_, say) => exclusive(() => work(say)));
-    moving.add(job.id);
-    return job;
+    const turn = say => { const going = exclusive(() => work(say)); turns++; return going.finally(() => { turns--; }); };
+    return later ? jobs.start(`move-${randomUUID()}`, (_, say) => turn(say), { firm: true }) : turn(() => {});
   };
-  const view = ({ id, at, folder, by, steps, undoneAt, created = [], left = [], lost = [], recent = 0, earlier = 0 }) => ({ id, at, folder, by: by || null, undoneAt: undoneAt || null, created, left, lost, recent, earlier,
+  const view = ({ id, at, folder, by, steps, undoneAt, created = [], left = [], lost = [], recent = 0, earlier = 0, over = 0 }) => ({ id, at, folder, by: by || null, undoneAt: undoneAt || null, created, left, lost, recent, earlier, over,
     // 有 waiting 说明执行到一半被打断：也允许撤销
     canUndo: !undoneAt && steps.some(step => ['moved', 'waiting'].includes(step.state)),
     moved: steps.filter(done).length, cleared: steps.filter(step => done(step) && !step.error && step.added?.includes(TAGS.clear)).length, undone: steps.filter(step => step.state === 'undone').length, unsure: steps.filter(step => step.state === 'waiting').length,
@@ -156,11 +154,12 @@ export function createOrganizer({ directory, home, ask, executor, choose = choos
     choose() { ready(); return jobs.start('choose', async signal => ({ folder: await choose(signal) })); },
     async scan(input) {
       ready();
+      if (turns || jobs.firm()) throw fail('正在整理文件，做完再来', 409); // 一边挪一边读，会叠出两份记录，撤销一次回不去
       const folder = await checkFolder(input?.folder, home);
       if (await isDownloads(folder)) return scanDownloads(folder);
       const { root, files, folders, folderIds, skipped } = await listFolder(folder);
       const texts = await excerpts(folder, files);
-      const scan = remember(scans, { id: randomUUID(), folder, root, folders, folderIds, files: files.map((file, i) => ({ ...file, id: `f${i + 1}`, excerpt: texts.get(file.name) || '' })) });
+      const scan = remember(scans, { id: randomUUID(), folder, root, folders, folderIds, skipped, files: files.map((file, i) => ({ ...file, id: `f${i + 1}`, excerpt: texts.get(file.name) || '' })) });
       return { id: scan.id, folder, folders, skipped, files: scan.files.map(({ id, name, size, mtime, excerpt }) => ({ id, name, size, mtime, excerpt })) };
     },
     async plan(input) {
@@ -182,7 +181,7 @@ export function createOrganizer({ directory, home, ask, executor, choose = choos
       });
     },
     job: id => jobs.get(id),
-    cancel: id => { if (moving.has(id)) throw fail('正在动文件，停不下来。做完可以撤销', 409); return jobs.cancel(id); },
+    cancel: id => jobs.cancel(id),
     table(input) {
       ready();
       return exclusive(async () => {
@@ -227,7 +226,7 @@ export function createOrganizer({ directory, home, ask, executor, choose = choos
         const idle = scan.files.filter(file => plan.ids.has(file.id) && !steps.some(step => step.from === file.name)), silent = file => plan.items?.get(file.id)?.reason === NO_ANSWER, unseen = hold => scan.files.filter(file => file.hold === hold && !plan.ids.has(file.id)).length;
         const record = { id: randomUUID(), at: new Date(now()).toISOString(), folder: scan.folder, root: scan.root, volume: await volume(scan.folder), folders: into, created: [], by: plan.by, steps,
           // 看结果时要答得上「剩下的为什么没动」：看过没动的、AI 没答上来的、这次没看的
-          left: idle.filter(file => !silent(file)).map(file => file.name), lost: idle.filter(silent).map(file => file.name), recent: unseen('recent'), earlier: unseen('left') };
+          left: idle.filter(file => !silent(file)).map(file => file.name), lost: idle.filter(silent).map(file => file.name), recent: unseen('recent'), earlier: unseen('left'), over: scan.skipped?.over || 0 };
         return withMover(scan.folder, scan.root, async tool => {
           plans.delete(plan.id);
           for (const step of steps) if (step.state !== 'skipped' && (step.add || step.drop)) {

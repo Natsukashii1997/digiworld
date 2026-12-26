@@ -23,11 +23,14 @@ export function groupItems(items) {
   }
   return [...groups.values()].sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || b.items.length - a.items.length);
 }
+/** 换了文件夹没有：以前归好的，可能只换颜色没挪，也可能从分类文件夹挪回来标灰。只看 folder 有没有值会写错去向。 */
+export const shifted = step => (step.from.includes("/") ? step.from.slice(0, step.from.lastIndexOf("/")) : "").normalize("NFC") !== (step.folder || "").normalize("NFC");
 /** 整理记录按结果分组（#258）：归进哪个文件夹、标灰、留在原处、没动成。轮盘上点一下就整理完，结果全靠这里看。 */
 export function groupSteps({ steps, created = [], left = [], lost = [], undoneAt }) {
   const groups = new Map(), put = (key, rank, title, step) => { if (!groups.has(key)) groups.set(key, { key, rank, title, steps: [] }); groups.get(key).steps.push(step); };
   for (const step of steps) {
-    if (step.state === "moved" && step.folder) put(`in:${step.folder}`, 0, `${step.folder}${created.includes(step.folder) ? "（新建）" : ""}`, step);
+    if (step.state === "moved" && step.folder && shifted(step)) put(`in:${step.folder}`, 0, `${step.folder}${created.includes(step.folder) ? "（新建）" : ""}`, step);
+    else if (step.state === "moved" && shifted(step)) put("out", 1, "旧版，从分类里挪回来标灰，等清理", { ...step, to: step.name });
     else if (step.state === "moved") step.tags?.includes("灰色") ? put("clear", 1, "标灰留在原处，等清理", step) : put("here", 2, "留在原处，只改名字或颜色", step);
     else if (step.state === "waiting") put("unsure", 3, "结果不明，点撤销会再找一次", step);
     else if (step.state === "undone") put("back", 4, "已放回原处", step);

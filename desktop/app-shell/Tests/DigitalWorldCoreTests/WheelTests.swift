@@ -110,6 +110,18 @@ import Testing
         }
     }
 
+    @Test func tipNeverSitsUnderThePointer() {
+        let visible = CGRect(x: 0, y: 80, width: 1440, height: 790), size = CGSize(width: 450, height: 24)
+        for y in stride(from: 80.0, through: 900, by: 3) {
+            for x in [0.0, 200, 720, 1439] {
+                let mouse = CGPoint(x: x, y: y), at = WheelRules.tip(mouse: mouse, size: size, visible: visible), box = CGRect(origin: at, size: size)
+                #expect(!box.insetBy(dx: 0, dy: -8).contains(mouse), "鼠标在 \(mouse)")
+                #expect(box.minX >= 12 && box.maxX <= 1428 && box.maxY <= visible.maxY - 4 && box.minY > 0)
+            }
+        }
+        #expect(WheelRules.tip(mouse: CGPoint(x: 720, y: 400), size: size, visible: visible) == CGPoint(x: 495, y: 412))
+    }
+
     @Test func clickableTipWaitsForThePersonToComeBack() {
         let away = (0..<600).reduce(0) { sum, second in WheelRules.seen(sum, idle: Double(second) + 3) }
         #expect(away == 0) // 走开十分钟，提示还在

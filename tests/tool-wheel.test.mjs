@@ -113,6 +113,8 @@ test('撤销整理要再点一次；只列真的动过的文件；没有可撤�
   assert.deepEqual(itemsOf('organizer', ctx({ organizer: { available: true, runs: [] } })).map(item => item.id), ['org-downloads', 'org-finder']);
   assert.deepEqual(find('organizer', 'org-downloads').run, { type: 'tidy', folder: '/合成/下载', executor: 'claude' }); assert.deepEqual(find('organizer', 'org-finder').run, { type: 'tidy', executor: 'claude' }); assert.deepEqual(undo.run, { type: 'undo', run: 'r1', folder: '/合成/下载' });
   for (const id of ['org-downloads', 'org-finder']) { const item = find('organizer', id); assert.equal(item.confirm, undefined, '点一下就整理，不再问（#258）'); assert.match(item.preview.text, /发给 Claude.*密钥类文件不发.*可以整个撤销/, '点之前写明发给谁、发什么'); }
+  const seen = peek => renderToStaticMarkup(React.createElement(Card, { item: find('organizer', 'org-finder'), peek })); // 点之前先写明是哪个文件夹：文件名一发出去就收不回来
+  assert.match(seen(null), /正在认访达的文件夹/); assert.match(seen({ folder: '/合成/资料' }), /\/合成\/资料.*发给 Claude/s); assert.match(seen({ reason: '先在访达里打开要整理的文件夹' }), /先在访达里打开/);
   const result = find('organizer', 'org-result'); assert.deepEqual(result.run, { type: 'page', page: 'organizer', detail: { run: 'r1' } }); assert.equal(result.preview.text, '文档 1 个\n标灰等清理 1 个\n没动 2 个');
   for (const stage of ['read', 'ask', 'move', 'back']) { const busy = ctx({}, { sort: { stage, name: '「下载」', progress: '已归类 5 / 9' } }), items = itemsOf('organizer', busy); assert.deepEqual(items.map(one => one.id), stage === 'read' || stage === 'ask' ? ['sort-wait', 'sort-stop'] : ['sort-wait']); assert.equal(items[0].hint, '「下载」已归类 5 / 9'); assert.equal(items[0].run, undefined); assert.equal(toolState('organizer', busy), items[0].label); }
   assert.equal(itemsOf('organizer', ctx({ organizer: { available: false, runs: [] } }))[0].run, undefined);
@@ -344,7 +346,7 @@ test('文件整理：先收起轮盘再开始，中间不问；访达那格先�
   const did = [], sorting = { tidy: async input => { did.push(['tidy', input]); return { text: '整理好了', run: 'r' }; }, undo: async input => { did.push(['undo', input]); return { text: '已撤销' }; }, stop: () => sorting.can };
   const one = shellRunner({ sorting, replies: { finder: { folder: '/合成/资料' } } }), first = await one.run({ type: 'tidy', folder: '/合成/Downloads', executor: 'claude' });
   assert.equal(first.aside, '开始整理「下载」，好了叫你'); assert.deepEqual([did, one.log], [[], []], '轮盘收起之前不开始'); assert.deepEqual(await first.work(), { text: '整理好了', run: 'r' }); assert.deepEqual(did.pop(), ['tidy', { folder: '/合成/Downloads', executor: 'claude' }]);
-  const finder = await one.run({ type: 'tidy', executor: 'codex' }); assert.equal(finder.aside, '开始整理「资料」，好了叫你'); await finder.work(); assert.deepEqual(did.pop(), ['tidy', { folder: '/合成/资料', executor: 'codex' }]);
+  assert.equal(first.stay, true, '走开了提示也留着'); const finder = await one.run({ type: 'tidy', executor: 'codex' }); assert.equal(finder.aside, '开始整理「资料」，好了叫你'); await finder.work(); assert.deepEqual(did.pop(), ['tidy', { folder: '/合成/资料', executor: 'codex' }]);
   assert.match((await shellRunner({ sorting, replies: { finder: Error('访达没有打开的窗口') } }).run({ type: 'tidy' })).bad, /访达没有打开/);
   const back = await one.run({ type: 'undo', run: 'r', folder: '/合成/Downloads' }); assert.equal(back.aside, '正在把「下载」放回原样，好了叫你'); await back.work(); assert.deepEqual(did.pop(), ['undo', { run: 'r', folder: '/合成/Downloads' }]);
   sorting.can = true; assert.deepEqual(await one.run({ type: 'stop' }), { ok: '停下了，文件没动过' }); sorting.can = false; assert.match((await one.run({ type: 'stop' })).bad, /停不下来。做完可以撤销/);

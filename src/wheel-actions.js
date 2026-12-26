@@ -68,9 +68,9 @@ export function createRunner({ shell, wheel, clipboard, overlay, native, request
     // 文件整理（#258）：点一下就办到底，中间不再问。没给 folder 就是访达眼前那个文件夹
     async tidy({ folder, executor }) {
       const at = folder || (await wheel("finder")).folder;
-      return { aside: `开始整理${calledOf(at)}，好了叫你`, work: () => sorting.tidy({ folder: at, executor }), refresh: ["organizer"] };
+      return { aside: `开始整理${calledOf(at)}，好了叫你`, work: () => sorting.tidy({ folder: at, executor }), refresh: ["organizer"], stay: true };
     },
-    async undo({ run, folder }) { return { aside: `正在把${calledOf(folder)}放回原样，好了叫你`, work: () => sorting.undo({ run, folder }), refresh: ["organizer"] }; },
+    async undo({ run, folder }) { return { aside: `正在把${calledOf(folder)}放回原样，好了叫你`, work: () => sorting.undo({ run, folder }), refresh: ["organizer"], stay: true }; },
     async stop() { return sorting.stop() ? { ok: "停下了，文件没动过" } : { bad: "已经在动文件，停不下来。做完可以撤销" }; },
     async disk({ clean }) { await wheel("diskslim", clean ? { clean } : {}); return { gone: true }; },
     async pin() { await wheel("pin"); return { gone: true }; },

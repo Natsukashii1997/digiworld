@@ -28,9 +28,9 @@ const ICON = {
   close: X, on: Power, off: PowerOff, swap: ArrowLeftRight, translate: Languages, lock: Lock, retry: RefreshCw, wait: RefreshCw, ai: Workflow,
 };
 // 详情卡：指到哪一条就说哪一条。圆心是空的，所以点下去会怎样、办成没办成都写在这里。
-// peek 是眼前那个网页（外壳认出来的）：先让人看清收的是哪一页，再点。
+// peek 是眼前那个网页、访达开着的文件夹（外壳认出来的）：先让人看清是哪一个，再点。
 export function Card({ item, busy, armed, pastes, peek, full, sharp }) {
-  const given = item.peek ? { title: item.label, meta: hostOf(peek?.url), text: !peek ? "正在认这个网页…" : peek.reason || (item.run.mode === "get" && !hasPlugin(peek.url) ? GET_ONLY : peek.title || peek.url) } : item.preview;
+  const given = item.peek === "folder" ? { ...item.preview, meta: !peek ? "正在认访达的文件夹…" : peek.folder || "", text: peek?.reason || item.preview.text } : item.peek ? { title: item.label, meta: hostOf(peek?.url), text: !peek ? "正在认这个网页…" : peek.reason || (item.run.mode === "get" && !hasPlugin(peek.url) ? GET_ONLY : peek.title || peek.url) } : item.preview;
   const text = given ? (given.clip && full ? full : given.text || "") : item.hint || "", long = text.length > 1200;
   const foot = armed ? item.confirm : (given ? item.hint : item.detail) || "", Mark = { retry: RefreshCw, key: KeyRound }[item.icon] || (item.run ? Check : null); // 对勾只给点了就能办的；重试、去授权用它们自己的图标
   return <>
@@ -144,17 +144,17 @@ function useReadings(shell) {
   return { ...state, load, ensure, renew };
 }
 
-// 详情卡要另外取的：眼前是哪个网页、一条剪贴板历史的全文或看得清的图。换了条目就不要旧的。
+// 详情卡要另外取的：眼前是哪个网页、访达开着哪个文件夹、一条剪贴板历史的全文或看得清的图。换了条目就不要旧的。
 function useCardExtras(item) {
   const [extra, setExtra] = useState({ id: "", peek: null, full: "", sharp: "" });
-  const id = item?.id || "", clip = item?.preview?.clip, peeks = !!item?.peek;
+  const id = item?.id || "", clip = item?.preview?.clip, peeks = item?.peek === "folder" ? "finder" : item?.peek ? "page" : "";
   const size = item?.preview?.shot ? shotOf(item.preview.image) : null, shot = size && !size.small ? item.preview.shot : null, long = size ? Math.max(size.w, size.h) : 0; // 小图本来就是原图，不用再要
   useEffect(() => {
     let live = true;
     setExtra({ id, peek: null, full: "", sharp: "" });
     const put = patch => { if (live) setExtra(prev => ({ ...prev, ...patch })); };
     const wait = setTimeout(() => { // 只是划过的不去取
-      if (peeks) askWheel("page").then(peek => put({ peek }), error => put({ peek: { reason: error?.message || "没认出这个网页" } }));
+      if (peeks) askWheel(peeks).then(peek => put({ peek }), error => put({ peek: { reason: error?.message || `没认出这个${peeks === "page" ? "网页" : "文件夹"}` } }));
       if (clip) askClipboard("text", { id: clip }).then(reply => put({ full: reply?.text || "" }), () => {});
       if (shot) askClipboard("image", { id: shot, most: Math.round(long * ratioNow()) }).then(reply => put({ sharp: reply?.image || "" }), () => {}); // 取不到就还是小图
     }, 90);
@@ -199,11 +199,11 @@ export function ToolWheel() {
     void askWheel("close").catch(() => { leaving.current = false; });
   }, [shell]);
 
-  // 轮盘已经收起的，在鼠标旁边说一声；又打开了就写在详情卡上。run 是整理记录：提示点得开，一直留到人看见（旧版外壳不认，就多留几秒）
-  const tell = useCallback(async ({ text, bad, run }) => {
+  // 轮盘已经收起的，在鼠标旁边说一声；又打开了就写在详情卡上。stay 的说完不收，一直留到人回来；run 是整理记录，提示点得开（旧版外壳都不认，就多留几秒）
+  const tell = useCallback(async ({ text, bad, run, stay }) => {
     const { view, frame } = now.current;
-    if (view.open) return send({ type: "notice", notice: { tone: bad ? "bad" : "ok", text } });
-    await askWheel("say", { text: run && frame?.tips ? `${text}点这里看结果` : text, bad: !!bad || !!run, ...(run && { open: { page: "organizer", detail: { run } } }) }).catch(() => {});
+    if (view.open && !leaving.current) return send({ type: "notice", notice: { tone: bad ? "bad" : "ok", text } });
+    await askWheel("say", { text: run && frame?.tips ? `${text}点这里看结果` : text, bad: !!bad || !!stay, ...(stay && { stay }), ...(run && { open: { page: "organizer", detail: { run } } }) }).catch(() => {});
   }, []);
   // 发布了新版网页，趁收着的时候换上。有事在办就先不换：换了网页，那件事就断了
   const freshen = useCallback(() => {
@@ -211,13 +211,13 @@ export function ToolWheel() {
     old.current = false; void askWheel("reload").catch(() => {});
   }, []);
   // 要等一会儿的：先收起，不挡着人，办完再说结果
-  const away = useCallback(async ({ aside, work, refresh }) => {
+  const away = useCallback(async ({ aside, work, refresh, stay }) => {
     jobs.current++;
     try {
       if (shell) await askWheel("say", { text: aside, leave: true });
       const got = await work();
-      if (got) await tell(got.text ? got : { text: got }); // 中途停下的没有话要说
-    } catch (error) { await tell({ text: error?.message || "没成功，请重试。", bad: true }); }
+      if (got) await tell({ ...(got.text ? got : { text: got }), stay }); // 中途停下的没有话要说
+    } catch (error) { await tell({ text: error?.message || "没成功，请重试。", bad: true, stay }); }
     finally { jobs.current--; refresh?.forEach(source => load(source)); freshen(); }
   }, [shell, tell, load, freshen]);
 
