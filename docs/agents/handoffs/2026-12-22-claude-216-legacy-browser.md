@@ -91,9 +91,9 @@ GitHub 查询是带探针运行时发现的：`project-status-fixture.mjs` 原�
 | `ui-refine351` 空槽高度不超过存档的一半 | 空槽只占一行，69 像素以内 | 改成卡带槽（`fb1a665`）后存档本身只剩一行高；依据是 `docs/design/ui-v17/SYSTEM-BRIEF.md` |
 | 共用的溢出检查（`ui-v14-checks`） | 不查筛选标签横滑轨道 `.filter-tabs-row` 里面的元素 | 轨道本来就横滑，由 `filter-tabs-browser` 核对 |
 | `ui-refine358` 首页间距从 `header` 底边量起 | 有「今天」一栏时从 `.hx-today` 底边量起 | 首页在标题和内容之间多了这一栏，量的仍是相邻两块的间距 |
-| 停滞阈值改后读一次项目状态就断言 | 只有返回「项目目录无法核实」时重读，最多 20 次；核实之后的判断断言不变 | 产品问题第 2 条：`diskutil` 限时 2.5 秒，机器忙时读不到目录身份，与停滞判断无关 |
+| 停滞阈值改后读一次项目状态就断言 | 只有返回「项目目录无法核实」时重读，最多 20 次；核实之后的判断断言不变 | 产品问题第 2 条：`diskutil` 当时限时 2.5 秒，机器忙时读不到目录身份，与停滞判断无关；#252 已放宽到 10 秒，重读仍留着 |
 | 运行中开启「减少动态效果」，150 毫秒后没有动画（只查知识仓库一页） | 16 页逐页查，切换后 9 帧内没有动画、微尘已清空，之后 20 帧也不再动；先等侧栏 160 毫秒的文字变色过去再切换 | 旧脚本也是页面静下来才切换；见产品问题第 15 条 |
-| 读取失败的页面用 axe 全部规则，只放行第三个机架的标题跳级 | 规则范围不变，只放行 `.projects-v16` 里的 `h3` 和第一个机架的 `h4` 标题跳级 | 机架 `h4` 是同一个跳级，位置随合成数据变了；`h3` 是 `fb1a665` 去掉「在推进」那个 `h2` 后新出现的，在 `projects-heading-browser.mjs` 留红，见产品问题第 20 条 |
+| 读取失败的页面用 axe 全部规则，只放行第三个机架的标题跳级 | 规则范围不变，只放行 `.projects-v16` 里的 `h3` 和第一个机架的 `h4` 标题跳级 | 机架 `h4` 是同一个跳级，位置随合成数据变了；`h3` 是 `fb1a665` 去掉「在推进」那个 `h2` 后新出现的，见产品问题第 20 条。#252 修好后两处放行都已删，`projects-heading-browser.mjs` 已通过 |
 | 资料位置不符时点「重试」，本机草稿区写 0 次、记录逐字不变 | 等 1 秒后的自动保存也过去，逐次核对写入内容：都是原草稿、原资料位置，只多 `phase:'draft'`，共 2 次 | 点外面保存退出（`0d3c248`）；2 次**没有已定依据**，是现在的实际行为；原断言在 `notes-reconnect-retry-browser.mjs`，#252 修好后已通过，见产品问题第 21 条 |
 
 下面是 #252 之前的情形，现在除 `narrow-fit`、`cockpit-narrow` 两个 1280 以下的脚本外都已通过并进了基线。当时这些要求在改写后的脚本里没有守住，原样留在不进基线的脚本里。这些脚本在主干上都不在基线，所以没有哪条要求是从基线里移出去的；要让它们进基线，得先改产品或登记为已定，两样都不在本次范围内。
@@ -112,19 +112,19 @@ GitHub 查询是带探针运行时发现的：`project-status-fixture.mjs` 原�
 | `nav-zones` | Agent 页有内容时 390 宽不溢出（现在只核对读取失败的版面） | `cockpit-narrow` |
 | `ui-v14-batch2` | 320 宽两个新建按钮的文字放得下 | `narrow-fit` |
 | `notes-reconnect` | 点重试写 0 次、记录逐字不变 | `notes-reconnect-retry` |
-| `notes-rich` | 上一次勾选还在保存时，再勾另一个也生效（现在等上一次收尾再勾；产品问题第 24 条，不在上面 15 处里，还没有登记） | `notes-toggle-busy` |
+| `notes-rich` | 上一次勾选还在保存时，再勾另一个也生效（当时改成等上一次收尾再勾；产品问题第 24 条，不在上面 15 处里；#252 修好后等待已撤） | `notes-toggle-busy` |
 | `search` | 主库重读算在内的 500 毫秒 | `search-reload` |
 | `ui-refine358` | 存档标题 `h3` 不跳级 | `projects-heading` |
 
-原基线脚本自己的断言没有放宽，但下面几处改动让它们比以前更容易通过：
+原基线脚本自己的断言没有放宽，但改写时有几处改动让它们比以前更容易通过。#252 之后的现状：
 
-- `tests/projects-space-fixture.mjs`：目录核实失败或读 Git 超时时最多重读 10 次，用到它的有 `projects-space`、`project-relations`、`projects-tiers`。
-- `tests/seed-projects.mjs`：登记合成项目时目录核实不了最多重读 20 次，仍不行就报错（以前是不报错地漏登记；只在 macOS 上这样，其他平台读不到卷标识，照旧跳过），用到它的有 `project-catalog`、`project-relations`、`projects-space`、`projects-tiers`、`ui-v14-projects`。
-- `collection-plate375`：等上一次收藏收尾再拖入，避开产品问题第 17 条；原来的情形在 `collection-drop-busy-browser.mjs` 留红。
-- `collection-cocktail`、`collection-plate375`：拖放前先滚一段，避开产品问题第 22 条的自动滚屏边区。
-- `notes-context-format`：等页面显示「已保存」再离开。
+- 已撤：`tests/projects-space-fixture.mjs` 在目录核实失败或读 Git 超时时重读 10 次。
+- 仍在：`tests/seed-projects.mjs` 登记合成项目时目录核实不了最多重读 20 次，仍不行就报错（以前是不报错地漏登记；只在 macOS 上这样，其他平台读不到卷标识，照旧跳过），用到它的有 `project-catalog`、`project-relations`、`projects-space`、`projects-tiers`、`ui-v14-projects`。
+- 已撤：`collection-plate375` 等上一次收藏收尾再拖入、拖放前先滚一段；拖入前等网络静下来仍在。连续拖入的情形由 `collection-drop-busy-browser.mjs` 核对。
+- 仍在：`collection-cocktail` 拖放前先滚一段，避开产品问题第 22 条的自动滚屏边区。
+- 仍在：`notes-context-format` 等页面显示「已保存」再离开。
 
-前两处避开的是产品问题第 2 条：机器忙时 `diskutil` 超时，页面显示目录无法核实。以前这种情况会让脚本失败，现在多数会被重读盖过去，所以基线全绿不代表这条已修好。
+`seed-projects.mjs` 和 `project-status-browser.mjs` 的重读对着产品问题第 2 条：机器忙时 `diskutil` 超时，页面显示目录无法核实。#252 已放宽时限，但这两处重读仍可能盖住这条的退化。
 
 ## 验证
 
