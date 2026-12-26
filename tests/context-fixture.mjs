@@ -2,6 +2,7 @@ import { mkdtemp, mkdir, writeFile, rm, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startServer } from "../server/http.mjs";
+import { isolatedHost } from "./isolated-host.mjs";
 import { seedProjects } from "./seed-projects.mjs";
 import { seed } from "../src/store.js";
 import { stringify, parse } from "../src/serialization.js";
@@ -37,6 +38,7 @@ export async function contextFixture() {
     port: 0,
     staticRoot: process.env.WORKBENCH_TEST_STATIC_ROOT || join(import.meta.dirname, "../dist"),
     discovery: {
+      ...isolatedHost(dir),
       defaultRoots: () => [join(dir, "projects")],
       detectAgents: async () => ({ items: [], at: new Date().toISOString() }),
     },
@@ -63,7 +65,13 @@ export async function contextFixture() {
     return { status: r.status, body: parse(await r.text()) };
   };
   await call("/workspace", { state: seed(), initialize: true }, "PUT");
-  await seedProjects(app.repository, { roots: [join(dir, "projects")], scanLocal });
+  // 登记失败要先关服务再报错，否则测试进程退不出来。
+  try {
+    await seedProjects(app.repository, { roots: [join(dir, "projects")], scanLocal });
+  } catch (error) {
+    await app.close().catch(() => {}); await rm(dir, { recursive: true, force: true });
+    throw error;
+  }
   let stopped = false;
   async function stop() {
     if (!stopped) {

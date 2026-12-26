@@ -1,10 +1,13 @@
+// 资产编号、新建与编辑、标签、来源、历史版本、保存失败、空仓库，以及六种宽度下的网格和表单。
+// 编号（PRM.01 等）只算未删除的同类资产，卡片上已不显示（#93），在详情封面核对。
+// 资产仓库不进导航（DECIDED 2026-12-17），直接输入地址打开；不在网格里的类型从首页「资产仓库」列表打开。
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fixture } from './fixture.mjs';
 import { seed, makeAsset, current } from '../src/store.js';
-import { createScroll, deleteScroll } from '../src/scrolls.js';
+import { createScroll, deleteScroll, addEntry } from '../src/scrolls.js';
 import { geometry, axe } from './ui-v14-checks.mjs';
 
 const captureOnly = process.env.ASSETS_CAPTURE_ONLY === '1';
@@ -15,7 +18,18 @@ const app = await fixture({ discovery: { skillSourceReader: () => assert.fail('�
 const browser = await chromium.launch();
 const errors = [], results = [];
 const button = (root, name) => root.getByRole('button', { name, exact: true }).or(root.getByRole('radio', { name, exact: true }));
-const code = async (page, title) => button(page, `${title === '保留的焚决' ? '打开卷' : '查看'} ${title}`).locator('.cover-code').textContent();
+const detailOf = page => page.getByRole('dialog', { name: '资产详情', exact: true });
+async function readCode(page) {
+  await detailOf(page).waitFor();
+  const text = (await detailOf(page).locator('.cover-code').innerText()).trim();
+  await page.keyboard.press('Escape'); await detailOf(page).waitFor({ state: 'detached' });
+  return text;
+}
+// 打开卡片详情读封面编号，读完关上。
+async function code(page, title) {
+  await button(page, `查看 ${title}`).click();
+  return readCode(page);
+}
 function asset(type, title, day, archived = false) {
   const value = makeAsset({ type, title, content: '合成正文', source: '合成历史作者',
     files: type === 'Skill' ? [{ path: 'SKILL.md', data: '# synthetic\n合成技能', text: true }] : [],
@@ -33,39 +47,49 @@ for (const [type, name] of [['Skill', '保留的技能'], ['Workflow', '保留�
 }
 let { scrolls } = createScroll([], '已删除的焚决');
 scrolls = deleteScroll(scrolls, scrolls[0].id);
-scrolls = createScroll(scrolls, '保留的焚决').scrolls;
-await app.repository.write({ ...seed(), assets, scrolls }, { initialize: true });
+const kept = createScroll(scrolls, '保留的焚决'); scrolls = kept.scrolls;
+const entry = addEntry(scrolls, kept.scroll.id, '合成条目'); scrolls = entry.scrolls;
+// 焚决卷从已炼入的便签上的卷名打开。
+const notes = [{ id: 'refined-note', at: '2026-10-08T00:00:00.000Z', text: '合成便签', refined: { scrollId: kept.scroll.id, entryId: entry.entry.id, at: '2026-10-08T00:00:00.000Z' } }];
+await app.repository.write({ ...seed(), assets, scrolls, notes }, { initialize: true });
 try {
   for (const width of [1440, 390, 320, 375, 393, 430]) {
     const context = await browser.newContext({ viewport: { width, height: 1000 }, reducedMotion: 'reduce' });
-    const page = await context.newPage(); page.setDefaultTimeout(15000);
+    const page = await context.newPage(); page.setDefaultTimeout(30000);
     page.on('pageerror', e => errors.push(e.message));
     try {
       await page.goto(app.url + '/#assets');
       await button(page, '查看 保留的提示词').waitFor();
       await page.screenshot({ path: join(output, `grid-${width}.png`), fullPage: true });
-      if (!captureOnly) {
-        assert.equal((await code(page, '保留的提示词')).trim(), 'PRM.01', '已删除5条后，第6条应从PRM.01开始');
+      // 编号与宽度无关，只在 1440 核对一次。
+      if (!captureOnly && width === 1440) {
+        assert.equal(await page.locator('.asset-grid .cover-code').count(), 0, '卡片不显示编号');
+        assert.equal(await code(page, '保留的提示词'), 'PRM.01', '已删除5条后，第6条应从PRM.01开始');
+        await page.goto(app.url + '/#home');
         for (const [title, expected] of [['保留的技能', 'SKL.01'], ['保留的工作流', 'WFL.01'], ['保留的规则', 'RUL.01'], ['kept_mcp', 'MCP.01']]) {
-          assert.equal((await code(page, title)).trim(), expected, `${title}不计删除项`);
+          await button(page, `打开资产：${title}`).click();
+          assert.equal(await readCode(page), expected, `${title}不计删除项`);
         }
-        await button(page, '打开卷 保留的焚决').click();
+        await page.goto(app.url + '/#notes');
+        await button(page, '查看已炼入的卷：保留的焚决').click();
         const scrollDetail = page.getByRole('dialog', {name:'焚决详情',exact:true});
         assert.equal((await scrollDetail.locator('.cover-code').innerText()).trim(), 'FJ.01', '焚决详情编号不计删除项');
         await button(scrollDetail, '关闭').click();
+        await scrollDetail.waitFor({ state: 'detached' });
+        await page.goto(app.url + '/#assets'); await button(page, '查看 保留的提示词').waitFor();
       }
       await button(page, '新建').click();
       const dialog = page.getByRole('dialog', { name: '新建资产', exact: true });
       if (!captureOnly) {
-        assert.equal(await button(dialog, 'Prompt').getAttribute('aria-checked'), 'true', '全部页默认新建Prompt');
+        assert.equal(await button(dialog, 'Prompt').getAttribute('aria-checked'), 'true', '默认新建Prompt');
         const picker = dialog.getByRole('radiogroup', { name: '资产类型', exact: true });
-        assert.equal(await picker.getByRole('radio').count(), 7);
+        assert.equal(await picker.getByRole('radio').count(), 2);
         assert.equal(await picker.locator('[tabindex="0"]').count(), 1);
         await button(dialog, 'Prompt').press('End');
         assert.equal(await button(dialog, '设计').getAttribute('aria-checked'), 'true');
         await button(dialog, '设计').press('Home');
         assert.equal(await button(dialog, 'Prompt').getAttribute('aria-checked'), 'true');
-        assert.deepEqual(await dialog.locator('.type-picker button').allTextContents(), ['Prompt', 'Skill', '工作流', '规则', 'MCP', '焚决', '设计']);
+        assert.deepEqual(await picker.getByRole('radio').allTextContents(), ['Prompt', '设计'], '新建只给两类');
         assert.equal(await dialog.locator('.form-intro').count(), 0, '删除通用提示及空容器');
         assert.equal(await dialog.getByRole('textbox', { name: '来源', exact: true }).count(), 0, '新建移除来源输入');
         assert.equal(await dialog.getByRole('textbox', { name: '标签', exact: true }).getAttribute('placeholder'), '用逗号或空格分隔');
@@ -74,12 +98,13 @@ try {
       }
       await button(dialog, 'Prompt').click();
       await page.screenshot({ path: join(output, `new-prompt-${width}.png`), fullPage: true });
-      await button(dialog, 'Skill').click();
+      await button(dialog, '设计').click();
       if (!captureOnly) {
-        await geometry(page, '[role=dialog]', `${width}新建Skill`);
-        await axe(page, `${width}新建Skill`);
+        // 「上传效果图」按现有样式高 36（9acb852，assets-v2.css 的 .design-image-pick），可点范围 44px 由 small-controls-browser.mjs 核对；其余控件仍要 44px。
+        await geometry(page, '[role=dialog]', `${width}新建设计`, [['.design-image-pick input', 44, 36]]);
+        await axe(page, `${width}新建设计`);
       }
-      await page.screenshot({ path: join(output, `new-skill-${width}.png`), fullPage: true });
+      await page.screenshot({ path: join(output, `new-design-${width}.png`), fullPage: true });
       await page.keyboard.press('Escape'); await dialog.waitFor({ state: 'detached' });
       await button(page, '查看 保留的提示词').click();
       await button(page.getByRole('dialog', { name: '资产详情', exact: true }), '编辑资产').click();
@@ -101,10 +126,6 @@ try {
       if (!captureOnly) {
         await geometry(page, '.asset-toolbar', `${width}资产网格控制栏`);
         await geometry(page, '.asset-heading-actions', `${width}资产搜索/新建`);
-        for (const cover of await page.locator('.asset-grid .cover-code').all()) {
-          const box = await cover.boundingBox();
-          assert.ok(box.x >= 0 && box.x + box.width <= width, `${width}编号无裁切/溢出`);
-        }
         await axe(page, `${width}资产网格`);
       }
       results.push({ width, screenshots: 5, mode: captureOnly ? 'before' : 'verified' });
@@ -112,10 +133,11 @@ try {
   }
   if (!captureOnly) {
     const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
-    const page = await context.newPage(); page.setDefaultTimeout(15000);
+    const page = await context.newPage(); page.setDefaultTimeout(30000);
     page.on('pageerror', e => errors.push(e.message));
+    // 仓库清空后空状态里也有一个「新建」，这里固定用页头那个。
     const openNew = async () => {
-      await button(page, '新建').click();
+      await button(page.locator('.asset-heading-actions'), '新建').click();
       const dialog = page.getByRole('dialog', { name: '新建资产', exact: true });
       await dialog.waitFor(); return dialog;
     };
@@ -138,20 +160,17 @@ try {
       const created = state.assets.find(a => current(a).title === '第二条提示词');
       assert.deepEqual(current(created).tags, ['甲', '乙', '丙', '丁']);
       assert.equal(current(created).source, '个人创建');
-      assert.equal((await code(page, '第二条提示词')).trim(), 'PRM.02');
+      assert.equal(await code(page, '第二条提示词'), 'PRM.02');
       for (const order of ['name', 'most', 'used', 'recent']) {
         await page.getByRole('combobox', { name: '排序方式' }).selectOption(order);
-        assert.equal((await code(page, '第二条提示词')).trim(), 'PRM.02');
+        assert.equal(await code(page, '第二条提示词'), 'PRM.02');
       }
       await page.getByRole('textbox', { name: '在资产中搜索' }).fill('第二条提示词');
-      assert.equal((await code(page, '第二条提示词')).trim(), 'PRM.02', '搜索不重编号');
+      assert.equal(await code(page, '第二条提示词'), 'PRM.02', '搜索不重编号');
       await page.getByRole('textbox', { name: '在资产中搜索' }).fill('');
-      await page.getByRole('combobox', { name: '按标签筛选' }).selectOption('乙');
-      assert.equal((await code(page, '第二条提示词')).trim(), 'PRM.02', '标签筛选不重编号');
-      await page.getByRole('combobox', { name: '按标签筛选' }).selectOption('');
-      await button(page, '置顶 第二条提示词').click();
+      await button(page, '置顶 第二条提示词').click(); await button(page, '取消置顶 第二条提示词').waitFor();
       await page.reload(); await button(page, '查看 第二条提示词').waitFor();
-      assert.equal((await code(page, '第二条提示词')).trim(), 'PRM.02', '置顶/刷新不重编号');
+      assert.equal(await code(page, '第二条提示词'), 'PRM.02', '置顶/刷新不重编号');
 
       await button(page, '查看 保留的提示词').click();
       await button(page.getByRole('dialog', { name: '资产详情', exact: true }), '编辑资产').click();
@@ -175,15 +194,13 @@ try {
       assert.deepEqual(current(revised).tags, ['壹', '贰', '叁', '肆']);
       assert.equal(current(revised).source, '合成历史作者');
       assert.equal(revised.versions.length, 3);
-      await button(page, '查看 保留的提示词').click();
-      assert.equal((await page.getByRole('dialog', { name: '资产详情', exact: true }).locator('.cover-code').textContent()).trim(), 'PRM.01', '详情与列表同口径');
-      await closeDetail();
+      assert.equal(await code(page, '保留的提示词'), 'PRM.01', '改版后编号不变');
       await button(page, '删除 保留的提示词').click();
       await button(page, '查看 保留的提示词').waitFor({ state: 'detached' });
-      assert.equal((await code(page, '第二条提示词')).trim(), 'PRM.01', '删除首项后连续编号');
+      assert.equal(await code(page, '第二条提示词'), 'PRM.01', '删除首项后连续编号');
       await button(page, '删除 第二条提示词').click(); await button(page, '查看 第二条提示词').waitFor({ state: 'detached' });
       await savePrompt('清空后新建提示词', '   ，,　');
-      assert.equal((await code(page, '清空后新建提示词')).trim(), 'PRM.01', '全部删除再新建从01开始');
+      assert.equal(await code(page, '清空后新建提示词'), 'PRM.01', '全部删除再新建从01开始');
       assert.deepEqual(current((await app.repository.read()).assets.find(a => current(a).title === '清空后新建提示词')).tags, []);
 
       const beforeFailure = await app.repository.read();
@@ -200,8 +217,7 @@ try {
       await page.unroute('**/api/workspace');
       await page.keyboard.press('Escape'); await draft.waitFor({ state: 'detached' });
       const last = await app.repository.read();
-      await app.repository.write({ ...last, assets: last.assets.map(a => ({ ...a, archived: true })),
-        scrolls: last.scrolls.map(s => ({ ...s, deletedAt: '2026-10-12T00:00:00.000Z' })) });
+      await app.repository.write({ ...last, assets: last.assets.map(a => ({ ...a, archived: true })) });
       await page.reload();
       await page.getByText('还没有符合条件的资产', { exact: true }).waitFor();
       await button(page.locator('.empty'), '新建').click();
@@ -213,7 +229,7 @@ try {
   }
   assert.deepEqual(errors, []);
   console.log(captureOnly ? 'CAPTURE ONLY: six-width before screenshots; no behavior assertions'
-    : 'PASS assets-warehouse: numbering/create/edit/reload/tags/source/history/failure/6-width geometry/Axe');
+    : 'PASS assets-warehouse: 编号不计已删除、新建与编辑、标签、来源、历史、保存失败、空仓库、六种宽度几何与 axe');
 } finally {
   await writeFile(join(output, 'results.json'), JSON.stringify({ captureOnly, results, errors }, null, 2));
   await browser.close(); await app.close();

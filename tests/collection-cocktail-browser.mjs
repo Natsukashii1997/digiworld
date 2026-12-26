@@ -167,6 +167,8 @@ try {
   await until(async()=>await manualPage.getByRole('button',{name:manualName,exact:true}).isEnabled());
   await manualPage.getByRole('button',{name:/分组：调酒/}).click();
   const nativeDrag=manualPage.locator(`.collection-card-position[data-note-id="${manualNote.id}"] .desk-native-drag`);
+  // 拖到离窗口上下边 110 像素以内会自动滚屏，松手慢一点目标就从鼠标下移走；先滚一段，让起点和落点都离开边区。
+  await manualPage.evaluate(()=>window.scrollBy({top:180,behavior:'instant'}));
   await nativeDrag.dragTo(manualPage.locator(`.collection-group[data-group-id="${other.id}"]`));
   await until(async()=>(await app.api('/desk-workspace')).noteGroupMap[manualNote.id]===other.id);
   await assert.rejects(app.api(`/notes/${manualNote.id}/auto-group/undo`,{assignmentId:assignment}),{status:409});

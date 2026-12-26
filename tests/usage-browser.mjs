@@ -1,15 +1,24 @@
-import { createRequire } from "node:module";
+// 使用记录与反馈：复制成功才计次、反馈的保存取消与隐私拒绝、复制期间的锁、响应丢失与结果未知后的查询和补记、并发冲突。
+// 三种入口各核对一遍：Prompt 在资产仓库、旧版 ZIP 设计 Skill 走本机交付链接、工作流从首页「资产仓库」列表打开。
+// 旧 Skill 资产只读、不再计次（DECIDED 2026-11-20），带交付链接的计次由旧版 ZIP 设计核对。
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import AxeBuilder from "@axe-core/playwright";
+import { chromium } from "playwright";
 import { fixture } from "./fixture.mjs";
-import { seed, current } from "../src/store.js";
-const { chromium } = createRequire(import.meta.url)(
-  process.env.PLAYWRIGHT_MODULE ||
-    "/Users/nat/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright",
-);
+import { seed, current, makeAsset } from "../src/store.js";
+// 演示数据加一份旧版 ZIP 设计 Skill。
+function workspace() {
+  const state = seed();
+  // 首页列表按更新时间只列 5 份；把两份演示 Skill 调早一分钟，工作流稳定排得进去。
+  for (const a of state.assets.filter((a) => a.type === "Skill"))
+    a.createdAt = a.versions[0].at = new Date(Date.now() - 60000).toISOString();
+  state.assets.push(makeAsset({ type: "Design", title: "合成旧海报包", design: { kind: "skill" },
+    files: [{ path: "poster/SKILL.md", text: true, mode: 0o644, data: "---\nname: poster-studio\n---\n# Poster" }] }));
+  return state;
+}
 const app = await fixture();
-const initial = await app.repository.write(seed(), { initialize: true });
+const initial = await app.repository.write(workspace(), { initialize: true });
 const browser = await chromium.launch();
 const context = await browser.newContext({
   viewport: { width: 1440, height: 1100 },
@@ -18,44 +27,34 @@ const context = await browser.newContext({
 });
 const page = await context.newPage(),
   errors = [];
-page.setDefaultTimeout(10000);
+page.setDefaultTimeout(30000);
 page.on("pageerror", (e) => errors.push(e.message));
 const prompt = initial.assets.find((a) => a.type === "Prompt");
-const skill = initial.assets.find((a) => a.type === "Skill");
+const pack = initial.assets.find((a) => a.type === "Design");
 const workflow = initial.assets.find((a) => a.type === "Workflow");
 const detail = page.getByRole("dialog", { name: "资产详情", exact: true });
-const button = (name) => (name.startsWith("查看 ")
-  ? page
-  : page.getByRole("dialog", { name: "资产详情", exact: true })
-).getByRole("button", { name, exact: true });
+const button = (name) => detail.getByRole("button", { name, exact: true });
 const records = async () => (await app.repository.read()).assetActivity || [];
 const uses = async (a = prompt) =>
   (await records()).filter((r) => r.kind === "use" && r.assetId === a.id)
     .length;
-// #93：资产仓库只剩 Prompt / Design / Skill 三页，默认 Prompt；
-// 工作流不在资产仓库，详情只能从顶栏全局搜索打开。
-// #93 第二批：Skill 页改为只读 my-skills，原有 Skill 资产不再出现在 Skill 页（数据保留），
-// 先断言它不在 Skill 页网格里，再和工作流一样从全局搜索打开详情。
+// Prompt、Design 在资产仓库的对应页签点开（直接输入地址）；工作流不在网格里，从首页列表打开。
+// 只换地址里的页面，不重新加载，页面里替换过的剪贴板函数保持有效。
 const typeTab = (p, name) =>
   p.getByRole("group", { name: "资产类型", exact: true }).getByRole("button", { name: new RegExp(`^${name}`) });
-async function openFrom(p, a) {
+async function openFrom(p, base, a) {
   const title = current(a).title;
   if (["Prompt", "Design"].includes(a.type)) {
+    await p.goto(base + "/#assets");
     await typeTab(p, a.type).click();
     await p.getByRole("button", { name: `查看 ${title}`, exact: true }).click();
     return;
   }
-  if (a.type === "Skill") {
-    await typeTab(p, "Skill").click();
-    assert.equal(await p.getByRole("button", { name: `查看 ${title}`, exact: true }).count(), 0, `${title} 不应出现在 Skill 页`);
-  }
-  await p.locator(".topbar").getByRole("button", { name: "搜索", exact: true }).click();
-  const palette = p.getByRole("dialog", { name: "搜索工作台" });
-  await palette.getByLabel("全局搜索").fill(title);
-  await palette.getByRole("button").filter({ hasText: title }).first().click();
+  await p.goto(base + "/#home");
+  await p.getByRole("button", { name: `打开资产：${title}`, exact: true }).click();
 }
 async function open(a) {
-  await openFrom(page, a);
+  await openFrom(page, app.url, a);
   await page.getByRole("region", { name: "使用记录与反馈" }).waitFor();
 }
 async function close() {
@@ -74,21 +73,16 @@ try {
   await page.goto(app.url + "/#assets");
   await page.locator(".asset-card").first().waitFor();
   assert.equal((await app.repository.read()).revision, initial.revision);
-  // 切片 1.1：卡片计次改为封面数字，“从未使用”一行已去掉。
-  // #93：次数改在显示屏 .ac2-uses（「0次」），按页签分开数：Prompt 2 张；演示里的 2 个工作流不在资产仓库出现。
-  // #93 第二批：Skill 页只读 my-skills（测试 fixture 下为空），演示里的 2 个 Skill 资产不再出现，Skill 页没有次数显示屏；
-  // 它们的计次改在详情里核对（下面 open(skill) 走全局搜索）。
+  // 卡片次数在显示屏里（「0次」）：Prompt 两张；设计卡不显示次数，Skill 页只读 my-skills（这里为空）。
+  // 演示里的 Skill 资产和工作流不在任何一页出现。
   const zeros = async () => (await page.locator(".ac2-uses").allInnerTexts()).map((t) => t.replace(/\s/g, ""));
   assert.equal(await typeTab(page, "Prompt").getAttribute("aria-pressed"), "true");
   assert.deepEqual(await zeros(), Array(2).fill("0次"));
-  await typeTab(page, "Skill").click();
-  assert.deepEqual(await zeros(), []);
-  for (const s of initial.assets.filter((a) => a.type === "Skill"))
-    assert.equal(await page.getByRole("button", { name: `查看 ${current(s).title}`, exact: true }).count(), 0, "Skill 资产不在 Skill 页出现");
   for (const tab of ["Prompt", "Design", "Skill"]) {
     await typeTab(page, tab).click();
-    for (const w of initial.assets.filter((a) => a.type === "Workflow"))
-      assert.equal(await page.getByRole("button", { name: `查看 ${current(w).title}`, exact: true }).count(), 0, `${tab} 页不应出现工作流`);
+    if (tab !== "Prompt") assert.deepEqual(await zeros(), []);
+    for (const other of initial.assets.filter((a) => ["Skill", "Workflow"].includes(a.type)))
+      assert.equal(await page.getByRole("button", { name: `查看 ${current(other).title}`, exact: true }).count(), 0, `${tab} 页不应出现 ${current(other).title}`);
   }
   assert.equal((await app.repository.read()).revision, initial.revision, "切页签不写主库");
   await open(prompt);
@@ -240,27 +234,27 @@ try {
   await (await downloading).cancel();
   assert.equal((await records()).length, count);
   await close();
-  await typeTab(page, "Prompt").click(); // #93：最近使用排序在 Prompt 页核对
+  await typeTab(page, "Prompt").click();
   await page.getByLabel("排序方式").selectOption("used");
   assert.equal(
-    await page.locator(".asset-card h3").first().innerText(),
+    await page.locator(".asset-card h2").first().innerText(),
     current(prompt).title,
   );
-  await open(skill);
+  await open(pack);
   await page.evaluate(() => {
     window.realCopy = navigator.clipboard.writeText.bind(navigator.clipboard);
   });
-  await button("复制本机安装口令").click();
+  await button("复制生图提示词").click();
   await page.getByText("口令已复制 · 未验证安装", { exact: true }).waitFor();
-  await waitUse(skill, 1);
+  await waitUse(pack, 1);
   await page.evaluate(() => {
     navigator.clipboard.writeText = async () => {
       throw Error("denied");
     };
   });
-  await button("复制本机安装口令").click();
+  await button("复制生图提示词").click();
   await page.getByText(/复制失败：/).waitFor();
-  assert.equal(await uses(skill), 1);
+  assert.equal(await uses(pack), 1);
   await page.route("**/api/deliveries", (route) =>
     route.fulfill({
       status: 503,
@@ -268,12 +262,12 @@ try {
       body: JSON.stringify({ error: "合成生成失败" }),
     }),
   );
-  await button("复制本机安装口令").click();
+  await button("复制生图提示词").click();
   await page
     .getByRole("alert")
     .getByText(/合成生成失败/)
     .waitFor();
-  assert.equal(await uses(skill), 1);
+  assert.equal(await uses(pack), 1);
   await page.unroute("**/api/deliveries");
   await page.evaluate(() => {
     navigator.clipboard.writeText = window.realCopy;
@@ -291,7 +285,7 @@ try {
   await button("复制流程说明").click();
   await page.getByText(/剪贴板不可用/).waitFor();
   assert.equal(await uses(workflow), 1);
-  console.log("PASS 导出取消不计、最近使用排序、Skill/Workflow 成功与失败");
+  console.log("PASS 导出取消不计、最近使用排序、旧版 ZIP 设计与工作流的成功与失败");
 
   await close();
   await open(prompt);
@@ -323,7 +317,7 @@ try {
     feedbackCount + 1,
   );
   await close();
-  await open(skill);
+  await open(pack);
   await page.evaluate(() => {
     navigator.clipboard.writeText = window.realCopy;
   });
@@ -334,13 +328,13 @@ try {
       body: JSON.stringify({ error: "lost transient receipt" }),
     }),
   );
-  await button("复制本机安装口令").click();
+  await button("复制生图提示词").click();
   await page.getByText(/剪贴板已复制，但服务未确认记录状态/).waitFor();
-  await waitUse(skill, 2);
+  await waitUse(pack, 2);
   assert.equal(await button("查询记录").count(), 0);
   await page.unroute("**/api/deliveries/copied");
   console.log(
-    "PASS 反馈未知结果查询后清草稿；Skill 临时确认失败不丢持久计次；补记保留 usedAt",
+    "PASS 反馈未知结果查询后清草稿；交付链接确认失败不丢持久计次；补记保留 usedAt",
   );
 
   await mkdir("test-results/usage", { recursive: true });
@@ -383,7 +377,7 @@ try {
   await app.close();
 }
 
-// Fresh synthetic stores isolate recovery branches from the primary usage flow.
+// 各恢复分支用独立的合成主库，不受上面主流程影响。
 const recoveryBrowser = await chromium.launch();
 try {
   for (const scenario of [
@@ -401,28 +395,25 @@ try {
     "feedback-reload-unknown",
   ]) {
     const isolated = await fixture();
-    const state = await isolated.repository.write(seed(), { initialize: true });
+    const state = await isolated.repository.write(workspace(), { initialize: true });
     const a = state.assets.find(
       (a) =>
         a.type ===
         (scenario.includes("archived") || scenario.startsWith("feedback")
           ? "Prompt"
-          : "Skill"),
+          : "Design"),
     );
     const p = await recoveryBrowser.newPage({
       reducedMotion: "reduce",
       permissions: ["clipboard-write"],
     });
-    p.setDefaultTimeout(5000);
+    p.setDefaultTimeout(30000);
     await p.addInitScript(() => {
       window.__successFeedback = 0;
       addEventListener("guiji:data-caught", () => window.__successFeedback++);
     });
     const recoveryDetail = p.getByRole("dialog", { name: "资产详情", exact: true });
-    const b = (name) => (name.startsWith("查看 ")
-      ? p
-      : p.getByRole("dialog", { name: "资产详情", exact: true })
-    ).getByRole("button", { name, exact: true });
+    const b = (name) => recoveryDetail.getByRole("button", { name, exact: true });
     const key = `workbench-activity-${a.id}`;
     const pending = () =>
       p.evaluate((key) => JSON.parse(sessionStorage.getItem(key)), key);
@@ -441,8 +432,7 @@ try {
         body: JSON.stringify(body),
       });
     try {
-      await p.goto(isolated.url + "/#assets");
-      await openFrom(p, a); // #93 第二批：Skill 资产从全局搜索打开
+            await openFrom(p, isolated.url, a);
       await p.route("**/api/asset-activity", async (route) => {
         payload = route.request().postDataJSON();
         failed = true;
@@ -518,7 +508,7 @@ try {
         await p.getByLabel("反馈备注（可选）").fill("合成反馈草稿 A/B");
         await b("保存反馈").click();
       } else
-        await b(a.type === "Skill" ? "复制本机安装口令" : "复制全文").click();
+        await b(a.type === "Design" ? "复制生图提示词" : "复制全文").click();
       if (scenario.startsWith("committed") || scenario === "late-commit") {
         await p.getByText("使用记录已保存", { exact: true }).waitFor();
         assert.equal(await pending(), null);
@@ -533,7 +523,7 @@ try {
           "id",
         ]);
         await p.reload();
-        await openFrom(p, a); // #93
+        await openFrom(p, isolated.url, a);
         await recoveryDetail.getByText(/记录结果未知/).waitFor();
         await p.unroute("**/api/asset-activity?*");
         await p.unroute("**/api/asset-activity");

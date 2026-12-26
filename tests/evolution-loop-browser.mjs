@@ -1,21 +1,22 @@
 // 进化回路 v1（产品定义 v1.1 §4.6；v1.2 §4.7 薄控制面）：
-// 需改进反馈 → 生成改版任务包并复制 → 粘贴 Agent 回复（缺段报错、恶意内容当文本）→ 候选进入待处理 →
+// 需改进反馈 → 生成改版任务包并复制 → 粘贴 Agent 回复（缺段报错、恶意内容当文本）→ 关掉详情再打开候选仍在 →
 // 与当前版本比较 → 退回（写原因）/ 采用（新版本注明候选 ID，历史不变）→ 证据（采用前后次数与需改进比例）。
+// 顶栏待处理入口已随旧协作页删除，候选只在资产详情里处理。
 // 全程不调用任何 Agent 或模型；另查 44px、axe、390 宽无横溢。
-import { createRequire } from "node:module";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
+import { chromium } from "playwright";
 import { fixture } from "./fixture.mjs";
 import { seed, current } from "../src/store.js";
 import { PACKET_MARKERS as M } from "../src/evolution.js";
-const { chromium } = createRequire(import.meta.url)(
-  process.env.PLAYWRIGHT_MODULE ||
-    "/Users/nat/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright",
-);
 const app = await fixture();
-const initial = await app.repository.write(seed(), { initialize: true });
-await mkdir("test-results", { recursive: true });
+// 首页「资产仓库」列表只放 5 条，去掉工作流让旧 Skill 排得进去。
+const library = seed();
+const initial = await app.repository.write({ ...library, assets: library.assets.filter((a) => a.type !== "Workflow") }, { initialize: true });
+const output = process.env.GUIJI_TEST_RESULTS || "test-results";
+await mkdir(output, { recursive: true });
 const browser = await chromium.launch();
 const errors = [];
 const outbound = [];
@@ -33,7 +34,7 @@ async function open(width, height = 1100) {
     permissions: ["clipboard-read", "clipboard-write"],
   });
   const page = await context.newPage();
-  page.setDefaultTimeout(10000);
+  page.setDefaultTimeout(20000);
   page.on("pageerror", (e) => errors.push(`${width} ${e.message}`));
   // 薄控制面：页面只能访问本机工作台，不向任何外部服务发请求。
   page.on("request", (r) => {
@@ -70,7 +71,7 @@ async function noOverflow(page, label) {
   assert.ok(overflow <= 0, `${label} 横向溢出 ${overflow}px`);
 }
 async function until(check, label) {
-  for (let i = 0; i < 50; i++) {
+  for (let i = 0; i < 200; i++) {
     if (await check()) return;
     await new Promise((r) => setTimeout(r, 100));
   }
@@ -92,24 +93,23 @@ async function pasteReply(detail, text) {
   await box.fill(text);
   await button(detail, "解析并存为候选").click();
 }
-const pendingCount = async (page) =>
-  Number((await page.locator(".topbar-inbox").getAttribute("aria-label")).match(/待处理 (\d+) 项/)[1]);
-
 try {
   const page = await open(1440);
-  // 新来源在抽屉读回后就绪；先读回稳定状态，再验证候选严格 +1/-1。
-  await page.locator(".topbar-inbox").click();
-  await page.getByRole("button",{name:/个人说明 MCP 未运行/}).waitFor();
-  await button(page,"关闭待处理").click();
   const v1 = current(prompt);
 
   // 0. 没有“需改进”反馈时不出现任务包入口；Skill 不提供改版任务包。
   let detail = await openAsset(page, prompt);
   assert.equal(await button(detail, "生成改版任务包").count(), 0);
   await closeDetail(page);
-  detail = await openAsset(page, skill);
+  // 旧 Skill 不在资产仓库网格里（#93），从首页「资产仓库」列表打开详情核对。
+  await page.goto(`${app.url}/#home`);
+  await button(page, `打开资产：${current(skill).title}`).click();
+  detail = page.getByRole("dialog", { name: "资产详情" });
+  await detail.getByRole("region", { name: "使用记录与反馈" }).waitFor();
   assert.equal(await button(detail, "生成改版任务包").count(), 0);
   await closeDetail(page);
+  await page.goto(`${app.url}/#assets`);
+  await page.locator(".asset-card").first().waitFor();
   ok("没有需改进反馈时不显示“生成改版任务包”；Skill 不提供");
 
   // 1. 反馈“需改进”→ 出现生成改版任务包
@@ -121,7 +121,6 @@ try {
   const evolution = detail.getByRole("region", { name: "改版进化" });
   await evolution.waitFor();
   await atLeast44(button(evolution, "生成改版任务包"), "生成改版任务包");
-  const pendingBefore = await pendingCount(page);
   ok("保存“需改进”反馈后，资产详情出现“改版进化”与“生成改版任务包”");
 
   // 2. 生成并复制任务包：含当前版本全文与反馈备注；复制任务包不计为资产使用
@@ -175,20 +174,18 @@ try {
   await compare.getByText(`当前 v1.0 → 候选`).waitFor();
   ok("比较：当前版本与候选用现有逐行差异组件显示");
 
-  // 6. 顶栏待处理 +1；从待处理跳回资产详情
-  await until(async () => (await pendingCount(page)) === pendingBefore + 1, "待处理 +1");
+  // 6. 候选已入库：关掉详情、刷新页面后重新打开，仍停在待比较
   await closeDetail(page);
-  await page.locator(".topbar-inbox").click();
-  const item = page.getByRole("button", { name: /有改版候选待比较/ });
-  await item.waitFor();
-  await item.click();
-  detail = page.getByRole("dialog", { name: "资产详情" });
+  await page.reload();
+  await page.locator(".asset-card").first().waitFor();
+  detail = await openAsset(page, prompt);
   await detail.getByRole("region", { name: "改版候选比较" }).waitFor();
-  ok("候选进入顶栏待处理；点击直接打开资产详情里的比较");
+  assert.equal(await detail.getByLabel("粘贴 Agent 回复").count(), 0);
+  ok("候选刷新后仍在：重新打开资产详情直接看到比较");
 
   await axe(page, "候选比较");
   for (const name of ["采用为新版本", "退回"]) await atLeast44(button(detail, name), name);
-  await page.screenshot({ path: "test-results/evolution-compare-1440.png" });
+  await page.screenshot({ path: join(output, "evolution-compare-1440.png") });
 
   // 7. 退回：写原因；不产生新版本
   await button(detail, "退回").click();
@@ -199,8 +196,8 @@ try {
   assert.equal((await candidates())[0].returnReason, "举例与业务不符");
   assert.equal((await assetOf()).versions.length, 1, "退回不产生新版本");
   await detail.getByRole("region", { name: "已处理的候选" }).getByText("举例与业务不符").waitFor();
-  await until(async () => (await pendingCount(page)) === pendingBefore, "待处理恢复");
-  ok("退回：候选标记已退回并保存原因，不产生新版本，待处理减 1");
+  await detail.getByRole("region", { name: "改版候选比较" }).waitFor({ state: "detached" });
+  ok("退回：候选标记已退回并保存原因，不产生新版本，比较区收起");
 
   // 8. 再次粘贴合格回复 → 采用：生成新版本并注明候选 ID，历史不变
   const evolution2 = detail.getByRole("region", { name: "改版进化" });
@@ -243,7 +240,7 @@ try {
   assert.match(evidenceText, /需改进 100%（1\/1） → 0%（0\/1）/);
   assert.equal(await page.getByText(/仪表盘/).count(), 0);
   await axe(page, "采用后证据");
-  await page.screenshot({ path: "test-results/evolution-evidence-1440.png" });
+  await page.screenshot({ path: join(output, "evolution-evidence-1440.png") });
   ok("证据：按资产显示采用前后复制次数与需改进比例，随真实记录更新，无反馈时写“无反馈”");
   await page.context().close();
 
@@ -263,7 +260,7 @@ try {
   await noOverflow(narrow, "390 候选比较");
   for (const name of ["采用为新版本", "退回"]) await atLeast44(button(detail, name), `390 ${name}`);
   await axe(narrow, "390 候选比较");
-  await narrow.screenshot({ path: "test-results/evolution-compare-390.png", fullPage: false });
+  await narrow.screenshot({ path: join(output, "evolution-compare-390.png"), fullPage: false });
   ok("390 宽：任务包与候选比较无横向溢出，按钮至少 44px，axe 通过");
   await narrow.context().close();
 

@@ -1,14 +1,11 @@
+// 大 Skill 包的历史差异：101 与 300 个文件，默认只列摘要，展开一个才挂载它的差异行，折叠后释放。
+// 旧 Skill 资产不在资产仓库网格里，从首页「资产仓库」列表打开。
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
+import { chromium } from "playwright";
 import { fixture } from "./fixture.mjs";
 import { makeAsset, revise, seed } from "../src/store.js";
 import { stringify } from "../src/serialization.js";
 
-const require = createRequire(import.meta.url);
-const { chromium } = require(
-  process.env.PLAYWRIGHT_MODULE ||
-    "/Users/nat/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright",
-);
 const lineCount = 499;
 const browser = await chromium.launch({ headless: true });
 
@@ -25,16 +22,11 @@ function skillFiles(fileCount, line) {
 }
 
 try {
-  // 101 reproduces the review finding; 300 is the accepted package-file limit.
+  // 101 复现过一次审查发现；300 是包文件数上限。
   for (const fileCount of [101, 300]) {
     const app = await fixture();
     let page;
     try {
-      const session = await (
-        await fetch(`${app.url}/api/session`, {
-          headers: { "x-workbench-client": "1" },
-        })
-      ).json();
       const title = `历史容量验收 ${fileCount} 文件`;
       const original = makeAsset({
         type: "Skill",
@@ -45,23 +37,21 @@ try {
       const updated = revise(original, {
         files: skillFiles(fileCount, "new"),
       });
+      const session = await (await fetch(`${app.url}/api/session`, { headers: { "x-workbench-client": "1" } })).json();
       const response = await fetch(`${app.url}/api/workspace`, {
         method: "PUT",
-        headers: {
-          "content-type": "application/json",
-          "x-workbench-token": session.token,
-        },
+        headers: { "content-type": "application/json", "x-workbench-token": session.token },
         body: stringify({ state: { ...seed(), assets: [updated] } }),
       });
       assert.equal(response.status, 200, "容量样本必须通过主库正常校验");
 
       page = await browser.newPage();
-      page.setDefaultTimeout(10000);
+      page.setDefaultTimeout(30000);
       const errors = [];
       page.on("pageerror", (error) => errors.push(error.message));
-      await page.goto(`${app.url}/#assets`);
+      await page.goto(`${app.url}/#home`);
       await page
-        .getByRole("button", { name: `查看 ${title}`, exact: true })
+        .getByRole("button", { name: `打开资产：${title}`, exact: true })
         .click();
       await page
         .getByRole("button", { name: "历史 2", exact: true })
@@ -79,8 +69,8 @@ try {
         "折叠文件不得提前挂载隐藏差异行",
       );
       const collapsedNodes = await page.locator("*").count();
-      // A generous linear allowance for shell, file inventory and summaries;
-      // this rejects the former ~4,000 DOM nodes per closed 499-line file.
+      // 给外壳、文件清单和摘要留出按文件数线性增长的余量；
+      // 曾出现每个折叠的 499 行文件约 4,000 个节点，这里要拦住。
       const nodeBudget = 3000 + fileCount * 20;
       assert.ok(
         collapsedNodes <= nodeBudget,

@@ -106,7 +106,7 @@ try{
    records.push({name:'interactions',keyboard:true,renamePersisted:true,groupReorderPersisted:true,emptyFrameDropPersisted:true});
    const current=await app.api('/desk-workspace'),externalGroup={id:'plate-external-empty',name:'外部拖入空框',kind:'custom'};
    await app.api('/desk-workspace',{workspace:{...current,groups:[...current.groups,externalGroup]},expectedRevision:current.revision},'PUT');
-   await page.reload();await page.locator(`[data-empty-group-id="${externalGroup.id}"]`).waitFor();
+   await page.reload();await page.locator(`[data-empty-group-id="${externalGroup.id}"]`).waitFor();await page.waitForLoadState('networkidle');
    for(const [index,selector] of [[20,`[data-empty-group-id="${externalGroup.id}"]`],[21,`.collection-group[data-group-id="${externalGroup.id}"]`]]){
     const note=syntheticNote(index),payload='KANKAN_NOTE:'+JSON.stringify(note);
     const transfer=await page.evaluateHandle(value=>{const data=new DataTransfer();data.setData('application/x-kankan-note',value);data.setData('text/plain',value);return data;},payload);

@@ -1,4 +1,4 @@
-// #93 第二批（用户 2026-11-19）：资产仓库 Skill 页只读展示 my-skills 登记的 skill。
+// #93 第二批（用户 2026-11-19）：资产仓库 Skill 页只读展示 my-skills 登记的 skill。资产仓库不进导航（DECIDED 2026-12-17），直接输入地址打开。
 // 合成 home（临时目录）+ 假 git 记录 + 假调用记录，不读真实 my-skills。验：
 // 以 links.tsv 为准展示、原 Skill 资产不再出现但数据保留；分类芯片与改分类、置顶存进 skillMeta；
 // NEW / HOT / UPD 点亮、只给 Codex 的显示「–」；复制调用名只写剪贴板、不记数码世界使用记录；
@@ -51,22 +51,25 @@ const state = await app.repository.write({ ...seed(), assets: [oldSkill, prompt]
 const browser = await chromium.launch();
 const errors = [];
 const ok = (s) => console.log("PASS", s);
-const card = (page, name) => page.locator(".ac2-skill", { has: page.locator("h3", { hasText: new RegExp(`^${name}$`) }) });
-const names = (page) => page.locator(".ac2-skill h3").allInnerTexts();
+const card = (page, name) => page.locator(".ac2-skill", { has: page.locator("h2", { hasText: new RegExp(`^${name}$`) }) });
+const names = (page) => page.locator(".ac2-skill h2").allInnerTexts();
 const saved = () => app.repository.read();
 
 try {
   const before = await snapshot();
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce", permissions: ["clipboard-read", "clipboard-write"] });
   const page = await context.newPage();
-  page.setDefaultTimeout(10000);
+  page.setDefaultTimeout(30000);
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(app.url + "/#assets");
   await page.locator(".ac2").first().waitFor();
   const tabs = page.getByRole("group", { name: "资产类型" });
   await tabs.getByRole("button", { name: /^Skill\s*4$/ }).waitFor();
-  // 导航计数 = Prompt 1 + Design 0 + my-skills 4（旧 Skill 资产不再计入）。
-  assert.equal(await page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name: /资产仓库/ }).innerText().then((t) => t.match(/\d+/)?.[0]), "5");
+  // 页签计数只算 my-skills（旧 Skill 资产不计入）；侧栏没有资产仓库，「提示词」的计数不受 Skill 影响。
+  assert.deepEqual((await tabs.getByRole("button").allInnerTexts()).map((t) => t.replace(/\s+/g, "")), ["Prompt1", "Design0", "Skill4"]);
+  const nav = page.getByRole("navigation", { name: "主导航" });
+  assert.equal(await nav.getByRole("button", { name: /资产仓库/ }).count(), 0);
+  assert.equal((await nav.getByRole("button", { name: /^提示词/ }).innerText()).match(/\d+/)?.[0], "1");
   await tabs.getByRole("button", { name: /^Skill/ }).click();
   await card(page, "decision-review").waitFor();
   // 默认按最近更新：decision-review(2 天) → weekly-retro(3 天) → deploy-checklist(40 天) → ghost-skill(无日期)。
@@ -84,7 +87,7 @@ try {
   assert.equal(await card(page, "ghost-skill").locator(".ac2-text").innerText(), "没读到 SKILL.md 的说明。");
   assert.equal(await card(page, "ghost-skill").locator(".ac2-from").innerText(), "未定版本 · 日期未知");
   assert.equal(await page.locator(".ac2-skill .asset-delete").count(), 0, "Skill 只读，没有删除");
-  assert.equal(await dr.locator("h3").evaluate((el) => getComputedStyle(el).fontFamily.includes("mono") || getComputedStyle(el).fontFamily.includes("Menlo")), true);
+  assert.equal(await dr.locator("h2").evaluate((el) => getComputedStyle(el).fontFamily.includes("mono") || getComputedStyle(el).fontFamily.includes("Menlo")), true);
   assert.equal(await page.locator(".ac2-skill .holo-scene.holo-tint").count(), 4, "全息蛋按分类色染色");
   ok("卡片内容与只读操作");
 

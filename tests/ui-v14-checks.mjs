@@ -11,20 +11,22 @@ export async function settle(p) {
       ),
   );
 }
-export async function geometry(p, route, label) {
+// registered：已登记的小尺寸控件，[选择器, 宽, 高]；命中的按登记值核对，其余仍要至少 44px。
+export async function geometry(p, route, label, registered = []) {
   assert.deepEqual(
     await p.evaluate((selector) => {
       const root = document.querySelector(selector),
         bad = [];
       if (document.documentElement.scrollWidth > innerWidth)
         bad.push("整页横向越界");
+      // 标签栏、旧存档条等只排一行、放不下就在自己的轨道里横滑，轨道里的内容不算越界。
       for (const e of [root, ...root.querySelectorAll("*")]) {
         if (e.closest("svg,.sr-only") || !e.checkVisibility({ checkOpacity: true })) continue;
         const r = e.getBoundingClientRect(),
           s = getComputedStyle(e);
         if (!r.width && !r.height) continue;
         const name = e.tagName + "." + [...e.classList].join(".");
-        if (!e.closest(".page-agents.v16 .cast") && !e.parentElement?.closest(".projects-v16 .pj-slots,.projects-v16 .pj-lscroll") && !e.parentElement?.closest(".settings-v16 .st-nav,.sp-v16 .sp-dirs[tabindex='0'][role='region']") && (r.left < -0.5 || r.right > innerWidth + 0.5))
+        if (!e.closest(".page-agents.v16 .cast") && !e.parentElement?.closest(".projects-v16 .pj-slots,.projects-v16 .pj-lscroll") && !e.parentElement?.closest(".filter-tabs-row") && !e.parentElement?.closest(".settings-v16 .st-nav,.sp-v16 .sp-dirs[tabindex='0'][role='region']") && (r.left < -0.5 || r.right > innerWidth + 0.5))
           bad.push(name + " 边界 " + r.left + ".." + r.right);
         if (
           ["hidden", "clip"].includes(s.overflowX) &&
@@ -42,27 +44,15 @@ export async function geometry(p, route, label) {
     [],
     label,
   );
-  for (const control of await p
-    .locator(route)
-    .locator("button,a,input,select,textarea,summary")
-    .all()) {
-    if (!(await control.isVisible())) continue;
-    const hit = await control.evaluate((e) => {
-      const type = e.getAttribute("type");
-      const box = (
-        ["checkbox", "radio", "file"].includes(type) ? e.closest("label") : e
-      )?.getBoundingClientRect();
-      return box ? { width: box.width, height: box.height } : null;
-    });
-    assert(
-      hit && hit.width >= 44 && hit.height >= 44,
-      label +
-        " 44px " +
-        (await control.getAttribute("aria-label")) +
-        " " +
-        JSON.stringify(hit),
-    );
-  }
+  // 一次量完全部可见控件；逐个往返在控件多、机器忙时很慢。
+  const small = await p.locator(route).locator("button,a,input,select,textarea,summary").evaluateAll((controls, registered) => controls.flatMap((e) => {
+    const own = e.getBoundingClientRect();
+    if (!own.width || !own.height || !e.checkVisibility({ visibilityProperty: true })) return [];
+    const box = ["checkbox", "radio", "file"].includes(e.getAttribute("type")) ? e.closest("label")?.getBoundingClientRect() : own;
+    const [, minWidth, minHeight] = registered.find(([selector]) => e.matches(selector)) || [null, 44, 44];
+    return box && box.width >= minWidth && box.height >= minHeight ? [] : [{ name: e.getAttribute("aria-label") || e.textContent.trim(), width: box?.width, height: box?.height, minWidth, minHeight }];
+  }), registered);
+  assert.deepEqual(small, [], label + " 控件小于 44px 或登记尺寸");
 }
 export async function axe(p, label) {
   await settle(p);

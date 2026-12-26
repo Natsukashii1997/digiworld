@@ -1,15 +1,20 @@
-import { createRequire } from "node:module";
+// 旧版 ZIP 设计 Skill 的本机交付：复制带下载链接的提示词、取回同一版本的 ZIP、刷新与撤销链接，以及各种失败。
+// Skill 资产的交付已下线（DECIDED 2026-11-20），只剩这一类还在用；带 ZIP 包的旧 Skill 详情不出现交付入口。
 import { mkdir } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { fixture } from "./fixture.mjs";
 import AxeBuilder from "@axe-core/playwright";
-const require = createRequire(import.meta.url);
-const { chromium } = require(
-  process.env.PLAYWRIGHT_MODULE ||
-    "/Users/nat/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright",
-);
+import { chromium } from "playwright";
+import { fixture } from "./fixture.mjs";
+import { seed, makeAsset } from "../src/store.js";
+const files = [
+  { path: "poster/SKILL.md", text: true, mode: 0o644, data: "---\nname: poster-studio\n---\n# Poster\n合成海报包" },
+  { path: "poster/references/palette.md", text: true, mode: 0o644, data: "合成配色" },
+];
+const design = makeAsset({ type: "Design", title: "旧海报包", files, design: { kind: "skill" } });
+const skill = makeAsset({ type: "Skill", title: "旧技能包", content: files[0].data, files });
 const app = await fixture();
+await app.repository.write({ ...seed(), assets: [design, skill] }, { initialize: true });
 const browser = await chromium.launch({ headless: true });
 const context = await browser.newContext({
   viewport: { width: 1440, height: 1000 },
@@ -20,37 +25,36 @@ const page = await context.newPage(),
   errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
 try {
-  await page.goto(app.url + "/#assets");
-  await page.locator(".asset-card").first().waitFor();
-  // #93 资产仓库默认停在 Prompt 页；「设计的最后一公里」是 Skill，先切到 Skill 页签。
-  const skillTab = () =>
-    page
-      .getByRole("group", { name: "资产类型" })
-      .getByRole("button", { name: /^Skill/ })
-      .click();
-  // #93 第二批：Skill 页只读展示 my-skills 登记的 skill，数码世界原有 Skill 资产不再出现在 Skill 页（数据保留）；
-  // 先断言它不在 Skill 页网格里，再从全局搜索（⌘K）打开它的详情抽屉，交付链接断言不变。
-  const openSkillDetail = async () => {
-    await skillTab();
-    assert.equal(
-      await page
-        .getByRole("button", { name: "查看 设计的最后一公里", exact: true })
-        .count(),
-      0,
-      "原有 Skill 资产不应出现在 Skill 页网格",
-    );
-    await page.keyboard.press("Meta+k");
-    await page.getByLabel("全局搜索").fill("设计的最后一公里");
-    await page.locator('.search-results[aria-busy="false"]').waitFor();
+  // 旧 Skill 只读：没有交付区和复制按钮，直接请求交付接口也被拒绝。
+  await page.goto(app.url + "/#home");
+  await page.getByRole("button", { name: "打开资产：旧技能包", exact: true }).click();
+  const detail = page.getByRole("dialog", { name: "资产详情", exact: true });
+  await detail.getByRole("region", { name: "只读收录", exact: true }).waitFor();
+  assert.equal(await detail.getByRole("region", { name: "Skill 本机交付" }).count(), 0);
+  assert.equal(await detail.getByRole("button", { name: /复制/ }).count(), 0);
+  const { token } = await (await fetch(app.url + "/api/session", { headers: { "x-workbench-client": "1" } })).json();
+  const refused = await fetch(app.url + "/api/deliveries", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-workbench-token": token },
+    body: JSON.stringify({ assetId: skill.id, versionId: skill.versions[0].id }),
+  });
+  assert.equal(refused.status, 410);
+  await page.keyboard.press("Escape");
+  await detail.waitFor({ state: "detached" });
+  console.log("PASS 旧 Skill 只读，不提供交付");
+  // 资产仓库直接输入地址打开，在 Design 页签点开旧海报包。
+  const openDetail = async () => {
     await page
-      .getByRole("dialog", { name: "搜索工作台" })
-      .getByRole("button", { name: /设计的最后一公里/ })
+      .getByRole("group", { name: "资产类型" })
+      .getByRole("button", { name: /^Design/ })
       .click();
-    await page.getByRole("dialog", { name: "资产详情", exact: true }).waitFor();
+    await page.getByRole("button", { name: "查看 旧海报包", exact: true }).click();
+    await detail.getByRole("region", { name: "Skill 本机交付", exact: true }).waitFor();
   };
-  await openSkillDetail();
+  await page.goto(app.url + "/#assets");
+  await openDetail();
   await page
-    .getByRole("button", { name: "复制本机安装口令", exact: true })
+    .getByRole("button", { name: "复制生图提示词", exact: true })
     .click();
   await page.getByText("口令已复制 · 未验证安装", { exact: true }).waitFor();
   const text = await page.evaluate(() => navigator.clipboard.readText());
@@ -80,8 +84,7 @@ try {
     [],
   );
   await page.reload();
-  await page.locator(".asset-card").first().waitFor();
-  await openSkillDetail(); // #93 第二批：刷新后同样先断言不在 Skill 页，再从全局搜索打开详情
+  await openDetail();
   await page.getByText(/本机有效链接/).click();
   await page.getByRole("button", { name: "撤销链接", exact: true }).click();
   assert.equal((await fetch(url)).status, 410);
@@ -104,7 +107,7 @@ try {
     });
   });
   await page
-    .getByRole("button", { name: "复制本机安装口令", exact: true })
+    .getByRole("button", { name: "复制生图提示词", exact: true })
     .click();
   await page
     .getByText("链接已失效，请重新复制", { exact: true })
@@ -120,13 +123,13 @@ try {
     }),
   );
   await page
-    .getByRole("button", { name: "复制本机安装口令", exact: true })
+    .getByRole("button", { name: "复制生图提示词", exact: true })
     .click();
   await page
     .getByRole("alert")
     .getByText(/复制失败/)
     .waitFor();
-  assert.match(await page.getByLabel("安装口令文本").inputValue(), /packages/);
+  assert.match(await page.getByLabel("生图提示词文本").inputValue(), /packages/);
   assert.equal(
     await page.getByText("口令已复制 · 未验证安装", { exact: true }).count(),
     0,
@@ -149,7 +152,7 @@ try {
       false,
     );
     const button = await page
-      .getByRole("button", { name: "复制本机安装口令", exact: true })
+      .getByRole("button", { name: "复制生图提示词", exact: true })
       .boundingBox();
     assert.ok(
       button.height >= 44 && button.x >= 0 && button.x + button.width <= width,
@@ -167,13 +170,13 @@ try {
     }),
   );
   await page
-    .getByRole("button", { name: "复制本机安装口令", exact: true })
+    .getByRole("button", { name: "复制生图提示词", exact: true })
     .click();
   await page
     .getByRole("alert")
     .getByText(/测试生成失败/)
     .waitFor();
-  assert.equal(await page.getByLabel("安装口令文本").count(), 0);
+  assert.equal(await page.getByLabel("生图提示词文本").count(), 0);
   await page
     .getByRole("button", { name: "导出完整 Skill 包", exact: true })
     .waitFor();

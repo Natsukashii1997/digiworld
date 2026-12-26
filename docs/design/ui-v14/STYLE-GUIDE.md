@@ -69,7 +69,7 @@
 ### 5. 每页交付物
 
 1. 改动前后对比图：1440 与 390，合成数据；“前”取改动前的 dist。
-2. `npm test`、全部浏览器脚本逐个运行、`node tests/visual.mjs <标签>` 全绿。
+2. `npm test`、`tests/browser-baseline.txt` 里的浏览器脚本全绿（逐页截图、1024 以上的溢出和 axe 在 `tests/accessibility.mjs`；390、320 的导航与溢出在 `tests/nav-zones-browser.mjs`）。
 3. 本页专项测试：44px、320/390 逐元素溢出、axe、减少动态效果（含运行中切换）、局部反馈只出现一次。
 4. 交接写明：改动文件及前后 SHA256、断言调整逐条、数据缺口、未做的部分。
 
