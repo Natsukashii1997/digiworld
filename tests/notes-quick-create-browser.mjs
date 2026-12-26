@@ -57,8 +57,9 @@ try{
  await run('composition-started-while-switch-waits',async p=>{
   await p.addInitScript(()=>{window.webkit={messageHandlers:{floatingNotes:{postMessage:async({action})=>{if(action==='loadDrafts')return null;if(action==='activateNote')return false;if(action==='saveDrafts'&&window.pauseNextDraft){window.pauseNextDraft=false;await new Promise(resolve=>{window.resumeDraftSave=resolve;});window.draftReleaseFinished=true;}return true;}}}};});
   await open(p);await p.getByRole('button',{name:'新建普通便签',exact:true}).click();await title(p).fill('延迟中的中文草稿');await stored(ns=>ns.some(n=>n.title==='延迟中的中文草稿'));const id=await p.locator('.sn.is-edit').getAttribute('data-note-id');
-  await p.evaluate(()=>{window.pauseNextDraft=true;});await p.getByRole('button',{name:'新建待办事项',exact:true}).click();await p.waitForFunction(()=>!!window.resumeDraftSave);await title(p).dispatchEvent('compositionstart');await p.evaluate(()=>window.resumeDraftSave());await p.waitForFunction(()=>window.draftReleaseFinished);await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-  assert.equal(await p.locator('.sn.is-edit').getAttribute('data-note-id'),id,'等待保存期间重新开始中文输入，不得切走编辑器');assert.equal(await title(p).inputValue(),'延迟中的中文草稿');await title(p).dispatchEvent('compositionend',{data:''});
+  // 内容没变就不会再写草稿（#252），所以拦住之后再改一次标题，让切换确实有一次保存要等。
+  await p.evaluate(()=>{window.pauseNextDraft=true;});await title(p).fill('延迟中的中文草稿改');await p.getByRole('button',{name:'新建待办事项',exact:true}).click();await p.waitForFunction(()=>!!window.resumeDraftSave);await title(p).dispatchEvent('compositionstart');await p.evaluate(()=>window.resumeDraftSave());await p.waitForFunction(()=>window.draftReleaseFinished);await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  assert.equal(await p.locator('.sn.is-edit').getAttribute('data-note-id'),id,'等待保存期间重新开始中文输入，不得切走编辑器');assert.equal(await title(p).inputValue(),'延迟中的中文草稿改');await title(p).dispatchEvent('compositionend',{data:''});
  });
  await run('widths-and-read-title',async p=>{
   await open(p);for(const width of [320,368,430]){
