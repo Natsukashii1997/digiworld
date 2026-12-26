@@ -3,7 +3,8 @@
 import { open, readdir, readFile, rename } from 'node:fs/promises';
 import { join } from 'node:path';
 import { folderProblem, freeName, listFolder, looksSecret, placeKey, readExcerpts } from './organizer-files.mjs';
-import { findVersions, isChat, isShot, TAGS } from './organizer-marks.mjs';
+import { findVersions, isChat, isShot } from './organizer-marks.mjs';
+import { TAGS } from './organizer-tags.mjs';
 import { same } from './organizer-move.mjs';
 
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });

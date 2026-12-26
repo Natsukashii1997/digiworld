@@ -8,7 +8,7 @@ import { basename, dirname, extname, join } from 'node:path';
 import { createJobs } from './jobs.mjs';
 import { askInBatches, buildItems, countPending, editTable, examplesFor, followRenames, learnFrom, loadTable, mergeIdeas, namesInside, needsAi, readDownloads, saveTable, unlearn } from './organizer-downloads.mjs';
 import { CHANGED, checkFolder, folderProblem, freeName, listFolder, looksSecret, nameProblem, placeKey, readExcerpts, recheckFolder } from './organizer-files.mjs';
-import { KEEP_TAG, TAGS } from './organizer-marks.mjs';
+import { KEEP_TAG, tagName, TAGS } from './organizer-tags.mjs';
 import { checkSubfolder, createSubfolder, dropEmptyFolder, exists, locate, moveFile, openMover, retag, same, volumeOf } from './organizer-move.mjs';
 import { AI_LABELS } from './ai-runner.mjs';
 
@@ -81,7 +81,9 @@ export function createOrganizer({ directory, home, ask, executor, choose = choos
     await rename(file + '.tmp', file);
     await flushed(runsDirectory, 'r');
   }
-  const loadRun = async id => { try { return JSON.parse(await readFile(fileOf(id), 'utf8')); } catch (error) { if (error.code === 'ENOENT') throw fail('找不到这次整理的记录', 404); throw error; } };
+  /** 改标签名字之前的记录里写的是旧名字，读进来就换成新的，照样撤得掉。 */
+  const renamed = record => { for (const step of record.steps) for (const key of ['add', 'drop', 'added', 'dropped']) if (step[key]) step[key] = step[key].map(tagName); return record; };
+  const loadRun = async id => { try { return renamed(JSON.parse(await readFile(fileOf(id), 'utf8'))); } catch (error) { if (error.code === 'ENOENT') throw fail('找不到这次整理的记录', 404); throw error; } };
   const own = (map, name) => Object.hasOwn(map, name) ? map[name] : undefined; // 文件夹可以叫 constructor 这类名字
   const tableFile = join(runsDirectory, 'downloads.json'), downloads = home ? join(home, 'Downloads') : null;
   const placeOf = step => { const at = dirname(step.from); return at === '.' ? '' : at; }; // 已经归好类的文件，from 带着它所在的分类
@@ -98,10 +100,10 @@ export function createOrganizer({ directory, home, ask, executor, choose = choos
   }
   /** 打开改名工具并确认它就站在当初那个文件夹里，用完关掉。 */
   async function withMover(folder, known, work, changed = CHANGED) {
-    const tool = await mover(folder);
+    const tool = await mover(folder), called = tags => [...new Set(tags.map(tagName))]; // 文件上还是旧名字的，当成新名字
     try {
       if (!same(tool.here, known)) throw fail(changed, 409);
-      return await work(tool);
+      return await work({ ...tool, tags: async path => called(await tool.tags(path)), setTags: async (path, list) => called(await tool.setTags(path, list)) });
     } finally { await tool.close(); }
   }
   /** 打标签、撕标签：真正要动的几个动手前已经一次记齐；这中间标签又变了，就先改账再动手。 */
@@ -146,7 +148,7 @@ export function createOrganizer({ directory, home, ask, executor, choose = choos
   return {
     async status() {
       const names = home ? await readdir(runsDirectory).catch(() => []) : [], runs = [];
-      for (const name of names) if (name.endsWith('.json') && ID.test(name.slice(0, -5))) try { runs.push(view(JSON.parse(await readFile(join(runsDirectory, name), 'utf8')))); } catch { /* 坏掉的一条不影响其他记录 */ }
+      for (const name of names) if (name.endsWith('.json') && ID.test(name.slice(0, -5))) try { runs.push(view(renamed(JSON.parse(await readFile(join(runsDirectory, name), 'utf8'))))); } catch { /* 坏掉的一条不影响其他记录 */ }
       const table = home ? await loadTable(tableFile).catch(error => ({ folders: [], settled: [], problem: error.message })) : null;
       return { available: Boolean(home), downloads, executor: await executor(), ...(table && { table: table.folders.map(({ name, holds }) => ({ name, holds })), ...(table.problem && { problem: table.problem }),
         pending: await countPending(downloads, table, now()).catch(() => null) }), // 还能撤销的一条不落；撤销完的只留最近 20 条
@@ -297,7 +299,7 @@ export function createOrganizer({ directory, home, ask, executor, choose = choos
                 if (step.state === 'moved') { step.state = 'undone'; delete step.error; }
                 else Object.assign(step, { state: 'skipped', error: '执行时被打断，这个没有动' });
               } else if (!at && step.added?.includes(TAGS.clear)) {
-                if (await exists(join(record.folder, pathOf(step))) && (await tool.tags(pathOf(step))).includes(TAGS.clear)) throw fail('标灰之后又改存过，没有动它。灰色还在，要留着就在访达里去掉灰色标签');
+                if (await exists(join(record.folder, pathOf(step))) && (await tool.tags(pathOf(step))).includes(TAGS.clear)) throw fail(`标灰之后又改存过，没有动它。灰色还在，要留着就在访达里去掉「${TAGS.clear}」标签`);
                 // 标灰就是等着被清走的：不在了算有了着落，不让撤销入口一直挂着
                 Object.assign(step, { state: 'gone', error: '标过灰，现在不在「下载」里了，多半已经清理掉。要找回，去磁盘清理里撤销，或看废纸篓' });
               } else if (!at) throw fail('不在记录的位置了，可能被你挪走、删掉或改存过，没有动');
