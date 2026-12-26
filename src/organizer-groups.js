@@ -1,6 +1,7 @@
 // 「下载」方案的分组（#253）：几百个文件按去处一组一组看，整组点头。只排列，不改方案。整理页和工具轮盘共用。
 export const EXECUTOR = { claude: "Claude", codex: "Codex" };
-export const TAG_LOOK = { 绿色: ["green", "最新版"], 灰色: ["gray", "可以清"], 蓝色: ["blue", "截屏"], 紫色: ["purple", "AI 聊天"], 黄色: ["yellow", "没把握"] };
+const CLEAR = "旧版重复可清理";
+export const TAG_LOOK = { 最新版: "green", [CLEAR]: "gray", 截屏: "blue", "AI 聊天记录": "purple", 归类没把握: "yellow" };
 
 const kindOf = item => item.clear ? "clear" : item.filed ? "filed" : item.isNew ? "new" : item.folder ? "folder" : item.changed ? "stay" : "none";
 const ORDER = ["folder", "new", "clear", "filed", "stay", "none"];
@@ -31,7 +32,7 @@ export function groupSteps({ steps, created = [], left = [], lost = [], undoneAt
   for (const step of steps) {
     if (step.state === "moved" && step.folder && shifted(step)) put(`in:${step.folder}`, 0, `${step.folder}${created.includes(step.folder) ? "（新建）" : ""}`, step);
     else if (step.state === "moved" && shifted(step)) put("out", 1, "旧版，从分类里挪回来标灰，等清理", { ...step, to: step.name });
-    else if (step.state === "moved") step.tags?.includes("灰色") ? put("clear", 1, "标灰留在原处，等清理", step) : put("here", 2, "留在原处，只改名字或颜色", step);
+    else if (step.state === "moved") step.tags?.includes(CLEAR) ? put("clear", 1, "标灰留在原处，等清理", step) : put("here", 2, "留在原处，只改名字或颜色", step);
     else if (step.state === "waiting") put("unsure", 3, "结果不明，点撤销会再找一次", step);
     else if (step.state === "undone") put("back", 4, "已放回原处", step);
     else if (step.state === "gone") put("gone", 5, "标灰以后已经清理掉", step);

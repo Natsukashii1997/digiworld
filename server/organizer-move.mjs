@@ -5,6 +5,7 @@ import { execFile, spawn } from 'node:child_process';
 import { lstat, mkdir, readdir, rmdir } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { TAG_COLORS } from './organizer-tags.mjs';
 
 const fail = (message, extra = {}) => Object.assign(new Error(message), { status: 400, ...extra });
 export const exists = path => lstat(path).then(info => info, error => { if (['ENOENT', 'ENOTDIR'].includes(error.code)) return null; throw error; });
@@ -15,9 +16,18 @@ export const same = (a, b) => Boolean(a && b) && a.ino === b.ino && a.dev === b.
 const SCRIPT = `ObjC.import('Foundation');
 ObjC.bindFunction('renameatx_np',['int',['int','char *','int','char *','unsigned int']]);
 ObjC.bindFunction('__error',['int *',[]]);
+ObjC.bindFunction('setxattr',['int',['char *','char *','void *','unsigned long','unsigned int','int']]);
+const TAGS='com.apple.metadata:_kMDItemUserTags';
 function run(){
   const out=$.NSFileHandle.fileHandleWithStandardOutput,input=$.NSFileHandle.fileHandleWithStandardInput;
   const tagsOf=p=>{const r=Ref();$.NSURL.fileURLWithPath(p).getResourceValueForKeyError(r,$.NSURLTagNamesKey,null);const v=ObjC.deepUnwrap(r[0]);return Array.isArray(v)?v:[]};
+  // 文件上存的是「名字\\n颜色号」，另外还有一处颜色位。先用系统接口写，两处一起换掉；它给不认识的名字写颜色号 0，访达里没有圆点，所以再把带颜色号的整份补上，别的标签照原样留着
+  const rawOf=p=>{const a=$.NSFileManager.defaultManager.attributesOfItemAtPathError(p,null),x=a.isNil()?a:a.objectForKey('NSFileExtendedAttributes'),d=x.isNil()?x:x.objectForKey(TAGS);
+    const v=d.isNil()?null:ObjC.deepUnwrap($.NSPropertyListSerialization.propertyListWithDataOptionsFormatError(d,0,null,null));return Array.isArray(v)?v:[]};
+  const setTags=(p,list,colors)=>{const had=rawOf(p);
+    if(!$.NSURL.fileURLWithPath(p).setResourceValueForKeyError($(list),$.NSURLTagNamesKey,null)||!list.length)return;
+    const known=[...had,...rawOf(p)],raw=list.map(t=>Object.hasOwn(colors,t)?t+'\\n'+colors[t]:known.find(one=>String(one).split('\\n')[0]===t)||t+'\\n0');
+    const data=$.NSPropertyListSerialization.dataWithPropertyListFormatOptionsError($(raw),200,0,null);$.setxattr(p,TAGS,data.bytes,data.length,0,1)};
   const say=v=>out.writeData($(JSON.stringify(v)+'\\n').dataUsingEncoding($.NSUTF8StringEncoding));
   const here=$.NSFileManager.defaultManager.attributesOfItemAtPathError('.',null);
   say({ino:Number(ObjC.unwrap(here.objectForKey('NSFileSystemFileNumber'))),dev:Number(ObjC.unwrap(here.objectForKey('NSFileSystemNumber')))});
@@ -29,7 +39,7 @@ function run(){
     if(typeof text!=='string'||!text.endsWith('\\n'))continue;
     rest.setLength(0);
     for(const line of text.split('\\n').filter(Boolean)){const m=JSON.parse(line);
-      if(!Array.isArray(m)){if(m.set)$.NSURL.fileURLWithPath(m.path).setResourceValueForKeyError($(m.set),$.NSURLTagNamesKey,null);say({tags:tagsOf(m.path)});continue}
+      if(!Array.isArray(m)){if(m.set)setTags(m.path,m.set,m.colors);say({tags:tagsOf(m.path)});continue}
       const [from,to]=m;const done=$.renameatx_np(-2,from,-2,to,0x14);say({code:done===0?0:$.__error()[0]});}
   }
 }`;
@@ -77,7 +87,7 @@ export async function openMover(folder, { timeoutMs = 60_000 } = {}) {
     async move(from, to) { return (await queued([from, to])).code; },
     // 访达标签：读；整份换成 list。都返回现在实际有的
     async tags(path) { return (await queued({ path })).tags; },
-    async setTags(path, list) { return (await queued({ path, set: list })).tags; },
+    async setTags(path, list) { return (await queued({ path, set: list, colors: TAG_COLORS })).tags; },
     async close() { child.stdin.end(); const timer = setTimeout(() => child.kill('SIGKILL'), 2000); await gone; clearTimeout(timer); },
   };
 }
