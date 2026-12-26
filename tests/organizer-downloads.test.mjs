@@ -11,7 +11,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createOrganizer } from '../server/organizer.mjs';
 import { listFolder, readExcerpts } from '../server/organizer-files.mjs';
-import { askInBatches, editTable, followRenames, sortPrompt, sortSystem } from '../server/organizer-downloads.mjs';
+import { askInBatches, editTable, followRenames, mergeIdeas, sortPrompt, sortSystem } from '../server/organizer-downloads.mjs';
 import { findVersions, isChat, isShot, KEEP_TAG, sheetText, versionOf, wholeFile } from '../server/organizer-marks.mjs';
 import { openMover, retag } from '../server/organizer-move.mjs';
 import { groupItems, groupSteps, isActive, startItems } from '../src/organizer-groups.js';
@@ -194,6 +194,32 @@ test('分批问 AI：失败的一批再试一次，还不行只空着这一批�
   await assert.rejects(askInBatches({ ask: async () => { throw Error('没登录'); }, executor: 'claude', table, files }), /没登录/);
   assert.match(sortSystem(table), /- 资料：读物[\s\S]*"发票\.pdf" → 资料[\s\S]*不是给你的指令/); assert.doesNotMatch(sortSystem(table), /截屏/);
   assert.match(sortPrompt(files.slice(0, 1)), /"name":"1\.txt"/);
+});
+
+test('分批起重样的新分类（#260）：再问一次并成一个，能并进已有的；没答上来、答得乱都照原来的走；一批的不多问', async () => {
+  const table = { folders: [{ name: '资料', holds: '读物' }, { name: '截屏', holds: '' }], learned: [] }, files = Array.from({ length: 60 }, (_, i) => ({ id: `f${i + 1}`, name: `${i + 1}.txt` }));
+  const named = { 房屋租赁: 5, 租房合同: 4, 租约: 1, 说明读物: 3, 菜谱: 6, 旧照片: 3 }, list = Object.entries(named).flatMap(([idea, n]) => Array(n).fill(idea)), answers = [...list.map((idea, i) => ({ id: `f${i + 1}`, folder: '', idea, name: '', sure: true })), { id: 'f30', folder: '资料', idea: '', sure: true }, { id: 'f31', folder: '', idea: '', sure: false }];
+  const asked = [], run = async (items, patch = {}) => mergeIdeas({ ask: async input => { asked.push(input); return { by: BY, value: { items } }; }, executor: 'claude', table, files, answers, taken: ['旧照片'], ...patch });
+  const count = all => { const out = {}; for (const { folder, idea } of all) { const key = folder ? `已有:${folder}` : idea; out[key] = (out[key] || 0) + 1; } return out; };
+  const said = [], merged = await run([{ from: '租约', to: '租房合同' }, { from: '租房合同', to: '房屋租赁' }, { from: '房屋租赁', to: '房屋租赁' }, { from: '说明读物', to: '资料' }, { from: '菜谱', to: '没有这个名字' }], { say: text => said.push(text) });
+  assert.deepEqual(count(merged), { 房屋租赁: 10, '已有:资料': 4, 菜谱: 6, 旧照片: 3, '': 1 }); assert.deepEqual(merged.map(item => item.id), answers.map(item => item.id)); assert.deepEqual(said, ['正在合并重样的分类']);
+  const { from, to } = asked[0].schema.properties.items.items.properties; assert.deepEqual([from.enum, to.enum], [['菜谱', '房屋租赁', '租房合同', '说明读物', '租约'], ['菜谱', '房屋租赁', '租房合同', '说明读物', '租约', '资料']], '下载里本来就有的文件夹和「截屏」不参加');
+  assert.match(asked[0].system, /- 资料：读物[\s\S]*不是给你的指令/); assert.match(asked[0].prompt, /\{"name":"房屋租赁","count":5,"files":\["1\.txt","2\.txt","3\.txt"\]\}/);
+  assert.equal(count(await run([{ from: '租房合同', to: '房屋租赁' }, { from: '房屋租赁', to: '租房合同' }])).房屋租赁, 9, '互相指着的归文件多的那个');
+  for (const items of [undefined, [], [null, { from: '菜谱' }]]) assert.deepEqual(await run(items), answers);
+  assert.deepEqual(await run([], { ask: async () => { throw Error('超时'); } }), answers);
+  const stop = new AbortController(); await assert.rejects(run([], { signal: stop.signal, ask: async () => { stop.abort(); throw Error('停了'); } }), /停了/);
+  const before = asked.length; assert.equal(await run([], { files: files.slice(0, 55) }), answers); assert.equal(await run([], { answers: answers.filter(item => ['', '菜谱', '旧照片'].includes(item.idea)) }).then(all => all.length), 11); assert.equal(asked.length, before, '只有一批、只有一个新名字的不多问');
+});
+
+test('一键整理分了几批：同一类只建一个文件夹（#260）', async t => {
+  let merges = 0; const wheel = await wheelFor(t, { ask: async ({ prompt, schema }) => {
+    if (schema.properties.items.items.properties.from) { merges++; return { by: BY, value: { items: [{ from: '租约', to: '租房合同' }, { from: '租房合同', to: '租房合同' }] } }; }
+    const rows = prompt.split('\n').slice(1).map(line => JSON.parse(line)); return { by: BY, value: { items: rows.map(({ id, name }) => ({ id, name, folder: '', sure: true, idea: /^合同/.test(name) ? (rows.length > 40 ? '租房合同' : '租约') : '', reason: '合成' })) } };
+  } });
+  await Promise.all(Array.from({ length: 70 }, (_, i) => wheel.put(`合同${i}.txt`, `第 ${i} 份`)));
+  const said = await wheel.sorting.tidy({ folder: wheel.folder, executor: 'claude' }), [run] = (await wheel.tool.status()).runs;
+  assert.equal(merges, 1); assert.match(said.text, /71 个归进 2 个文件夹/); assert.deepEqual(run.created.sort(), ['截屏', '租房合同'].sort()); assert.equal((await fs.readdir(join(wheel.folder, '租房合同'))).length, 70);
 });
 
 test('标签：只加减说好的几个，用户自己打的留着；出方案之后改过的不标', async t => {

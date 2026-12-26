@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, open, readFile, readdir, rename } from 'node:fs/promises';
 import { basename, dirname, extname, join } from 'node:path';
 import { createJobs } from './jobs.mjs';
-import { askInBatches, buildItems, countPending, editTable, examplesFor, followRenames, learnFrom, loadTable, namesInside, needsAi, readDownloads, saveTable, unlearn } from './organizer-downloads.mjs';
+import { askInBatches, buildItems, countPending, editTable, examplesFor, followRenames, learnFrom, loadTable, mergeIdeas, namesInside, needsAi, readDownloads, saveTable, unlearn } from './organizer-downloads.mjs';
 import { CHANGED, checkFolder, folderProblem, freeName, listFolder, looksSecret, nameProblem, placeKey, readExcerpts, recheckFolder } from './organizer-files.mjs';
 import { KEEP_TAG, TAGS } from './organizer-marks.mjs';
 import { checkSubfolder, createSubfolder, dropEmptyFolder, exists, locate, moveFile, openMover, retag, same, volumeOf } from './organizer-move.mjs';
@@ -135,7 +135,8 @@ export function createOrganizer({ directory, home, ask, executor, choose = choos
   });
   const planDownloads = (scan, files, to, examples) => jobs.start('plan', async (signal, say) => {
     const table = { ...scan.table, learned: examples ? examplesFor(scan.table, scan.files, new Set(files.map(file => file.id))) : [] };
-    const { answers, by, lost } = await askInBatches({ ask, executor: to, table, files: files.filter(needsAi), signal, say });
+    const wanted = files.filter(needsAi), { answers: first, by, lost } = await askInBatches({ ask, executor: to, table, files: wanted, signal, say });
+    const answers = await mergeIdeas({ ask, executor: to, table, files: wanted, answers: first, taken: scan.folders, signal, say });
     const inside = await namesInside(scan.folder, scan.folders);
     const items = buildItems({ scan, files, answers, normalize: (value, list) => normalizePlan(value, { files: list, allFiles: scan.files, folders: scan.folders, inside }) });
     const plan = remember(plans, { id: randomUUID(), scan, by, lost, ids: new Set(items.map(item => item.id)), items: new Map(items.map(item => [item.id, item])) });
