@@ -237,16 +237,24 @@ test('标签：只加减说好的几个，用户自己打的留着；出方案�
   await assert.rejects(retag(tool, dir, 'a.txt', step, { add: ['黄色'] }), /换过/);
 });
 
+const sh = promisify(execFile), TAG_KEY = 'com.apple.metadata:_kMDItemUserTags';
+/** 2026-12-26 之前的版本用系统接口打标签：名字带颜色号，FinderInfo 里还有一处颜色位。直接按那个样子写，不看这台机器的访达里登记了什么。 */
+const tagLikeBefore = async (path, list) => {
+  await sh('/usr/bin/xattr', ['-w', TAG_KEY, `<plist version="1.0"><array>${list.map(([name, color]) => `<string>${name}\n${color}</string>`).join('')}</array></plist>`, path]);
+  await sh('/usr/bin/xattr', ['-wx', 'com.apple.FinderInfo', `${'00'.repeat(9)}0${(list.at(-1)[1] * 2).toString(16)}${'00'.repeat(22)}`, path]);
+};
 test('标签带对颜色，别的标签原样留着；页面上的名字和访达里的一样（#262）', { skip: mover !== openMover && '只有 macOS 有访达标签' }, async t => {
-  const dir = await temp(t), path = join(dir, 'a.txt'), sh = promisify(execFile); await fs.writeFile(path, '甲');
-  const KEY = 'com.apple.metadata:_kMDItemUserTags', stored = async () => { const { stdout } = await sh('/usr/bin/xattr', ['-px', KEY, path]), file = join(dir, 'tags.plist'); await fs.writeFile(file, Buffer.from(stdout.replace(/\s/g, ''), 'hex')); return JSON.parse((await sh('/usr/bin/plutil', ['-convert', 'json', '-o', '-', file])).stdout); };
-  await sh('/usr/bin/xattr', ['-w', KEY, '<plist version="1.0"><array><string>自己的\n6</string><string>没颜色的\n0</string><string>绿色\n2</string></array></plist>', path]);
+  const dir = await temp(t), path = join(dir, 'a.txt'); await fs.writeFile(path, '甲');
+  const stored = async () => { const { stdout } = await sh('/usr/bin/xattr', ['-px', TAG_KEY, path]), file = join(dir, 'tags.plist'); await fs.writeFile(file, Buffer.from(stdout.replace(/\s/g, ''), 'hex')); return JSON.parse((await sh('/usr/bin/plutil', ['-convert', 'json', '-o', '-', file])).stdout); };
+  await tagLikeBefore(path, [['自己的', 6], ['没颜色的', 0], ['绿色', 2]]);
   const tool = await openMover(dir); t.after(() => tool.close());
   assert.deepEqual(await tool.tags('a.txt'), ['自己的', '没颜色的', '绿色']);
   assert.deepEqual(await tool.setTags('a.txt', ['自己的', '没颜色的', ...Object.values(TAGS), KEEP_TAG]), ['自己的', '没颜色的', ...Object.values(TAGS), KEEP_TAG]);
   assert.deepEqual(await stored(), ['自己的\n6', '没颜色的\n0', '最新版\n2', '旧版重复可清理\n1', '截屏\n4', 'AI 聊天记录\n3', '归类没把握\n5', '保留\n0']);
-  assert.deepEqual(await tool.setTags('a.txt', []), []); await assert.rejects(stored(), '全去掉就不留空壳');
+  assert.deepEqual(await tool.setTags('a.txt', []), []); assert.deepEqual(await stored(), []);
   assert.deepEqual(await tool.setTags('没有这个文件.txt', ['最新版']), []);
+  for (const [name, color] of [['绿色', 2], ['灰色', 1], ['最新版', 2]]) { await tagLikeBefore(path, [[name, color]]); assert.deepEqual(await tool.setTags('a.txt', []), [], `以前打的「${name}」去得掉`); }
+  await tagLikeBefore(path, [['constructor', 0]]); await tool.setTags('a.txt', ['constructor', '截屏']); assert.deepEqual(await stored(), ['constructor\n0', '截屏\n4']);
 });
 test('页面认得每一个标签（#262）', () => { assert.deepEqual(Object.keys(TAG_LOOK).sort(), Object.values(TAGS).sort()); assert.deepEqual(Object.keys(TAG_COLORS).sort(), Object.values(TAGS).sort()); });
 
@@ -372,12 +380,16 @@ test('改标签名字之前整理的（#262）：文件上、记录里是旧名�
   const OLD = { 最新版: '绿色', 旧版重复可清理: '灰色', 截屏: '蓝色', 'AI 聊天记录': '紫色', 归类没把握: '黄色' }, old = tag => OLD[tag] || tag;
   for (const [files, record] of [[true, true], [false, true], [true, false]]) {
     const { tool, make, folder, directory, planned, confirm, put } = await downloadsFor(t), before = await tree(folder), names = before.filter(name => name.endsWith('.txt') || name.endsWith('.png'));
-    const run = await tool.apply(confirm((await planned()).plan)), after = (await tree(folder)).filter(name => /\.(txt|png)$/.test(name)), file = join(directory, 'organizer', `${run.id}.json`);
-    if (files) { const tags = await mover(folder); for (const name of after) await tags.setTags(name, (await tags.tags(name)).map(old)); await tags.close(); }
+    const run = await tool.apply(confirm((await planned()).plan)), after = Object.entries(await tagsIn(folder, (await tree(folder)).filter(name => /\.(txt|png)$/.test(name)))).filter(([, tags]) => tags.length), file = join(directory, 'organizer', `${run.id}.json`);
+    if (mover === openMover) for (const [name, tags] of after) await tagLikeBefore(join(folder, name), tags.map(tag => [files ? old(tag) : tag, TAG_COLORS[tag]]));
+    else if (files) { const tags = await mover(folder); for (const [name, list] of after) await tags.setTags(name, list.map(old)); await tags.close(); }
     if (record) { const saved = JSON.parse(await fs.readFile(file, 'utf8')); for (const step of saved.steps) for (const key of ['add', 'drop', 'added', 'dropped']) if (step[key]) step[key] = step[key].map(old); await fs.writeFile(file, JSON.stringify(saved)); }
     const again = make(); t.after(() => again.close()); const [shown] = (await again.status()).runs;
     assert.equal(shown.cleared, 2); assert.deepEqual(shown.steps.find(step => step.from === '手册 v1.txt').tags, ['旧版重复可清理']); assert.ok(groupSteps(shown).some(group => group.title === '标灰留在原处，等清理'));
     await put('新来的.txt', '新的'); const next = await planned(again); await fs.rm(join(folder, '新来的.txt')); assert.equal(next.scan.waiting, 2, '标过灰的不再看一遍'); assert.ok(!next.plan.items.some(item => item.from === '资料/手册 v2.txt'), '已经是最新版的不重复标');
+    await put('手册 v3.txt', words(5, 3000) + words(6, 900) + words(7, 900)); const newer = await planned(again), upgraded = await again.apply(confirm(newer.plan));
+    assert.equal(upgraded.steps.filter(step => step.error).length, 0); assert.ok(!(await tagsIn(folder, ['资料/手册 v2.txt', '手册 v2.txt'].filter(name => existsSync(join(folder, name)))))['资料/手册 v2.txt']?.includes('最新版'), '又出了新版，旧的不再是最新版');
+    assert.equal((await again.undo(upgraded.id)).canUndo, false); await fs.rm(join(folder, '手册 v3.txt'));
     const back = await again.undo(run.id); assert.equal(back.canUndo, false); assert.deepEqual(await tree(folder), before); assert.deepEqual(Object.values(await tagsIn(folder, names)).flat(), [], `文件旧名 ${files}，记录旧名 ${record}`);
   }
 });

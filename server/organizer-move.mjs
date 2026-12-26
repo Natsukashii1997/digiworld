@@ -17,17 +17,17 @@ const SCRIPT = `ObjC.import('Foundation');
 ObjC.bindFunction('renameatx_np',['int',['int','char *','int','char *','unsigned int']]);
 ObjC.bindFunction('__error',['int *',[]]);
 ObjC.bindFunction('setxattr',['int',['char *','char *','void *','unsigned long','unsigned int','int']]);
-ObjC.bindFunction('removexattr',['int',['char *','char *','int']]);
 const TAGS='com.apple.metadata:_kMDItemUserTags';
 function run(){
   const out=$.NSFileHandle.fileHandleWithStandardOutput,input=$.NSFileHandle.fileHandleWithStandardInput;
   const tagsOf=p=>{const r=Ref();$.NSURL.fileURLWithPath(p).getResourceValueForKeyError(r,$.NSURLTagNamesKey,null);const v=ObjC.deepUnwrap(r[0]);return Array.isArray(v)?v:[]};
-  // 文件上存的是「名字\\n颜色号」。系统接口给它不认识的名字写颜色号 0，访达里就没有圆点，所以整份自己写；别的标签照原样留着
+  // 文件上存的是「名字\\n颜色号」，另外还有一处颜色位。先用系统接口写，两处一起换掉；它给不认识的名字写颜色号 0，访达里没有圆点，所以再把带颜色号的整份补上，别的标签照原样留着
   const rawOf=p=>{const a=$.NSFileManager.defaultManager.attributesOfItemAtPathError(p,null),x=a.isNil()?a:a.objectForKey('NSFileExtendedAttributes'),d=x.isNil()?x:x.objectForKey(TAGS);
     const v=d.isNil()?null:ObjC.deepUnwrap($.NSPropertyListSerialization.propertyListWithDataOptionsFormatError(d,0,null,null));return Array.isArray(v)?v:[]};
-  const setTags=(p,list,colors)=>{if(!list.length)return $.removexattr(p,TAGS,1);
-    const had=rawOf(p),raw=list.map(t=>colors[t]?t+'\\n'+colors[t]:had.find(one=>one.split('\\n')[0]===t)||t+'\\n0');
-    const data=$.NSPropertyListSerialization.dataWithPropertyListFormatOptionsError($(raw),200,0,null);return $.setxattr(p,TAGS,data.bytes,data.length,0,1)};
+  const setTags=(p,list,colors)=>{const had=rawOf(p);
+    if(!$.NSURL.fileURLWithPath(p).setResourceValueForKeyError($(list),$.NSURLTagNamesKey,null)||!list.length)return;
+    const known=[...had,...rawOf(p)],raw=list.map(t=>Object.hasOwn(colors,t)?t+'\\n'+colors[t]:known.find(one=>String(one).split('\\n')[0]===t)||t+'\\n0');
+    const data=$.NSPropertyListSerialization.dataWithPropertyListFormatOptionsError($(raw),200,0,null);$.setxattr(p,TAGS,data.bytes,data.length,0,1)};
   const say=v=>out.writeData($(JSON.stringify(v)+'\\n').dataUsingEncoding($.NSUTF8StringEncoding));
   const here=$.NSFileManager.defaultManager.attributesOfItemAtPathError('.',null);
   say({ino:Number(ObjC.unwrap(here.objectForKey('NSFileSystemFileNumber'))),dev:Number(ObjC.unwrap(here.objectForKey('NSFileSystemNumber')))});
