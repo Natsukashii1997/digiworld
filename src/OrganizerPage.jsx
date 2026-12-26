@@ -120,7 +120,7 @@ export function RunRow({ run, busy, onUndo, open = false }) {
         <div className="nt-places">{groupSteps(run).map(group => <details key={group.key} className="nt-place"><summary><span className="nt-group-name">{group.title}</span><span className="nt-meta">{group.steps.length} 个</span></summary>
           <ul className="nt-steps">{group.steps.map((step, i) => <li key={i}>{step.from}{(step.to || step.name !== base(step)) && ` → ${step.name}`}{step.tags && `（${step.tags.map(tag => TAG_LOOK[tag]?.[1] || tag).join("、")}）`}{step.error && `（${step.error}）`}</li>)}</ul>
         </details>)}</div>
-        {!run.undoneAt && run.over > 0 && <p className="nt-line">一次最多看 200 个，还有 {run.over} 个没看，再整理一次接着来。</p>}
+        {!run.undoneAt && run.over > 0 && <p className="nt-line">一次最多看 200 个，还有 {run.over} 个没看。</p>}
         {!run.undoneAt && (run.recent > 0 || run.earlier > 0) && <p className="nt-line">{[run.recent > 0 && `最近 7 天下载的 ${run.recent} 个没动，满 7 天后再整理`, run.earlier > 0 && `以前就留在原处的 ${run.earlier} 个没再问`].filter(Boolean).join("；")}。要现在动它们，在上面读「下载」后勾上。</p>}
       </details>
     </span>

@@ -460,10 +460,12 @@ test('轮盘上停下：归类结果正好在这时候回来，也不往下动�
 });
 
 test('别的文件夹超过 200 个：提示和记录都写明还有多少没看', async t => {
-  const { home, wheel } = await downloadsFor(t, { ask: async ({ prompt }) => ({ by: BY, value: { items: [...prompt.matchAll(/"id":"(f\d+)","name":"([^"]+)"/g)].map(([, id, name]) => ({ id, name, folder: id === 'f1' ? '资料' : '', reason: '合成' })) } }) }).then(async kit => {
+  let into = '资料';
+  const { home, wheel } = await downloadsFor(t, { ask: async ({ prompt }) => ({ by: BY, value: { items: [...prompt.matchAll(/"id":"(f\d+)","name":"([^"]+)"/g)].map(([, id, name]) => ({ id, name, folder: id === 'f1' ? into : '', reason: '合成' })) } }) }).then(async kit => {
     const request = async (path, data) => { const job = path.match(/jobs\/([a-f0-9-]{36})$/); return structuredClone(await (job ? kit.tool.job(job[1]) : kit.tool[path.split('/').pop()](data))); };
     return { ...kit, wheel: { tool: kit.tool, sorting: createSorting({ request, every: 5 }) } };
   }), folder = join(home, '合成文件夹');
   await fs.mkdir(folder); await Promise.all(Array.from({ length: 203 }, (_, i) => fs.writeFile(join(folder, `文件${i}.txt`), '内容')));
   assert.equal((await wheel.sorting.tidy({ folder, executor: 'claude' })).text, '「合成文件夹」整理好了：1 个归进 1 个文件夹，一次最多 200 个，还有 3 个没看。'); assert.equal((await wheel.tool.status()).runs[0].over, 3);
+  into = ''; assert.equal((await wheel.sorting.tidy({ folder, executor: 'claude' })).text, '「合成文件夹」看完了，没有要动的文件，一次最多 200 个，还有 2 个没看。');
 });
