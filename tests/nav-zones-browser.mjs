@@ -18,7 +18,7 @@ const GROUPS = [
 ];
 const EXPECTED = GROUPS.flatMap(([, items]) => items);
 // 五个新工具都已接入（#190、#195、#199），没有待定的；这三页还要看到自己的功能区，不能是占位页。
-const TOOL_CARDS = { 设计灵感采集器: "采集一个网页", "AI 文件整理器": "选一个文件夹", 万物悬浮窗: null };
+const TOOL_CARDS = { 设计灵感采集器: "采集一个网页", "AI 文件整理器": "整理「下载」", 万物悬浮窗: null };
 const VISIBLE = [["home", "世界总览"], ["notes", "随手记"], ["learning", "个人收藏"], ["prompts", "提示词"], ["diskslim", "磁盘清理"], ["settings", "设置"],
   ["inspiration", "设计灵感采集器"], ["clipboard", "超级剪贴板"], ["organizer", "AI 文件整理器"], ["overlay", "万物悬浮窗"], ["selection", "AI 划词助手"]];
 const HIDDEN = [["projects", "项目空间"], ["agents", "Agent"], ["rules", "规则"], ["assets", "资产仓库"], ["references", "逆向工程"]];

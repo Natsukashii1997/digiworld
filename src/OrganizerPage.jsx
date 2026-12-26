@@ -5,14 +5,12 @@ import { OpenDiskSlim } from "./DiskSlim.jsx";
 import { request } from "./api.js";
 import { cancelJob, waitJob } from "./tool-job.js";
 import { useHandoff } from "./handoff.js";
-import { groupItems, isActive, nameOf, startItems, TAG_LOOK } from "./organizer-groups.js";
+import { EXECUTOR, groupItems, isActive, nameOf, skippedText, startItems, TAG_LOOK } from "./organizer-groups.js";
 import "./new-tools.css";
 
 // AI 文件整理器（#199）：选文件夹 → 看清会发出去什么 → AI 出方案 → 逐条确认 → 程序执行 → 可撤销。
 // 「下载」长期管（#253）：照固定的分类表归，按组确认，打访达颜色标签；别的文件夹还是逐条看。
-export const EXECUTOR = { claude: "Claude", codex: "Codex" };
-const SKIPPED = [["hidden", "隐藏文件"], ["secret", "密钥或密码类文件"], ["unfinished", "没下载完的文件"], ["special", "快捷方式等特殊文件"], ["over", "超出一次 200 个上限的文件"]];
-export const skippedText = skipped => SKIPPED.filter(([key]) => skipped[key]).map(([key, label]) => `${label} ${skipped[key]} 个`).join("，");
+export { skippedText };
 export const byText = by => by ? `${by.name} · ${by.access} · ${by.model}` : "";
 const where = (folder, name) => folder ? `${folder} / ${name}` : name;
 
@@ -152,8 +150,9 @@ export function OrganizerPage({ navigate }) {
     const picked = await waitJob("organizer", await request("/organizer/choose", {}), { alive: () => live.current });
     if (picked?.folder) await read(picked.folder);
   });
-  // 工具轮盘带着文件夹过来的（#240）：读好清单，停在「会发给 AI 的内容」等人点头
-  useHandoff("organizer", detail => { if (typeof detail.folder === "string") void run("scan", () => read(detail.folder)); });
+  // 在工具轮盘上办到一半、点进来细改的（#256）：接着那份清单或方案，不用重读重问
+  // 已经开着同一份的不覆盖：手写的名字、改过的去处都在这边
+  useHandoff("organizer", detail => { const same = detail.plan ? plan?.id === detail.plan.id : detail.scan && scan?.id === detail.scan.id; if (!busy && detail.scan && !same) { setNote(null); setScan(detail.scan); setOff(new Set(detail.off)); setExamples(detail.examples !== false); setPlan(detail.plan || null); if (!detail.scan.managed) setFolder(detail.scan.folder); } });
   const chosen = scan ? scan.files.filter(file => !off.has(file.id)) : [];
   const ask = () => run("plan", async () => {
     // 带上页面写明的执行方：别处换过就先停下，更新这一页，让人看清楚再点

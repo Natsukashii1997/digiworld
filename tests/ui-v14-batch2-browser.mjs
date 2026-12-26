@@ -14,8 +14,6 @@ const registered=[
  [".sn-task-hit input",44,28], // 勾选点击区：DECIDED 2026-11-20
  [".sn-corner-actions .sn-ico",28,28], // 复制、删除：现有样式，0f03467（2026-10-23）
  [".page-heading-action .sn-type-tile",44,40], // 标题右侧新建按钮：现有样式，7fd2048（2026-10-28）
- [".sn-tools > .sn-bold",32,44], // 加粗：现有样式，5085bf8（2026-10-28）
- [".sn-title-input",44,32], // 主标题输入行：现有样式，0f03467（2026-10-23）
 ];
 // 320 宽时「普通便签」「待办事项」两个新建按钮的文字放不下，断言在 narrow-fit-browser.mjs；这里只免去这两个按钮的裁切判断，它们的位置、大小和页头其他内容照常核对。
 const TIGHT=".page-heading-action .sn-type-tile:is(.t-plain,.t-todo)";

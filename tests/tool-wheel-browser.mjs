@@ -204,10 +204,8 @@ try {
     await w.open(720, 430, { accessibility: false }); await w.tool("inspiration"); assert.deepEqual(await w.page.locator(".tw-item-name").allTextContents(), ["授权辅助功能"]); await w.item("inspiration", 0); await w.click(); await w.page.waitForFunction(() => window.__sent.some(one => one.action === "requestAccessibility"));
   });
 
-  await step("打开页面：点工具打开那一页；整理访达当前文件夹带着路径过去", async w => {
+  await step("打开页面：点工具打开那一页", async w => {
     await w.open(); await w.tool("diskslim"); await w.click(); await w.page.waitForFunction(() => window.__sent.some(one => one.action === "open")); assert.equal((await w.sent("wheel", "open"))[0].page, "diskslim");
-    await w.clear(); await w.open(); await w.page.route("**/api/organizer", route => route.fulfill({ contentType: "application/json", body: JSON.stringify({ available: true, downloads: "/合成/下载", runs: [] }) }));
-    for (const [i, folder] of [[0, "/合成/下载"], [1, "/合成/资料"]]) { await w.clear(); await w.open(); await w.page.waitForTimeout(80); await w.tool("organizer"); await w.page.waitForFunction(() => document.querySelectorAll(".tw-item").length === 2); await w.item("organizer", i); await w.click(); await w.page.waitForFunction(() => window.__sent.some(one => one.action === "open")); assert.deepEqual((await w.sent("wheel", "open"))[0].detail, { folder }); }
   });
 
   await step("中间空着的地方：点了只收起，不打开任何页面；用滚轮、键盘选中了工具或条目再点也一样（#245）", async w => {
@@ -383,16 +381,97 @@ try {
     assert.equal(await w.page.locator(".tw-thumb").evaluate(node => node.style.transform), `rotate(${fanOf(3, index("organizer") * 36).angles[0]}deg)`, "高亮盖在选中的那一条上"); assert.ok((await w.sent("wheel", "glass")).at(-1).parts[1].outline[0].length > was + 40, "玻璃也变长");
   });
 
-  await step("正在处理：停在原处不再说「再点一次」，挪开也看得到", async w => {
+  await step("正在处理：停在原处写着在办，挪开也看得到", async w => {
     let release; const gate = new Promise(done => { release = done; });
-    await w.page.route("**/api/organizer", route => route.fulfill({ contentType: "application/json", body: JSON.stringify({ available: true, downloads: "/合成/下载", runs: [{ id: "r", canUndo: true, moved: 2, unsure: 0, undone: 0, folder: "/合成/下载", at: ago(60), steps: [] }] }) }));
-    await w.page.route("**/api/organizer/undo", async route => { await gate; await route.fulfill({ contentType: "application/json", body: JSON.stringify({ canUndo: false, undone: 2, moved: 0, unsure: 0 }) }); });
-    await w.open(); await w.tool("organizer"); await w.page.waitForFunction(() => document.querySelectorAll(".tw-item").length === 3); await w.item("organizer", 2); await w.click(); assert.match(await w.card(), /再点一次就执行/); await w.click();
-    await w.page.locator(".tw-card", { hasText: "正在处理…" }).waitFor(); assert.doesNotMatch(await w.card(), /再点一次/); assert.equal(await w.page.locator(".tw-item.is-armed, .tw-thumb.is-armed").count(), 0, "第二圈那一格也不再说「再点一次」"); assert.equal(await w.page.locator(".tw-card-foot .lucide-check").count(), 0, "没办完不打勾");
+    await w.page.route("**/api/ai-settings", async route => { await gate; await route.fulfill({ contentType: "application/json", body: "{}" }); });
+    await w.open(); await w.tool("settings"); await w.page.waitForFunction(() => document.querySelectorAll(".tw-item").length === 3); await w.item("settings", 0); await w.click();
+    await w.page.locator(".tw-card", { hasText: "正在处理…" }).waitFor(); assert.equal(await w.page.locator(".tw-card-foot .lucide-check").count(), 0, "没办完不打勾");
     await w.tool("clipboard"); assert.match(await w.card(), /正在处理…/); release(); await w.page.locator(".tw-said").waitFor();
-    await w.page.unroute("**/api/organizer/undo"); await w.page.route("**/api/organizer/undo", route => route.fulfill({ contentType: "application/json", body: JSON.stringify({ canUndo: true, undone: 1, moved: 1, unsure: 0 }) }));
-    await w.tool("organizer"); await w.page.waitForFunction(() => document.querySelectorAll(".tw-item").length === 3); await w.item("organizer", 2); await w.click(); await w.click(); await w.page.locator(".tw-said.is-bad").waitFor(); await w.click();
-    assert.match(await w.card(), /再点一次就执行/, "没办成以后停在原处再点，照样先问一次");
+  });
+
+  // 文件整理整套在盘上办（#256）：接口是合成的，真整理服务那边在 organizer-downloads.test.mjs 里走
+  const sorter = async w => {
+    const id = n => `00000000-0000-4000-8000-00000000000${n}`, asked = [], kept = { runs: [], fail: null, jobs: {} }, reply = (route, body, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    const names = ["花园", "食谱", "旅行", "读书", "宠物", "健身"], files = [...names.flatMap((folder, i) => [1, 2].map(n => ({ id: `f${i}${n}`, name: `${folder}${n}.md`, excerpt: `${folder}的开头 ${n}`, shot: false, hold: null, clear: false }))), { id: "s1", name: "截屏1.png", excerpt: "", shot: true, hold: null, clear: false }, { id: "h1", name: "刚下载.md", excerpt: "", shot: false, hold: "recent", clear: false }];
+    const scan = { id: "scan", folder: "/合成/Downloads", folders: names.slice(1), skipped: {}, managed: true, waiting: 0, filed: 0, examples: [], files };
+    const items = files.filter(file => file.id !== "h1").map(file => ({ id: file.id, from: file.name, name: file.name, folder: file.shot ? "截屏" : file.name.slice(0, 2), reason: "合成", tags: [], drop: [], marks: false, note: "", changed: true, ...(file.name.startsWith("花园") && { isNew: true }) }));
+    kept.jobs[id(1)] = { result: scan, progress: "正在读 14 个文件的开头" }; kept.jobs[id(2)] = { result: { id: "plan", folder: scan.folder, by: { name: "Claude", access: "替身", model: "合成" }, lost: 0, managed: true, items, folders: names.slice(1) }, progress: "已归类 0 / 12" };
+    await w.page.route("**/api/organizer", route => reply(route, { available: true, downloads: scan.folder, executor: "claude", pending: 13, runs: kept.runs }));
+    await w.page.route("**/api/organizer/**", async route => {
+      const url = new URL(route.request().url()).pathname, input = route.request().method() === "POST" ? route.request().postDataJSON() : null, job = url.match(/jobs\/([^/]+)(\/cancel)?$/);
+      if (job) { if (job[2]) { asked.push(["cancel"]); return reply(route, { id: job[1], state: "failed", error: "已取消" }); } const one = kept.jobs[job[1]]; await one.gate; return reply(route, one.done === false ? { id: job[1], state: "running", progress: one.progress } : { id: job[1], state: "done", result: one.result }); }
+      const action = url.split("/").pop(); asked.push([action, input]);
+      if (kept.gone) { const error = kept.gone; kept.gone = null; return reply(route, { error }, 410); }
+      if (action === "apply") await kept.slow;
+      if (kept.fail) { const error = kept.fail; kept.fail = null; return reply(route, { error }, 409); }
+      if (action === "scan" || action === "plan") return reply(route, { id: id(action === "scan" ? 1 : 2), state: "running" });
+      if (action === "apply") { kept.runs = [{ id: "r1", at: new Date().toISOString(), folder: scan.folder, canUndo: true, moved: input.items.length, unsure: 0, undone: 0, steps: [] }]; return reply(route, { ...kept.runs[0], cleared: 0, steps: input.items.map(() => ({ state: "moved" })) }); }
+      if (action === "undo") { const run = kept.partial ? { canUndo: true, undone: 1, moved: 1, unsure: 0 } : { canUndo: false, undone: 9, moved: 0, unsure: 0 }; if (!kept.partial) kept.runs = []; return reply(route, run); }
+      return route.abort();
+    });
+    const names2 = () => w.page.locator(".tw-item-name").allTextContents(), go = async text => { const i = (await names2()).findIndex(one => one.includes(text)); assert.ok(i >= 0, `第二圈没有「${text}」：${await names2()}`); await w.item("organizer", i); }, see = text => w.page.locator(".tw-item", { hasText: text }).waitFor();
+    // 照真鼠标的节奏滑过去（在页面里发，机器忙的时候也不会中途停住）
+    const glide = async (x, y) => { await w.page.evaluate(async ([x, y]) => { const on = document.querySelector(".tw-item.is-on").getBoundingClientRect(), x0 = on.x + on.width / 2, y0 = on.y + on.height / 2; for (let i = 1; i <= 24; i++) { const clientX = x0 + ((x - x0) * i) / 24, clientY = y0 + ((y - y0) * i) / 24; document.elementFromPoint(clientX, clientY).dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX, clientY })); if (i % 3 === 0) await new Promise(done => setTimeout(done, 8)); } }, [x, y]); await w.page.mouse.move(x, y); };
+    return { asked, kept, names: names2, go, see, glide, settle: () => w.page.waitForTimeout(550), again: async () => { await w.page.waitForTimeout(450); await w.click(); }, close: () => w.page.evaluate(() => window.dispatchEvent(new CustomEvent("dw-wheel", { detail: { type: "close" } }))) };
+  };
+
+  await step("文件整理在盘上走全程：不开大窗口；收起了接着办、办完在鼠标旁说；点头才发，再点一次才动；能翻能去掉；撤销（#256）", async w => {
+    const o = await sorter(w); let open; o.kept.jobs[Object.keys(o.kept.jobs)[0]].gate = new Promise(done => { open = done; });
+    await w.open(); await w.tool("organizer"); await o.see("整理「下载」"); await o.go("整理「下载」"); assert.equal(await w.page.locator(".tw-card").getAttribute("class").then(name => /is-left/.test(name)), true, "卡片和第二圈放同一边"); await w.click();
+    await o.see("正在看文件"); assert.deepEqual(await o.names(), ["正在看文件", "停下"]); assert.match(await w.card(), /可以先收起轮盘/); await o.close(); open();
+    await w.page.waitForFunction(() => window.__sent.some(one => one.action === "say" && /「下载」看完了/.test(one.text)));
+    await w.clear(); await w.open(); await w.page.locator("#tw-tool-organizer .tw-badge", { hasText: "待" }).waitFor(); await w.tool("organizer"); assert.equal(await w.read(), "等你点头"); assert.deepEqual(await o.names(), ["发给 Claude · 12 个", "最近 7 天的 1 个", "先不整理"]);
+    await o.go("最近 7 天的"); await w.click(); await o.go("发给 Claude · 13 个"); assert.match(await w.card(), /13 个发给 Claude[\s\S]*1 个截屏直接进「截屏」，不发/); assert.deepEqual(o.asked.map(one => one[0]), ["scan"], "点头前没发");
+    await w.page.locator(".tw-row-name", { hasText: "食谱1.md" }).click(); await w.page.locator(".tw-row-more", { hasText: "食谱的开头 1" }).waitFor(); await w.page.getByRole("checkbox", { name: "把 食谱1.md 发给 AI" }).click(); await o.see("发给 Claude · 12 个");
+    await w.page.locator(".tw-do").click(); await o.see("旅行 · 2"); // 点卡片末行等于点那一格
+    const plan = o.asked.find(one => one[0] === "plan")[1]; assert.equal(plan.files.includes("f11"), false, "去掉勾的不发"); assert.equal(plan.files.includes("h1"), true); assert.equal(plan.executor, "claude");
+    assert.equal((await o.names()).length, 7); assert.deepEqual((await o.names()).slice(-2), ["执行 11 个", "不要这份"]); await o.settle();
+    // 朝卡片走，路过的格子不抢；到了卡片上换去处、去掉一个
+    await o.go("宠物 · 2"); const box = await w.page.locator(".tw-card").boundingBox(); await o.glide(box.x + box.width - 40, box.y + box.height / 2); await w.page.waitForTimeout(320); assert.match(await w.card(), /^宠物/, "还是这一组");
+    await w.page.locator(".tw-row-name", { hasText: "宠物1.md" }).click(); await w.page.locator(".tw-chip", { hasText: "食谱" }).click(); assert.match(await w.card(), /改放「食谱」/); await w.page.getByRole("checkbox", { name: "执行 宠物2.md 这一条" }).click(); await o.see("宠物 · 1/2"); await o.see("执行 10 个");
+    await o.go("宠物"); await w.page.waitForTimeout(260); for (let i = 0; i < 3; i++) { await w.page.mouse.wheel(0, 200); await w.page.waitForTimeout(110); } await o.see("花园 · 2"); assert.match(await w.read(), /^第 3–7 组，共 7 组$/); assert.deepEqual((await o.names()).slice(-2), ["执行 10 个", "不要这份"], "翻到哪「执行」都在");
+    await o.go("花园"); assert.match(await w.card(), /建议新建「花园」[\s\S]*点一下才会新建/); assert.equal(await w.page.locator(".tw-item.is-none", { hasText: "花园" }).count(), 1); await w.click(); await o.see("执行 12 个"); await o.go("截屏"); await w.click(); await o.see("执行 11 个");
+    await w.page.mouse.move(...w.spot(SIZE.fanOuter + 40, 170)); await o.go("执行"); assert.match(await w.card(), /新建文件夹：「花园」[\s\S]*2 个不动/); await w.click(); assert.match(await w.card(), /再点一次就动文件/); await w.click(); await w.page.waitForTimeout(100); assert.equal(o.asked.some(one => one[0] === "apply"), false, "点一次还没动，手快双击也不算"); await o.again();
+    await w.page.locator(".tw-said.is-ok", { hasText: "整理好了 11 个文件" }).waitFor(); const sent = o.asked.find(one => one[0] === "apply")[1]; assert.equal(sent.plan, "plan"); assert.deepEqual(sent.items.find(one => one.id === "f41"), { id: "f41", folder: "食谱", name: "宠物1.md" }); assert.equal(sent.items.some(one => ["f42", "s1"].includes(one.id)), false);
+    await o.see("撤销上次整理"); await o.settle(); await o.go("撤销上次整理"); await w.click(); assert.match(await w.card(), /再点一次就执行/); await o.again(); await w.page.locator(".tw-said.is-ok", { hasText: "已撤销，9 个文件回到原位" }).waitFor();
+    assert.equal((await w.sent("wheel", "open")).length, 0, "从头到尾没开大窗口"); assert.equal(await w.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  });
+
+  await step("文件整理在盘上：没办成停在原处说清楚，再点照样先问；整理到一半点进页面，清单和方案跟着过去；1280 宽也放得下", async w => {
+    const o = await sorter(w); o.kept.runs = [{ id: "r0", at: ago(60), folder: "/合成/Downloads", canUndo: true, moved: 2, unsure: 0, undone: 0, steps: [] }]; o.kept.partial = true;
+    await w.open(); await w.tool("organizer"); await o.see("撤销上次整理"); await o.go("撤销上次整理"); await w.click(); await o.again(); await w.page.locator(".tw-said.is-bad", { hasText: "还有 1 个放不回去" }).waitFor(); await o.settle(); await o.go("撤销上次整理"); await w.click(); assert.match(await w.card(), /再点一次就执行/); assert.equal(o.asked.filter(one => one[0] === "undo").length, 1);
+    await o.go("整理访达"); await w.click(); await o.see("发给 Claude"); assert.equal(o.asked.find(one => one[0] === "scan")[1].folder, "/合成/资料"); await o.settle();
+    o.kept.fail = "执行方已经换成 Codex，还没有发出去。看清楚后再点一次"; await o.go("发给 Claude"); await w.click(); await w.page.locator(".tw-said.is-bad", { hasText: "已经换成 Codex" }).waitFor(); await o.see("发给 Claude"); await o.settle(); await o.go("最近 7 天的"); await o.go("发给 Claude"); await w.click(); await o.see("不要这份");
+    const card = await w.page.locator(".tw-card").boundingBox(); assert.ok(card.x >= 0 && card.width >= 300, `卡片 ${JSON.stringify(card)}`);
+    // 说明再长，末行也不被挤出卡片：清单自己让位
+    assert.deepEqual(await w.page.evaluate(() => { const card = document.querySelector(".tw-card"), list = card.querySelector(".tw-rows"); if (!list) return "没有清单"; const row = list.children[0], fact = document.createElement("div"); for (let i = 0; i < 30; i++) list.append(row.cloneNode(true)); fact.style.height = "230px"; list.before(fact); const box = card.getBoundingClientRect(), foot = card.querySelector(".tw-do").getBoundingClientRect(), out = [card.scrollHeight <= card.clientHeight, foot.bottom <= box.bottom - 10, list.clientHeight >= 90]; return out; }), [true, true, true]);
+    await w.clear(); await w.tool("organizer"); await w.click(); await w.page.waitForFunction(() => window.__sent.some(one => one.action === "open")); const [{ page, detail }] = await w.sent("wheel", "open"); assert.equal(page, "organizer"); assert.equal(detail.scan.id, "scan"); assert.equal(detail.plan.id, "plan"); assert.deepEqual(detail.off, ["h1"]);
+    w.errors.length = 0; // 故意造的 409 会在控制台留一条
+  }, { width: 1280, height: 800 });
+
+  await step("文件整理在盘上：网页发了新版，手上这份照样用到完、办完才换；服务那边真没有了才从头来", async w => {
+    const o = await sorter(w), reloads = async () => (await w.sent("wheel", "reload")).length, said = text => w.page.waitForFunction(text => window.__sent.some(one => one.action === "say" && one.text.includes(text)), text), first = Object.keys(o.kept.jobs)[0]; let open;
+    await w.page.route(app.url + "/", route => route.fulfill({ contentType: "text/html", body: '<script type="module" src="/assets/index-new.js"></script>' }));
+    // 先发的新版，后开始整理：在读、等点头、看方案的时候收起都不换网页，也不说作废
+    o.kept.jobs[first].gate = new Promise(done => { open = done; }); await w.open(); await w.page.waitForTimeout(150); await w.tool("organizer"); await o.see("整理「下载」"); await o.go("整理「下载」"); await w.click(); await o.see("停下"); await o.close(); open(); await said("看完了");
+    await w.open(); await w.page.waitForTimeout(150); assert.equal(await w.page.locator(".tw-said").count(), 0, "没说作废"); await w.tool("organizer"); await o.see("发给 Claude"); await o.close(); await w.page.waitForTimeout(150); assert.equal(await reloads(), 0, "等点头时不换");
+    await w.open(); await w.tool("organizer"); await o.settle(); await o.go("发给 Claude"); await w.click(); await o.see("不要这份"); await o.close(); await w.page.waitForTimeout(150); assert.equal(await reloads(), 0, "看方案时不换");
+    await w.open(); await w.page.waitForTimeout(150); await w.tool("organizer"); await o.see("不要这份"); assert.equal(o.asked.filter(one => one[0] === "plan").length, 1, "没有白问第二次");
+    o.kept.slow = new Promise(done => { open = done; }); await o.settle(); await o.go("执行"); await w.click(); await o.again(); await o.see("正在整理"); await o.close(); await w.page.waitForTimeout(150); assert.equal(await reloads(), 0, "在动文件时不换"); open(); await said("整理好了");
+    await w.page.waitForFunction(() => window.__sent.some(one => one.action === "reload")); assert.equal(await reloads(), 1, "办完了，趁收着换上");
+    // 服务重启过，清单在那边没有了：说清楚，从头来
+    await w.clear(); await w.open(); await w.page.waitForTimeout(150); await w.tool("organizer"); await o.see("整理「下载」"); await o.settle(); await o.go("整理「下载」"); await w.click(); await o.see("发给 Claude"); await o.settle(); o.kept.gone = "文件清单过期了，请重新读取文件夹"; await o.go("发给 Claude"); await w.click();
+    await w.page.locator(".tw-said.is-bad", { hasText: "清单过期了" }).waitFor(); await o.see("整理「下载」"); await o.close(); await w.page.waitForFunction(() => window.__sent.some(one => one.action === "reload"));
+    w.errors.length = 0; // 故意造的 410 会在控制台留一条
+  });
+
+  await step("按住回车不放：停在「等你点头」和「再点一次」，不会自己发给 AI，也不会一下就执行（#256）", async w => {
+    const o = await sorter(w), done = name => o.asked.filter(one => one[0] === name).length, hold = async ms => { for (let t = 0; t < ms; t += 40) { await w.page.keyboard.down("Enter"); await w.page.waitForTimeout(40); } };
+    await w.open(); await w.tool("organizer"); await o.see("整理「下载」"); await w.page.keyboard.press("ArrowDown"); await w.page.locator("#tw-item-0.is-on", { hasText: "整理「下载」" }).waitFor();
+    await hold(1600); await o.see("发给 Claude"); assert.deepEqual([done("scan"), done("plan")], [1, 0], "清单出来以后还按着，也没有发"); await w.page.keyboard.up("Enter");
+    await w.page.keyboard.press("Enter"); await o.see("不要这份"); assert.equal(done("plan"), 1, "松开再按才发"); await o.settle();
+    for (let i = 0; i < 12 && !(await w.page.locator(".tw-item.is-on", { hasText: "执行" }).count()); i++) { await w.page.keyboard.press("ArrowRight"); await w.page.waitForTimeout(40); }
+    await hold(800); await w.page.locator(".tw-item.is-armed").waitFor(); assert.equal(done("apply"), 0, "按着不放只算第一下"); await w.page.keyboard.up("Enter"); await w.page.keyboard.press("Enter"); await w.page.locator(".tw-said.is-ok", { hasText: "整理好了" }).waitFor(); assert.equal(done("apply"), 1);
   });
 
   await step("发布了新版网页：收起后请外壳重新加载；没换就不动", async w => {
@@ -416,10 +495,14 @@ try {
     const rest = []; page.on("request", request => { if (/\/organizer\/(plan|apply|choose)/.test(request.url())) rest.push(request.url()); });
     await page.goto(app.url + "/#home"); await page.locator("h1, h2").first().waitFor();
     const hand = (name, detail) => page.evaluate(([name, detail]) => { window.dwHandoff = detail ? { page: name, detail, at: Date.now() } : null; location.hash = "#" + name; window.dispatchEvent(new Event("dw-handoff")); }, [name, detail]);
-    await hand("organizer", { folder: "/合成/下载" }); await page.getByText("合成：不读真实文件夹").waitFor(); assert.equal(asked.length, 1); assert.equal(asked[0].folder, "/合成/下载");
-    await hand("organizer", { folder: "/合成/资料" }); for (let i = 0; i < 40 && asked.length < 2; i++) await page.waitForTimeout(50); assert.equal(asked[1]?.folder, "/合成/资料", "已经开着这一页也接得到");
-    await hand("home", null); await hand("organizer", null); await page.waitForTimeout(200); assert.equal(asked.length, 2, "平常打开页面不会自己读"); assert.deepEqual(rest, [], "只读清单，没有自己往下走到 AI 那一步");
-    await context.close(); console.log("PASS 交给页面接着办：带着文件夹过去只读清单，只取一次，平常打开不会自己跑");
+    const files = [{ id: "f1", name: "合成甲.md", size: 1, mtime: 1, excerpt: "开头", shot: false, hold: null, clear: false }, { id: "f2", name: "合成乙.md", size: 1, mtime: 1, excerpt: "", shot: false, hold: "recent", clear: false }], scan = { id: "s", folder: "/合成/Downloads", folders: [], skipped: {}, managed: true, waiting: 0, filed: 0, examples: [], files };
+    await hand("organizer", { scan, off: ["f2"], examples: true, plan: null }); await page.getByRole("heading", { name: "会发给 Claude 的内容" }).waitFor(); await page.locator(".nt-facts-list strong", { hasText: "1" }).first().waitFor();
+    const PLAN = { id: "p", folder: scan.folder, managed: true, lost: 0, by: null, folders: ["资料"], items: [{ id: "f1", from: "合成甲.md", name: "合成甲.md", folder: "资料", home: "资料", kind: "folder", reason: "合成", tags: [], drop: [], changed: true }] }; await hand("organizer", { scan, off: ["f2"], examples: true, plan: PLAN });
+    await page.getByRole("heading", { name: "方案", exact: true }).waitFor(); await page.getByRole("button", { name: "执行 1 条" }).waitFor(); assert.equal(asked.length, 0, "接着盘上那份，不用重读");
+    // 在页面上手写了名字，又从盘上点进来一次：同一份方案，不冲掉
+    const typed = page.getByLabel("合成甲.md 的新名字"); await page.locator("details", { has: typed }).evaluateAll(nodes => nodes.forEach(node => { node.open = true; })); await typed.fill("手写的名字.md"); await hand("organizer", { scan, off: ["f2"], examples: true, plan: PLAN }); await page.waitForTimeout(200); assert.equal(await page.locator("input").evaluateAll(nodes => nodes.some(node => node.value === "手写的名字.md")), true, "手写的名字还在");
+    await hand("home", null); await hand("organizer", null); await page.waitForTimeout(200); assert.equal(asked.length, 0, "平常打开页面不会自己读"); assert.deepEqual(rest, [], "没有自己往下走");
+    await context.close(); console.log("PASS 交给页面接着办：带着清单和方案过去接得住，平常打开不会自己跑");
   }
 
   // 浏览器里直接打开：能看样子，外壳才能做的如实说明

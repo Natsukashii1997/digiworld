@@ -158,7 +158,7 @@ export function createOrganizer({ directory, home, ask, executor, choose = choos
     async plan(input) {
       ready();
       const scan = scans.get(input?.scan);
-      if (!scan) throw fail('文件清单过期了，请重新读取文件夹', 409);
+      if (!scan) throw fail('文件清单过期了，请重新读取文件夹', 410);
       // 只发给页面上写明的那一家：别处刚换过执行方，就让用户看清楚再点一次
       const to = await executor();
       if (input.executor !== to) throw fail(`执行方已经换成 ${AI_LABELS[to] || to}，还没有发出去。看清楚后再点一次`, 409);
@@ -188,7 +188,7 @@ export function createOrganizer({ directory, home, ask, executor, choose = choos
       ready();
       return exclusive(async () => {
         const plan = plans.get(input?.plan);
-        if (!plan) throw fail('这份方案已经执行过或过期了，请重新出一份', 409);
+        if (!plan) throw fail('这份方案已经执行过或过期了，请重新出一份', 410);
         const { scan } = plan, seen = new Set(), used = new Set(), steps = [], corrections = [];
         for (const item of Array.isArray(input.items) ? input.items : []) {
           const file = plan.ids.has(item?.id) && (scan.files.find(one => one.id === item.id) || scan.filed?.find(one => one.id === item.id)), advised = plan.items?.get(item?.id);

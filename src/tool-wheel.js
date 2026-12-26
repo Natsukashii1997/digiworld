@@ -9,6 +9,7 @@ import { current } from "./store.js";
 import { gb } from "./DiskSlim.jsx";
 import { inspirationsOf } from "./inspiration-save.js";
 import { hostOf } from "./wheel-actions.js";
+import { IDLE, isWaiting, sortItems, sortText } from "./wheel-organizer.js";
 
 // ---------- 形状 ----------
 
@@ -32,22 +33,25 @@ export function fanOf(count, axis) {
 export const itemAt = a => point(SIZE.fan - 3 * Math.abs(Math.sin((a * Math.PI) / 180)), a);
 export const ringAt = a => point(SIZE.fan - 4 - 3 * Math.abs(Math.sin((a * Math.PI) / 180)), a); // 外沿刻着滚动条的再往里收一点，字不碰到它
 
-// 剪贴板历史一次摆 5 条，在第二圈上往前翻（#243）；别的工具一次摆完。from 是从第几条摆起，total 是历史一共有几条（all 只是读进来的）。
+// 剪贴板历史一次摆 5 条，在第二圈上往前翻（#243）；整理方案的分组多了也这样翻，「执行」那几格（pin）钉在末尾不动（#256）；别的工具一次摆完。
+// from 是从第几条摆起，total 是历史一共有几条（all 只是读进来的）。
 export const SPAN = 5;
+const PAGED = { clipboard: "条", organizer: "组" };
 export function ringOf(id, all, from, total = all.length) {
-  if (id !== "clipboard" || all.length <= SPAN) return { items: all, from: 0, last: 0, total: all.length };
-  const last = all.length - SPAN, start = Math.min(last, Math.max(0, from));
-  return { items: all.slice(start, start + SPAN), from: start, last, total: Math.max(total, all.length) };
+  const pins = all.filter(item => item.pin), free = pins.length ? all.filter(item => !item.pin) : all;
+  if (!PAGED[id] || free.length <= SPAN) return { items: all, from: 0, last: 0, total: all.length };
+  const last = free.length - SPAN, start = Math.min(last, Math.max(0, from));
+  return { items: [...free.slice(start, start + SPAN), ...pins], from: start, last, total: id === "clipboard" ? Math.max(total, free.length) : free.length, unit: PAGED[id] };
 }
 // 翻开以后表圈上写翻到哪了；没翻的照旧写读数。
-export const ringText = ({ items, from, total }) => (from ? `第 ${from + 1}–${from + items.length} 条，共 ${total} 条` : "");
+export const ringText = ({ from, total, unit }) => (from ? `第 ${from + 1}–${from + SPAN} ${unit}，共 ${total} ${unit}` : "");
 // 滚得快一次翻几条，最多翻一整屏；拖的时候条目跟着指针走。
 export const stepsOf = sum => Math.sign(sum) * Math.min(SPAN, Math.max(1, Math.round(Math.abs(sum) / 40)));
 export const dragTo = (start, angle, fan) => start.from - Math.round((fan.turn * delta(angle, start.angle)) / fan.step);
 // 第二圈外沿的滚动条：滑块的起止角度。历史很长时滑块也留 9 度，看得见。
-export function barOf({ items, from, total }, fan) {
-  const half = fan.half - 7, size = Math.max(9, (2 * half * items.length) / total), lead = -half + size / 2 + ((2 * half - size) * from) / Math.max(1, total - items.length);
-  return { half, size, angle: fan.axis + fan.turn * lead };
+export function barOf({ from, total }, fan) { // 末尾钉着的几格不翻，滚动条只刻在翻的那一段上
+  const axis = fan.axis - (fan.turn * (fan.count - SPAN) * fan.step) / 2, half = (SPAN * fan.step) / 2 - 7, size = Math.max(9, (2 * half * SPAN) / total), lead = -half + size / 2 + ((2 * half - size) * from) / Math.max(1, total - SPAN);
+  return { axis, half, size, angle: axis + fan.turn * lead };
 }
 
 // 指针落在哪：圆心、第几个工具、第二圈第几条，还是外面。
@@ -76,6 +80,16 @@ export function aimsAtFan(from, to, fan) {
   return Math.abs(delta(polar(to.x + vx * t, to.y + vy * t).a, fan.axis)) <= fan.half;
 }
 
+// 详情卡上有东西要点的（整理的清单）：指针正朝卡片去，就先不换到路过的那一格。box 是卡片相对圆心的四条边。
+export const turnAt = trail => trail.slice(0, -1).find(one => trail.at(-1).time - one.time <= 24) || trail.at(-2); // 方向从 24 毫秒前算：再往前，可能还没拐弯
+export function aimsAtCard(from, to, box) {
+  if (!from) return false;
+  const vx = to.x - from.x, vy = to.y - from.y, edge = to.x > box.right && vx < 0 ? box.right : to.x < box.left && vx > 0 ? box.left : null;
+  if (edge === null || Math.hypot(vx, vy) < 0.5) return false;
+  const y = to.y + (vy * (edge - to.x)) / vx;
+  return y >= box.top - 24 && y <= box.bottom + 24;
+}
+
 // 圆心放在鼠标处；靠边时往里收，第二圈往哪边展开都不出屏。area 是能用的范围（去掉菜单栏和程序坞）。
 export function placeWheel(at, area) {
   const need = SIZE.fanOuter + SIZE.margin;
@@ -85,9 +99,11 @@ export function placeWheel(at, area) {
 
 // 详情卡放右边，右边放不下放左边，两边都放不下就挑宽的一边、贴着屏幕边。返回相对圆心的左边位置。
 // want 是想要的宽度：换不换边只按平常的宽度定，宽的那几条不会让卡片跳到对面；旁边不够就窄一点。
-export function placeCard(center, area, want = SIZE.card) {
+// first 是先放哪边：文件整理的卡片上有东西要点，和第二圈放同一边，过去时不用横穿圆盘（#256）；别的都先放右边。
+export const cardSide = (id, axis) => (id === "organizer" && norm(axis) > 180 ? "left" : "right");
+export function placeCard(center, area, want = SIZE.card, first = "right") {
   const reach = SIZE.fanOuter + SIZE.cardGap, right = area.right - center.x - reach - SIZE.margin, left = center.x - area.left - reach - SIZE.margin;
-  const side = right >= SIZE.card || (left < SIZE.card && right >= left) ? "right" : "left";
+  const [here, there] = first === "right" ? [right, left] : [left, right], side = here >= SIZE.card || (there < SIZE.card && here >= there) ? first : first === "right" ? "left" : "right";
   const width = Math.max(SIZE.card, Math.min(want, side === "right" ? right : left));
   return { side, width, x: side === "right" ? Math.min(reach, area.right - center.x - SIZE.margin - width) : Math.max(-reach - width, area.left - center.x + SIZE.margin) };
 }
@@ -174,13 +190,14 @@ export function wheelKey(event, state, { tools, items, ring }) {
   const inFan = state.item >= 0 && items > 0;
   if (next || back) {
     const step = next ? 1 : -1;
-    if (inFan && ring?.last && !(state.item + step in ring.items)) return { type: "turn", from: Math.min(ring.last, Math.max(0, ring.from + step)), by: "key" };
+    if (inFan && ring?.last && (state.item + step < 0 || (state.item + step === SPAN && (ring.from < ring.last || items === SPAN)))) return { type: "turn", from: Math.min(ring.last, Math.max(0, ring.from + step)), by: "key" };
+    if (inFan && ring?.last) return { type: "item", index: Math.min(items - 1, state.item + step), by: "key" };
     if (inFan) return { type: "item", index: wrap(state.item + step, items), by: "key" };
     return { type: "tool", index: state.tool < 0 ? (next ? 0 : tools - 1) : wrap(state.tool + step, tools), by: "key" };
   }
   if (event.key === "ArrowDown") return state.tool < 0 ? { type: "tool", index: 0, by: "key" } : items && !inFan ? { type: "item", index: 0, by: "key" } : null;
   if (event.key === "ArrowUp") return inFan ? { type: "tool", index: state.tool, by: "key" } : null;
-  if (event.key === "Enter") return { type: "run" }; // 空格不算：轮盘刚弹出来时手上可能还在打字
+  if (event.key === "Enter") return { type: event.repeat ? "held" : "run" }; // 按住不放的不算：不然一次按键就过了「等你点头」和「再点一次」。空格不算：轮盘刚弹出来时手上可能还在打字
   return null;
 }
 
@@ -263,15 +280,15 @@ const ITEMS = {
       preview: { title: KIND[clip.kind], meta: clip.appName, at: new Date(clip.at).toISOString(), text: clip.kind === "image" ? "" : clip.title, image: clip.thumb, clip: ["text", "link"].includes(clip.kind) ? clip.id : null, shot: clip.kind === "image" && status?.previews ? clip.id : null }, run: { type: "clip", id: clip.id } }))
       : [{ id: "clip-none", label: "还没有记录", icon: "text", hint: status?.paused ? "现在暂停着，去「设置」那一格打开" : "复制过的内容会出现在这里" }];
   }),
-  organizer: ctx => listed(ctx, "organizer", data => {
+  organizer: ctx => sortItems(ctx.sort || IDLE, ctx.data.organizer) || listed(ctx, "organizer", data => {
     const last = data.runs?.[0]?.canUndo ? data.runs[0] : null, lack = lacks(ctx); // 只认最近一次：它撤完了，不能让同一个按钮悄悄指向更早那批文件
     return [
       ...(data.available ? [
-        { id: "org-downloads", label: "整理「下载」", icon: "download", hint: data.pending ? `攒了 ${data.pending} 个，点头了才发给 AI` : "先列出文件给你看，点头了才发给 AI", run: { type: "page", page: "organizer", detail: { folder: data.downloads } } },
-        lack || { id: "org-finder", label: "整理访达当前文件夹", icon: "folder", hint: "先列出文件给你看，点头了才发给 AI", run: { type: "finder" } },
+        { id: "org-downloads", label: "整理「下载」", icon: "download", hint: data.pending ? `攒了 ${data.pending} 个，点头了才发给 AI` : "先列出文件给你看，点头了才发给 AI", run: { type: "sort", step: "scan", folder: data.downloads } },
+        lack || { id: "org-finder", label: "整理访达当前文件夹", icon: "folder", hint: "先列出文件给你看，点头了才发给 AI", run: { type: "sort", step: "finder" } },
       ] : [{ id: "org-none", label: "这里用不了", icon: "lock", hint: "请用正式的数码世界" }]),
       ...(last ? [{ id: "org-undo", label: "撤销上次整理", icon: "undo", hint: `把 ${last.moved + last.unsure} 个文件放回原位`, confirm: "再点一次撤销",
-        preview: { title: last.folder.split("/").pop(), meta: last.folder, at: last.at, text: last.steps.filter(step => ["moved", "waiting"].includes(step.state)).map(step => `${step.from} → ${step.folder ? `${step.folder} / ` : ""}${step.name}`).join("\n") }, run: { type: "undo", run: last.id } }] : []),
+        preview: { title: last.folder.split("/").pop(), meta: last.folder, at: last.at, text: last.steps.filter(step => ["moved", "waiting"].includes(step.state)).map(step => `${step.from} → ${step.folder ? `${step.folder} / ` : ""}${step.name}`).join("\n") }, run: { type: "sort", step: "undo", run: last.id } }] : []),
     ];
   }),
   overlay: ctx => !ctx.shell ? [SHELL_ONLY] : listed(ctx, "overlay", data => {
@@ -311,7 +328,7 @@ const ITEMS = {
 export const itemsOf = (id, ctx) => ITEMS[id]?.(ctx) || [];
 
 // 指到工具时刻在表圈上的读数；没读到就不写，不猜。
-export function toolState(id, { data = {}, shell } = {}) {
+export function toolState(id, { data = {}, shell, sort = IDLE } = {}) {
   const { workspace, collection, disk, clips, organizer, overlay, native, ai } = data;
   switch (id) {
     case "notes": return workspace ? `${(workspace.notes || []).length} 条便签` : "";
@@ -320,7 +337,7 @@ export function toolState(id, { data = {}, shell } = {}) {
     case "diskslim": return !disk?.installed ? "" : { fresh: `可用 ${gb(disk.availableBytes)} GB`, stale: "读数过期了" }[disk.state] || "还没有读数";
     case "inspiration": return workspace ? `采集过 ${inspirationsOf(workspace).length} 个` : "";
     case "clipboard": return !shell || !clips?.status ? "" : clips.status.paused ? "已暂停记录" : accessProblem(clips.status) ? "没在记录" : `记着 ${clips.status.total} 条`;
-    case "organizer": return organizer?.pending ? `攒了 ${organizer.pending} 个` : organizer?.runs?.[0]?.canUndo ? "上次整理可撤销" : "";
+    case "organizer": return sortText(sort) || (organizer?.pending ? `攒了 ${organizer.pending} 个` : organizer?.runs?.[0]?.canUndo ? "上次整理可撤销" : "");
     case "overlay": return !overlay ? "" : overlay.items?.length ? `开着 ${overlay.items.length} 个` : "没有开着的";
     case "selection": return !native ? "" : !native.accessibility ? "还没授权" : native.enabled ? "开着" : "关着";
     case "settings": return ai?.defaultExecutor ? `AI 用 ${ai.defaultExecutor.label}` : "";
@@ -331,10 +348,11 @@ export function toolState(id, { data = {}, shell } = {}) {
 // 「下载」攒到这么多（大约一周的量）才在图标上提醒，零星几个不催。
 const PILE = 30;
 // 图标右上角的小标记：开着几个悬浮窗、剪贴板停了、磁盘快满、「下载」攒多了。只标需要留意的。
-export function badgeOf(id, { data = {} } = {}) {
+export function badgeOf(id, { data = {}, sort = IDLE } = {}) {
   if (id === "overlay" && data.overlay?.items?.length) return String(data.overlay.items.length);
   if (id === "clipboard" && data.clips?.status?.paused) return "停";
   if (id === "diskslim" && data.disk?.state === "fresh" && data.disk.level !== "ok") return "!";
+  if (id === "organizer" && isWaiting(sort)) return "待"; // 清单看完了、方案好了，等人点头
   if (id === "organizer" && data.organizer?.pending >= PILE) return data.organizer.pending > 99 ? "99+" : String(data.organizer.pending);
   return "";
 }
