@@ -52,7 +52,7 @@ const browser = await chromium.launch();
 const errors = [];
 const ok = (s) => console.log("PASS", s);
 const card = (page, title) => page.locator(".ac2", { has: page.getByRole("button", { name: `查看 ${title}`, exact: true }) });
-const titles = (page) => page.locator(".ac2 h3").allInnerTexts();
+const titles = (page) => page.locator(".ac2 h2").allInnerTexts();
 const chip = (page, name) => page.locator(".ac2-chips").getByRole("button", { name: new RegExp(`^${name}`) });
 const saved = async () => app.repository.read();
 
