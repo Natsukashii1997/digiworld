@@ -45,6 +45,16 @@ async function scenario(name, beforeSwitch) {
   const page = await context.newPage();
   page.setDefaultTimeout(5000);
   page.on("pageerror", (e) => errors.push(e.message));
+  // 火花本来只跑 420–580 毫秒，机器忙时脚本隔着进程看过去已经放完。放慢到十分之一，让它一直跑到演出收尾：
+  // 切换时必须有火花在跑、切换后必须停下，这两条照常核对，而且火花不会自己放完，停不下来一定查得到。
+  await page.addInitScript(() => {
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (...args) {
+      const animation = animate.apply(this, args);
+      if (this.classList.contains("transfer-spark")) animation.playbackRate = 0.1;
+      return animation;
+    };
+  });
   await page.goto(app.url + "/#assets");
   await page.getByRole("button", { name: ASSET }).click();
   const count = page.getByTestId("usage-count");

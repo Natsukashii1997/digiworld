@@ -46,10 +46,17 @@ try {
   // 2. 复制 = 传送：光带 → 液晶屏 TRANSFER OK → 火花，约 1.8 秒后复原
   await page.getByRole("button", { name: /查看 把模糊想法/ }).click();
   const copy = page.getByRole("button", { name: "复制全文", exact: true });
+  // 火花只跑 420–580 毫秒，机器忙时隔着进程去数已经放完：在页面里、液晶屏出现的那一刻数。
+  await page.evaluate(() => {
+    window.sparksSeen = 0;
+    new MutationObserver(() => {
+      if (document.querySelector(".transfer-lcd canvas")) window.sparksSeen = Math.max(window.sparksSeen, document.querySelectorAll(".transfer-spark").length);
+    }).observe(document.body, { childList: true, subtree: true });
+  });
   await copy.click();
   await page.waitForFunction(() => document.querySelector("button.is-transferring, button.is-transferred"));
   await page.locator(".transfer-lcd canvas").waitFor({ state: "attached" });
-  assert.ok((await page.locator(".transfer-spark").count()) > 0, "有火花");
+  assert.ok((await page.evaluate(() => window.sparksSeen)) > 0, "有火花");
   await page.locator("button.is-transferred").screenshot({ path: "test-results/transfer-ok.png" });
   await page.locator(".transfer-lcd").waitFor({ state: "detached", timeout: 4000 });
   assert.equal(await page.locator("button.is-transferring, button.is-transferred").count(), 0);
