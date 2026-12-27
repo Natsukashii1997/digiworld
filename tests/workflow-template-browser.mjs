@@ -32,6 +32,12 @@ try {
   await page.getByRole("button", { name: "启用九站定稿模板" }).click();
   assert.equal(await page.locator(".workflow-template-stage").count(), 9);
   assert.equal(await page.getByLabel("名称", { exact: true }).inputValue(), "设计实现流", "已有名称不被模板名覆盖");
+  await page.getByRole("button", { name: "移除结构模板", exact: true }).click();
+  await page.getByLabel("名称", { exact: true }).fill("");
+  await page.getByRole("button", { name: "启用九站定稿模板" }).click();
+  assert.equal(await page.locator(".workflow-template-stage").count(), 9);
+  assert.equal(await page.getByLabel("名称", { exact: true }).inputValue(), "设计实现流 v1", "名称为空时填入模板名");
+  await page.getByLabel("名称", { exact: true }).fill("设计实现流");
   await page.locator(".workflow-template-stage").first().locator("summary").click();
   await page.locator(".workflow-template-stage").first().getByLabel("阶段名称").fill("方向确认");
   await page.getByLabel("默认推进节奏").selectOption("continuous");
