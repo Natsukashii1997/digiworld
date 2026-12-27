@@ -75,6 +75,16 @@ export async function motion(p, selector, verifyGeometry = geometry) {
  await p.emulateMedia({reducedMotion:"reduce"});
  await p.waitForFunction(()=>document.getAnimations().every(a=>a.playState!=="running"));
  const snapshot=()=>p.locator("main svg").evaluateAll(es=>es.map(e=>e.outerHTML).join(""));
- const before=await snapshot();await p.waitForTimeout(200);assert.equal(await snapshot(),before,"reduce SVG稳定");
+ // 切回页面会重新读数据，读数到了 SVG 数字本来就会变，那不是动画。先等 300 毫秒没有请求再取样；
+ // 取样期间又有请求进出就重取，没有请求却变了就是动画没停，直接失败。
+ let traffic=0;const count=()=>{traffic++;};for(const event of ["request","requestfinished","requestfailed"])p.on(event,count);
+ try{
+  for(let i=0;;i++){
+   for(let j=0;j<20;j++){const seen=traffic;await p.waitForTimeout(300);if(traffic===seen)break;}
+   const seen=traffic,before=await snapshot();await p.waitForTimeout(200);const after=await snapshot();
+   if(after===before)break;
+   if(traffic===seen||i>=5)assert.equal(after,before,"reduce SVG稳定");
+  }
+ }finally{for(const event of ["request","requestfinished","requestfailed"])p.off(event,count);}
  await verifyGeometry(p,selector,"运行中reduce");
 }
