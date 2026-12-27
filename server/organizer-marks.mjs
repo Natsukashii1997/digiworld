@@ -5,10 +5,6 @@ import { extname } from 'node:path';
 import { strFromU8, unzipSync } from 'fflate';
 import { headText, readSame, RICH, RICH_LIMIT, run, TEXT } from './organizer-files.mjs';
 
-/** 访达自带的颜色标签，侧栏里现成就有。磁盘瘦身按「灰色」认可以清的，按「保留」认不要列出来的分类文件夹（disk-slim docs/PRD.md 4.1），改名要两边一起改。 */
-export const TAGS = { latest: '绿色', clear: '灰色', shot: '蓝色', chat: '紫色', unsure: '黄色' };
-export const KEEP_TAG = '保留';
-
 const MEDIA = new Set(['.png', '.jpg', '.jpeg', '.heic', '.gif', '.webp', '.tiff', '.pdf', '.mp4', '.mov']);
 export const isShot = name => /^(iShot[_ ]|截屏|录屏|屏幕快照|屏幕录制|Screenshot |Screen Recording |CleanShot )/i.test(name) && MEDIA.has(extname(name).toLowerCase());
 /** 从 ChatGPT、Claude 网页导出的 PDF：第一页带着对话的网址或时间戳。text 是第一页原文，换行可能断在网址中间。 */

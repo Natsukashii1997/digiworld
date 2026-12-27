@@ -102,4 +102,12 @@ public enum WheelRules {
     public static func zoom(_ scale: CGFloat, about center: CGPoint, anchor: CGPoint) -> CGAffineTransform {
         CGAffineTransform(a: scale, b: 0, c: 0, d: scale, tx: (center.x - anchor.x) * (1 - scale), ty: (center.y - anchor.y) * (1 - scale))
     }
+    /// 提示放哪：鼠标上方；上面放不下就放到指针下面，不压在鼠标上，不然能点的提示会抢走这一下点击（#258）。
+    public static func tip(mouse: CGPoint, size: CGSize, visible: CGRect) -> CGPoint {
+        let above = mouse.y + 12, fits = above + size.height <= visible.maxY - 4
+        return CGPoint(x: max(visible.minX + 12, min(mouse.x - size.width / 2, visible.maxX - size.width - 12)), y: fits ? above : min(mouse.y - 24, visible.maxY - 4) - size.height)
+    }
+    /// 留着等人的提示留多久：只数人在用电脑的秒数（最近 3 秒内动过鼠标或键盘），走开了不数，回来还看得到（#258）。
+    public static let tipStays = 10
+    public static func seen(_ seconds: Int, idle: Double) -> Int { idle < 3 ? seconds + 1 : seconds }
 }

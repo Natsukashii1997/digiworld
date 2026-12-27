@@ -6,9 +6,9 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, open, readFile, readdir, rename } from 'node:fs/promises';
 import { basename, dirname, extname, join } from 'node:path';
 import { createJobs } from './jobs.mjs';
-import { askInBatches, buildItems, countPending, editTable, examplesFor, followRenames, learnFrom, loadTable, namesInside, needsAi, readDownloads, saveTable, unlearn } from './organizer-downloads.mjs';
+import { askInBatches, buildItems, countPending, editTable, examplesFor, followRenames, learnFrom, loadTable, mergeIdeas, namesInside, needsAi, readDownloads, saveTable, unlearn } from './organizer-downloads.mjs';
 import { CHANGED, checkFolder, folderProblem, freeName, listFolder, looksSecret, nameProblem, placeKey, readExcerpts, recheckFolder } from './organizer-files.mjs';
-import { KEEP_TAG, TAGS } from './organizer-marks.mjs';
+import { KEEP_TAG, tagName, TAGS } from './organizer-tags.mjs';
 import { checkSubfolder, createSubfolder, dropEmptyFolder, exists, locate, moveFile, openMover, retag, same, volumeOf } from './organizer-move.mjs';
 import { AI_LABELS } from './ai-runner.mjs';
 
@@ -81,7 +81,9 @@ export function createOrganizer({ directory, home, ask, executor, choose = choos
     await rename(file + '.tmp', file);
     await flushed(runsDirectory, 'r');
   }
-  const loadRun = async id => { try { return JSON.parse(await readFile(fileOf(id), 'utf8')); } catch (error) { if (error.code === 'ENOENT') throw fail('找不到这次整理的记录', 404); throw error; } };
+  /** 改标签名字之前的记录里写的是旧名字，读进来就换成新的，照样撤得掉。 */
+  const renamed = record => { for (const step of record.steps) for (const key of ['add', 'drop', 'added', 'dropped']) if (step[key]) step[key] = step[key].map(tagName); return record; };
+  const loadRun = async id => { try { return renamed(JSON.parse(await readFile(fileOf(id), 'utf8'))); } catch (error) { if (error.code === 'ENOENT') throw fail('找不到这次整理的记录', 404); throw error; } };
   const own = (map, name) => Object.hasOwn(map, name) ? map[name] : undefined; // 文件夹可以叫 constructor 这类名字
   const tableFile = join(runsDirectory, 'downloads.json'), downloads = home ? join(home, 'Downloads') : null;
   const placeOf = step => { const at = dirname(step.from); return at === '.' ? '' : at; }; // 已经归好类的文件，from 带着它所在的分类
@@ -98,10 +100,10 @@ export function createOrganizer({ directory, home, ask, executor, choose = choos
   }
   /** 打开改名工具并确认它就站在当初那个文件夹里，用完关掉。 */
   async function withMover(folder, known, work, changed = CHANGED) {
-    const tool = await mover(folder);
+    const tool = await mover(folder), called = tags => [...new Set(tags.map(tagName))]; // 文件上还是旧名字的，当成新名字
     try {
       if (!same(tool.here, known)) throw fail(changed, 409);
-      return await work(tool);
+      return await work({ ...tool, tags: async path => called(await tool.tags(path)), setTags: async (path, list) => called(await tool.setTags(path, list)) });
     } finally { await tool.close(); }
   }
   /** 打标签、撕标签：真正要动的几个动手前已经一次记齐；这中间标签又变了，就先改账再动手。 */
@@ -111,7 +113,13 @@ export function createOrganizer({ directory, home, ask, executor, choose = choos
   }, { fresh });
   const unmark = (tool, record, step, path) => retag(tool, record.folder, path, step, { add: step.dropped, drop: step.added });
   const done = step => step.state === 'moved';
-  const view = ({ id, at, folder, by, steps, undoneAt }) => ({ id, at, folder, by: by || null, undoneAt: undoneAt || null,
+  // 几百个文件要一两分钟，网页等不了那么久：later 先回编号再问结果。动文件的不能半路停，也不会被下一次顶掉
+  let turns = 0;
+  const inTurn = (later, work) => {
+    const turn = say => { const going = exclusive(() => work(say)); turns++; return going.finally(() => { turns--; }); };
+    return later ? jobs.start(`move-${randomUUID()}`, (_, say) => turn(say), { firm: true }) : turn(() => {});
+  };
+  const view = ({ id, at, folder, by, steps, undoneAt, created = [], left = [], lost = [], recent = 0, earlier = 0, over = 0 }) => ({ id, at, folder, by: by || null, undoneAt: undoneAt || null, created, left, lost, recent, earlier, over,
     // 有 waiting 说明执行到一半被打断：也允许撤销
     canUndo: !undoneAt && steps.some(step => ['moved', 'waiting'].includes(step.state)),
     moved: steps.filter(done).length, cleared: steps.filter(step => done(step) && !step.error && step.added?.includes(TAGS.clear)).length, undone: steps.filter(step => step.state === 'undone').length, unsure: steps.filter(step => step.state === 'waiting').length,
@@ -129,7 +137,8 @@ export function createOrganizer({ directory, home, ask, executor, choose = choos
   });
   const planDownloads = (scan, files, to, examples) => jobs.start('plan', async (signal, say) => {
     const table = { ...scan.table, learned: examples ? examplesFor(scan.table, scan.files, new Set(files.map(file => file.id))) : [] };
-    const { answers, by, lost } = await askInBatches({ ask, executor: to, table, files: files.filter(needsAi), signal, say });
+    const wanted = files.filter(needsAi), { answers: first, by, lost } = await askInBatches({ ask, executor: to, table, files: wanted, signal, say });
+    const answers = await mergeIdeas({ ask, executor: to, table, files: wanted, answers: first, taken: scan.folders, signal, say });
     const inside = await namesInside(scan.folder, scan.folders);
     const items = buildItems({ scan, files, answers, normalize: (value, list) => normalizePlan(value, { files: list, allFiles: scan.files, folders: scan.folders, inside }) });
     const plan = remember(plans, { id: randomUUID(), scan, by, lost, ids: new Set(items.map(item => item.id)), items: new Map(items.map(item => [item.id, item])) });
@@ -139,7 +148,7 @@ export function createOrganizer({ directory, home, ask, executor, choose = choos
   return {
     async status() {
       const names = home ? await readdir(runsDirectory).catch(() => []) : [], runs = [];
-      for (const name of names) if (name.endsWith('.json') && ID.test(name.slice(0, -5))) try { runs.push(view(JSON.parse(await readFile(join(runsDirectory, name), 'utf8')))); } catch { /* 坏掉的一条不影响其他记录 */ }
+      for (const name of names) if (name.endsWith('.json') && ID.test(name.slice(0, -5))) try { runs.push(view(renamed(JSON.parse(await readFile(join(runsDirectory, name), 'utf8'))))); } catch { /* 坏掉的一条不影响其他记录 */ }
       const table = home ? await loadTable(tableFile).catch(error => ({ folders: [], settled: [], problem: error.message })) : null;
       return { available: Boolean(home), downloads, executor: await executor(), ...(table && { table: table.folders.map(({ name, holds }) => ({ name, holds })), ...(table.problem && { problem: table.problem }),
         pending: await countPending(downloads, table, now()).catch(() => null) }), // 还能撤销的一条不落；撤销完的只留最近 20 条
@@ -148,11 +157,12 @@ export function createOrganizer({ directory, home, ask, executor, choose = choos
     choose() { ready(); return jobs.start('choose', async signal => ({ folder: await choose(signal) })); },
     async scan(input) {
       ready();
+      if (turns || jobs.firm()) throw fail('正在整理文件，做完再来', 409); // 一边挪一边读，会叠出两份记录，撤销一次回不去
       const folder = await checkFolder(input?.folder, home);
       if (await isDownloads(folder)) return scanDownloads(folder);
       const { root, files, folders, folderIds, skipped } = await listFolder(folder);
       const texts = await excerpts(folder, files);
-      const scan = remember(scans, { id: randomUUID(), folder, root, folders, folderIds, files: files.map((file, i) => ({ ...file, id: `f${i + 1}`, excerpt: texts.get(file.name) || '' })) });
+      const scan = remember(scans, { id: randomUUID(), folder, root, folders, folderIds, skipped, files: files.map((file, i) => ({ ...file, id: `f${i + 1}`, excerpt: texts.get(file.name) || '' })) });
       return { id: scan.id, folder, folders, skipped, files: scan.files.map(({ id, name, size, mtime, excerpt }) => ({ id, name, size, mtime, excerpt })) };
     },
     async plan(input) {
@@ -186,7 +196,7 @@ export function createOrganizer({ directory, home, ask, executor, choose = choos
     },
     apply(input) {
       ready();
-      return exclusive(async () => {
+      return inTurn(input?.later, async say => {
         const plan = plans.get(input?.plan);
         if (!plan) throw fail('这份方案已经执行过或过期了，请重新出一份', 410);
         const { scan } = plan, seen = new Set(), used = new Set(), steps = [], corrections = [];
@@ -216,7 +226,10 @@ export function createOrganizer({ directory, home, ask, executor, choose = choos
         // 已有的归档夹是哪一个，动手前就记下：刚挪完就断电，撤销时也认得出
         const into = Object.create(null);
         for (const step of steps) for (const folder of [step.folder, placeOf(step)]) if (own(scan.folderIds, folder)) into[folder] = scan.folderIds[folder];
-        const record = { id: randomUUID(), at: new Date(now()).toISOString(), folder: scan.folder, root: scan.root, volume: await volume(scan.folder), folders: into, created: [], by: plan.by, steps };
+        const idle = scan.files.filter(file => plan.ids.has(file.id) && !steps.some(step => step.from === file.name)), silent = file => plan.items?.get(file.id)?.reason === NO_ANSWER, unseen = hold => scan.files.filter(file => file.hold === hold && !plan.ids.has(file.id)).length;
+        const record = { id: randomUUID(), at: new Date(now()).toISOString(), folder: scan.folder, root: scan.root, volume: await volume(scan.folder), folders: into, created: [], by: plan.by, steps,
+          // 看结果时要答得上「剩下的为什么没动」：看过没动的、AI 没答上来的、这次没看的
+          left: idle.filter(file => !silent(file)).map(file => file.name), lost: idle.filter(silent).map(file => file.name), recent: unseen('recent'), earlier: unseen('left'), over: scan.skipped?.over || 0 };
         return withMover(scan.folder, scan.root, async tool => {
           plans.delete(plan.id);
           for (const step of steps) if (step.state !== 'skipped' && (step.add || step.drop)) {
@@ -224,7 +237,8 @@ export function createOrganizer({ directory, home, ask, executor, choose = choos
             Object.assign(step, { added: (step.add || []).filter(tag => !has.includes(tag)), dropped: (step.drop || []).filter(tag => has.includes(tag)) });
           }
           await saveRun(record); // 先记账再动手，每动一个记一次：中途断电也知道动过哪些
-          for (const step of steps) {
+          for (const [n, step] of steps.entries()) {
+            say(`已整理 ${n} / ${steps.length}`);
             if (step.state === 'skipped') continue;
             try {
               if (step.folder && !own(record.folders, step.folder)) {
@@ -267,14 +281,15 @@ export function createOrganizer({ directory, home, ask, executor, choose = choos
         });
       });
     },
-    undo(id) {
+    undo(id, { later } = {}) {
       ready();
-      return exclusive(async () => {
+      return inTurn(later, async say => {
         const record = await loadRun(id);
         await reattach(record);
         await recheckFolder(record.folder, record.root, home, ELSEWHERE);
         return withMover(record.folder, record.root, async tool => {
-          for (const step of [...record.steps].reverse()) {
+          for (const [n, step] of [...record.steps].reverse().entries()) {
+            say(`已放回 ${n} / ${record.steps.length}`);
             if (!['moved', 'waiting'].includes(step.state)) continue;
             try {
               const moves = pathOf(step) !== step.from, tagged = Boolean(step.added?.length || step.dropped?.length);
@@ -284,7 +299,7 @@ export function createOrganizer({ directory, home, ask, executor, choose = choos
                 if (step.state === 'moved') { step.state = 'undone'; delete step.error; }
                 else Object.assign(step, { state: 'skipped', error: '执行时被打断，这个没有动' });
               } else if (!at && step.added?.includes(TAGS.clear)) {
-                if (await exists(join(record.folder, pathOf(step))) && (await tool.tags(pathOf(step))).includes(TAGS.clear)) throw fail('标灰之后又改存过，没有动它。灰色还在，要留着就在访达里去掉灰色标签');
+                if (await exists(join(record.folder, pathOf(step))) && (await tool.tags(pathOf(step))).includes(TAGS.clear)) throw fail(`标灰之后又改存过，没有动它。灰色还在，要留着就在访达里去掉「${TAGS.clear}」标签`);
                 // 标灰就是等着被清走的：不在了算有了着落，不让撤销入口一直挂着
                 Object.assign(step, { state: 'gone', error: '标过灰，现在不在「下载」里了，多半已经清理掉。要找回，去磁盘清理里撤销，或看废纸篓' });
               } else if (!at) throw fail('不在记录的位置了，可能被你挪走、删掉或改存过，没有动');

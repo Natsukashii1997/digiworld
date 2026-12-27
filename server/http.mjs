@@ -509,7 +509,7 @@ export async function startServer({
         const organizerAction = url.pathname.match(/^\/api\/organizer\/(choose|scan|plan|apply|undo|table)$/)?.[1];
         if (organizerAction && request.method === "POST") {
           const input = await body(request, 512 * 1024);
-          return send(response, 200, await (organizerAction === "undo" ? organizer.undo(input?.run) : organizer[organizerAction](input)));
+          return send(response, 200, await (organizerAction === "undo" ? organizer.undo(input?.run, input) : organizer[organizerAction](input)));
         }
         if(url.pathname==='/api/note-images'&&request.method==='POST')return send(response,200,await noteImages.store(await body(request,12*1024*1024)));
         const imageRead=url.pathname.match(/^\/api\/note-images\/([a-f0-9]{64}\.(?:png|jpg|webp))\/read$/);
