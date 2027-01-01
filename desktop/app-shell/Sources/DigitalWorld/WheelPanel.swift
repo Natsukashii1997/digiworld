@@ -318,7 +318,7 @@ final class WheelController: NSObject, WKScriptMessageHandlerWithReply, WKNaviga
             monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown]) { [weak self] event in self?.probe(); return event }
         }
         let place = WheelRules.place(mouse: mouse, screen: screen.frame, visible: screen.visibleFrame), mine = seq
-        tell(["type": "open", "seq": mine, "x": place.at.x, "y": place.at.y, "app": front?.localizedName ?? "", "accessibility": AXIsProcessTrusted(), "acts": true, "glass": true, "tips": true, "still": !WheelGlass.slides,
+        tell(["type": "open", "seq": mine, "x": place.at.x, "y": place.at.y, "app": front?.localizedName ?? "", "accessibility": AXIsProcessTrusted(), "acts": true, "feishu": front?.bundleIdentifier == FrontRules.feishu && FrontApp.collector() != nil, "glass": true, "tips": true, "still": !WheelGlass.slides,
               "area": ["left": place.area.left, "top": place.area.top, "right": place.area.right, "bottom": place.area.bottom]])
         // 等页面画好这一次再露出来，免得闪一下上次的样子；页面没回话也不能一直不出来
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in self?.reveal(mine) }
@@ -482,6 +482,15 @@ final class WheelController: NSObject, WKScriptMessageHandlerWithReply, WKNaviga
         case "diskslim":
             close(fade: false)
             NSWorkspace.shared.open(WheelRules.diskSlim(at: mouse, mainTop: NSScreen.screens.first?.frame.maxY ?? 0, clean: body["clean"] as? Bool == true))
+        case "feishu": // 结果由一键收录自己在右上角说。不把它带到前台，飞书还得在最前面
+            guard let app = FrontApp.collector() else { return replyHandler(nil, "一键收录没在运行，先打开它。") }
+            let url = WheelRules.capture(at: mouse, mainTop: NSScreen.screens.first?.frame.maxY ?? 0), quiet = NSWorkspace.OpenConfiguration()
+            quiet.activates = false
+            quiet.addsToRecentItems = false
+            close(fade: false)
+            NSWorkspace.shared.open([url], withApplicationAt: app, configuration: quiet) { [weak self] _, error in
+                if error != nil { DispatchQueue.main.async { self?.say("没交给一键收录，请重试。") } }
+            }
         // 对眼前那个应用做的事（#240）。没办成的原因经 replyHandler 的第二个参数回去，网页照原话说
         case "say":
             if body["leave"] as? Bool == true { close(fade: false) }

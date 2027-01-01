@@ -45,4 +45,15 @@ import Testing
         for text in ["diskslim://clean/picked?x=1", "DISKSLIM://Clean/picked", "diskslim:clean"] { #expect(!FrontRules.mayOpen(try #require(URL(string: text))), "\(text)") }
         for text in ["diskslim://panel/toggle?x=1", "https://example.com", "mailto:a@example.com"] { #expect(FrontRules.mayOpen(try #require(URL(string: text))), "\(text)") }
     }
+
+    @Test func pagesCannotAskForACapture() throws {
+        for text in ["materialsnap://capture?x=1&y=2", "MaterialSnap://capture", "materialsnap:capture"] { #expect(!FrontRules.mayOpen(try #require(URL(string: text))), "\(text)") }
+    }
+
+    @Test func collectorIsKnownByItsLinkType() {
+        func info(_ schemes: [String]) -> [String: Any] { ["CFBundleURLTypes": [["CFBundleURLSchemes": ["other"]], ["CFBundleURLSchemes": schemes]]] }
+        #expect(FrontRules.takes("materialsnap", info: info(["MaterialSnap"])))
+        #expect(!FrontRules.takes("materialsnap", info: info(["diskslim"])))
+        #expect(!FrontRules.takes("materialsnap", info: [:]) && !FrontRules.takes("materialsnap", info: nil), "没登记链接的应用不算")
+    }
 }

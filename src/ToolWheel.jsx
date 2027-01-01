@@ -182,7 +182,7 @@ export function ToolWheel() {
 
   const armedAt = useRef(0), batch = useRef({ tool: -1, kinds: "", at: 0 }); // 什么时候变成「再点一次」的；整理那一圈现在摆的哪一批、什么时候换上的
   const [sort, setSort] = useState(IDLE), sorting = useMemo(() => createSorting({ request, changed: setSort }), []);
-  const ctx = { data, errors, shell, sort, app: frame?.app || "", canPaste: !!frame?.accessibility, acts: !!frame?.acts }; // acts：外壳认得 #240 的几个动作
+  const ctx = { data, errors, shell, sort, app: frame?.app || "", canPaste: !!frame?.accessibility, acts: !!frame?.acts, feishu: !!frame?.feishu }; // acts：外壳认得 #240 的几个动作
   const tool = tools[view.tool], ring = ringOf(tool?.id, tool ? itemsOf(tool.id, ctx) : [], view.from, data.clips?.status?.total), { items } = ring, axis = (view.tool * 360) / tools.length;
   const fan = tool ? fanOf(items.length, axis) : null, item = items[view.item], extra = useCardExtras(item);
 

@@ -114,6 +114,15 @@ enum FrontApp {
         return AXUIElementCopyActionNames(of, &names) == .success ? names as? [String] ?? [] : []
     }
 
+    // MARK: 一键收录（#265）
+
+    /// 正在运行的一键收录。没开着就没有这一格：同一个应用可能留着几份旧包，交给系统去找会开错。
+    static func collector() -> URL? {
+        NSWorkspace.shared.runningApplications.lazy
+            .filter { $0.activationPolicy != .prohibited && $0.bundleIdentifier?.hasPrefix("com.apple.") != true }
+            .compactMap(\.bundleURL).first { FrontRules.takes(FrontRules.collectScheme, info: Bundle(url: $0)?.infoDictionary) }
+    }
+
     // MARK: 访达
 
     /// 访达最前面那个窗口开着的文件夹：窗口自己不报位置，路径栏的每一段都带着地址。
