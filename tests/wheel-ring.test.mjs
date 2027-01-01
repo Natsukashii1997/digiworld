@@ -14,29 +14,29 @@ registerHooks({
     return next(url, context);
   },
 });
-const { SOURCES, badgeOf, itemsOf, toolState, wheelTools } = await import('../src/tool-wheel.js');
+const { badgeOf, itemsOf, toolState, wheelTools } = await import('../src/tool-wheel.js');
 const { NAV } = await import('../src/pages.js');
 
 const ctx = (data = {}, extra = {}) => ({ data, errors: {}, shell: true, app: '', canPaste: true, acts: true, ...extra });
 const ids = items => items.map(item => item.id);
 
-test('第一圈：侧栏有几个工具就有几格，顺序一致', () => {
-  const nav = NAV.flatMap(group => group.items);
-  assert.deepEqual(ids(wheelTools()), nav); assert.equal(nav.length, 10); assert.equal(nav.at(-1), 'settings');
+test('第一圈：侧栏有几个工具就有几格，顺序一致，只有「设置」换成「Lark」', () => {
+  const nav = NAV.flatMap(group => group.items), tools = wheelTools();
+  assert.deepEqual(ids(tools), [...nav.slice(0, -1), 'feishu']); assert.equal(nav.length, 10); assert.equal(nav.at(-1), 'settings'); assert.equal(tools.at(-1).label, 'Lark');
 });
 
-test('设置那一格：AI、划词、剪贴板三个开关，读数写 AI 用谁', () => {
-  const data = { ai: { defaultExecutor: { value: 'claude', label: 'Claude', options: ['claude', 'codex'] }, executors: [{ id: 'codex', name: 'Codex' }] }, native: { enabled: true }, clips: { status: { paused: false } } };
-  assert.deepEqual(ids(itemsOf('settings', ctx(data))), ['set-ai', 'set-selection', 'set-clips']); assert.equal(toolState('settings', ctx(data)), 'AI 用 Claude'); assert.deepEqual(SOURCES.settings, ['ai', 'native', 'clips']);
+test('Lark：没有第二圈，点第一圈就办；读数照实写能不能收', () => {
+  assert.deepEqual(wheelTools().at(-1).run, { type: 'feishu' }); assert.deepEqual(itemsOf('feishu', ctx({}, { feishu: true })), []); assert.deepEqual(itemsOf('settings', ctx()), []);
+  assert.deepEqual([ctx({}, { feishu: true }), ctx(), ctx({}, { feishu: true, canPaste: false })].map(one => toolState('feishu', one)), ['点一下就收下', '先指着飞书里的内容', '还没授权辅助功能']);
 });
 
-test('个人收藏：平时两种网页收藏；飞书在前台、一键收录开着时换成收下飞书内容', () => {
-  assert.deepEqual(ids(itemsOf('learning', ctx())), ['keep-direct', 'keep-get']); assert.deepEqual(ids(itemsOf('learning', ctx({}, { feishu: true }))), ['keep-feishu']);
+test('个人收藏：不管前台是不是飞书，都是两种网页收藏', () => {
+  for (const feishu of [false, true]) assert.deepEqual(ids(itemsOf('learning', ctx({}, { feishu }))), ['keep-direct', 'keep-get']);
 });
 
 test('剪贴板停了：图标带「停」，没有记录时说去哪打开', () => {
   const data = { clips: { items: [], status: { paused: true, access: 'allowed', total: 0 } } };
-  assert.equal(badgeOf('clipboard', ctx(data)), '停'); assert.match(itemsOf('clipboard', ctx(data))[0].hint, /现在暂停着/);
+  assert.equal(badgeOf('clipboard', ctx(data)), '停'); assert.match(itemsOf('clipboard', ctx(data))[0].hint, /现在暂停着，点「剪贴板」那一格去打开/);
 });
 
 test('读数：没读到就空着，不猜', () => {
