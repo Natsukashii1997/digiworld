@@ -13,6 +13,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     var downloads: [ObjectIdentifier: URL] = [:]
     var leaveConfirmed = false
     private var tucking = false // 正在退出全屏，退完就收起窗口
+    private var reconnect: Timer? // 连不上服务时排着的下一次重试（#264）
+    private var failures = 0
     var resident: Resident!
     var clipboard: ClipboardHistoryController!
     var overlay: OverlayController!
@@ -156,7 +158,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     @objc func reload(_ sender: Any?) {
         confirmLeave { ok in
             guard ok else { return }
-            if self.web.url == nil || self.web.url?.scheme == "about" { self.web.load(URLRequest(url: self.home)) } else { self.web.reload() }
+            // 还没连上（重试可能正在途中）也直接载首页：这时 web.reload() 重载的是说明页，会顶掉重试、停在空白页
+            if self.failures > 0 || self.web.url == nil || self.web.url?.scheme == "about" { self.web.load(URLRequest(url: self.home)) } else { self.web.reload() }
         }
     }
 
@@ -223,14 +226,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) { download.delegate = self }
     func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) { download.delegate = self }
 
-    // 服务没起来时给出说明，而不是白屏
+    // 服务没起来时给出说明，而不是白屏，并一直重试到连上（#264）
     func webView(_ webView: WKWebView, didFailProvisionalNavigation nav: WKNavigation!, withError error: Error) {
+        guard ReconnectRules.offline(domain: (error as NSError).domain, code: (error as NSError).code) else { return }
         let html = """
         <meta charset="utf-8"><body style="font:15px -apple-system;padding:48px;color:#e9eeff;background:#070b16">
         <h2>连不上数码世界服务</h2><p>\(home.absoluteString) 没有响应。常驻服务 cn.personal-ai-workbench.server 可能还在启动，或已停止。</p>
-        <p>按 ⌘R 重试。</p></body>
+        <p>正在自动重试，连上后会直接打开。也可以按 ⌘R 马上重试。</p></body>
         """
         webView.loadHTMLString(html, baseURL: nil)
+        failures += 1
+        reconnect?.invalidate()
+        reconnect = Timer.scheduledTimer(withTimeInterval: ReconnectRules.wait(failures: failures), repeats: false) { [weak self] _ in
+            guard let self else { return }
+            self.web.load(URLRequest(url: self.home))
+        }
+    }
+
+    // 真正的页面出来了（说明页是 about:blank，不算）：停掉重试，免得把已经打开的页面又载一遍
+    func webView(_ webView: WKWebView, didCommit nav: WKNavigation!) {
+        guard webView.url?.host == home.host else { return }
+        reconnect?.invalidate()
+        failures = 0
     }
 
     // target=_blank / window.open：本站在当前窗口打开，外部交给默认浏览器
