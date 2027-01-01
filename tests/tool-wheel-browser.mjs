@@ -26,7 +26,7 @@ const shell = () => {
   window.__sent = [];
   const on = (name, reply) => ({ postMessage: async message => { window.__sent.push({ to: name, ...message }); return reply(message); } });
   window.webkit = { messageHandlers: {
-    dwWheel: on("wheel", ({ action, parts, leave }) => (action === "say" && leave ? (window.dispatchEvent(new CustomEvent("dw-wheel", { detail: { type: "close" } })), { shown: true }) : action === "glass" && state.refuse && parts.length ? Promise.reject(Error("玻璃的形状不对")) : ["page", "text", "press", "finder"].includes(action) && state.deny ? Promise.reject(Error(state.deny)) : action === "page" ? state.page : action === "press" ? { text: state.pressed } : action === "text" ? { text: state.picked } : action === "finder" ? { folder: "/合成/资料" } : ["paste", "pasteClip"].includes(action) ? { ok: true, pasted: state.trusted } : { ok: true })),
+    dwWheel: on("wheel", ({ action, parts, leave }) => (action === "say" && leave ? (window.dispatchEvent(new CustomEvent("dw-wheel", { detail: { type: "close" } })), { shown: true }) : action === "glass" && state.refuse && parts.length ? Promise.reject(Error("玻璃的形状不对")) : ["page", "text", "press", "finder", "feishu"].includes(action) && state.deny ? Promise.reject(Error(state.deny)) : action === "page" ? state.page : action === "press" ? { text: state.pressed } : action === "text" ? { text: state.picked } : action === "finder" ? { folder: "/合成/资料" } : ["paste", "pasteClip"].includes(action) ? { ok: true, pasted: state.trusted } : { ok: true })),
     dwClipboard: on("clipboard", ({ action, limit, id, most }) => { if (action === "image") return state.sharp?.[id] ? (state.slow?.[id] || state.hold).then(() => ({ image: state.sharp[id](most) })) : Promise.reject(Error("不认识的请求")); if (action === "pause") state.paused = true; if (action === "resume") state.paused = false; return { items: [...(state.images || []), ...items].slice(0, limit), text: "合成记录全文", status: { access: "allowed", paused: state.paused, total: items.length, accessibility: true, previews: state.previews } }; }),
     dwOverlay: on("overlay", ({ action }) => { if (action === "closeAll") state.floats = 0; return { max: 6, screenRecording: true, items: Array.from({ length: state.floats }, (_, id) => ({ id })) }; }),
     dwNative: on("native", ({ action }) => { if (action === "disable") state.enabled = false; if (action === "enable") state.enabled = true; return { enabled: state.enabled, accessibility: state.trusted }; }),
@@ -174,13 +174,11 @@ try {
     await w.page.evaluate(() => { window.__state.deny = "前面这个窗口不是网页，或者它没告诉系统网址。"; }); await w.click(); await w.page.locator(".tw-said.is-bad", { hasText: "不是网页" }).waitFor();
   });
 
-  await step("设置三个开关：点一下切过去，名字跟着变；剪贴板图标带「停」", async w => {
-    await w.page.route("**/api/ai-access", route => route.fulfill({ contentType: "application/json", body: JSON.stringify({ defaultExecutor: { value: "claude", label: "Claude", options: ["claude", "codex"] }, executors: [{ id: "claude", name: "Claude" }, { id: "codex", name: "Codex" }] }) }));
-    const asked = []; await w.page.route("**/api/ai-settings", route => { asked.push(route.request().postDataJSON()); return route.fulfill({ contentType: "application/json", body: "{}" }); });
-    await w.open(); await w.tool("settings"); await w.page.waitForFunction(() => document.querySelectorAll(".tw-item").length === 3); assert.deepEqual(await w.page.locator(".tw-item-name").allTextContents(), ["AI · Claude", "划词 · 开着", "剪贴板 · 在记"]);
-    await w.item("settings", 2); await w.click(); await w.page.locator(".tw-said", { hasText: "已暂停" }).waitFor(); await w.page.locator("#tw-tool-clipboard .tw-badge", { hasText: "停" }).waitFor(); await w.page.locator(".tw-item", { hasText: "剪贴板 · 停了" }).waitFor();
-    await w.item("settings", 1); await w.click(); await w.page.locator(".tw-item", { hasText: "划词 · 关着" }).waitFor(); await w.item("settings", 0); await w.click(); await w.page.locator(".tw-said", { hasText: "已换成 Codex" }).waitFor(); assert.deepEqual(asked, [{ executor: "codex" }]);
-    await w.page.keyboard.press("Escape"); assert.equal((await w.sent("wheel", "close")).length, 1, "点过的按钮换掉了，Esc 照样能收");
+  await step("Lark：在原来「设置」的位置，没有第二圈，点第一圈就交给外壳；外壳说不行就照原话说", async w => {
+    await w.open(720, 430, { feishu: true }); assert.equal(await w.page.locator("#tw-tool-settings").count(), 0); await w.tool("feishu"); assert.equal(await w.read(), "点一下就收下"); assert.equal(await w.page.locator(".tw-item").count(), 0);
+    await w.click(); await w.page.waitForFunction(() => window.__sent.some(one => one.action === "feishu")); assert.equal((await w.sent("wheel", "open")).length, 0, "不打开页面");
+    await w.clear(); await w.page.evaluate(() => { window.__state.deny = "先指着飞书里要收的内容，再按滚轮键呼出轮盘。"; }); await w.open(); await w.tool("feishu"); assert.equal(await w.read(), "先指着飞书里的内容");
+    await w.click(); await w.page.locator(".tw-said.is-bad", { hasText: "先指着飞书里要收的内容" }).waitFor();
   });
 
   await step("悬浮窗、划词、磁盘：钉当前窗口、翻译、直接清都交给外壳；开着悬浮窗才有「全部关掉」；旧版磁盘瘦身只打开面板", async w => {
@@ -372,8 +370,8 @@ try {
 
   await step("正在处理：停在原处写着在办，挪开也看得到", async w => {
     let release; const gate = new Promise(done => { release = done; });
-    await w.page.route("**/api/ai-settings", async route => { await gate; await route.fulfill({ contentType: "application/json", body: "{}" }); });
-    await w.open(); await w.tool("settings"); await w.page.waitForFunction(() => document.querySelectorAll(".tw-item").length === 3); await w.item("settings", 0); await w.click();
+    await w.page.route("**/api/collection/notes/manual", async route => { await gate; await route.fulfill({ contentType: "application/json", body: JSON.stringify({ created: true, note: { id: "合成" } }) }); });
+    await w.open(); await w.tool("learning"); await w.item("learning", 0); await w.click();
     await w.page.locator(".tw-card", { hasText: "正在处理…" }).waitFor(); assert.equal(await w.page.locator(".tw-card-foot .lucide-check").count(), 0, "没办完不打勾");
     await w.tool("clipboard"); assert.match(await w.card(), /正在处理…/); release(); await w.page.locator(".tw-said").waitFor();
   });

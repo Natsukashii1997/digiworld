@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import {
   AppWindow, ArrowLeftRight, Bookmark, Check, ClipboardPlus, Download, File, FolderCheck, FolderOpen, HardDrive, Image as ImageIcon, KeyRound, Languages, LayoutGrid, Link2, Lock,
-  MessageSquareText, Paintbrush, Pin, Power, PowerOff, RefreshCw, ScanSearch, Sparkles, SquareDashed, StickyNote, Text, TriangleAlert, Undo2, Workflow, X,
+  MessageSquareText, Paintbrush, Pin, RefreshCw, ScanSearch, Sparkles, SquareDashed, StickyNote, Text, TriangleAlert, Undo2, X,
 } from "lucide-react";
 import { ICONS } from "./Home.jsx";
 import { ago } from "./HomeOverviewContent.jsx";
@@ -25,7 +25,7 @@ import "./tool-wheel.css";
 const ICON = {
   keep: ClipboardPlus, note: StickyNote, bookmark: Bookmark, get: Sparkles, pin: Pin, prompt: MessageSquareText, disk: HardDrive, sweep: Paintbrush, collect: ScanSearch,
   text: Text, link: Link2, image: ImageIcon, file: File, key: KeyRound, folder: FolderOpen, download: Download, result: FolderCheck, undo: Undo2, window: AppWindow, region: SquareDashed,
-  close: X, on: Power, off: PowerOff, swap: ArrowLeftRight, translate: Languages, lock: Lock, retry: RefreshCw, wait: RefreshCw, ai: Workflow,
+  close: X, swap: ArrowLeftRight, translate: Languages, lock: Lock, retry: RefreshCw, wait: RefreshCw,
 };
 // 详情卡：指到哪一条就说哪一条。圆心是空的，所以点下去会怎样、办成没办成都写在这里。
 // peek 是眼前那个网页、访达开着的文件夹（外壳认出来的）：先让人看清是哪一个，再点。
@@ -94,7 +94,7 @@ export function WheelView({ frame, view, tools, ctx, ring, fan, card, onTool, on
     {fan && <Fan key={`fan-${tool.id}`} id={tool.id} fan={fan} picked={item ? view.item : -1} armed={!!item && view.armed === item.id} swing={swing} bar={ring.last ? barOf(ring, fan) : null} />}
     {tools.map((one, i) => {
       const at = point(SIZE.icon, (i * 360) / count), badge = badgeOf(one.id, ctx), notes = [badge === "!" ? "磁盘空间紧张" : "", toolState(one.id, ctx)].filter(Boolean); // 表圈上的读数是画出来的，读屏从这里读
-      return <button key={one.id} type="button" role="menuitem" tabIndex={-1} id={`tw-tool-${one.id}`} aria-haspopup="true" aria-expanded={i === view.tool && !!fan} aria-label={[one.name, ...notes].join("，")}
+      return <button key={one.id} type="button" role="menuitem" tabIndex={-1} id={`tw-tool-${one.id}`} aria-haspopup={one.run ? undefined : "true"} aria-expanded={one.run ? undefined : i === view.tool && !!fan} aria-label={[one.name, ...notes].join("，")}
         className={`tw-tool tw-c-${one.id}${i === view.tool ? " is-on" : ""}`} style={{ left: at.x, top: at.y }}
         onClick={event => { if (event.detail === 0) { event.stopPropagation(); onTool?.(i); } }}>
         <ToolMark id={one.id} fallback={ICONS[one.id] || LayoutGrid} />
@@ -123,10 +123,10 @@ const outdated = async () => {
   return !!mine && reply.ok && !(await reply.text()).includes(mine);
 };
 const READ = {
-  workspace: async () => (await request("/workspace")) || { notes: [], assets: [], assetActivity: [] }, collection: () => request("/collection/notes"), disk: () => request("/disk-slim"), organizer: () => request("/organizer"), ai: () => request("/ai-access"),
+  workspace: async () => (await request("/workspace")) || { notes: [], assets: [], assetActivity: [] }, collection: () => request("/collection/notes"), disk: () => request("/disk-slim"), organizer: () => request("/organizer"),
   clips: (limit = 20) => askClipboard("list", { query: "", limit }), overlay: () => askOverlay("status"), native: () => askNative("status"),
 };
-const NATIVE = ["clips", "overlay", "native"], FIRST = ["workspace", "disk", "organizer", ...NATIVE]; // 一打开就读的；收藏和执行方指到才读
+const NATIVE = ["clips", "overlay", "native"], FIRST = ["workspace", "disk", "organizer", ...NATIVE]; // 一打开就读的；收藏指到才读
 
 // 读数：先用上次的，读到新的再换；同一份重复读只认最后一次。
 function useReadings(shell) {
@@ -236,7 +236,7 @@ export function ToolWheel() {
     return result;
   }, [runner, load, leave, away, shell]);
 
-  const runTool = useCallback(index => execute({ type: "page", page: index < 0 ? "home" : now.current.tools[index].id }), [execute]);
+  const runTool = useCallback(index => execute(now.current.tools[index]?.run || { type: "page", page: index < 0 ? "home" : now.current.tools[index].id }), [execute]);
   const runItem = useCallback(index => {
     const { items, view } = now.current, one = items[index];
     if (!one?.run) return;

@@ -87,10 +87,6 @@ export function createRunner({ shell, wheel, clipboard, overlay, native, request
       await leave(away, () => native(action));
       return away ? { gone: true } : { ok: done, refresh: ["native"] };
     },
-    async executor({ value, done }) {
-      await request("/ai-settings", { executor: value });
-      return { ok: done, refresh: ["ai", "organizer"] };
-    },
   };
   return async run => {
     try { return await RUN[run.type](run); }
