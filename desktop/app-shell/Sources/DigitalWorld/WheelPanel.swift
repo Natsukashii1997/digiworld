@@ -148,7 +148,7 @@ final class WheelController: NSObject, WKScriptMessageHandlerWithReply, WKNaviga
     private var target: Int32?
     private var mouse = NSPoint.zero
     private var feishu = false // 这次呼出时指着飞书，而且一键收录开着（#265）
-    private var message: String? // 呼出那一刻指着的消息编号，没指着消息是 none，还没认出来是空的
+    private var pointed: String? // 呼出那一刻指着的消息编号，没指着消息是 none，还没认出来是空的
 
     private static let offKey = "wheelHotKeyOff", buttonOffKey = "wheelButtonOff"
     private var wanted: Bool { !UserDefaults.standard.bool(forKey: Self.offKey) }
@@ -305,11 +305,11 @@ final class WheelController: NSObject, WKScriptMessageHandlerWithReply, WKNaviga
         target = front?.processIdentifier
         // 从菜单栏点开时位置是屏幕正中，不是用户指着的那条，不给「收下」，免得收错
         feishu = point == nil && front?.bundleIdentifier == FrontRules.feishu && FrontApp.collector() != nil
-        message = nil
+        pointed = nil
         seq += 1
         if feishu, let target {
             let mine = seq
-            FrontApp.message(pid: target, at: CGPoint(x: mouse.x, y: Self.mainTop - mouse.y)) { [weak self] row in if self?.seq == mine { self?.message = row } }
+            FrontApp.message(pid: target, at: CGPoint(x: mouse.x, y: Self.mainTop - mouse.y)) { [weak self] row in if self?.seq == mine { self?.pointed = row } }
         }
         opened = true
         fading = false
@@ -495,8 +495,8 @@ final class WheelController: NSObject, WKScriptMessageHandlerWithReply, WKNaviga
         case "feishu": // 结果由一键收录自己在右上角说。不把它带到前台，飞书还得在最前面
             guard opened, feishu else { return replyHandler(nil, "在飞书里指着要收的内容，再呼出轮盘。") }
             guard let app = FrontApp.collector() else { return replyHandler(nil, "一键收录没在运行，先打开它。") }
-            guard let message else { return replyHandler(nil, "还没认出指着的是哪条，再点一次。") }
-            let url = WheelRules.capture(at: mouse, mainTop: Self.mainTop, row: message), quiet = NSWorkspace.OpenConfiguration()
+            guard let pointed else { return replyHandler(nil, "没认出指着的是哪条，请重新呼出轮盘。") }
+            let url = WheelRules.capture(at: mouse, mainTop: Self.mainTop, row: pointed), quiet = NSWorkspace.OpenConfiguration()
             quiet.activates = false
             quiet.addsToRecentItems = false
             close(fade: false)

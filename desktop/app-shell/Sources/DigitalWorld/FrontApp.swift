@@ -129,7 +129,7 @@ enum FrontApp {
             var hit: AXUIElement?
             guard AXUIElementCopyElementAtPosition(app(pid), Float(point.x), Float(point.y), &hit) == .success, var one = hit else { return DispatchQueue.main.async { done(nil) } }
             var chain: [(classes: [String], id: String?)] = [], whole = false
-            for _ in 0..<60 {
+            for _ in 0..<65 { // 和一键收录认文档时的层数一致
                 chain.append((AXText.value(one, "AXDOMClassList") as? [String] ?? [], AXText.value(one, "AXDOMIdentifier") as? String))
                 if AXText.value(one, kAXRoleAttribute) as? String == kAXWindowRole { whole = true; break }
                 guard let up = element(one, kAXParentAttribute) else { break }
