@@ -303,7 +303,7 @@ final class WheelController: NSObject, WKScriptMessageHandlerWithReply, WKNaviga
         quiet?.invalidate()
         let front = NSWorkspace.shared.frontmostApplication, screen = Self.screen(at: mouse)
         target = front?.processIdentifier
-        // 从菜单栏点开时位置是屏幕正中，不是用户指着的那条，不给「收下」，免得收错
+        // 从菜单栏点开时位置是屏幕正中，不是用户指着的那条，不算指着飞书，免得收错
         feishu = point == nil && front?.bundleIdentifier == FrontRules.feishu && FrontApp.collector() != nil
         pointed = nil
         seq += 1
@@ -493,8 +493,8 @@ final class WheelController: NSObject, WKScriptMessageHandlerWithReply, WKNaviga
             close(fade: false)
             NSWorkspace.shared.open(WheelRules.diskSlim(at: mouse, mainTop: NSScreen.screens.first?.frame.maxY ?? 0, clean: body["clean"] as? Bool == true))
         case "feishu": // 结果由一键收录自己在右上角说。不把它带到前台，飞书还得在最前面
-            guard opened, feishu else { return replyHandler(nil, "在飞书里指着要收的内容，再呼出轮盘。") }
             guard let app = FrontApp.collector() else { return replyHandler(nil, "一键收录没在运行，先打开它。") }
+            guard opened, feishu else { return replyHandler(nil, "先指着飞书里要收的内容，再按滚轮键呼出轮盘。") }
             guard let pointed else { return replyHandler(nil, "没认出指着的是哪条，请重新呼出轮盘。") }
             let url = WheelRules.capture(at: mouse, mainTop: Self.mainTop, row: pointed), quiet = NSWorkspace.OpenConfiguration()
             quiet.activates = false

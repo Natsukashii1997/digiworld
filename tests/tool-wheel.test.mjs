@@ -35,18 +35,19 @@ const DATA = {
   organizer: { available: true, downloads: '/合成/下载', executor: 'claude', runs: [{ id: 'r1', at: at(3), folder: '/合成/下载', canUndo: true, moved: 3, unsure: 1, cleared: 1, left: ['c.pdf', 'd.pdf'], steps: [{ from: 'a.pdf', folder: '文档', name: '甲.pdf', state: 'moved' }, { from: 'b.pdf', folder: '', name: 'b.pdf', state: 'skipped' }] }] },
   clips: { items: [{ id: 1, kind: 'text', title: '合成文字', at: Date.UTC(2026, 11, 23), appName: '示例应用' }, { id: 2, kind: 'file', title: '/合成/报告 终稿.pdf', at: 1 }], status: { access: 'allowed', paused: false, total: 40, accessibility: true } },
   overlay: { max: 6, items: [], screenRecording: true }, native: { enabled: true, accessibility: true },
-  ai: { defaultExecutor: { value: 'claude', label: 'Claude Code', options: ['claude', 'codex'] }, executors: [{ id: 'claude', name: 'Claude Code' }, { id: 'codex', name: 'Codex' }] },
 };
 const ctx = (data = {}, extra = {}) => ({ data: { ...DATA, ...data }, errors: {}, shell: true, app: 'ChatGPT', canPaste: true, acts: true, ...extra });
 const find = (tool, id, context = ctx()) => { const item = itemsOf(tool, context).find(one => one.id === id || one.id.startsWith(id)); assert.ok(item, `${tool} 里没有 ${id}`); return item; };
 
 // ---------- 全部工具都在，每个都有下一步 ----------
 
-test('第一圈就是侧栏的全部工具，顺序一致；每个都有第二圈，除了提示词最多四条', () => {
+test('第一圈就是侧栏的全部工具，顺序一致，只有「设置」换成「Lark」；别的都有第二圈，除了提示词最多四条', () => {
   const ids = NAV.flatMap(group => group.items), tools = wheelTools();
-  assert.deepEqual(tools.map(tool => tool.id), ids); assert.equal(ids.length, 10);
+  assert.deepEqual(tools.map(tool => tool.id), ids.map(id => id === 'settings' ? 'feishu' : id)); assert.equal(ids.length, 10);
   for (const tool of tools) {
-    assert.equal(tool.name, page(tool.id).title); assert.ok([...tool.label].length <= 5, `${tool.label} 在圆盘上放不下`);
+    assert.ok([...tool.label].length <= 5, `${tool.label} 在圆盘上放不下`);
+    if (tool.id === 'feishu') continue; // 点第一圈就办，另有一条测试
+    assert.equal(tool.name, page(tool.id).title);
     const items = itemsOf(tool.id, ctx());
     assert.ok(items.length > 0, `${tool.name} 没有下一步`);
     assert.ok(items.length <= (tool.id === 'prompts' ? 8 : 4), `${tool.name} 有 ${items.length} 条`);
@@ -82,14 +83,17 @@ test('要看眼前窗口的动作：浏览器里、旧外壳、没授权时各�
   for (const id of ['keep-direct', 'keep-get']) assert.equal(find('learning', id).peek, true, '收之前先让人看清是哪一页');
 });
 
-test('飞书在前台、一键收录开着：个人收藏只给「收下飞书内容」，别处照旧（#265）', async () => {
-  for (const extra of [{ feishu: true }, { feishu: true, canPaste: false }]) assert.deepEqual(itemsOf('learning', ctx({}, extra)).map(item => item.id), ['keep-feishu']);
-  assert.deepEqual(itemsOf('learning', ctx({}, { feishu: false })).map(item => item.id), ['keep-direct', 'keep-get']);
-  for (const tool of ['notes', 'inspiration', 'selection', 'overlay']) assert.deepEqual(itemsOf(tool, ctx({}, { feishu: true })), itemsOf(tool, ctx()), '别的格不变');
+test('「Lark」顶在原来「设置」的位置：点第一圈就办，没有第二圈；没指着飞书时表圈上先说；别的格不受影响（#265）', async () => {
+  const tools = wheelTools(), at = NAV.flatMap(group => group.items).indexOf('settings'), slot = tools[at];
+  assert.deepEqual([slot.id, slot.label, slot.run], ['feishu', 'Lark', { type: 'feishu' }]); assert.ok(!tools.some(tool => tool.id === 'settings'), '设置不上盘');
+  assert.deepEqual(itemsOf('feishu', ctx({}, { feishu: true })), []); assert.deepEqual(itemsOf('settings', ctx()), []);
+  assert.equal(toolState('feishu', ctx({}, { feishu: true })), '点一下就收下'); assert.equal(toolState('feishu', ctx()), '先指着飞书里的内容'); assert.equal(toolState('feishu', ctx({}, { feishu: true, canPaste: false })), '还没授权辅助功能');
+  for (const tool of tools) assert.deepEqual(itemsOf(tool.id, ctx({}, { feishu: true })), itemsOf(tool.id, ctx()), `${tool.label}不变`);
+  assert.deepEqual(itemsOf('learning', ctx({}, { feishu: true })).map(item => item.id), ['keep-direct', 'keep-get']);
   const calls = [], run = createRunner({ shell: true, wheel: async (...args) => { calls.push(args); return { ok: true }; } });
-  assert.deepEqual(await run(find('learning', 'keep-feishu', ctx({}, { feishu: true })).run), { gone: true }); assert.deepEqual(calls, [['feishu']]);
+  assert.deepEqual(await run(slot.run), { gone: true }); assert.deepEqual(calls, [['feishu']]);
   const broken = createRunner({ shell: true, wheel: async () => { throw Error('一键收录没在运行，先打开它。'); } });
-  assert.deepEqual(await broken({ type: 'feishu' }), { bad: '一键收录没在运行，先打开它。' });
+  assert.deepEqual(await broken(slot.run), { bad: '一键收录没在运行，先打开它。' });
 });
 
 test('磁盘：认得直接清的才给立即清理，写明能清多少；旧版照旧打开面板；没装就说明', () => {
@@ -111,7 +115,7 @@ test('剪贴板：默认摆最近五条，能一直翻到最早；没权限时�
   assert.equal(ringOf('prompts', all, 2).items.length, 9, '别的工具一次摆完'); assert.equal(ringOf('prompts', all, 2).last, 0);
   const status = patch => ctx({ clips: { ...DATA.clips, status: { ...DATA.clips.status, ...patch } } });
   assert.equal(find('clipboard', 'clip-access', status({ access: 'denied' })).run.leave, true);
-  assert.match(itemsOf('clipboard', ctx({ clips: { items: [], status: { ...DATA.clips.status, paused: true } } }))[0].hint, /去「设置」那一格打开/);
+  assert.match(itemsOf('clipboard', ctx({ clips: { items: [], status: { ...DATA.clips.status, paused: true } } }))[0].hint, /点「剪贴板」那一格去打开/);
   assert.equal(toolState('clipboard', status({ paused: true })), '已暂停记录'); assert.equal(badgeOf('clipboard', status({ paused: true })), '停');
   assert.equal(clipLabel({ kind: 'file', title: '/合成/报告 终稿.pdf' }), '报告 终稿.pdf'); assert.equal(clipLabel({ kind: 'file', title: '/a/甲.png /b/乙.png' }), '甲.png 等 2 个');
   assert.equal(clipLabel({ kind: 'link', title: 'https://www.example.com/x' }), 'example.com/x'); assert.equal(clipLabel({ kind: 'image', title: '' }), '图片');
@@ -132,17 +136,12 @@ test('撤销整理要再点一次；只列真的动过的文件；没有可撤�
   assert.deepEqual(itemsOf('organizer', older).map(item => item.id), ['org-downloads', 'org-finder'], '最近一次撤完了，不指向更早那次'); assert.equal(toolState('organizer', older), '');
 });
 
-test('悬浮窗和三个开关：按现在的状态给反方向的动作；到上限就说明，不让白点', () => {
+test('悬浮窗：按现在的状态给动作；到上限就说明，不让白点', () => {
   assert.ok(!itemsOf('overlay', ctx()).some(item => item.id === 'overlay-closeAll'));
   const full = ctx({ overlay: { max: 2, items: [{}, {}], screenRecording: true } });
   for (const id of ['overlay-pin', 'overlay-pickRegion']) { assert.equal(find('overlay', id, full).run, undefined); assert.match(find('overlay', id, full).hint, /最多同时开 2 个/); }
   assert.deepEqual(find('overlay', 'overlay-pin').run, { type: 'pin' }); assert.equal(find('overlay', 'overlay-pickWindow', ctx({}, { acts: false })).run.action, 'pickWindow', '旧外壳还是从系统列表里选');
   assert.equal(find('overlay', 'overlay-closeAll', full).run.action, 'closeAll'); assert.equal(badgeOf('overlay', full), '2');
-  const flips = (data, extra) => itemsOf('settings', ctx(data, extra));
-  assert.deepEqual(flips().map(item => item.label), ['AI · Claude Code', '划词 · 开着', '剪贴板 · 在记']); assert.deepEqual(flips({}, { shell: false }).map(item => item.id), ['set-ai']);
-  assert.deepEqual(find('settings', 'set-ai').run, { type: 'executor', value: 'codex', done: '已换成 Codex' });
-  assert.equal(find('settings', 'set-selection').run.action, 'disable'); assert.equal(find('settings', 'set-selection', ctx({ native: { enabled: false, accessibility: true } })).run.action, 'enable');
-  assert.equal(find('settings', 'set-clips').run.action, 'pause'); assert.equal(find('settings', 'set-clips', ctx({ clips: { items: [], status: { paused: true } } })).run.action, 'resume');
   assert.equal(badgeOf('diskslim', ctx()), '!'); assert.equal(badgeOf('diskslim', ctx({ disk: { ...DATA.disk, level: 'ok' } })), ''); assert.equal(toolState('diskslim', ctx()), '可用 52.0 GB');
   const reading = state => toolState('diskslim', ctx({ disk: { ...DATA.disk, state } }));
   assert.deepEqual(['stale', 'missing', 'unreadable'].map(reading), ['读数过期了', '还没有读数', '还没有读数'], '过期的读数不当成现在的'); assert.equal(toolState('diskslim', ctx({ disk: { installed: false, state: 'missing', availableBytes: null } })), '');
@@ -150,7 +149,7 @@ test('悬浮窗和三个开关：按现在的状态给反方向的动作；到�
 
 test('还没读到就说正在读取，没读成给重试；不在桌面应用里就说明，不假装能用', () => {
   const empty = { data: {}, errors: {}, shell: true, app: '', canPaste: true, acts: true };
-  for (const [tool, source] of [['prompts', 'workspace'], ['diskslim', 'disk'], ['clipboard', 'clips'], ['settings', 'ai']]) {
+  for (const [tool, source] of [['prompts', 'workspace'], ['diskslim', 'disk'], ['clipboard', 'clips']]) {
     assert.ok(itemsOf(tool, empty).some(item => item.id === `wait-${source}`), tool);
     const failed = itemsOf(tool, { ...empty, errors: { [source]: '服务没有回应' } }).find(item => item.id === `retry-${source}`);
     assert.deepEqual(failed.run, { type: 'reload', source }); assert.equal(failed.hint, '服务没有回应');
@@ -366,10 +365,9 @@ test('要离开轮盘的动作先收起再做；开关类留在盘上并重读�
   const pick = shellRunner(); assert.deepEqual(await pick.run({ type: 'overlay', action: 'pickRegion', leave: true }), { gone: true });
   assert.deepEqual(pick.log.map(one => one.slice(0, 2)), [['wheel', 'close'], ['overlay', 'pickRegion']]);
   const toggle = shellRunner(); assert.deepEqual(await toggle.run({ type: 'native', action: 'disable', done: '划词翻译已关' }), { ok: '划词翻译已关', refresh: ['native'] }); assert.equal(toggle.log.length, 1);
-  const swap = shellRunner(); await swap.run({ type: 'executor', value: 'codex', done: '已换成 Codex' }); assert.deepEqual(swap.log, [['request', '/ai-settings', { executor: 'codex' }]]);
 });
 
-test('真实接口：贴提示词记上一次使用，存选中的字、收藏网页各多一条，换执行方存得住', async t => {
+test('真实接口：贴提示词记上一次使用，存选中的字、收藏网页各多一条', async t => {
   const directory = await fs.realpath(await fs.mkdtemp(join(tmpdir(), 'wheel-synthetic-')));
   const state = seed(), mine = prompt('合成提示词', '正文'); state.assets = [mine]; state.notes = [];
   const repository = await openRepository(directory); await repository.write(state, { initialize: true }); await repository.close();
@@ -381,16 +379,14 @@ test('真实接口：贴提示词记上一次使用，存选中的字、收藏�
     const body = await r.json(); if (!r.ok) throw Object.assign(Error(body.error), body); return body;
   };
   const run = createRunner({ shell: true, wheel: async action => ({ page: { url: 'https://example.com/合成', title: '合成网页' }, text: { text: '从轮盘记的' } }[action] || { ok: true, pasted: true }), request, transfer: createTransfer({ request, writeState: s => request('/workspace', { state: s }, 'PUT') }) });
-  const load = async () => ({ data: { workspace: await request('/workspace'), collection: await request('/collection/notes'), ai: await request('/ai-access'), organizer: await request('/organizer'), disk: await request('/disk-slim') }, errors: {}, shell: true, app: 'x', canPaste: true, acts: true });
+  const load = async () => ({ data: { workspace: await request('/workspace'), collection: await request('/collection/notes'), organizer: await request('/organizer'), disk: await request('/disk-slim') }, errors: {}, shell: true, app: 'x', canPaste: true, acts: true });
   const before = await load(), pick = itemsOf('prompts', before)[0];
   assert.equal(pick.preview.meta, '还没用过'); assert.deepEqual(await run(pick.run), { gone: true });
   for (let i = 0; i < 100 && !(await request('/workspace')).assetActivity?.length; i++) await new Promise(done => setTimeout(done, 20)); // 贴完不等它，记在后面
   assert.match(await (await run({ type: 'text' })).work(), /从轮盘记的/); assert.match((await run({ type: 'keep', mode: 'direct' })).ok, /已存到个人收藏/);
-  const swap = itemsOf('settings', before)[0]; assert.match((await run(swap.run)).ok, /已换成/);
   const after = await load();
   assert.equal(itemsOf('prompts', after)[0].preview.meta, '用过 1 次'); assert.equal(after.data.workspace.assetActivity.at(-1).action, 'copy-prompt');
   assert.ok(after.data.workspace.notes.some(note => note.text === '从轮盘记的')); const kept = after.data.collection.notes[0]; assert.equal(kept.sourceUrl, new URL('https://example.com/合成').href); assert.equal(kept.title, '合成网页');
-  assert.equal(after.data.ai.defaultExecutor.value, swap.run.value); assert.notEqual(itemsOf('settings', after)[0].run.value, swap.run.value, '换完给的是换回去');
   for (const tool of ['organizer', 'diskslim']) assert.ok(itemsOf(tool, after).length > 0, `${tool} 认得真实接口的返回`);
 });
 

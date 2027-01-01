@@ -19,8 +19,8 @@ html.tw-plain, .tw-plain body { background: var(--tp-btn-line); }
 .tw-wheel.is-glass { animation: none; }
 .tw-full { position: absolute; top: -300px; left: -300px; width: 600px; height: 600px; overflow: visible; pointer-events: none; }
 
-/* 每个工具的颜色；没单独配色的（设置、以后新加的工具）用灰蓝 */
-.tw-wheel, .tw-c-settings { --tw-from: var(--tw-settings); --tw-to: var(--tw-settings-2); }
+/* 每个工具的颜色；没单独配色的（Lark、以后新加的工具）用灰蓝 */
+.tw-wheel, .tw-c-feishu { --tw-from: var(--tw-feishu); --tw-to: var(--tw-feishu-2); }
 .tw-c-notes { --tw-from: var(--tw-notes); --tw-to: var(--tw-notes-2); }
 .tw-c-learning { --tw-from: var(--tw-learning); --tw-to: var(--tw-learning-2); }
 .tw-c-prompts { --tw-from: var(--tw-prompts); --tw-to: var(--tw-prompts-2); }

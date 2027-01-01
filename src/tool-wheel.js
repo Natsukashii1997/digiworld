@@ -189,11 +189,13 @@ export function wheelKey(event, state, { tools, items, ring }) {
 // ---------- 工具 ----------
 
 // 圆盘上放得下的短名；没写的用页面全名。工具清单跟着侧栏走：以后侧栏加了新工具，这里自动多一格。
+// 只有「设置」不上盘，它的位置给「Lark」（收下飞书内容，#265，常浩 2027-01-01）：它没有页面，也没有第二圈，点第一圈就办。
+const FEISHU = { id: "feishu", name: "Lark", label: "Lark", run: { type: "feishu" } };
 const SHORT = { inspiration: "灵感采集", clipboard: "剪贴板", organizer: "文件整理", overlay: "悬浮窗", selection: "划词助手" };
-export const wheelTools = (nav = NAV) => nav.flatMap(group => group.items).map(id => ({ id, name: page(id).title, label: SHORT[id] || page(id).title }));
+export const wheelTools = (nav = NAV) => nav.flatMap(group => group.items).map(id => id === "settings" ? FEISHU : ({ id, name: page(id).title, label: SHORT[id] || page(id).title }));
 
 // 每个工具的读数和条目从哪几份数据来：指到它时只刷新这几份。
-export const SOURCES = { notes: ["workspace"], learning: ["collection"], prompts: ["workspace"], diskslim: ["disk"], inspiration: ["workspace"], clipboard: ["clips"], organizer: ["organizer"], overlay: ["overlay"], selection: ["native"], settings: ["ai", "native", "clips"] };
+export const SOURCES = { notes: ["workspace"], learning: ["collection"], prompts: ["workspace"], diskslim: ["disk"], inspiration: ["workspace"], clipboard: ["clips"], organizer: ["organizer"], overlay: ["overlay"], selection: ["native"] };
 
 // 剪贴板历史在小格子里的名字：文件只写文件名，网址去掉协议头。
 export function clipLabel(clip) {
@@ -239,8 +241,6 @@ const ITEMS = {
     ];
   },
   learning: ctx => {
-    // 飞书在前台、一键收录开着（#265）：网页那两种收藏对飞书用不了，换成这一格。收的是呼出轮盘时鼠标指着的那条
-    if (ctx.feishu) return [{ id: "keep-feishu", label: "收下飞书内容", icon: "keep", hint: "收下刚才指着的消息或文档，结果看右上角", run: { type: "feishu" } }];
     const lack = lacks(ctx);
     return lack ? [lack] : [
       { id: "keep-direct", label: "收藏进数码世界", icon: "bookmark", hint: "收藏眼前这一页", peek: true, run: { type: "keep", mode: "direct" } },
@@ -265,7 +265,7 @@ const ITEMS = {
     if (problem) return [{ id: "clip-access", label: "打开读取权限", icon: "key", hint: "现在记不了复制历史", preview: { title: "记不了复制历史", text: problem }, run: { type: "clipboard", action: "allowAccess", leave: true } }];
     return items.length ? items.map(clip => ({ id: `clip-${clip.id}`, label: clipLabel(clip), icon: clip.kind, thumb: clip.thumb, at: new Date(clip.at).toISOString(), hint: pasteHint(ctx),
       preview: { title: KIND[clip.kind], meta: clip.appName, at: new Date(clip.at).toISOString(), text: clip.kind === "image" ? "" : clip.title, image: clip.thumb, clip: ["text", "link"].includes(clip.kind) ? clip.id : null, shot: clip.kind === "image" && status?.previews ? clip.id : null }, run: { type: "clip", id: clip.id } }))
-      : [{ id: "clip-none", label: "还没有记录", icon: "text", hint: status?.paused ? "现在暂停着，去「设置」那一格打开" : "复制过的内容会出现在这里" }];
+      : [{ id: "clip-none", label: "还没有记录", icon: "text", hint: status?.paused ? "现在暂停着，点「剪贴板」那一格去打开" : "复制过的内容会出现在这里" }];
   }),
   organizer: ctx => sortItems(ctx.sort || IDLE) || listed(ctx, "organizer", data => {
     const last = data.runs?.[0]?.canUndo ? data.runs[0] : null, lack = lacks(ctx), who = EXECUTOR[data.executor] || "AI"; // 只认最近一次：它撤完了，不能让同一个按钮悄悄指向更早那批文件
@@ -297,28 +297,14 @@ const ITEMS = {
       { id: "text-replace", label: "翻译并替换", icon: "swap", hint: "先在输入框里选中，译文直接换上去，不会替你发送", run: { type: "translate", replace: true } },
     ];
   },
-  // 三个开关：名字带着现在的状态，点一下切到另一边
-  settings: ctx => {
-    const flip = (id, name, on, yes, no, run) => ({ id, label: `${name} · ${on ? yes : no}`, icon: on ? "on" : "off", hint: on ? "点一下关掉" : "点一下打开", run });
-    return [
-      ...listed(ctx, "ai", data => {
-        const now = data.defaultExecutor, other = now?.options?.find(id => id !== now.value), name = (data.executors || []).find(one => one.id === other)?.name || other;
-        return other ? [{ id: "set-ai", label: `AI · ${now.label}`, icon: "ai", hint: `点一下换成 ${name}，文件整理用它`, run: { type: "executor", value: other, done: `已换成 ${name}` } }] : [];
-      }),
-      ...(!ctx.shell ? [] : [
-        ...listed(ctx, "native", data => [flip("set-selection", "划词", data.enabled, "开着", "关着", { type: "native", action: data.enabled ? "disable" : "enable", done: data.enabled ? "划词已关，选中文字不再浮出图标" : "划词已开，选中文字旁边会浮出图标" })]),
-        ...listed(ctx, "clips", ({ status }) => [flip("set-clips", "剪贴板", !status?.paused, "在记", "停了", { type: "clipboard", action: status?.paused ? "resume" : "pause", done: status?.paused ? "已继续记录" : "已暂停，之后复制的内容不留" })]),
-      ]),
-    ];
-  },
 };
 
 // 某个工具第二圈的全部条目。以后新加、还没写第二圈的工具，只有第一圈的「打开」。
 export const itemsOf = (id, ctx) => ITEMS[id]?.(ctx) || [];
 
 // 指到工具时刻在表圈上的读数；没读到就不写，不猜。
-export function toolState(id, { data = {}, shell, sort = IDLE } = {}) {
-  const { workspace, collection, disk, clips, organizer, overlay, native, ai } = data;
+export function toolState(id, { data = {}, shell, sort = IDLE, feishu, canPaste } = {}) {
+  const { workspace, collection, disk, clips, organizer, overlay, native } = data;
   switch (id) {
     case "notes": return workspace ? `${(workspace.notes || []).length} 条便签` : "";
     case "learning": return collection ? `${collected(collection)} 条收藏` : "";
@@ -329,7 +315,7 @@ export function toolState(id, { data = {}, shell, sort = IDLE } = {}) {
     case "organizer": return sortText(sort) || (organizer?.pending ? `攒了 ${organizer.pending} 个` : organizer?.runs?.[0]?.canUndo ? "上次整理可撤销" : "");
     case "overlay": return !overlay ? "" : overlay.items?.length ? `开着 ${overlay.items.length} 个` : "没有开着的";
     case "selection": return !native ? "" : !native.accessibility ? "还没授权" : native.enabled ? "开着" : "关着";
-    case "settings": return ai?.defaultExecutor ? `AI 用 ${ai.defaultExecutor.label}` : "";
+    case "feishu": return !feishu ? "先指着飞书里的内容" : canPaste ? "点一下就收下" : "还没授权辅助功能";
     default: return "";
   }
 }
