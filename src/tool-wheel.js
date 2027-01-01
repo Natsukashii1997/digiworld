@@ -303,7 +303,7 @@ const ITEMS = {
 export const itemsOf = (id, ctx) => ITEMS[id]?.(ctx) || [];
 
 // 指到工具时刻在表圈上的读数；没读到就不写，不猜。
-export function toolState(id, { data = {}, shell, sort = IDLE, feishu } = {}) {
+export function toolState(id, { data = {}, shell, sort = IDLE, feishu, canPaste } = {}) {
   const { workspace, collection, disk, clips, organizer, overlay, native } = data;
   switch (id) {
     case "notes": return workspace ? `${(workspace.notes || []).length} 条便签` : "";
@@ -315,7 +315,7 @@ export function toolState(id, { data = {}, shell, sort = IDLE, feishu } = {}) {
     case "organizer": return sortText(sort) || (organizer?.pending ? `攒了 ${organizer.pending} 个` : organizer?.runs?.[0]?.canUndo ? "上次整理可撤销" : "");
     case "overlay": return !overlay ? "" : overlay.items?.length ? `开着 ${overlay.items.length} 个` : "没有开着的";
     case "selection": return !native ? "" : !native.accessibility ? "还没授权" : native.enabled ? "开着" : "关着";
-    case "feishu": return feishu ? "点一下就收下" : "先指着飞书里的内容";
+    case "feishu": return !feishu ? "先指着飞书里的内容" : canPaste ? "点一下就收下" : "还没授权辅助功能";
     default: return "";
   }
 }

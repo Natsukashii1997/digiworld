@@ -87,7 +87,7 @@ test('「Lark」顶在原来「设置」的位置：点第一圈就办，没有�
   const tools = wheelTools(), at = NAV.flatMap(group => group.items).indexOf('settings'), slot = tools[at];
   assert.deepEqual([slot.id, slot.label, slot.run], ['feishu', 'Lark', { type: 'feishu' }]); assert.ok(!tools.some(tool => tool.id === 'settings'), '设置不上盘');
   assert.deepEqual(itemsOf('feishu', ctx({}, { feishu: true })), []); assert.deepEqual(itemsOf('settings', ctx()), []);
-  assert.equal(toolState('feishu', ctx({}, { feishu: true })), '点一下就收下'); assert.equal(toolState('feishu', ctx()), '先指着飞书里的内容');
+  assert.equal(toolState('feishu', ctx({}, { feishu: true })), '点一下就收下'); assert.equal(toolState('feishu', ctx()), '先指着飞书里的内容'); assert.equal(toolState('feishu', ctx({}, { feishu: true, canPaste: false })), '还没授权辅助功能');
   for (const tool of tools) assert.deepEqual(itemsOf(tool.id, ctx({}, { feishu: true })), itemsOf(tool.id, ctx()), `${tool.label}不变`);
   assert.deepEqual(itemsOf('learning', ctx({}, { feishu: true })).map(item => item.id), ['keep-direct', 'keep-get']);
   const calls = [], run = createRunner({ shell: true, wheel: async (...args) => { calls.push(args); return { ok: true }; } });
@@ -136,7 +136,7 @@ test('撤销整理要再点一次；只列真的动过的文件；没有可撤�
   assert.deepEqual(itemsOf('organizer', older).map(item => item.id), ['org-downloads', 'org-finder'], '最近一次撤完了，不指向更早那次'); assert.equal(toolState('organizer', older), '');
 });
 
-test('悬浮窗和三个开关：按现在的状态给反方向的动作；到上限就说明，不让白点', () => {
+test('悬浮窗：按现在的状态给动作；到上限就说明，不让白点', () => {
   assert.ok(!itemsOf('overlay', ctx()).some(item => item.id === 'overlay-closeAll'));
   const full = ctx({ overlay: { max: 2, items: [{}, {}], screenRecording: true } });
   for (const id of ['overlay-pin', 'overlay-pickRegion']) { assert.equal(find('overlay', id, full).run, undefined); assert.match(find('overlay', id, full).hint, /最多同时开 2 个/); }
