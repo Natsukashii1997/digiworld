@@ -158,7 +158,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     @objc func reload(_ sender: Any?) {
         confirmLeave { ok in
             guard ok else { return }
-            if self.web.url == nil || self.web.url?.scheme == "about" { self.web.load(URLRequest(url: self.home)) } else { self.web.reload() }
+            // 还没连上（重试可能正在途中）也直接载首页：这时 web.reload() 重载的是说明页，会顶掉重试、停在空白页
+            if self.failures > 0 || self.web.url == nil || self.web.url?.scheme == "about" { self.web.load(URLRequest(url: self.home)) } else { self.web.reload() }
         }
     }
 
