@@ -239,6 +239,8 @@ const ITEMS = {
     ];
   },
   learning: ctx => {
+    // 飞书在前台、一键收录开着（#265）：网页那两种收藏对飞书用不了，换成这一格。收的是呼出轮盘时鼠标指着的那条
+    if (ctx.feishu) return [{ id: "keep-feishu", label: "收下飞书内容", icon: "keep", hint: "收下刚才指着的消息或文档，结果看右上角", run: { type: "feishu" } }];
     const lack = lacks(ctx);
     return lack ? [lack] : [
       { id: "keep-direct", label: "收藏进数码世界", icon: "bookmark", hint: "收藏眼前这一页", peek: true, run: { type: "keep", mode: "direct" } },

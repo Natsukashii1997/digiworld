@@ -45,4 +45,24 @@ import Testing
         for text in ["diskslim://clean/picked?x=1", "DISKSLIM://Clean/picked", "diskslim:clean"] { #expect(!FrontRules.mayOpen(try #require(URL(string: text))), "\(text)") }
         for text in ["diskslim://panel/toggle?x=1", "https://example.com", "mailto:a@example.com"] { #expect(FrontRules.mayOpen(try #require(URL(string: text))), "\(text)") }
     }
+
+    @Test func pagesCannotAskForACapture() throws {
+        for text in ["materialsnap://capture?x=1&y=2", "MaterialSnap://capture", "materialsnap:capture"] { #expect(!FrontRules.mayOpen(try #require(URL(string: text))), "\(text)") }
+    }
+
+    @Test func pointedMessageIsPinnedByItsNumber() {
+        let id = "1234567890123456789", row = (classes: ["Message-Item", "js-message-item"], id: Optional(id)), plain = (classes: ["text"], id: String?.none)
+        #expect(FrontRules.message([plain, row, plain]) == id)
+        #expect(FrontRules.message([plain, (classes: ["message-item"], id: id)]) == "none", "指着文档或空白")
+        #expect(FrontRules.message([]) == "none")
+        #expect(FrontRules.message([row, row]) == nil, "套着两条，认不准")
+        for bad in [nil, "", "123", "12345678901234567a9", "１234567890123456789"] { #expect(FrontRules.message([(classes: row.classes, id: bad)]) == nil) }
+    }
+
+    @Test func collectorIsKnownByItsLinkType() {
+        func info(_ schemes: [String]) -> [String: Any] { ["CFBundleURLTypes": [["CFBundleURLSchemes": ["other"]], ["CFBundleURLSchemes": schemes]]] }
+        #expect(FrontRules.takes("materialsnap", info: info(["MaterialSnap"])))
+        #expect(!FrontRules.takes("materialsnap", info: info(["diskslim"])))
+        #expect(!FrontRules.takes("materialsnap", info: [:]) && !FrontRules.takes("materialsnap", info: nil), "没登记链接的应用不算")
+    }
 }

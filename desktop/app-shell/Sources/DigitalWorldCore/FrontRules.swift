@@ -29,8 +29,25 @@ public enum FrontRules {
         path.last { name($0) == title }
     }
 
-    /// 主窗口里点到的外部链接能不能交给系统打开。磁盘瘦身的「直接清」只能由轮盘来发，网页里出现的一律不转交：它认的是发送方，转交就成了替网页点。
+    /// 主窗口里点到的外部链接能不能交给系统打开。磁盘瘦身的「直接清」、一键收录的「收下」只能由轮盘来发，网页里出现的一律不转交：它们认的是发送方，转交就成了替网页点。
     public static func mayOpen(_ url: URL) -> Bool {
-        !(url.scheme?.lowercased() == "diskslim" && url.host?.lowercased() != "panel")
+        switch url.scheme?.lowercased() {
+        case "diskslim": return url.host?.lowercased() == "panel"
+        case collectScheme: return false
+        default: return true
+        }
+    }
+
+    /// 一键收录（#265）：轮盘只在飞书里给这一格。应用认它登记的链接类型，不认名字和编号。
+    public static let feishu = "com.bytedance.macos.feishu", collectScheme = "materialsnap"
+    /// 从指着的元素往上到窗口，落在哪条飞书消息里：返回 19 位编号；不在消息里返回 none；认不准返回 nil。
+    public static func message(_ chain: [(classes: [String], id: String?)]) -> String? {
+        let rows = chain.filter { one in ["message-item", "js-message-item"].allSatisfy { name in one.classes.contains { $0.lowercased() == name } } }
+        guard let row = rows.first else { return "none" }
+        guard rows.count == 1, let id = row.id, id.count == 19, id.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
+        return id
+    }
+    public static func takes(_ scheme: String, info: [String: Any]?) -> Bool {
+        (info?["CFBundleURLTypes"] as? [[String: Any]] ?? []).contains { ($0["CFBundleURLSchemes"] as? [String] ?? []).contains { $0.lowercased() == scheme } }
     }
 }

@@ -62,6 +62,11 @@ import Testing
         #expect(WheelRules.diskSlim(at: CGPoint(x: 700, y: 600), mainTop: 1080, clean: true).absoluteString == "diskslim://clean/picked?x=700.0&y=480.0&w=1&h=1")
     }
 
+    @Test func captureUsesMainScreenTopLeft() {
+        #expect(WheelRules.capture(at: CGPoint(x: 700.25, y: 600), mainTop: 1080, row: "none").absoluteString == "materialsnap://capture?x=700.2&y=480.0&row=none")
+        #expect(WheelRules.capture(at: CGPoint(x: -300, y: 1200), mainTop: 1080, row: "1234567890123456789").absoluteString == "materialsnap://capture?x=-300.0&y=-120.0&row=1234567890123456789", "左边、上面的副屏是负数")
+    }
+
     @Test func slipKeepsItsTopAndStaysOnScreen() {
         let area = CGRect(x: 0, y: 65, width: 1920, height: 985), size = CGSize(width: 368, height: 200)
         #expect(WheelRules.slip(top: CGPoint(x: 700, y: 600), size: size, area: area) == CGRect(x: 700, y: 400, width: 368, height: 200))

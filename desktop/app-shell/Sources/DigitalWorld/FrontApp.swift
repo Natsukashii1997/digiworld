@@ -114,6 +114,32 @@ enum FrontApp {
         return AXUIElementCopyActionNames(of, &names) == .success ? names as? [String] ?? [] : []
     }
 
+    // MARK: 一键收录（#265）
+
+    /// 正在运行的一键收录。没开着就没有这一格：同一个应用可能留着几份旧包，交给系统去找会开错。
+    static func collector() -> URL? {
+        NSWorkspace.shared.runningApplications.lazy
+            .filter { $0.activationPolicy != .prohibited && $0.bundleIdentifier?.hasPrefix("com.apple.") != true }
+            .compactMap(\.bundleURL).first { FrontRules.takes(FrontRules.collectScheme, info: Bundle(url: $0)?.infoDictionary) }
+    }
+
+    /// 呼出轮盘那一刻鼠标指着哪条飞书消息，见 FrontRules.message。point 以主屏左上为原点。问的是飞书自己，轮盘盖在上面也不影响。
+    static func message(pid: Int32, at point: CGPoint, done: @escaping (String?) -> Void) {
+        queue.async {
+            var hit: AXUIElement?
+            guard AXUIElementCopyElementAtPosition(app(pid), Float(point.x), Float(point.y), &hit) == .success, var one = hit else { return DispatchQueue.main.async { done(nil) } }
+            var chain: [(classes: [String], id: String?)] = [], whole = false
+            for _ in 0..<65 { // 和一键收录认文档时的层数一致
+                chain.append((AXText.value(one, "AXDOMClassList") as? [String] ?? [], AXText.value(one, "AXDOMIdentifier") as? String))
+                if AXText.value(one, kAXRoleAttribute) as? String == kAXWindowRole { whole = true; break }
+                guard let up = element(one, kAXParentAttribute) else { break }
+                one = up
+            }
+            let row = FrontRules.message(chain)
+            DispatchQueue.main.async { done(whole || row != "none" ? row : nil) } // 没走到窗口就断了的，不敢说没指着消息
+        }
+    }
+
     // MARK: 访达
 
     /// 访达最前面那个窗口开着的文件夹：窗口自己不报位置，路径栏的每一段都带着地址。

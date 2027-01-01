@@ -60,6 +60,7 @@ export function createRunner({ shell, wheel, clipboard, overlay, native, request
       const { message } = await transfer("collection", url, title);
       return { ok: message, close: DONE, refresh: ["collection"] };
     },
+    async feishu() { await wheel("feishu"); return { gone: true }; },
     async slip() { await wheel("slip"); return { gone: true }; },
     // 选中的字要等轮盘收起、键盘回到原应用才读得到：外壳收起轮盘再读
     async text() { return { aside: "", work: async () => { const { text } = await wheel("text"); await transfer("note", text); return `已存进随手记：${firstLine(text, 16)}`; } }; },

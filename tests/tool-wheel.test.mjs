@@ -82,6 +82,16 @@ test('要看眼前窗口的动作：浏览器里、旧外壳、没授权时各�
   for (const id of ['keep-direct', 'keep-get']) assert.equal(find('learning', id).peek, true, '收之前先让人看清是哪一页');
 });
 
+test('飞书在前台、一键收录开着：个人收藏只给「收下飞书内容」，别处照旧（#265）', async () => {
+  for (const extra of [{ feishu: true }, { feishu: true, canPaste: false }]) assert.deepEqual(itemsOf('learning', ctx({}, extra)).map(item => item.id), ['keep-feishu']);
+  assert.deepEqual(itemsOf('learning', ctx({}, { feishu: false })).map(item => item.id), ['keep-direct', 'keep-get']);
+  for (const tool of ['notes', 'inspiration', 'selection', 'overlay']) assert.deepEqual(itemsOf(tool, ctx({}, { feishu: true })), itemsOf(tool, ctx()), '别的格不变');
+  const calls = [], run = createRunner({ shell: true, wheel: async (...args) => { calls.push(args); return { ok: true }; } });
+  assert.deepEqual(await run(find('learning', 'keep-feishu', ctx({}, { feishu: true })).run), { gone: true }); assert.deepEqual(calls, [['feishu']]);
+  const broken = createRunner({ shell: true, wheel: async () => { throw Error('一键收录没在运行，先打开它。'); } });
+  assert.deepEqual(await broken({ type: 'feishu' }), { bad: '一键收录没在运行，先打开它。' });
+});
+
 test('磁盘：认得直接清的才给立即清理，写明能清多少；旧版照旧打开面板；没装就说明', () => {
   assert.deepEqual(find('diskslim', 'disk-clean').run, { type: 'disk', clean: true }); assert.equal(find('diskslim', 'disk-clean').preview.meta, '现在能清 13.0 GB');
   const disk = patch => ctx({ disk: { ...DATA.disk, ...patch } });
@@ -465,6 +475,7 @@ test('外壳源码：快捷键独占登记且能关；只认本站主页面；�
   assert.match(history, /"previews": true/, '告诉网页给得了清楚的图，少了这句网页会悄悄退回小图'); assert.match(history, /case "image":[^\n]*\n\s*guard let data = read\(\{ try \$0\.contents\(id: id\) \}\)\.flatMap\(ClipRules\.image\)[^\n]*\n\s*let most = ClipImage\.wanted\(body\["most"\]\)\n\s*DispatchQueue\.global[^\n]*\n\s*let image = ClipImage\.shrink\(data, most: most\)/, '从原图按要的大小缩，在后台做');
   assert.match(main, /callAsyncJavaScript\(script, arguments: \["page": page, "detail": detail \?\? NSNull\(\)\]/, '内容按参数传，不拼进脚本');
   assert.match(wheel, /"glass": true, "tips": true, "still": !WheelGlass\.slides,/, '告诉网页垫了玻璃，旧系统的不会滑'); assert.match(wheel, /case "glass":\n\s*guard opened, body\["seq"\] as\? Int == seq else/, '上一次打开的玻璃形状不要'); assert.equal(wheel.split('glass.clear()').length, 4, '打开、收起、只出提示时都先清掉');
+  assert.match(wheel, /feishu = point == nil && front\?\.bundleIdentifier == FrontRules\.feishu && FrontApp\.collector\(\) != nil/, '飞书在前台、收录应用开着才给那一格；从菜单点开时位置是屏幕正中，不给'); assert.match(wheel, /"feishu": feishu,/); assert.match(wheel, /guard opened, feishu else/, '收起以后、不在飞书时不发'); assert.match(wheel, /guard let pointed else[^\n]*\n\s*let url = WheelRules\.capture\(at: mouse,[^\n]*row: pointed\)[^\n]*\n\s*quiet\.activates = false/, '用呼出时的位置，不抢前台');
   assert.match(wheel, /"acts": true/, '网页据此给「眼前窗口」那几格'); assert.match(wheel, /guard !opened else \{ return replyHandler\(\["shown": false\], nil\) \}/, '又打开了就不盖提示');
   for (const [name, hook] of [['grab', 'selection.grab'], ['translate', 'selection.translate'], ['pin', 'overlay.pin'], ['slip', 'slip.open']]) assert.match(resident, new RegExp(`wheel\\.${name} = [^\\n]*${hook.replace('.', '\\.')}`), `${name} 接上了`);
   assert.match(resident, /wheel\.menuItems\(\)\.forEach\(menu\.addItem\)/); assert.match(main, /wheelMenu\.delegate = wheel\n/, '图标被刘海挡住时，主菜单里也够得着');

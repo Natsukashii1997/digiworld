@@ -49,6 +49,12 @@ public enum WheelRules {
         URL(string: String(format: "diskslim://%@?x=%.1f&y=%.1f&w=1&h=1", clean ? "clean/picked" : "panel/toggle", point.x, mainTop - point.y))!
     }
 
+    /// 一键收录按呼出轮盘时鼠标所在的位置去收（#265）：主屏左上为原点，单位是点。点那一格时鼠标已经挪开，不能让它看现在的位置。
+    /// row 是呼出那一刻指着的消息编号，没指着消息是 none：来了新消息列表会上滚，同一个位置换成别的消息，它对不上就不收。
+    public static func capture(at point: CGPoint, mainTop: CGFloat, row: String) -> URL {
+        URL(string: String(format: "materialsnap://capture?x=%.1f&y=%.1f&row=%@", point.x, mainTop - point.y, row))!
+    }
+
     /// 便签条放哪（#240）：左上角对着 top，四边都留在屏幕可用区里；变高变矮时顶边不动，放不下才往上挪。
     public static func slip(top: CGPoint, size: CGSize, area: CGRect) -> CGRect {
         let x = max(area.minX, min(top.x, area.maxX - size.width)), y = max(area.minY, min(top.y, area.maxY) - size.height)
