@@ -183,7 +183,7 @@ try {
   });
 
   await step("悬浮窗、划词、磁盘：钉当前窗口、翻译、直接清都交给外壳；开着悬浮窗才有「全部关掉」；旧版磁盘瘦身只打开面板", async w => {
-    await w.open(); await w.tool("overlay"); assert.equal(await w.page.locator(".tw-item").count(), 3); await w.item("overlay", 2); await w.click(); await w.page.locator(".tw-said", { hasText: "都关掉了" }).waitFor(); await w.page.keyboard.press("Escape"); assert.equal((await w.sent("wheel", "close")).length, 1, "点过的按钮换掉了，Esc 照样能收"); await w.open(); await w.tool("overlay"); assert.equal(await w.page.locator("#tw-tool-overlay .tw-badge").count(), 0); await w.page.waitForFunction(() => document.querySelectorAll(".tw-item").length === 2);
+    await w.open(); await w.tool("overlay"); assert.equal(await w.page.locator(".tw-item").count(), 3); await w.item("overlay", 2); await w.click(); await w.page.locator(".tw-said", { hasText: "都关掉了" }).waitFor(); assert.equal(await w.page.locator("#tw-tool-overlay .tw-badge").count(), 0); await w.page.waitForFunction(() => document.querySelectorAll(".tw-item").length === 2);
     await w.item("overlay", 0); await w.click(); await w.page.waitForFunction(() => window.__sent.some(one => one.action === "pin"));
     await w.clear(); await w.open(); await w.tool("overlay"); await w.item("overlay", 1); await w.click(); await w.page.waitForFunction(() => window.__sent.some(one => one.action === "pickRegion")); assert.deepEqual((await w.page.evaluate(() => window.__sent.map(one => one.action))).filter(one => ["close", "pickRegion"].includes(one)), ["close", "pickRegion"], "框选前先收起轮盘");
     for (const [i, replace] of [[0, false], [1, true]]) { await w.clear(); await w.open(); await w.tool("selection"); await w.item("selection", i); await w.click(); await w.page.waitForFunction(() => window.__sent.some(one => one.action === "translate")); assert.equal((await w.sent("wheel", "translate"))[0].replace, replace); }
@@ -192,6 +192,11 @@ try {
       await w.clear(); await w.open(); await w.page.waitForTimeout(80); await w.tool("diskslim"); await w.page.locator(".tw-item", { hasText: label }).waitFor(); assert.equal(await w.page.locator(".tw-item").count(), 1); await w.item("diskslim", 0); if (cleanLink) assert.match(await w.card(), /现在能清 13(\.0)? GB/);
       await w.click(); await w.page.waitForFunction(() => window.__sent.some(one => one.action === "diskslim")); assert.equal((await w.sent("wheel", "diskslim"))[0].clean, want);
     }
+  });
+
+  await step("点过的按钮换掉了，Esc 照样能收", async w => {
+    await w.open(); await w.tool("overlay"); await w.item("overlay", 2); await w.click(); await w.page.waitForFunction(() => document.querySelectorAll(".tw-item").length === 2);
+    await w.page.keyboard.press("Escape"); assert.equal((await w.sent("wheel", "close")).length, 1);
   });
 
   await step("外壳是旧版、没授权、没开着外壳：只说缺什么，不摆点了没用的格子", async w => {
