@@ -16,6 +16,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startServer } from "../server/http.mjs";
+import { isolatedHost } from "./isolated-host.mjs";
 import { seedProjects } from "./seed-projects.mjs";
 import { seed } from "../src/store.js";
 import { stringify, parse } from "../src/serialization.js";
@@ -119,6 +120,7 @@ export async function collabBoardFixture({ visibility = fakeVisibility, clock = 
     port: 0,
     staticRoot: process.env.WORKBENCH_TEST_STATIC_ROOT || join(import.meta.dirname, "../dist"),
     discovery: {
+      ...isolatedHost(dir),
       defaultRoots: () => [paths.projects],
       detectAgents: async () => ({ items: [], at: new Date().toISOString() }),
       repoVisibility: visibility,

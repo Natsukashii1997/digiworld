@@ -1,22 +1,20 @@
-// Run after applying the patch in an isolated fixture build:
-// npm run build && node tests/mcp-asset-browser.mjs
+// 已有 MCP 资产：不能新建、不在资产仓库网格和搜索里，数据保留；从首页「资产仓库」列表打开详情，
+// 选已登记的 Codex CLI 目标后生成 TOML 片段，复制计次、下载不计次，刷新后还能再打开。
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { geometry, axe } from './ui-v14-checks.mjs';
-import { createRequire } from 'node:module';
+import { geometry, axe, settle } from './ui-v14-checks.mjs';
+import { chromium } from 'playwright';
 import { fixture } from './fixture.mjs';
 import { seed, makeAsset } from '../src/store.js';
-const { chromium } = createRequire(import.meta.url)(
-  process.env.PLAYWRIGHT_MODULE ||
-  '/Users/nat/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright',
-);
 const app = await fixture({ discovery: { inspectAgentInventory: async () => ({ agentId: 'codex', at: new Date().toISOString(), homes: [], errors: [], truncated: false }) } });
 const browser = await chromium.launch();
 const errors = [];
 try {
-  // 用户 2026-10-27 起不再新建 MCP；已有 MCP 资产照常查看、复制与下载，这里直接放进合成主库。
+  // 2026-10-27 起不再新建 MCP，这里直接放进合成主库；数码世界不再登记交付目标（#111），已登记的照旧可选。
   const initial = seed();
+  // 首页列表按更新时间只列 5 份，把演示资产调早一分钟，这份稳定排得进去。
+  for (const x of initial.assets) x.createdAt = x.versions[0].at = new Date(Date.now() - 60000).toISOString();
   initial.assets.push(makeAsset({ type: 'MCP', title: 'openai_docs', mcpConfig: { schema: 1, transport: 'streamable-http',
     serverId: 'openai_docs', origin: 'https://developers.openai.com', path: '/mcp', credentialEnvVar: 'DOCS_MCP_TOKEN' } }));
   await app.repository.write(initial, { initialize: true });
@@ -44,7 +42,7 @@ try {
   const form = page.getByRole('dialog', { name: '新建资产' });
   assert.equal(await form.getByRole('radio', { name: 'MCP 配置' }).count(), 0, '新建弹窗不再出现 MCP');
   await form.getByRole('button', { name: '取消' }).click();
-  // #93 MCP 不再在资产仓库显示（只剩 Prompt / Design / Skill 三页，数据保留）：逐页断言网格里没有它。
+  // 资产仓库只有 Prompt / Design / Skill 三页，逐页断言网格里没有它。
   const typeTabs = page.getByRole('group', { name: '资产类型' }).getByRole('button');
   assert.equal(await typeTabs.filter({ hasText: 'MCP' }).count(), 0, '资产类型页签不再有 MCP');
   for (const tab of ['Prompt', 'Design', 'Skill']) {
@@ -52,15 +50,16 @@ try {
     assert.equal(await page.getByRole('button', { name: '查看 openai_docs' }).count(), 0, `${tab} 页不应出现 MCP 卡`);
     assert.equal(await page.locator('.asset-grid').getByText('openai_docs').count(), 0, `${tab} 页网格不应出现 openai_docs`);
   }
-  // #93 MCP 详情抽屉仍可从全局搜索（⌘K）打开，这是目前保留的入口。
-  const searchPalette = page.getByRole('dialog', { name: '搜索工作台' });
-  const searchMcp = async () => {
-    await page.keyboard.press('Meta+k');
-    await page.getByLabel('全局搜索').fill('openai_docs');
-    await page.locator('.search-results[aria-busy="false"]').waitFor();
-    return searchPalette.getByRole('button', { name: /openai_docs/ });
+  // 搜索只搜台面上的内容，也搜不到它；从首页列表打开详情。
+  await page.keyboard.press('Meta+k');
+  await page.getByLabel('全局搜索').fill('openai_docs');
+  await page.getByText('没有匹配“openai_docs”的记录。', { exact: true }).waitFor();
+  await page.keyboard.press('Escape');
+  const openMcp = async () => {
+    await page.goto(app.url + '/#home');
+    await page.getByRole('button', { name: '打开资产：openai_docs', exact: true }).click();
   };
-  await (await searchMcp()).click();
+  await openMcp();
   const detail = page.getByRole('dialog', { name: '资产详情' });
   await detail.waitFor();
   assert.equal(await detail.getByLabel('Codex MCP TOML 片段').count(), 0, '未选目标不能生成片段');
@@ -68,7 +67,7 @@ try {
   assert.equal(await detail.getByLabel('Codex MCP TOML 片段').innerText(),
     '[mcp_servers."openai_docs"]\nurl = "https://developers.openai.com/mcp"\nbearer_token_env_var = "DOCS_MCP_TOKEN"\n');
   if (process.env.MCP_SCREENSHOT_PATH) {
-    await page.waitForTimeout(900); // decorative save animation must finish before visual evidence
+    await settle(page);
     await page.screenshot({ path: process.env.MCP_SCREENSHOT_PATH, fullPage: true });
   }
   await detail.getByRole('button', { name: '复制 Codex 配置片段' }).click();
@@ -80,6 +79,7 @@ try {
   const download = page.waitForEvent('download');
   await detail.getByRole('button', { name: '下载 TOML 片段' }).click();
   assert.match((await download).suggestedFilename(), /^mcp-openai_docs-.*\.toml$/);
+  assert.equal((await app.repository.read()).assetActivity.filter(row => row.action === 'copy-mcp-config').length, 1, '下载不计次');
   await page.locator('.is-transferred').waitFor({state:'detached'});
   const out=process.env.GUIJI_TEST_RESULTS||'test-results/mcp-asset';
   await mkdir(out,{recursive:true});
@@ -89,16 +89,12 @@ try {
     await axe(page,`MCP ${width}`);
     await page.screenshot({path:join(out,`mcp-${width}.png`),fullPage:true});
   }
+  await page.setViewportSize({ width: 1440, height: 1000 });
   await page.reload();
-  // #93 刷新后 MCP 仍不在仓库网格，但数据还在：全局搜索恰好命中一条并能再次打开详情。
-  await page.locator('.asset-card').first().waitFor();
-  assert.equal(await page.getByRole('button', { name: '查看 openai_docs' }).count(), 0);
-  const hits = await searchMcp();
-  assert.equal(await hits.count(), 1);
-  await hits.click();
+  await openMcp();
   await detail.getByLabel('MCP 配置交付目标').waitFor();
   assert.deepEqual(errors, []);
-  console.log('mcp-asset-browser: no-create, not-in-grid, search-open, target, copy/count, download, reload passed'); // #93 增加「不在网格、经搜索打开」两项
+  console.log('mcp-asset-browser: 不能新建、不在网格和搜索、首页打开、选目标、复制计次、下载、刷新后再打开，全部通过');
   await context.close();
 } finally {
   await browser.close();

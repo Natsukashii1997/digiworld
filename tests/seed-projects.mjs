@@ -14,7 +14,13 @@ async function scanChildren(roots) {
       .map((e) => join(root, e.name))
       .sort();
     for (const path of children) {
-      const o = await inspectProjectLocation(roots, path);
+      let o = await inspectProjectLocation(roots, path);
+      // 目录身份由带 2.5 秒超时的 diskutil 读取，机器忙时会超时成 unknown：重读，免得项目悄悄没登记上。
+      // 其他平台没有 diskutil，永远是 unknown，照旧跳过；要用到登记项目的测试在那里本来就不跑。
+      if (process.platform === "darwin") {
+        for (let i = 0; i < 20 && o.status === "unknown"; i++) o = await inspectProjectLocation(roots, path);
+        if (o.status === "unknown") throw new Error(`合成项目没登记上，目录一直核实不了：${path}（${o.message || "没有原因"}）`);
+      }
       if (o.status !== "present") continue;
       items.push({
         id: `local-${digest(path).slice(0, 24)}`,

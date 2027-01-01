@@ -10,6 +10,7 @@ import { axe, settle } from './ui-v14-checks.mjs';
 
 const serverRoot = resolve(process.env.WORKBENCH_TEST_SERVER_ROOT || '.');
 const { startServer } = await import(pathToFileURL(join(serverRoot, 'server/http.mjs')));
+import { isolatedHost } from './isolated-host.mjs';
 const out = process.env.WORKBENCH_TEST_OUTPUT || 'work/rea624/ui';
 await fs.mkdir(out, { recursive: true });
 const browser = await chromium.launch(), errors = [], results = [];
@@ -26,7 +27,7 @@ async function fixture(state) {
       reaUpdate: fake,
       reverse: { execute: fake.execute },
       reverseNative: { connect: async () => { throw Error('禁止真实Agent'); } },
-      discovery: { defaultRoots: () => ['/synthetic/projects'], detectAgents: async () => { throw Error('禁止探测'); }, inspectAgentInventory: async () => ({ homes: [], errors: [], truncated: false }), calendarHelper: { platform: 'linux', run: async () => { throw Error('禁止日历'); } } },
+      discovery: { ...isolatedHost(directory), defaultRoots: () => ['/synthetic/projects'], detectAgents: async () => { throw Error('禁止探测'); }, inspectAgentInventory: async () => ({ homes: [], errors: [], truncated: false }) },
     });
     const data = seed(); data.reverseRecords = []; data.assets = []; data.notes = [];
     await app.repository.write(data, { initialize: true });

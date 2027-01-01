@@ -7,6 +7,7 @@ import { openRepository } from "../server/repository.mjs";
 import { createKnowledgeFiles } from "../server/knowledge-files.mjs";
 import { createFeishuKnowledgeFiles, createKnowledgeFileDispatch, feishuPrincipalIdentity, principalFromWhoami, wikiTokenFromInput } from "../server/knowledge-feishu.mjs";
 import { createFeishuConnections } from "../server/knowledge-feishu-connections.mjs";
+import { createKnowledgeConnections } from "../server/knowledge-connections.mjs";
 import { createPolicyKnowledgeFiles } from "../server/knowledge-access-policy.mjs";
 import { createKnowledgeAccess } from "../server/knowledge-access.mjs";
 import { createKnowledgeProfile, vaultSource } from "../server/knowledge-profile.mjs";
@@ -341,6 +342,22 @@ test("Docx 降级提示不冒充完整正文；CLI 换人后永久关闭旧 Agen
   assert.equal(state.connections.knowledgeSourceHealth.find((item) => item.sourceId === source.id).status, "needs_reconfirmation");
   f.remote.setPrincipal(feishuPrincipalIdentity(APP, "ou_synthetic_user_A"));
   assert.equal((await f.access.searchAll({ query:"接力" }, { audience:"agent" })).totalSources, 0);
+});
+
+test("普通连接入口不接受飞书地址，也不能重新确认飞书来源；都不读取账号", async (t) => {
+  const f = await setup(t);
+  const local = createKnowledgeConnections(f.repo, { files:f.files });
+  const revision = async () => (await f.repo.read()).revision;
+  for (const kind of ["markdown", "obsidian"])
+    await assert.rejects(local.connect({ name:"不能伪装本地目录", kind, root:`feishu://wiki/${ROOT}`, confirmed:true, expectedRevision:await revision() }),
+      (error) => error.status === 400 && /绝对目录路径/.test(error.message));
+  await assert.rejects(local.connect({ name:"不能伪装本地目录", kind:"feishu", root:`feishu://wiki/${ROOT}`, confirmed:true, expectedRevision:await revision() }), /请选择本地/);
+  assert.equal((await f.repo.read()).connections?.knowledgeSources?.length ?? 0, 0);
+  const source = await f.connect(), before = await f.repo.read();
+  await assert.rejects(local.reconfirm({ sourceId:source.id, confirmed:true, expectedRevision:before.revision }),
+    (error) => error.status === 400 && /单独的范围核验/.test(error.message));
+  assert.deepEqual(await f.repo.read(), before);
+  assert.equal(f.remote.calls.length, 0);
 });
 
 test("飞书在途读取后权限撤销，结果不返回；通用状态写入不增加授权", async (t) => {

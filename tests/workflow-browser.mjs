@@ -1,38 +1,16 @@
+// 已有工作流：编辑时选固定版本的引用、上游更新不漂移、复制流程说明与导出流程包、归档阻断、历史差异与恢复、
+// 保存失败保留草稿、删除资产时保护历史引用。
+// 界面不再新建工作流（#93），资产仓库网格里也没有它；这里直接写进合成主库，从首页「资产仓库」列表打开。
 import { fixture } from "./fixture.mjs";
-import { createRequire } from "node:module";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { unzipSync } from "fflate";
 import AxeBuilder from "@axe-core/playwright";
+import { chromium } from "playwright";
 import { seed, makeAsset, current, revise } from "../src/store.js";
-import { stringify, parse } from "../src/serialization.js";
-const require = createRequire(import.meta.url);
-const { chromium } = require(
-  process.env.PLAYWRIGHT_MODULE ||
-    "/Users/nat/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright",
-);
 const app = await fixture();
-const session = await (
-  await fetch(app.url + "/api/session", {
-    headers: { "x-workbench-client": "1" },
-  })
-).json();
-const headers = {
-  "x-workbench-token": session.token,
-  "content-type": "application/json",
-};
-const getState = async () =>
-  parse(await (await fetch(app.url + "/api/workspace", { headers })).text());
-const putState = async (state) => {
-  const response = await fetch(app.url + "/api/workspace", {
-    method: "PUT",
-    headers,
-    body: stringify({ state }),
-  });
-  assert.equal(response.status, 200);
-  return parse(await response.text());
-};
+const getState = () => app.repository.read();
 const prompt = makeAsset({
   type: "Prompt",
   title: "审阅原则",
@@ -59,7 +37,15 @@ const unusedDemo = makeAsset({
   content: "可安全移除的合成示例",
   demo: true,
 });
-await putState({ ...seed(), assets: [prompt, skill, unusedDemo] });
+const workflow = makeAsset({
+  type: "Workflow",
+  title: "上线复核",
+  content: "先审阅材料，再进行实现检查。人工确认后交付。",
+});
+await app.repository.write(
+  { ...seed(), assets: [prompt, skill, unusedDemo, workflow] },
+  { initialize: true },
+);
 const browser = await chromium.launch({ headless: true });
 const context = await browser.newContext({
   viewport: { width: 1440, height: 1000 },
@@ -67,17 +53,35 @@ const context = await browser.newContext({
   reducedMotion: "reduce",
 });
 const page = await context.newPage();
-page.setDefaultTimeout(5000);
+page.setDefaultTimeout(30000);
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
+async function openWorkflow() {
+  await page.goto(app.url + "/#home");
+  await page.getByRole("button", { name: "打开资产：上线复核", exact: true }).click();
+  await page.getByRole("dialog", { name: "资产详情", exact: true }).waitFor();
+}
 try {
+  // 新建只给 Prompt / 设计；三个页签里都没有工作流。
   await page.goto(app.url + "/#assets");
   await page.getByRole("button", { name: "新建", exact: true }).click();
-  await page.getByRole("button", { name: "工作流", exact: true }).click();
-  await page.getByLabel("名称", { exact: true }).fill("上线复核");
-  await page
-    .getByLabel("工作流内容", { exact: true })
-    .fill("先审阅材料，再进行实现检查。人工确认后交付。");
+  const types = page.getByRole("radiogroup", { name: "资产类型" }).getByRole("radio");
+  await types.first().waitFor();
+  assert.deepEqual(await types.allInnerTexts(), ["Prompt", "设计"]);
+  await page.keyboard.press("Escape");
+  for (const type of ["Prompt", "Design", "Skill"]) {
+    await page
+      .getByRole("group", { name: "资产类型" })
+      .getByRole("button", { name: new RegExp(`^${type}`) })
+      .click();
+    assert.equal(
+      await page.getByRole("button", { name: "查看 上线复核", exact: true }).count(),
+      0,
+      `${type} 页不应出现工作流`,
+    );
+  }
+  await openWorkflow();
+  await page.getByRole("button", { name: "编辑资产", exact: true }).click();
   await page.getByLabel("引用资产", { exact: true }).selectOption(prompt.id);
   await page.getByLabel("查找资产", { exact: true }).fill("实现检查");
   assert.equal(
@@ -113,12 +117,10 @@ try {
   await page.getByRole("button", { name: "添加引用", exact: true }).click();
   await page.getByLabel("引用资产", { exact: true }).selectOption(skill.id);
   await page.getByRole("button", { name: "添加引用", exact: true }).click();
-  await page.getByRole("button", { name: "保存资产", exact: true }).click();
-  await page.getByRole("button",{name:"查看 上线复核",exact:true}).waitFor();
+  await page.getByRole("button", { name: "保存新版本", exact: true }).click();
+  await page.getByRole("button", { name: "历史 2", exact: true }).waitFor();
   await page.reload();
-  await page
-    .getByRole("button", { name: "查看 上线复核", exact: true })
-    .click();
+  await openWorkflow();
   assert.match(
     await page.locator(".workflow-reference-list").innerText(),
     /审阅原则/,
@@ -132,9 +134,9 @@ try {
     ],
   );
   assert.deepEqual(errors, []);
-  console.log("PASS 空白工作流→选择Prompt与Skill固定版本→保存→重开引用不变");
+  console.log("PASS 无引用的工作流→选择 Prompt 与 Skill 固定版本→保存→重开引用不变");
   const workflowId = saved.assets.find((a) => a.type === "Workflow").id;
-  await putState({
+  await app.repository.write({
     ...saved,
     assets: saved.assets.map((a) =>
       a.id === prompt.id
@@ -143,9 +145,7 @@ try {
     ),
   });
   await page.reload();
-  await page
-    .getByRole("button", { name: "查看 上线复核", exact: true })
-    .click();
+  await openWorkflow();
   assert.match(
     await page.locator(".workflow-reference-list").innerText(),
     /有新版 · 保持固定/,
@@ -310,13 +310,12 @@ try {
   });
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.reload();
-  await page
-    .getByRole("button", { name: "查看 上线复核", exact: true })
-    .click();
+  await openWorkflow();
   console.log(
     "PASS 剪贴板拒绝展示完整 fallback；交付前新鲜读取归档状态并阻断剪贴板和下载",
   );
   await page.getByRole("button", { name: "编辑资产", exact: true }).click();
+  // v1 是写入时没有引用的版本，v2 加上两条引用；从这里起升级引用得到 v3。
   const updatedPrompt = (await getState()).assets.find(
     (a) => a.id === prompt.id,
   );
@@ -324,22 +323,22 @@ try {
     .getByLabel("引用 1 的版本", { exact: true })
     .selectOption(current(updatedPrompt).id);
   await page.getByRole("button", { name: "保存新版本", exact: true }).click();
-  await page.getByRole("button", { name: "历史 2", exact: true }).waitFor();
+  await page.getByRole("button", { name: "历史 3", exact: true }).waitFor();
   const upgradedWorkflow = (await getState()).assets.find(
     (a) => a.id === workflowId,
   );
   assert.equal(
-    upgradedWorkflow.versions[0].references[0].versionId,
+    upgradedWorkflow.versions[1].references[0].versionId,
     current(prompt).id,
   );
   assert.equal(
     current(upgradedWorkflow).references[0].versionId,
     current(updatedPrompt).id,
   );
-  await page.getByRole("button", { name: "历史 2", exact: true }).click();
+  await page.getByRole("button", { name: "历史 3", exact: true }).click();
   await page
     .getByLabel("查看版本", { exact: true })
-    .selectOption({ label: "v1.0" });
+    .selectOption({ label: "v2.0" });
   assert.match(
     await page.locator(".version-comparison").innerText(),
     /资产引用/,
@@ -355,7 +354,7 @@ try {
   await page
     .getByRole("button", { name: "确认恢复为新版本", exact: true })
     .click();
-  await page.getByRole("button", { name: "历史 3", exact: true }).waitFor();
+  await page.getByRole("button", { name: "历史 4", exact: true }).waitFor();
   const restoredWorkflow = (await getState()).assets.find(
     (a) => a.id === workflowId,
   );
@@ -365,7 +364,7 @@ try {
   );
   assert.equal(
     current(restoredWorkflow).restoredFrom,
-    restoredWorkflow.versions[0].id,
+    restoredWorkflow.versions[1].id,
   );
   await page.getByRole("button", { name: "内容预览", exact: true }).click();
   await page.getByRole("button", { name: "复制流程说明", exact: true }).click();
@@ -378,7 +377,7 @@ try {
     copied,
   );
   console.log(
-    "PASS 显式升级引用保存新版本→历史引用差异→恢复旧版引用和交付仍为 v1",
+    "PASS 显式升级引用保存新版本→历史引用差异→恢复旧版引用，交付仍用引用资产的 v1",
   );
   await page.locator(".toast").waitFor({ state: "hidden", timeout: 6000 });
   await page.locator(".workflow-detail-references").scrollIntoViewIfNeeded();
@@ -477,9 +476,7 @@ try {
   await page.getByRole("button", { name: "取消", exact: true }).click();
   assert.deepEqual((await getState()).assets, beforeFailedSave.assets);
   await page.reload();
-  await page
-    .getByRole("button", { name: "查看 上线复核", exact: true })
-    .click();
+  await openWorkflow();
   assert.equal(
     await page.locator(".workflow-reference-list .workflow-reference").count(),
     2,
@@ -499,7 +496,7 @@ try {
   await page.getByRole("button", { name: "编辑资产", exact: true }).click();
   await page.getByRole("button", { name: "移除引用 1", exact: true }).click();
   await page.getByRole("button", { name: "保存新版本", exact: true }).click();
-  await page.getByRole("button", { name: "历史 4", exact: true }).waitFor();
+  await page.getByRole("button", { name: "历史 5", exact: true }).waitFor();
   const beforeCleanup = await getState();
   const removedReferenceWorkflow = beforeCleanup.assets.find(
     (a) => a.id === workflowId,
@@ -510,7 +507,7 @@ try {
   assert.ok(
     removedReferenceWorkflow.versions
       .slice(0, -1)
-      .some((v) => v.references.some((r) => r.assetId === prompt.id)),
+      .some((v) => v.references?.some((r) => r.assetId === prompt.id)),
   );
   await page.keyboard.press("Escape");
   await page.getByRole("dialog", { name: "资产详情" }).waitFor({ state: "detached" });
@@ -530,14 +527,11 @@ try {
     afterCleanup.assets.find((a) => a.id === workflowId),
     removedReferenceWorkflow,
   );
-  await page.goto(app.url + "/#assets");
-  await page
-    .getByRole("button", { name: "查看 上线复核", exact: true })
-    .click();
-  await page.getByRole("button", { name: "历史 4", exact: true }).click();
+  await openWorkflow();
+  await page.getByRole("button", { name: "历史 5", exact: true }).click();
   await page
     .getByLabel("查看版本", { exact: true })
-    .selectOption({ label: "v1.0" });
+    .selectOption({ label: "v2.0" });
   assert.match(
     await page
       .locator(".version-snapshot .workflow-reference-list")

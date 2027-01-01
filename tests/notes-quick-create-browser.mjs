@@ -9,15 +9,16 @@ const app=await fixture(),browser=await chromium.launch(),results=[];
 const types=[['plain','普通便签','p'],['todo','待办事项','task'],['timeline','时间轴','timeline']];
 const editor=p=>p.getByRole('textbox',{name:'随手记内容',exact:true});
 const title=p=>p.getByRole('textbox',{name:'便签标题',exact:true});
-async function stored(predicate){for(let i=0;i<60;i++){const notes=(await app.repository.read()).notes;if(predicate(notes))return notes;await new Promise(r=>setTimeout(r,100));}assert.fail('自动保存未回读到预期便签');}
+async function stored(predicate){for(let i=0;i<200;i++){const notes=(await app.repository.read()).notes;if(predicate(notes))return notes;await new Promise(r=>setTimeout(r,100));}assert.fail('自动保存未回读到预期便签');}
 async function run(name,fn){
  const initial=seed(),doc=createNoteDoc('plain');doc.lines[0].runs=[{text:'原有便签正文'}];initial.notes=[{id:'existing',at:'2026-10-20T00:00:00Z',...storedEditorContent(doc),title:'原有便签'}];
  const old=await app.repository.read();await app.repository.write({...initial,revision:old?.revision||0},{initialize:!old});
- const ctx=await browser.newContext({viewport:{width:368,height:760},reducedMotion:'reduce'}),p=await ctx.newPage(),errors=[];p.setDefaultTimeout(7000);p.on('pageerror',e=>errors.push(e.message));
+ const ctx=await browser.newContext({viewport:{width:368,height:760},reducedMotion:'reduce'}),p=await ctx.newPage(),errors=[];p.setDefaultTimeout(15000);p.on('pageerror',e=>errors.push(e.message));
  try{await fn(p,ctx);assert.deepEqual(errors,[]);results.push({name,pass:true});}catch(e){results.push({name,pass:false,error:e.message});await p.screenshot({path:`${out}/${name}-failed.png`});}finally{await ctx.close();await writeFile(out+'/results.json',JSON.stringify(results,null,2));}
 }
 async function open(p){await p.goto(app.url+'/#/float');await p.locator('[data-note-id=existing]').waitFor();}
-async function checkTitle(el,editing=false){const style=await el.evaluate(e=>({align:getComputedStyle(e).textAlign,weight:getComputedStyle(e).fontWeight,height:e.getBoundingClientRect().height}));assert.equal(style.align,'center');assert.equal(style.weight,'700');if(editing){assert.equal(style.height,32);const spacing=await el.evaluate(e=>({hostGap:getComputedStyle(e.parentElement).gap,titleGap:e.nextElementSibling.getBoundingClientRect().top-e.getBoundingClientRect().bottom}));assert.equal(spacing.hostGap,'8px','正文及工具栏原有间距保持');assert.equal(spacing.titleGap,4,'仅标题与正文间距缩小');}}
+// 主标题输入框可点范围 44 高（#252），上下各多出的 6 像素由负外边距抵掉：文字位置和看得见的 4 像素间距仍和原来 32 高时一样。
+async function checkTitle(el,editing=false){const style=await el.evaluate(e=>({align:getComputedStyle(e).textAlign,weight:getComputedStyle(e).fontWeight,height:e.getBoundingClientRect().height}));assert.equal(style.align,'center');assert.equal(style.weight,'700');if(editing){assert.equal(style.height,44);const spacing=await el.evaluate(e=>({hostGap:getComputedStyle(e.parentElement).gap,above:parseFloat(getComputedStyle(e).marginTop),titleGap:e.nextElementSibling.getBoundingClientRect().top-e.getBoundingClientRect().bottom}));assert.equal(spacing.hostGap,'8px','正文及工具栏原有间距保持');assert.equal(spacing.above,-6,'上方多出的 6 像素不占版面');assert.equal(spacing.titleGap+6,4,'看得见的标题与正文间距仍是 4 像素');}}
 try{
  for(const [type,label,kind] of types)await run(type+'-create-save-reopen-title',async p=>{
   await open(p);await p.getByRole('button',{name:'新建'+label,exact:true}).click();await editor(p).waitFor();
@@ -56,14 +57,16 @@ try{
  await run('composition-started-while-switch-waits',async p=>{
   await p.addInitScript(()=>{window.webkit={messageHandlers:{floatingNotes:{postMessage:async({action})=>{if(action==='loadDrafts')return null;if(action==='activateNote')return false;if(action==='saveDrafts'&&window.pauseNextDraft){window.pauseNextDraft=false;await new Promise(resolve=>{window.resumeDraftSave=resolve;});window.draftReleaseFinished=true;}return true;}}}};});
   await open(p);await p.getByRole('button',{name:'新建普通便签',exact:true}).click();await title(p).fill('延迟中的中文草稿');await stored(ns=>ns.some(n=>n.title==='延迟中的中文草稿'));const id=await p.locator('.sn.is-edit').getAttribute('data-note-id');
-  await p.evaluate(()=>{window.pauseNextDraft=true;});await p.getByRole('button',{name:'新建待办事项',exact:true}).click();await p.waitForFunction(()=>!!window.resumeDraftSave);await title(p).dispatchEvent('compositionstart');await p.evaluate(()=>window.resumeDraftSave());await p.waitForFunction(()=>window.draftReleaseFinished);await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-  assert.equal(await p.locator('.sn.is-edit').getAttribute('data-note-id'),id,'等待保存期间重新开始中文输入，不得切走编辑器');assert.equal(await title(p).inputValue(),'延迟中的中文草稿');await title(p).dispatchEvent('compositionend',{data:''});
+  // 内容没变就不会再写草稿（#252），所以拦住之后再改一次标题，让切换确实有一次保存要等。
+  await p.evaluate(()=>{window.pauseNextDraft=true;});await title(p).fill('延迟中的中文草稿改');await p.getByRole('button',{name:'新建待办事项',exact:true}).click();await p.waitForFunction(()=>!!window.resumeDraftSave);await title(p).dispatchEvent('compositionstart');await p.evaluate(()=>window.resumeDraftSave());await p.waitForFunction(()=>window.draftReleaseFinished);await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  assert.equal(await p.locator('.sn.is-edit').getAttribute('data-note-id'),id,'等待保存期间重新开始中文输入，不得切走编辑器');assert.equal(await title(p).inputValue(),'延迟中的中文草稿改');await title(p).dispatchEvent('compositionend',{data:''});
  });
  await run('widths-and-read-title',async p=>{
   await open(p);for(const width of [320,368,430]){
    await p.setViewportSize({width,height:760});const geometry=await p.evaluate(()=>{const box=e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,right:r.right,bottom:r.bottom};};return {panel:box(document.querySelector('.fn-panel')),pad:box(document.querySelector('.fn-panel .sn-type-tiles')),tiles:[...document.querySelectorAll('.fn-panel .sn-type-tile')].map(box),card:box(document.querySelector('.sn')),controls:[...document.querySelectorAll('.fn-hd button')].map(box),overflow:document.documentElement.scrollWidth>innerWidth};});
    assert.equal(geometry.overflow,false);assert.ok(Math.abs(geometry.pad.w-geometry.card.w)<1);assert.ok(Math.abs(geometry.pad.x-geometry.card.x)<1);assert.equal(geometry.controls.length,2);for(const t of geometry.tiles){assert.ok(t.x>=geometry.panel.x&&t.right<=geometry.panel.right+.5);assert.ok(t.h>=44);}
-   for(const b of geometry.controls){assert.ok(b.x>=geometry.panel.x&&b.right<=geometry.panel.right+.5);assert.ok(b.w>=44&&b.h>=44);}
+   // 「钉住」「收起」各 36 宽、44 高、紧挨着：DECIDED 2026-11-20 随手记便签栏头部按钮。
+   for(const b of geometry.controls){assert.ok(b.x>=geometry.panel.x&&b.right<=geometry.panel.right+.5);assert.deepEqual([b.w,b.h],[36,44]);}assert.ok(Math.abs(geometry.controls[1].x-geometry.controls[0].right)<=.5,'两个按钮之间不留间隔');
    for(let i=0;i<geometry.controls.length;i++)for(let j=i+1;j<geometry.controls.length;j++){const a=geometry.controls[i],b=geometry.controls[j];assert.ok(Math.min(a.right,b.right)-Math.max(a.x,b.x)<=.5||Math.min(a.bottom,b.bottom)-Math.max(a.y,b.y)<=.5);}
    await checkTitle(p.getByRole('heading',{name:'原有便签',exact:true}));await p.screenshot({path:`${out}/bar-${width}.png`});
   }

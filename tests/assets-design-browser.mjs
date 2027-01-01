@@ -74,13 +74,55 @@ try {
   await lk.getByRole("button", { name: "复制调用指令 anti-template-ui", exact: true }).click();
   const callText = designCallText(current(linked));
   await page.waitForFunction((want) => navigator.clipboard.readText().then((t) => t === want), callText);
-  // 等第一次记完（按钮恢复可点）再复制第二份：抢在前面会因主库已变化转为「可补记」，那是另一条流程，由 assets-copy-browser.mjs 核对。
+  // 等第一次记完（按钮恢复可点）再复制第二份：抢在前面会因主库已变化转为「可补记」，由下面「连着复制两张」核对。
   await lk.locator('button[aria-label="复制调用指令 anti-template-ui"]:enabled').waitFor();
   await pr.getByRole("button", { name: "复制全文 像素硬件风", exact: true }).click();
   await page.waitForFunction(() => navigator.clipboard.readText().then((t) => t === "请用像素硬件风生成页面。\n不要渐变大标题。"));
   for (let i = 0; i < 20 && ((await saved()).assetActivity || []).filter((r) => r.action === "copy-design").length < 2; i++) await page.waitForTimeout(200);
   assert.deepEqual(((await saved()).assetActivity || []).filter((r) => r.action === "copy-design").map((r) => r.assetId).sort(), [linked.id, prompt.id].sort());
   ok("复制调用指令 / 复制全文，均计次");
+
+  // 连着复制两张：第一张的记录已写进主库、回包还没到时复制第二张。第二张带的是旧 revision，服务端回 409；
+  // 正文已在剪贴板，页面转为「可补记」，不自动重写；点「补记记录」只补记录、不再复制。
+  const uses = async () => ((await saved()).assetActivity || []).filter((r) => r.action === "copy-design");
+  const submissions = [];
+  let releaseFirst;
+  const firstHeld = new Promise((resolve) => { releaseFirst = resolve; });
+  await page.route("**/api/asset-activity", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    const { assetId, expectedRevision } = route.request().postDataJSON();
+    const entry = { assetId, expectedRevision };
+    submissions.push(entry);
+    // 断言失败关页时请求可能还在途，别让它的报错盖住真正的失败原因；没有状态码的记录过不了下面的核对。
+    const response = await route.fetch().catch(() => null);
+    if (!response) return;
+    entry.status = response.status();
+    if (submissions.length === 1) await firstHeld;
+    await route.fulfill({ response });
+  });
+  await lk.getByRole("button", { name: "复制调用指令 anti-template-ui", exact: true }).click();
+  for (let i = 0; i < 50 && (await uses()).length < 3; i++) await page.waitForTimeout(100);
+  assert.equal((await uses()).length, 3, "第一张已写进主库，回包被拦住");
+  await pr.getByRole("button", { name: "复制全文 像素硬件风", exact: true }).click();
+  const recovery = pr.locator(".asset-copy-recovery");
+  await recovery.getByText("复制已成功，记录尚未保存；可补记，无需再次复制。", { exact: true }).waitFor();
+  assert.deepEqual(submissions.map((s) => [s.assetId, s.status]), [[linked.id, 200], [prompt.id, 409]]);
+  assert.equal(submissions[1].expectedRevision, submissions[0].expectedRevision, "第二张带的是第一张写入前的 revision");
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "请用像素硬件风生成页面。\n不要渐变大标题。", "第二张已复制");
+  assert.equal((await uses()).length, 3, "409 没有写入第二张的记录");
+  assert.equal(await pr.getByRole("button", { name: "复制全文 像素硬件风", exact: true }).isEnabled(), false, "补记前不能再复制");
+  releaseFirst();
+  await lk.locator('button[aria-label="复制调用指令 anti-template-ui"]:enabled').waitFor();
+  assert.equal(await lk.locator(".asset-copy-recovery").count(), 0, "第一张正常记完，不受影响");
+  await page.evaluate(() => navigator.clipboard.writeText("补记不应改动剪贴板"));
+  await recovery.getByRole("button", { name: "补记记录", exact: true }).click();
+  await recovery.waitFor({ state: "detached" });
+  await pr.locator('button[aria-label="复制全文 像素硬件风"]:enabled').waitFor();
+  assert.deepEqual((await uses()).slice(2).map((r) => r.assetId), [linked.id, prompt.id]);
+  assert.deepEqual(submissions.map((s) => s.status), [200, 409, 200]);
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "补记不应改动剪贴板");
+  await page.unroute("**/api/asset-activity");
+  ok("连着复制两张：第二张 409 转为可补记，补记后各计一次、不再复制");
 
   // 按形式筛选。
   await page.getByRole("group", { name: "按形式筛选" }).getByRole("button", { name: /^设计 Prompt/ }).click();

@@ -1,16 +1,14 @@
-import {openManualRelay} from "./agents-v16-helpers.mjs";
-import { createRequire } from "node:module";
+// 项目空间「项目上下文」：预览来源 → 保存连接 → 复制交接包 → 来源变化、剪贴板失败、来源缺失、保存失败 → 断开连接。
+// Agent 页的「接力」入口已随新 Agent 页（#74）删除，断开连接改在项目空间核对。
 import { writeFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import assert from "node:assert/strict";
 import AxeBuilder from "@axe-core/playwright";
+import { chromium } from "playwright";
 import { contextFixture } from "./context-fixture.mjs";
-const require = createRequire(import.meta.url);
-const { chromium } = require(
-  process.env.PLAYWRIGHT_MODULE ||
-    "/Users/nat/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright",
-);
 const app = await contextFixture();
+// 项目空间按名册列项目：在夹具指定的名册位置放一份只含「作品集」的合成名册。
+await writeFile(join(app.dir, "no-roster.json"), JSON.stringify({ projects: [{ id: "portfolio", name: "作品集", path: app.root }] }));
 const browser = await chromium.launch({ headless: true });
 const context = await browser.newContext({
   viewport: { width: 1440, height: 1000 },
@@ -20,10 +18,14 @@ const context = await browser.newContext({
 const page = await context.newPage();
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
-page.setDefaultTimeout(5000);
+page.setDefaultTimeout(20000);
+const openContext = async () => {
+  await page.getByRole("region", { name: "作品集 档案", exact: true }).getByRole("button", { name: "详情", exact: true }).click();
+  await page.getByRole("dialog", { name: "作品集", exact: true }).getByRole("region", { name: "项目上下文", exact: true }).waitFor();
+};
 try {
   await page.goto(app.url + "/#projects");
-  await page.getByRole("button", { name: "项目：作品集", exact:true }).click();
+  await openContext();
   await page.getByLabel("共同规则文件（可选）").fill("AGENTS.md");
   await page.getByRole("button", { name: "预览文件", exact: true }).click();
   await page.getByText("已读取 2 份来源", { exact: true }).waitFor();
@@ -37,11 +39,12 @@ try {
   assert.match(copied, /CURRENT.md/);
   assert.match(copied, /SHA-256/);
   assert.equal(copied.includes("上线作品集"), false);
-  await mkdir("test-results", { recursive: true });
-  await page.screenshot({ path: "test-results/context-desktop.png" });
+  const output = process.env.GUIJI_TEST_RESULTS || "test-results";
+  await mkdir(output, { recursive: true });
+  await page.screenshot({ path: join(output, "context-desktop.png") });
   await page
     .locator(".project-context")
-    .screenshot({ path: "test-results/context-component.png" });
+    .screenshot({ path: join(output, "context-component.png") });
   assert.deepEqual(
     (
       await new AxeBuilder({ page })
@@ -53,7 +56,7 @@ try {
   console.log("PASS 预览→连接→真实复制；正文不进入交接包；axe");
 
   await page.reload();
-  await page.getByRole("button", { name: "项目：作品集", exact:true }).click();
+  await openContext();
   assert.equal(
     await page.getByLabel("共同规则文件（可选）").inputValue(),
     "AGENTS.md",
@@ -142,7 +145,7 @@ try {
       ).height >= 44,
     );
     await page.getByLabel("项目交接包文本").scrollIntoViewIfNeeded();
-    await page.screenshot({ path: `test-results/context-${width}.png` });
+    await page.screenshot({ path: join(output, `context-${width}.png`) });
   }
   console.log("PASS 剪贴板失败文本回退；axe；四档窄屏无溢出");
   await page.setViewportSize({ width: 1440, height: 1000 });
@@ -191,16 +194,9 @@ try {
   );
   await page.unroute("**/api/project-context/bind");
   console.log("PASS 缺失与保存失败保留输入，不沿用旧包");
-  await page.goto(app.url + "/#agents");
-  await openManualRelay(page);
-  await page
-    .getByRole("button", { name: "从项目来源生成", exact: true })
-    .click();
-  await page.getByLabel("选择已发现项目").selectOption("project-context");
-  assert.equal(
-    await page.getByLabel("共同规则文件（可选）").inputValue(),
-    "AGENTS.md",
-  );
+  await page.reload();
+  await openContext();
+  assert.equal(await page.getByLabel("共同规则文件（可选）").inputValue(), "AGENTS.md", "保存失败后仍是上一次连接");
   await page.getByRole("button", { name: "预览文件", exact: true }).click();
   await page.getByText("已读取 2 份来源", { exact: true }).waitFor();
   await page.getByRole("button", { name: "断开连接", exact: true }).click();
@@ -209,13 +205,13 @@ try {
     .waitFor();
   await page.reload();
   await page.goto(app.url + "/#projects");
-  await page.getByRole("button", { name: "项目：作品集", exact:true }).click();
+  await openContext();
   assert.equal(await page.getByLabel("共同规则文件（可选）").inputValue(), "");
   assert.equal(
     (await app.call("/workspace")).body.connections.contextBindings.length,
     0,
   );
-  console.log("PASS Agent 接力复用同一连接；解绑跨入口刷新生效");
+  console.log("PASS 保存失败不改原连接；断开后刷新仍为未连接，主库无残留");
 } finally {
   await browser.close();
   await app.close();

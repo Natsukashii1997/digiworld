@@ -4,8 +4,7 @@ import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { startServer } from "../server/http.mjs";
 import { createReaProcess } from "../server/reverse-process.mjs";
-import { readCockpitAgents } from "../server/cockpit-agents.mjs";
-import { readCockpitRules } from "../server/cockpit-rules.mjs";
+import { isolatedHost } from "./isolated-host.mjs";
 import { parse, stringify } from "../src/serialization.js";
 import { seed } from "../src/store.js";
 import { createKnowledgeFiles } from "../server/knowledge-files.mjs";
@@ -21,13 +20,12 @@ export async function knowledge193Fixture({ empty = false, mcp = true, staticRoo
   for (const [i, root] of roots.entries()) await writeFile(join(root, "方法/接力提示词.md"), `# 接力提示词${i}\n交接时提示词带上 CURRENT 与接力规则。\n<script>window.knowledgeExecuted=true</script>\n`);
   // 与 fixture.mjs 相同的替身：不运行本机 REA、日历助手、Codex，不读真实名册、my-skills 与 Agent 配置，不连外网。
   const execute = () => createReaProcess({ command: process.execPath, prefix: [fileURLToPath(new URL("./fake-rea.mjs", import.meta.url))] });
-  const home = join(base, "fake-home");
   const isolated = {
     reaUpdate: { execute: execute(), fetchImpl: async () => { throw Error("合成测试禁止外网"); }, probe: async () => [] },
     reverse: { execute: execute() },
     reverseNative: { connect: async () => { throw Error("合成测试禁止真实原生 Codex"); } },
   };
-  const app = await startServer({ directory: join(base, "database"), port: 0, ...isolated, ...(mcp ? { mcpPort: 0 } : {}), ...(staticRoot ? { staticRoot } : {}), discovery: { calendarHelper: { platform: "linux", run: async () => { throw Error("合成测试禁止宿主日历"); } }, projectsSpace: { rosterPath: join(base, "no-roster.json") }, mySkills: { home, git: async () => null }, cockpitAgents: () => readCockpitAgents({ home }), cockpitRules: () => readCockpitRules({ home, git: async () => null }), defaultRoots: () => [], knowledgeFiles: createKnowledgeFiles(), ...(feishuKnowledge ? { feishuKnowledge } : {}), detectAgents: async () => ({ items: [], at: new Date().toISOString() }) } });
+  const app = await startServer({ directory: join(base, "database"), port: 0, ...isolated, ...(mcp ? { mcpPort: 0 } : {}), ...(staticRoot ? { staticRoot } : {}), discovery: { ...isolatedHost(base), defaultRoots: () => [], knowledgeFiles: createKnowledgeFiles(), ...(feishuKnowledge ? { feishuKnowledge } : {}), detectAgents: async () => ({ items: [], at: new Date().toISOString() }) } });
   const session = await (await fetch(app.url + "/api/session", { headers: { "x-workbench-client": "1" } })).json();
   const headers = { "content-type": "application/json", "x-workbench-token": session.token };
   async function call(path, body, method = body === undefined ? "GET" : "POST") {

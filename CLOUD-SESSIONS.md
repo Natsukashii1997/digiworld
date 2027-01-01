@@ -56,10 +56,10 @@ timeout 1200 npm test
 **云端与本机的已知差异（2026-09-30 首次实测，未定位）**：云端以 root 在 Linux 上运行。`npm test` 本机 427/427，云端 fail 19、skipped 5，且 `rule-templates.test.mjs` 挂起。其中 `plutil`、ChatGPT.app 发现、`wiki-local` helper 是本机专属依赖；`skill-files` 的权限拒绝对 root 无效；agent-config 与 rule-templates 的恢复/回读失败原因未查明。这些问题定位之前，云端 `npm test` 结果只能作为参考，不能替代本机回归。详见 [云端基线回归交接](docs/agents/handoffs/2026-09-30-claude-cloud.md)。
 
 ```bash
-for f in tests/browser.mjs tests/accessibility.mjs tests/migration.mjs tests/history-capacity.mjs tests/*-browser.mjs; do echo "== $f"; node "$f" || echo "FAIL $f"; done
+for f in $(grep '^tests/' tests/browser-baseline.txt); do echo "== $f"; node "$f" || echo "FAIL $f"; done
 ```
 
-视觉脚本 `node tests/visual.mjs <标签>` 只作辅助，不能替代真人视觉验收。
+逐页截图由 `node tests/accessibility.mjs` 存到 `test-results/accessibility`，只作辅助，不能替代真人视觉验收。
 
 ## 3.5 发起方式与额度（2026-09-30 查证）
 
