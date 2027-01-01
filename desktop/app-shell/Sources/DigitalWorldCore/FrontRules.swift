@@ -40,6 +40,13 @@ public enum FrontRules {
 
     /// 一键收录（#265）：轮盘只在飞书里给这一格。应用认它登记的链接类型，不认名字和编号。
     public static let feishu = "com.bytedance.macos.feishu", collectScheme = "materialsnap"
+    /// 从指着的元素往上到窗口，落在哪条飞书消息里：返回 19 位编号；不在消息里返回 none；认不准返回 nil。
+    public static func message(_ chain: [(classes: [String], id: String?)]) -> String? {
+        let rows = chain.filter { one in ["message-item", "js-message-item"].allSatisfy { name in one.classes.contains { $0.lowercased() == name } } }
+        guard let row = rows.first else { return "none" }
+        guard rows.count == 1, let id = row.id, id.count == 19, id.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
+        return id
+    }
     public static func takes(_ scheme: String, info: [String: Any]?) -> Bool {
         (info?["CFBundleURLTypes"] as? [[String: Any]] ?? []).contains { ($0["CFBundleURLSchemes"] as? [String] ?? []).contains { $0.lowercased() == scheme } }
     }

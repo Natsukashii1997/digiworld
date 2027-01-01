@@ -63,8 +63,8 @@ import Testing
     }
 
     @Test func captureUsesMainScreenTopLeft() {
-        #expect(WheelRules.capture(at: CGPoint(x: 700.25, y: 600), mainTop: 1080).absoluteString == "materialsnap://capture?x=700.2&y=480.0")
-        #expect(WheelRules.capture(at: CGPoint(x: -300, y: 1200), mainTop: 1080).absoluteString == "materialsnap://capture?x=-300.0&y=-120.0", "左边、上面的副屏是负数")
+        #expect(WheelRules.capture(at: CGPoint(x: 700.25, y: 600), mainTop: 1080, row: "none").absoluteString == "materialsnap://capture?x=700.2&y=480.0&row=none")
+        #expect(WheelRules.capture(at: CGPoint(x: -300, y: 1200), mainTop: 1080, row: "1234567890123456789").absoluteString == "materialsnap://capture?x=-300.0&y=-120.0&row=1234567890123456789", "左边、上面的副屏是负数")
     }
 
     @Test func slipKeepsItsTopAndStaysOnScreen() {

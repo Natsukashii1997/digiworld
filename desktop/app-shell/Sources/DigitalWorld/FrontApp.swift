@@ -123,6 +123,23 @@ enum FrontApp {
             .compactMap(\.bundleURL).first { FrontRules.takes(FrontRules.collectScheme, info: Bundle(url: $0)?.infoDictionary) }
     }
 
+    /// 呼出轮盘那一刻鼠标指着哪条飞书消息，见 FrontRules.message。point 以主屏左上为原点。问的是飞书自己，轮盘盖在上面也不影响。
+    static func message(pid: Int32, at point: CGPoint, done: @escaping (String?) -> Void) {
+        queue.async {
+            var hit: AXUIElement?
+            guard AXUIElementCopyElementAtPosition(app(pid), Float(point.x), Float(point.y), &hit) == .success, var one = hit else { return DispatchQueue.main.async { done(nil) } }
+            var chain: [(classes: [String], id: String?)] = [], whole = false
+            for _ in 0..<60 {
+                chain.append((AXText.value(one, "AXDOMClassList") as? [String] ?? [], AXText.value(one, "AXDOMIdentifier") as? String))
+                if AXText.value(one, kAXRoleAttribute) as? String == kAXWindowRole { whole = true; break }
+                guard let up = element(one, kAXParentAttribute) else { break }
+                one = up
+            }
+            let row = FrontRules.message(chain)
+            DispatchQueue.main.async { done(whole || row != "none" ? row : nil) } // 没走到窗口就断了的，不敢说没指着消息
+        }
+    }
+
     // MARK: 访达
 
     /// 访达最前面那个窗口开着的文件夹：窗口自己不报位置，路径栏的每一段都带着地址。

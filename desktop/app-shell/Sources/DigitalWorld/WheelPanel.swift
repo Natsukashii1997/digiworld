@@ -147,6 +147,8 @@ final class WheelController: NSObject, WKScriptMessageHandlerWithReply, WKNaviga
     private var asked = 0.0
     private var target: Int32?
     private var mouse = NSPoint.zero
+    private var feishu = false // 这次呼出时指着飞书，而且一键收录开着（#265）
+    private var message: String? // 呼出那一刻指着的消息编号，没指着消息是 none，还没认出来是空的
 
     private static let offKey = "wheelHotKeyOff", buttonOffKey = "wheelButtonOff"
     private var wanted: Bool { !UserDefaults.standard.bool(forKey: Self.offKey) }
@@ -283,6 +285,7 @@ final class WheelController: NSObject, WKScriptMessageHandlerWithReply, WKNaviga
 
     private func toggle() { opened ? close() : open() }
 
+    private static var mainTop: CGFloat { NSScreen.screens.first?.frame.maxY ?? 0 }
     private static func screen(at point: NSPoint) -> NSScreen {
         NSScreen.screens.first { NSMouseInRect(point, $0.frame, false) } ?? NSScreen.main ?? NSScreen.screens[0]
     }
@@ -300,7 +303,14 @@ final class WheelController: NSObject, WKScriptMessageHandlerWithReply, WKNaviga
         quiet?.invalidate()
         let front = NSWorkspace.shared.frontmostApplication, screen = Self.screen(at: mouse)
         target = front?.processIdentifier
+        // 从菜单栏点开时位置是屏幕正中，不是用户指着的那条，不给「收下」，免得收错
+        feishu = point == nil && front?.bundleIdentifier == FrontRules.feishu && FrontApp.collector() != nil
+        message = nil
         seq += 1
+        if feishu, let target {
+            let mine = seq
+            FrontApp.message(pid: target, at: CGPoint(x: mouse.x, y: Self.mainTop - mouse.y)) { [weak self] row in if self?.seq == mine { self?.message = row } }
+        }
         opened = true
         fading = false
         drawn = false
@@ -318,7 +328,7 @@ final class WheelController: NSObject, WKScriptMessageHandlerWithReply, WKNaviga
             monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown]) { [weak self] event in self?.probe(); return event }
         }
         let place = WheelRules.place(mouse: mouse, screen: screen.frame, visible: screen.visibleFrame), mine = seq
-        tell(["type": "open", "seq": mine, "x": place.at.x, "y": place.at.y, "app": front?.localizedName ?? "", "accessibility": AXIsProcessTrusted(), "acts": true, "feishu": front?.bundleIdentifier == FrontRules.feishu && FrontApp.collector() != nil, "glass": true, "tips": true, "still": !WheelGlass.slides,
+        tell(["type": "open", "seq": mine, "x": place.at.x, "y": place.at.y, "app": front?.localizedName ?? "", "accessibility": AXIsProcessTrusted(), "acts": true, "feishu": feishu, "glass": true, "tips": true, "still": !WheelGlass.slides,
               "area": ["left": place.area.left, "top": place.area.top, "right": place.area.right, "bottom": place.area.bottom]])
         // 等页面画好这一次再露出来，免得闪一下上次的样子；页面没回话也不能一直不出来
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in self?.reveal(mine) }
@@ -483,13 +493,15 @@ final class WheelController: NSObject, WKScriptMessageHandlerWithReply, WKNaviga
             close(fade: false)
             NSWorkspace.shared.open(WheelRules.diskSlim(at: mouse, mainTop: NSScreen.screens.first?.frame.maxY ?? 0, clean: body["clean"] as? Bool == true))
         case "feishu": // 结果由一键收录自己在右上角说。不把它带到前台，飞书还得在最前面
+            guard opened, feishu else { return replyHandler(nil, "在飞书里指着要收的内容，再呼出轮盘。") }
             guard let app = FrontApp.collector() else { return replyHandler(nil, "一键收录没在运行，先打开它。") }
-            let url = WheelRules.capture(at: mouse, mainTop: NSScreen.screens.first?.frame.maxY ?? 0), quiet = NSWorkspace.OpenConfiguration()
+            guard let message else { return replyHandler(nil, "还没认出指着的是哪条，再点一次。") }
+            let url = WheelRules.capture(at: mouse, mainTop: Self.mainTop, row: message), quiet = NSWorkspace.OpenConfiguration()
             quiet.activates = false
             quiet.addsToRecentItems = false
             close(fade: false)
             NSWorkspace.shared.open([url], withApplicationAt: app, configuration: quiet) { [weak self] _, error in
-                if error != nil { DispatchQueue.main.async { self?.say("没交给一键收录，请重试。") } }
+                if error != nil { DispatchQueue.main.async { if let self, !self.opened { self.say("没交给一键收录，请重试。") } } } // 又打开了就不盖掉轮盘
             }
         // 对眼前那个应用做的事（#240）。没办成的原因经 replyHandler 的第二个参数回去，网页照原话说
         case "say":
